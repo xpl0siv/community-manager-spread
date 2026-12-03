@@ -1,0 +1,68 @@
+import { Worker, type Job } from "bullmq";
+import pino from "pino";
+import { analyzeArticle } from "@cms/ai";
+import { loadConfig, loadDotEnv } from "@cms/config";
+import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
+import { createConnection, createQueues } from "@cms/queue";
+import { TelegramPublisher } from "@cms/publisher-telegram";
+import { probeMedia, renderProject } from "@cms/renderer";
+import { parseKey } from "@cms/secrets";
+import { ensureDataDirs } from "@cms/storage";
+import { synthesize } from "@cms/tts";
+import { editorialHandler, publishHandler, renderHandler, type Deps } from "./handlers.js";
+
+loadDotEnv();
+const config = loadConfig();
+const log = pino({ level: process.env.LOG_LEVEL ?? "info", redact: ["*.token", "*.botToken", "*.credentials"] });
+if (!config.OLLAMA_MODEL) log.warn("OLLAMA_MODEL vacío: el análisis editorial fallará hasta configurarlo");
+await ensureDataDirs(config.DATA_ROOT);
+
+const pool = createPool(config.DATABASE_URL);
+const connection = createConnection(config.REDIS_URL);
+const q = createQueues(connection);
+
+const deps: Deps = {
+  pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
+  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia,
+  publisherFor(platform, cfg, creds) {
+    if (platform === "telegram") return new TelegramPublisher({ botToken: creds.botToken ?? "", chatId: String(cfg.chatId ?? "") });
+    return undefined;
+  }
+};
+
+function start<T>(name: "editorial" | "render" | "publish", concurrency: number, handler: (d: Deps, data: T) => Promise<void>, lockDuration = 60_000) {
+  const w = new Worker(name, async (job: Job<T>) => handler(deps, job.data), { connection, concurrency, lockDuration });
+  w.on("failed", async (job, err) => {
+    log.error({ queue: name, jobId: job?.id, attempts: job?.attemptsMade, error: err.message }, "trabajo fallido");
+    const final = job && job.attemptsMade >= (job.opts.attempts ?? 1);
+    const articleId = (job?.data as { articleId?: string } | undefined)?.articleId;
+    if (final && articleId && name !== "publish") await setArticleStatus(pool, articleId, "FAILED", err.message).catch(() => undefined);
+  });
+  return w;
+}
+const workers = [
+  start("editorial", 1, editorialHandler, 10 * 60_000),
+  start("render", config.RENDER_CONCURRENCY, renderHandler, 15 * 60_000),
+  start("publish", 3, publishHandler, 10 * 60_000)
+];
+
+let busy = false;
+const tick = async () => {
+  if (busy) return;
+  busy = true;
+  try { const n = await dispatchOutbox(pool, q.send); if (n) log.info({ n }, "outbox despachado"); }
+  catch (e) { log.error({ error: (e as Error).message }, "fallo al despachar el outbox"); }
+  finally { busy = false; }
+};
+const timer = setInterval(tick, 1000);
+await tick();
+log.info({ mode: config.EDITORIAL_MODE, renderConcurrency: config.RENDER_CONCURRENCY }, "workers en marcha");
+
+const stop = async () => {
+  clearInterval(timer);
+  await Promise.all(workers.map((w) => w.close()));
+  await q.close(); await connection.quit(); await pool.end();
+  process.exit(0);
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

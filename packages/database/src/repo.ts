@@ -66,9 +66,18 @@ export async function getArticle(pool: Pool, id: string): Promise<ArticleRow | u
 }
 
 /** Transición atómica: devuelve true solo si el artículo estaba en `from`. */
-export async function claimArticle(pool: Pool, id: string, from: ArticleStatus, to: ArticleStatus): Promise<boolean> {
-  const r = await pool.query("UPDATE articles SET status=$3, error=NULL WHERE id=$1 AND status=$2", [id, from, to]);
+export async function claimArticle(pool: Pool, id: string, from: ArticleStatus | ArticleStatus[], to: ArticleStatus): Promise<boolean> {
+  const r = await pool.query("UPDATE articles SET status=$3, error=NULL WHERE id=$1 AND status = ANY($2)", [id, Array.isArray(from) ? from : [from], to]);
   return r.rowCount === 1;
+}
+
+export async function getRenderInput(pool: Pool, articleId: string): Promise<{ title: string; script: string; language: string | null } | undefined> {
+  const r = await pool.query(
+    `SELECT COALESCE(e.analysis->>'title', a.title) AS title, s.body AS script, COALESCE(e.analysis->>'language', a.language) AS language
+     FROM articles a JOIN scripts s ON s.article_id=a.id
+     LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
+     WHERE a.id=$1`, [articleId]);
+  return r.rows[0];
 }
 
 export async function setArticleStatus(pool: Pool, id: string, status: ArticleStatus, error?: string): Promise<void> {
