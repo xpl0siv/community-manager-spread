@@ -304,6 +304,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 13/13 en verde; el flujo de aprobación de vídeo con un `.mp4` real en el navegador no se ha visto (el tab «Vídeos» solo se probó vía API)
 - status: PASS
 
+### V-059 Instalador de Windows (install/update/uninstall)
+- requirement: instalar, actualizar y desinstalar sin riesgo para datos ni para n8n
+- commit: cambios de esta sesión
+- environment: sandbox con PowerShell 7 en Linux (no Windows 11, no PowerShell 5.1)
+- execution: análisis de sintaxis + `-DryRun` de los tres scripts, salvaguardas de uninstall (sin confirmar no borra; ruta `/` y carpeta sin estructura rechazadas), `tests/scripts.test.ts` (BOM, sin sintaxis de PS7)
+- expected: —
+- observed: la lógica y las salvaguardas funcionan en dry-run; **nunca se ejecutó de verdad** (winget, Docker Desktop, `docker compose`, pg_dump) ni en Windows PowerShell 5.1
+- status: NOT_RUN
+
+### V-060 `render:test` (HyperFrames + FFmpeg sin IA ni voz)
+- requirement: poder aislar el render en el equipo del usuario
+- commit: cambios de esta sesión
+- environment: sandbox (Chromium del sandbox)
+- execution: `node node_modules/tsx/dist/cli.mjs apps/cli/src/main.ts render:test`
+- expected: vídeo 1080x1920 válido
+- observed: 2 escenas, lint 0 errores, vídeo 1080x1920 de 9,0 s en 55 s; `ai:test` y `tts:test` no se han ejecutado (necesitan Ollama real / servicio de Microsoft)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
