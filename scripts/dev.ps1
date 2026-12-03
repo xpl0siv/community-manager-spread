@@ -15,6 +15,7 @@
 param([switch]$NoDemo)
 
 $ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding } catch { }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 
@@ -41,7 +42,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $root '.env'))) {
 }
 
 Write-Host '1/3 Aplicando migraciones (comprueba que PostgreSQL responde)...'
-npm run --silent cms -- migrate
+$tsxCli = Join-Path $root 'node_modules/tsx/dist/cli.mjs'
+if (-not (Test-Path -LiteralPath $tsxCli)) { Write-Host 'Faltan las dependencias. Ejecuta: npm install' -ForegroundColor Red; exit 1 }
+& node $tsxCli (Join-Path $root 'apps/cli/src/main.ts') @('migrate')
 if ($LASTEXITCODE -ne 0) {
   Write-Host 'No se pudo conectar con la base de datos. ¿Está Docker Desktop en marcha? Prueba: docker compose up -d' -ForegroundColor Red
   exit 1

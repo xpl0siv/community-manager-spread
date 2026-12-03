@@ -19,6 +19,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding } catch { }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 
@@ -27,11 +28,15 @@ function Get-EnvValue([string]$Name, [string]$Default = '') {
   if ($line) { $v = ($line -replace "^$Name=", '').Trim(); if ($v) { return $v } }
   return $Default
 }
-function Cms { npm run --silent cms -- @args }
+# Se invoca Node directamente (sin npm ni '--'): Windows PowerShell 5.1 pierde los argumentos tras '--' al usar @args.
+$tsxCli = Join-Path $root 'node_modules/tsx/dist/cli.mjs'
+$cmsMain = Join-Path $root 'apps/cli/src/main.ts'
+if (-not (Test-Path -LiteralPath $tsxCli)) { throw 'Faltan las dependencias. Ejecuta: npm install' }
+function Cms { param([string[]]$CmsArgs) & node $tsxCli $cmsMain $CmsArgs }
 
 # 1) Insertar la noticia de ejemplo
 Write-Host '== 1/4 Insertando noticia de ejemplo' -ForegroundColor Cyan
-$out = (Cms demo:article | Out-String)
+$out = (Cms @('demo:article') | Out-String)
 if ($LASTEXITCODE -ne 0) { Write-Host $out; throw 'No se pudo insertar la noticia.' }
 $m = [regex]::Match($out, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
 if (-not $m.Success) { Write-Host $out; throw 'No se pudo leer el id de la noticia.' }
@@ -44,7 +49,7 @@ $item = $null
 $deadline = (Get-Date).AddSeconds($AnalysisTimeoutSeconds)
 while (-not $item -and (Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 3
-  $json = (Cms review:list | Out-String).Trim()
+  $json = (Cms @('review:list') | Out-String).Trim()
   if ($LASTEXITCODE -eq 0 -and $json) {
     $items = @($json | ConvertFrom-Json)
     $item = $items | Where-Object { $_.id -eq $id } | Select-Object -First 1
@@ -74,7 +79,7 @@ if (-not $ok) {
   Write-Host "No aprobada. Puedes hacerlo luego: npm run cms -- review:approve $id  (o review:reject $id)"
   exit 0
 }
-Cms review:approve $id
+Cms @('review:approve', $id)
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo registrar la aprobación.' }
 
 # 4) Esperar el vídeo
