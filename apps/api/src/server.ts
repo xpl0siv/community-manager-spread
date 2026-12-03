@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { IncomingArticle, ReviewDecision } from "@cms/contracts";
+import { isPublicAdminPath, registerAdmin } from "./admin.js";
 import { decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requestReconcile, requeueFailedPublication, withTx } from "@cms/database";
 
 function safeEqual(a: string, b: string): boolean {
@@ -15,7 +16,7 @@ export function buildServer(config: Config, pool: Pool) {
   const app = Fastify({ logger: config.APP_ENV !== "test", bodyLimit: 1_000_000 });
 
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url === "/health") return;
+    if (req.url === "/health" || isPublicAdminPath(req.url.split("?")[0]!)) return;
     const key = req.headers["x-api-key"];
     if (typeof key !== "string" || !safeEqual(key, config.API_KEY)) {
       return reply.code(401).send({ error: "unauthorized" });
@@ -102,5 +103,6 @@ export function buildServer(config: Config, pool: Pool) {
     return ok ? { status: outcome === "published" ? "PUBLISHED" : "FAILED" } : reply.code(409).send({ error: "not_unknown" });
   });
 
+  registerAdmin(app, config, pool);
   return app;
 }

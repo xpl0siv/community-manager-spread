@@ -295,6 +295,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 19/19 en verde
 - status: PASS
 
+### V-058 Panel de administración local
+- requirement: panel `/admin` para revisar, aprobar, reconciliar y ver cuentas/auditoría sin exponer credenciales
+- commit: cambios de esta sesión
+- environment: sandbox (PostgreSQL 16 real, Chromium/Playwright)
+- execution: `npx vitest run apps/api` (CSP sin `unsafe-inline`, sin `innerHTML`/`eval`, endpoints con API key, cuentas sin credenciales, vídeo con enlace firmado/caducable/Range y confinado a DATA_ROOT) + captura real del panel (login, resumen, activar cuenta, auditoría; 0 errores de consola)
+- expected: —
+- observed: 13/13 en verde; el flujo de aprobación de vídeo con un `.mp4` real en el navegador no se ha visto (el tab «Vídeos» solo se probó vía API)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
