@@ -19,7 +19,7 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
                                             │ BullMQ/Redis
         editorial worker: Ollama → JSON validado + verificación de hechos
                   │  (review_all: espera aprobación humana)
-        render worker:    Edge TTS (voz + tiempos por palabra) → escenas e imágenes → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+        render worker:    Edge TTS (voz + tiempos por palabra) → escenas dirigidas por la IA + imágenes → lint → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
                   │  (review_all: aprobación del VÍDEO antes de publicar)
         publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN
 ```
@@ -135,8 +135,9 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Edge TTS | ⚠️ adaptador probado con ejecutable simulado; falta probar el servicio real |
 | Render HyperFrames + validación FFprobe | ✅ probado con el render real |
 | Plantillas con fotos, lugar, gráficos y fuente | ✅ renderizadas y revisadas visualmente ([docs/templates.md](docs/templates.md)); ⚠️ la descarga de fotos reales de Openverse **no se ha podido probar aún** (usa `images:test`) |
+| 740 iconos profesionales (Phosphor + Material Design) y 217 emoji como toque opcional | ✅ catálogo generado, verificado y con licencias ([packages/icons](packages/icons/README.md)); ⚠️ los iconos de Material Design pueden llevar licencia propia por icono (no auditados uno a uno; ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
 | Subtítulos sincronizados, con la palabra activa resaltada | ✅ lógica y render verificados; ⚠️ los tiempos **por palabra** de Edge TTS real no se han podido probar aquí (se probó con una biblioteca simulada que imita su formato; sin ellos se usan tiempos por frase) |
-| Escenas ilustradas según la noticia (objeto, animal, oficio, lugar) | ✅ renderizadas y revisadas ([docs/templates.md](docs/templates.md)); ⚠️ la calidad de las escenas que elige Ollama con tu modelo no está probada (si falla, se infieren del guion) |
+| Escenas compuestas por el modelo: 14 tipos (icono, viaje, dúo, multitud, subida/bajada, lugar, cifra animada, comparación, pasos, cita, titular, órbita, alerta) con dirección de arte (paleta, ánimo, fondo, transición) | ✅ renderizadas y revisadas fotograma a fotograma; el linter de HyperFrames da 0 errores y su comprobación está en el pipeline ([docs/templates.md](docs/templates.md)); ⚠️ **la calidad de las escenas que elegirá tu modelo real no está medida** (si falla, se infieren del guion) |
 | Aprobación humana (guion y vídeo final) | ✅ |
 | Publicar en una red real | ⚠️ Telegram implementado y probado con API simulada; **sin prueba real** |
 | Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
@@ -145,7 +146,7 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Probado en Windows 11 | ❌ desarrollado y probado en Linux; **pendiente de validar en Windows** |
 | YouTube, Facebook, Instagram, TikTok, LinkedIn, X | ❌ pendientes |
 
-Otros límites conocidos: plantilla única parametrizable (vertical/horizontal; sin «resumen diario» ni «explicativo» aún), detección de
+Otros límites conocidos: formatos vertical y horizontal (sin «resumen diario» ni «explicativo» aún; sin mapas, como el de España, todavía), detección de
 duplicados por `(fuente, id)` y no semántica, y sin panel de administración.
 
 ## Contribuir

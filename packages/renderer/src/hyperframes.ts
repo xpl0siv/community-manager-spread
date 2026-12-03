@@ -41,3 +41,21 @@ export async function hyperframesDoctor(cli = "local"): Promise<{ ok: boolean; o
     return { ok: false, output: `${err.stdout ?? ""}${err.stderr ?? ""}` || err.message };
   }
 }
+
+export interface LintFinding { code: string; severity: "error" | "warning" | "info"; message: string }
+export interface LintResult { errors: number; warnings: number; findings: LintFinding[] }
+
+/** `hyperframes lint --json` sobre un proyecto generado. Sale con código 1 si hay errores, pero el JSON sigue en stdout. */
+export async function lintProject(projectDir: string, cli = "local", timeoutMs = 60_000): Promise<LintResult> {
+  const c = command(cli, ["lint", projectDir, "--json"]);
+  let out = "";
+  try {
+    out = (await run(c.file, c.args, { timeout: timeoutMs, windowsHide: true, env: env(), maxBuffer: 20_000_000 })).stdout;
+  } catch (e) {
+    const err = e as { stdout?: string; message: string };
+    out = err.stdout ?? "";
+    if (!out.includes("{")) throw new Error(`hyperframes lint falló: ${err.message}`);
+  }
+  const j = JSON.parse(out.slice(out.indexOf("{"))) as { errorCount?: number; warningCount?: number; findings?: LintFinding[] };
+  return { errors: j.errorCount ?? 0, warnings: j.warningCount ?? 0, findings: (j.findings ?? []).filter((f) => f.severity !== "info").map((f) => ({ code: f.code, severity: f.severity, message: f.message })) };
+}

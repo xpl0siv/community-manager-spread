@@ -52,7 +52,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - environment: sandbox
 - execution: `hyperframes lint <proyecto>` sobre un proyecto generado
 - expected: 0 errores
-- observed: 0 errores; avisos conocidos y aceptados: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`, `duplicate_media_discovery_risk` (icono repetido en `crowd`). El aviso `svg_round_cap_hidden_dash` era real y se corrigió con `stroke-dasharray "1 1.2"` + `dashoffset 1.1`
+- observed: 0 errores; avisos conocidos y aceptados: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`. Hallazgos reales corregidos: `svg_round_cap_hidden_dash` (→ `stroke-dasharray "1 1.2"` + `dashoffset 1.1`), `gsap_non_transform_motion` (animar `left` en el destello de las placas daba 6-7 errores → ahora `xPercent`) y `overlapping_gsap_tweens` (dos tweens de opacidad por partícula → una secuencia). `lintProject` se ejecuta en el pipeline y hay un test de regresión con los 14 layouts en vertical y horizontal
 - status: PASS
 
 ### V-005 Herramientas de control de calidad y registro oficial
@@ -64,14 +64,14 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: existen. `catalog` lista 448 elementos (238 componentes, 210 bloques); `add` instala un HTML por bloque; los metadatos `license` del catálogo vienen vacíos, la licencia aplicable es la del repositorio (Apache-2.0, `raw.githubusercontent.com/heygen-com/hyperframes/main/LICENSE`, HTTP 200)
 - status: PASS
 
-### V-006 Contadores con `onUpdate` en bloques oficiales
-- requirement: animar números (count-up) dentro del timeline
-- commit: 535c472
+### V-006 Contadores con `onUpdate` en el render
+- requirement: animar números (count-up) dentro del timeline y que el render los muestre
+- commit: a46f3e0 + cambios de esta sesión (hyperframes 0.10.10)
 - environment: sandbox
-- execution: lectura de `mk-progress-stat.html` instalado con `hyperframes add`
-- expected: técnica soportada
-- observed: el bloque oficial usa `tl.to(state, { v, onUpdate })` («la receta de visualización de datos»). **No he renderizado aún un contador propio**
-- status: NOT_RUN
+- execution: composición propia con `tl.to(state, { v, onUpdate })` y `hyperframes snapshot --at 3.7,4.1,4.5,5.4`
+- expected: valores intermedios al saltar a instantes concretos del timeline
+- observed: a los 4,1 s se ve «1,3», a los 4,5 s «2,2» y a los 5,4 s «2,5» (valor final). Defecto hallado y corregido: el HTML mostraba el valor final durante 0,3 s antes de empezar a contar; ahora parte de «0,0»
+- status: PASS
 
 ### V-007 Bloques oficiales y dependencias de red
 - requirement: reutilizar bloques oficiales sin red durante el render
@@ -178,6 +178,51 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se conserva literal (`D:\MediaEngine\data`)
 - status: PASS
 
+### V-023 Orientación de los iconos profesionales (revisión visual)
+- requirement: animar desplazamientos en la dirección correcta con los iconos Phosphor/MDI
+- commit: a46f3e0 + cambios de esta sesión
+- environment: sandbox (hoja de contacto en Chromium, 74 vehículos y 47 animales)
+- execution: renderizado de los SVG a 104 px y revisión visual
+- expected: dirección de cada icono
+- observed: los vehículos de Phosphor en vista lateral miran a la **derecha** (cabina o manillar a la derecha), al contrario que Noto; helicóptero, excavadora y caballo a la izquierda; coches, autobuses, tren, barco y la mayoría de animales son **cabezas o vistas de frente** (se animan «acercándose»); animales de perfil a la derecha: elefante, pájaro, pez, tiburón, delfín, ratón, canguro, burro, caracol. Lo ambiguo queda como «de frente» (`iconFacing`)
+- status: PASS
+
+### V-024 Catálogo profesional de iconos y sus licencias
+- requirement: 600-1000 iconos catalogados, sin atribución obligatoria en pantalla
+- commit: a46f3e0 + cambios de esta sesión
+- environment: sandbox
+- execution: `npx tsx tools/build-icons.mjs` con `@iconify-json/ph@1.2.2` y `@iconify-json/mdi@1.2.3`; textos de licencia leídos de `raw.githubusercontent.com` (phosphor-icons/core y Templarian/MaterialDesign)
+- expected: 600-1000 iconos válidos, ligeros y seguros
+- observed: 740 iconos (568 Phosphor duotono + 172 MDI), 477 KB en total, el mayor 2 KB, 488 con alias en español; tests comprueban SVG seguro, `currentColor`, claves únicas y que no hay huérfanos. Phosphor es MIT (© 2023 Phosphor Icons). **MDI: «Apache 2.0, o la licencia propia de cada icono redistribuido»: no auditado icono por icono** (se declara en THIRD_PARTY_NOTICES). Los paquetes `@iconify-json/*` solo traen metadatos de licencia, no el texto
+- status: PASS
+
+### V-025 `hyperframes snapshot` para revisión visual rápida
+- requirement: revisar el aspecto sin renderizar el vídeo entero
+- commit: a46f3e0 + cambios de esta sesión
+- environment: sandbox
+- execution: `hyperframes snapshot <proyecto> --at 2,5.2,8.7,… --no-end -o <dir>`
+- expected: PNG de instantes concretos
+- observed: 7 capturas en ≈8 s (frente a minutos de un render completo); además genera una hoja de contactos. Es la herramienta recomendada para iterar sobre el diseño
+- status: PASS
+
+### V-026 Tamaño del prompt de la IA
+- requirement: que el prompt con escenas y dirección de arte quepa en el contexto de Ollama
+- commit: a46f3e0 + cambios de esta sesión
+- environment: sandbox
+- execution: captura del mensaje de sistema con una `fetch` simulada
+- expected: total por debajo de `OLLAMA_NUM_CTX` (12288)
+- observed: prompt de sistema 5.468 caracteres ≈ 1.700 tokens; con artículo máximo (14.000 caracteres ≈ 4.000 tokens) y salida ≈ 2.500 tokens, total ≈ 8.200 (estimación de caracteres por token, no medida con el tokenizador del modelo)
+- status: PASS
+
+### V-027 Calidad de las escenas que compone el modelo real
+- requirement: que un modelo local pequeño (p. ej. qwen2.5:14b) produzca planes de escenas y dirección de arte útiles
+- commit: a46f3e0 + cambios de esta sesión
+- environment: sandbox (Ollama simulado)
+- execution: tests con respuestas simuladas de cada layout, incluidas entradas inválidas o maliciosas
+- expected: —
+- observed: la verificación, la normalización y el respaldo están probados; **la calidad de las escenas que elegirá un modelo real NO se ha medido**
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
@@ -223,4 +268,6 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   *no puede elegir rutas arbitrarias*). Calidad: `hyperframes lint`/`check` sobre lo generado, con respaldo determinista.
 - **Todo texto mostrado debe figurar literalmente en la fuente** (hechos, lugar, cifras, palabras destacadas, citas).
 - **Sin retratar a personas reales**: solo iconos de oficio genéricos; el nombre, si aparece, es texto literal.
+- **Iconos profesionales por defecto; el emoji es un toque opcional** (`emoji:<clave>`). La IA no escribe claves: da un nombre libre
+  y `resolveIcon` lo resuelve o lo descarta.
 - **Doble aprobación** (guion y vídeo final) en `review_all`; `UNKNOWN` en publicación nunca se reintenta a ciegas.

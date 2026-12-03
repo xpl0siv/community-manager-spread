@@ -4,12 +4,15 @@ El código de este repositorio es MIT (ver `LICENSE`). Incluye o usa lo siguient
 
 | Componente | Uso | Licencia |
 |---|---|---|
-| **Noto Emoji** (Google) | Ilustraciones de las escenas, en `packages/icons/assets/` (217 SVG) | Apache-2.0 — texto en `packages/icons/LICENSE-NOTO-EMOJI.txt` |
+| **Phosphor Icons** | Iconos profesionales de las escenas (568 SVG, variante duotono), en `packages/icons/assets/pro/` | MIT (© 2023 Phosphor Icons) — `packages/icons/LICENSE-PHOSPHOR.txt` |
+| **Material Design Icons** (Pictogrammers) | Iconos profesionales complementarios (172 SVG), en `packages/icons/assets/pro/` | «Pictogrammers Free License»: Apache-2.0, **o la licencia propia de cada icono redistribuido** (no auditados uno a uno; los usados son animales, vehículos, oficios y objetos genéricos) — `packages/icons/LICENSE-MDI.txt` |
+| **Noto Emoji** (Google) | Ilustraciones a color opcionales (217 SVG), en `packages/icons/assets/noto/` | Apache-2.0 — texto en `packages/icons/LICENSE-NOTO-EMOJI.txt` |
 | **HyperFrames** (HeyGen) | Renderizado de los vídeos (dependencia npm, versión fijada) | Apache-2.0 |
 | **GSAP** (GreenSock) | Animaciones. Es una dependencia npm que se copia a cada proyecto de render temporal; **no** se redistribuye en este repositorio | Licencia «Standard no charge» de GreenSock (https://gsap.com/standard-license) — **no es MIT**. Léela antes de usar el proyecto comercialmente o de redistribuirlo |
 | **Edge TTS** | Locución (se instala aparte con `pip`; no se redistribuye aquí) | LGPL-3.0-only y MIT; usa el servicio online de Microsoft |
 | **Openverse** | Búsqueda de fotos libres (servicio externo) | Cada imagen tiene su propia licencia (por defecto solo CC0 y dominio público); se guarda en `article_visuals` |
 | Otras dependencias npm | Fastify, BullMQ, pg, zod, pino… | MIT (ver `package-lock.json`) |
 
-Los vídeos generados contienen ilustraciones de Noto Emoji; Apache-2.0 permite su uso en obras derivadas sin
-atribución en pantalla, pero conserva el aviso de licencia al redistribuir el repositorio.
+Los vídeos generados contienen iconos de Phosphor, Material Design y, opcionalmente, Noto Emoji; estas licencias permiten su uso
+en obras derivadas sin atribución en pantalla, pero hay que conservar los avisos de licencia al redistribuir el repositorio.
+Los iconos se obtuvieron vía los paquetes `@iconify-json/ph@1.2.2` y `@iconify-json/mdi@1.2.3`.
