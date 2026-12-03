@@ -1,0 +1,226 @@
+# Registro de verificaciones (`check.record`)
+
+Memoria del proyecto según [WORKING_PROTOCOL.md](WORKING_PROTOCOL.md): cada entrada es un `check.record` con
+lo que se **ejecutó y observó**, no lo que se supone. Sirve para no volver a derivar hechos ya comprobados y para
+saber qué **no** está comprobado.
+
+Reglas de uso:
+
+1. **Consúltalo antes de volver a investigar** un hecho (CLI de HyperFrames, formato de Edge TTS, red del entorno…).
+2. Si cambia la versión de una dependencia fijada, **reevalúa** las entradas afectadas (`result.route`).
+3. `status`: `PASS` (comprobado aquí) · `FAIL` · `NOT_RUN` (no comprobado; no usar como hecho) ·
+   `USER_REPORTED` (lo observó el usuario en su equipo; no reproducido aquí).
+4. Cada entrada nueva lleva los campos de `check.record`. `tests/verified.test.ts` rechaza entradas incompletas.
+5. Una verificación solo vale para el `commit`/versión indicados.
+
+Entorno de referencia «sandbox»: contenedor Linux, Node 22.23.5, PowerShell 7.5.4 (descargado para pruebas), FFmpeg 6.1.1,
+PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
+
+## HyperFrames
+
+### V-001 CLI de HyperFrames fijada y sus opciones de render
+- requirement: usar una versión fija de HyperFrames y renderizar un proyecto con `render [DIR] -o <salida>`
+- commit: 535c472 (hyperframes 0.10.10)
+- environment: sandbox
+- execution: `npm view hyperframes`; `hyperframes render --help`; render real vía `renderProject` (RUN_RENDER_TESTS=1)
+- expected: versión 0.10.10, flags `-o`, `-w`, `--quiet`, `-q`, `--format`; MP4 h264/aac válido
+- observed: coincide; 42 tests con render real pasan; licencia del paquete Apache-2.0
+- exit_code: 0
+- status: PASS
+
+### V-002 Telemetría de HyperFrames
+- requirement: no enviar telemetría desde un proyecto local-first
+- commit: 535c472
+- environment: sandbox
+- execution: `grep` en el paquete + `hyperframes telemetry disable`
+- expected: variable de entorno que la desactive
+- observed: `HYPERFRAMES_NO_TELEMETRY` (y `DO_NOT_TRACK`) existen en el código; el adaptador las fija en cada ejecución
+- status: PASS
+
+### V-003 Render sin red y fuentes
+- requirement: renderizar sin depender de CDN
+- commit: 535c472
+- environment: sandbox
+- execution: render de la composición propia (GSAP copiado localmente a `assets/`)
+- expected: MP4 correcto
+- observed: correcto. El compilador de HyperFrames descarga y cachea fuentes de Google Fonts si la composición las pide (`font_resolution mode=open`), así que **la primera vez puede usar red** para fuentes
+- status: PASS
+
+### V-004 Lint de composiciones generadas
+- requirement: composiciones generadas sin errores de `hyperframes lint`
+- commit: 535c472
+- environment: sandbox
+- execution: `hyperframes lint <proyecto>` sobre un proyecto generado
+- expected: 0 errores
+- observed: 0 errores; avisos conocidos y aceptados: `nested_structure_needs_subcomposition`, `timeline_track_too_dense`, `duplicate_media_discovery_risk` (icono repetido en `crowd`). El aviso `svg_round_cap_hidden_dash` era real y se corrigió con `stroke-dasharray "1 1.2"` + `dashoffset 1.1`
+- status: PASS
+
+### V-005 Herramientas de control de calidad y registro oficial
+- requirement: validar lo que genere un modelo con las herramientas de HyperFrames
+- commit: 535c472
+- environment: sandbox
+- execution: `hyperframes --help`, `catalog --json`, `add <bloque> --no-clipboard --json`, lectura de `AGENTS.md` de un proyecto nuevo
+- expected: existen `check` (lint + runtime + layout + motion + contraste), `snapshot --at`, `catalog`, `add`
+- observed: existen. `catalog` lista 448 elementos (238 componentes, 210 bloques); `add` instala un HTML por bloque; los metadatos `license` del catálogo vienen vacíos, la licencia aplicable es la del repositorio (Apache-2.0, `raw.githubusercontent.com/heygen-com/hyperframes/main/LICENSE`, HTTP 200)
+- status: PASS
+
+### V-006 Contadores con `onUpdate` en bloques oficiales
+- requirement: animar números (count-up) dentro del timeline
+- commit: 535c472
+- environment: sandbox
+- execution: lectura de `mk-progress-stat.html` instalado con `hyperframes add`
+- expected: técnica soportada
+- observed: el bloque oficial usa `tl.to(state, { v, onUpdate })` («la receta de visualización de datos»). **No he renderizado aún un contador propio**
+- status: NOT_RUN
+
+### V-007 Bloques oficiales y dependencias de red
+- requirement: reutilizar bloques oficiales sin red durante el render
+- commit: 535c472
+- environment: sandbox
+- execution: lectura de `spain-map.html`, `lower-third-bild.html`, `news-ticker.html`, `data-chart.html`
+- expected: autocontenidos
+- observed: cargan GSAP desde CDN; `spain-map` carga además d3/topojson y **descarga la topología en tiempo de render** (`es-atlas@0.6.0`); `lower-third-bild` incluye sus fuentes woff2 locales. Conclusión: no sirven tal cual offline; hay que vendorizar datos/librerías
+- status: PASS
+
+### V-008 Galería de ejemplos de referencia
+- requirement: conocer los ejemplos citados por el usuario (reactvideoeditor.com/hyperframes-templates)
+- commit: n/a (externo)
+- environment: sandbox (host añadido a la lista de permitidos del entorno)
+- execution: `curl` desde el contenedor; el agente `web-fetch` sigue fallando con `ENOTFOUND` (red distinta)
+- expected: contenido de la página
+- observed: «Free HyperFrames Templates & HTML Video Blocks», 62 composiciones (Text, Overlay, Data, Social, Transition, Theme) copiables como HTML; el código fuente no viene en el HTML servido (pestaña «Source» cargada aparte). Hay bloques de noticias: Breaking News Lower Third, Correspondent ID, Live Results Board, Word Highlight Captions, Source Quote, Headline Cascade
+- status: PASS
+
+## Edge TTS
+
+### V-010 CLI de Edge TTS 7.4.2
+- requirement: sintetizar desde archivo sin shell y obtener subtítulos
+- commit: 535c472 (edge-tts 7.4.2)
+- environment: sandbox (instalado con pip en un venv)
+- execution: `edge-tts --help`; lectura de `cli.py`, `communicate.py`, `submaker.py`
+- expected: flags `--file --voice --write-media --write-subtitles --no-progress`
+- observed: existen; `--write-subtitles` escribe SRT con cues de **frase** (`SentenceBoundary` por defecto); no hay flag para elegir el tipo de frontera. Licencia `LGPL-3.0-only AND MIT`
+- status: PASS
+
+### V-011 Tiempos por palabra con la biblioteca
+- requirement: obtener tiempo de cada palabra
+- commit: 535c472
+- environment: sandbox
+- execution: `edge_tts.Communicate(text, voice, boundary="WordBoundary")` con la biblioteca real; `packages/tts/py/edge_tts_words.py` sin red
+- expected: acepta `boundary`; formato de eventos `{type, offset, duration, text}` con ticks de 100 ns (10 000 000/s)
+- observed: el constructor lo acepta; el formato sale del código fuente (`__parse_metadata`); sin red el script falla con código 1 y Node recurre a la CLI. **El servicio de Microsoft no es accesible desde el sandbox: comportamiento en vivo NO comprobado**
+- status: NOT_RUN
+
+### V-012 Puntuación en eventos por palabra
+- requirement: saber si el texto de cada palabra incluye puntuación
+- commit: 535c472
+- environment: sandbox
+- execution: —
+- expected: —
+- observed: no comprobado; el alineador tolera ausencia de puntuación y palabras distintas (test «cues por palabra SIN puntuación»)
+- status: NOT_RUN
+
+## Iconos y licencias
+
+### V-020 Licencia del arte de Noto Emoji
+- requirement: redistribuir las ilustraciones en el repositorio
+- commit: 535c472
+- environment: sandbox
+- execution: lectura de `googlefonts/noto-emoji/README.md` (raw.githubusercontent.com)
+- expected: licencia del arte
+- observed: «Tools and most image resources are under the Apache license, version 2.0»; fuentes bajo OFL 1.1; banderas con otra licencia (no se usan). El paquete npm `@svgmoji/noto` es MIT (envoltorio)
+- status: PASS
+
+### V-021 Orientación de los dibujos (revisión visual)
+- requirement: animar desplazamientos en la dirección correcta
+- commit: 535c472
+- environment: sandbox (hoja de contacto en Chromium)
+- execution: renderizado de las ilustraciones a 170 px y revisión visual
+- expected: dirección de cada icono
+- observed: casi todos vehículos y animales miran a la **izquierda**; avión y cohete apuntan arriba a la derecha; trenes, osos, zorros, leones, monos y personas se ven de frente (`iconFacing`)
+- status: PASS
+
+### V-022 Licencias de conjuntos de iconos candidatos
+- requirement: elegir iconos sin obligar a atribución en pantalla
+- commit: n/a (externo)
+- environment: sandbox
+- execution: `npm view @iconify-json/<set> license`
+- expected: licencias permisivas
+- observed: ph MIT, mdi Apache-2.0, lucide ISC, tabler MIT, carbon Apache-2.0, fluent MIT, material-symbols Apache-2.0, healthicons MIT, bi MIT, ri Apache-2.0, iconoir MIT. **solar y streamline son CC-BY-4.0 (evitar)**
+- status: PASS
+
+## Plataforma Windows (usuario)
+
+### V-030 PowerShell 5.1 y argumentos tras `--`
+- requirement: los scripts `.ps1` deben funcionar en Windows PowerShell 5.1
+- commit: 53dc97c
+- environment: usuario (Windows 11) y sandbox (pwsh 7.5.4)
+- execution: `npm run --silent cms -- @args` desde `demo.ps1` en el equipo del usuario
+- expected: la CLI recibe `demo:article`
+- observed: en 5.1 llegó vacío y mostró la ayuda; se corrigió llamando a Node directamente. La corrección está **probada en pwsh 7** y la confirmó el usuario ejecutando el flujo completo
+- status: USER_REPORTED
+
+### V-031 Equipo del usuario
+- requirement: dimensionar modelo y renders
+- commit: 9f47e3c
+- environment: usuario
+- execution: salida de `doctor` y `ollama ps` aportadas por el usuario
+- expected: —
+- observed: Windows 11; i7-9700K; 32 GB RAM; RTX 5060 Ti 16 GB; Node v26.0.0; ffmpeg 4.2.3 con ffprobe 9.0.2 (versiones distintas); Ollama con `qwen2.5:14b` al 100 % en GPU y contexto 4096 por defecto; el flujo completo (análisis → aprobación → vídeo) funcionó
+- status: USER_REPORTED
+
+### V-032 Rutas de Windows en `.env`
+- requirement: leer `DATA_ROOT=D:\MediaEngine\data`
+- commit: 7bee320
+- environment: sandbox (Node 22)
+- execution: `process.loadEnvFile` sobre un archivo con barras invertidas
+- expected: valor literal
+- observed: se conserva literal (`D:\MediaEngine\data`)
+- status: PASS
+
+## Entorno de desarrollo (sandbox)
+
+### V-040 Red del sandbox
+- requirement: saber qué fuentes externas se pueden probar aquí
+- commit: n/a
+- environment: sandbox
+- execution: `curl` a cada host
+- expected: —
+- observed: **bloqueados** (HTTP 403 del proxy): `api.openverse.org`, `commons.wikimedia.org`, `upload.wikimedia.org`; la API de Microsoft de Edge TTS no resuelve. **Accesibles**: registro npm, GitHub (git y `raw.githubusercontent.com`), PyPI, pip. Cambiar ajustes del repositorio en GitHub (rama por defecto) devuelve 403
+- status: PASS
+
+### V-041 Infraestructura de tests con PostgreSQL
+- requirement: ejecutar tests reales de base de datos de forma segura
+- commit: 535c472
+- environment: sandbox
+- execution: PostgreSQL 16 y Redis locales; tests con `TEST_DATABASE_URL`
+- expected: aislamiento
+- observed: el directorio de datos de PostgreSQL **no** puede estar en el scratchpad (el permiso cambia y aborta con PANIC): usar `/var/lib/pgtest` (propietario `postgres`); la base de tests debe acabar en `_test` (protección en `assertTestDatabase`); los ficheros con BD comparten esquema, por eso `fileParallelism: false`
+- status: PASS
+
+### V-042 Suite de tests y CI
+- requirement: calidad mínima en cada commit
+- commit: 535c472
+- environment: sandbox + GitHub Actions
+- execution: `npm run typecheck`; `npx vitest run` (con y sin servicios); CI
+- expected: todo en verde
+- observed: sin servicios 88 pasan y 26 se omiten; con PostgreSQL, Redis y render real, 42 de los tests de render pasan; CI en verde; `npm audit` sin vulnerabilidades
+- status: PASS
+
+### V-043 Playwright en el sandbox
+- requirement: capturar hojas de contacto para revisión visual
+- commit: n/a
+- environment: sandbox
+- execution: script ESM con `import "playwright"` y script CJS con `require("playwright")`
+- expected: —
+- observed: ESM falla (`ERR_MODULE_NOT_FOUND`); **CJS funciona** desde cualquier carpeta
+- status: PASS
+
+## Decisiones de diseño a preservar
+
+- **La IA nunca escribe HTML ni JavaScript que se ejecute en el render.** Escribe un plan declarativo (JSON validado) que
+  compila nuestro código a HTML/GSAP; así no puede elegir rutas, acceder a la red ni ejecutar nada (WORKING_PROTOCOL:
+  *no puede elegir rutas arbitrarias*). Calidad: `hyperframes lint`/`check` sobre lo generado, con respaldo determinista.
+- **Todo texto mostrado debe figurar literalmente en la fuente** (hechos, lugar, cifras, palabras destacadas, citas).
+- **Sin retratar a personas reales**: solo iconos de oficio genéricos; el nombre, si aparece, es texto literal.
+- **Doble aprobación** (guion y vídeo final) en `review_all`; `UNKNOWN` en publicación nunca se reintenta a ciegas.
