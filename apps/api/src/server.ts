@@ -3,7 +3,7 @@ import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { IncomingArticle, ReviewDecision } from "@cms/contracts";
-import { decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requeueFailedPublication, withTx } from "@cms/database";
+import { decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requestReconcile, requeueFailedPublication, withTx } from "@cms/database";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -77,6 +77,13 @@ export function buildServer(config: Config, pool: Pool) {
   app.post<{ Params: { id: string } }>("/v1/publications/:id/retry", async (req, reply) => {
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     return (await requeueFailedPublication(pool, req.params.id)) ? { status: "PENDING" } : reply.code(409).send({ error: "only_failed_can_retry" });
+  });
+
+  // Reconciliación automática de UNKNOWN con la pista guardada (el worker consulta a la plataforma).
+  app.post<{ Params: { id: string } }>("/v1/publications/:id/reconcile", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const r = await requestReconcile(pool, req.params.id);
+    return r === "queued" ? reply.code(202).send({ status: "queued" }) : reply.code(409).send({ error: r });
   });
 
   // Reconciliación manual de UNKNOWN: el operador comprueba en la red social y resuelve.

@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
-import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, migrate, receiveArticle } from "@cms/database";
+import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, migrate, receiveArticle, requestReconcile } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
-import { encrypt, generateKey, parseKey } from "@cms/secrets";
+import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { editorialHandler, publishHandler, renderHandler, type Deps } from "../src/handlers.js";
 
 const DB = process.env.TEST_DATABASE_URL;
@@ -201,6 +201,55 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g5" })).id;
     await expect(editorialHandler(d2, { articleId: a })).rejects.toThrow(/verificable/);
     expect((await status(a)).status).toBe("FAILED");
+  });
+  const jobOf = async (a: string) => (await pool.query("SELECT j.id, j.status, j.remote_hint, j.last_error FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows[0];
+  it("UNKNOWN guarda la pista; reconcile lo resuelve a PUBLISHED o FAILED y nunca republica", async () => {
+    let reconciled: PublishResult = { status: "UNKNOWN", error: "aún no" };
+    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => { publishCalls++; return { status: "UNKNOWN", error: "timeout", hint: "sesion|123" } as PublishResult; },
+      reconcile: async (h: string) => { expect(h).toBe("sesion|123"); return reconciled; } };
+    const d2: Deps = { ...deps, publisherFor: () => pub };
+    const a = await toPublish("g-reconcile", d2);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
+    const j = await jobOf(a);
+    expect(j).toMatchObject({ status: "UNKNOWN", remote_hint: "sesion|123" });
+    expect(await requestReconcile(pool, j.id)).toBe("queued");
+    const before = publishCalls;
+    await drain("publish", (_d, p) => publishHandler(d2, p));
+    expect((await jobOf(a)).status).toBe("UNKNOWN"); // sigue sin saberse
+    reconciled = { status: "PUBLISHED", remoteId: "yt:99", remoteUrl: "https://y/99" };
+    await requestReconcile(pool, j.id); await drain("publish", (_d, p) => publishHandler(d2, p));
+    expect((await jobOf(a)).status).toBe("PUBLISHED");
+    expect((await pool.query("SELECT remote_id FROM publications WHERE job_id=$1", [j.id])).rows).toEqual([{ remote_id: "yt:99" }]);
+    expect(await requestReconcile(pool, j.id)).toBe("not_unknown");
+    expect(publishCalls).toBe(before);
+    // FAILED: se puede afirmar que no se publicó
+    reconciled = { status: "FAILED", error: "sesión caducada" };
+    const b = await toPublish("g-reconcile2", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const jb = await jobOf(b); await requestReconcile(pool, jb.id); await drain("publish", (_d, p) => publishHandler(d2, p));
+    expect((await jobOf(b)).status).toBe("FAILED");
+  });
+  it("una plataforma que exige URL pública falla de forma limpia si no hay almacén, y sube/borra si lo hay", async () => {
+    const seen: (string | undefined)[] = [];
+    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), needsPublicUrl: true, publish: async (i: { publicUrl?: string }) => { seen.push(i.publicUrl); return { status: "PUBLISHED", remoteId: "ig:1" } as PublishResult; } };
+    const noStore: Deps = { ...deps, publisherFor: () => pub };
+    const a = await toPublish("g-pub1", noStore); await drain("publish", (_d, p) => publishHandler(noStore, p));
+    expect(await jobOf(a)).toMatchObject({ status: "FAILED" });
+    expect((await jobOf(a)).last_error).toMatch(/S3_/);
+    expect(seen).toEqual([]);
+    let removed = 0;
+    const withStore: Deps = { ...noStore, uploadPublic: async (_f, k) => ({ url: `https://s.example/${k}?sig`, remove: async () => { removed++; } }) };
+    const b = await toPublish("g-pub2", withStore); await drain("publish", (_d, p) => publishHandler(withStore, p));
+    expect((await jobOf(b)).status).toBe("PUBLISHED");
+    expect(seen[0]).toMatch(/^https:\/\/s\.example\/cms\/.+\.mp4\?sig$/);
+    expect(removed).toBe(1);
+  });
+  it("los tokens rotados se guardan cifrados en la cuenta", async () => {
+    const d2: Deps = { ...deps, publisherFor: (_p, _c, _k, onRotate) => ({ ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => { await onRotate!({ refreshToken: "NUEVO_REFRESH" }); return { status: "PUBLISHED", remoteId: "x:1" } as PublishResult; } }) };
+    await toPublish("g-rot", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const row = (await pool.query("SELECT credentials_encrypted FROM social_accounts WHERE label='t'")).rows[0];
+    expect(JSON.parse(decrypt(parseKey(key), row.credentials_encrypted))).toMatchObject({ botToken: "x", refreshToken: "NUEVO_REFRESH" });
+    expect(row.credentials_encrypted.toString("utf8")).not.toContain("NUEVO_REFRESH");
+    expect(JSON.stringify((await pool.query("SELECT detail FROM audit_logs WHERE action='account.credentials_rotated'")).rows)).not.toContain("NUEVO_REFRESH");
   });
   it("las credenciales nunca aparecen en los logs", () => { expect(JSON.stringify(logs)).not.toContain('"botToken"'); });
 });

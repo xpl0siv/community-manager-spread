@@ -1,0 +1,4 @@
+{ "name": "@cms/publishers", "version": "0.0.1", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@cms/contracts": "*", "@cms/publisher-core": "*", "@cms/publisher-telegram": "*", "@cms/publisher-youtube": "*",
+    "@cms/publisher-facebook": "*", "@cms/publisher-instagram": "*", "@cms/publisher-tiktok": "*", "@cms/publisher-linkedin": "*", "@cms/publisher-x": "*" } }

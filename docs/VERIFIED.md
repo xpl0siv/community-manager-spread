@@ -223,6 +223,78 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la verificación, la normalización y el respaldo están probados; **la calidad de las escenas que elegirá un modelo real NO se ha medido**
 - status: NOT_RUN
 
+### V-050 Publicación real en YouTube
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de YouTube está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-051 Publicación real en Facebook
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de Facebook está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-052 Publicación real en Instagram
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de Instagram está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-053 Publicación real en TikTok
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de TikTok está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-054 Publicación real en LinkedIn
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de LinkedIn está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-055 Publicación real en X
+- requirement: que el adaptador publique de verdad en la plataforma
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox (API simulada con `fakeFetch`)
+- execution: tests de contrato con respuestas simuladas (formas de petición, clasificación FAILED/UNKNOWN, redacción de secretos, rotación de tokens)
+- expected: —
+- observed: el comportamiento ante las respuestas que documentamos de X está probado; **ninguna llamada real se ha hecho** (sin credenciales ni red hacia la API) y las versiones/endpoints pueden haber cambiado
+- status: NOT_RUN
+
+### V-056 Firma S3/R2 (SigV4)
+- requirement: subir el vídeo a un almacén S3/R2 con URL prefirmada para Instagram
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox
+- execution: `npx vitest run packages/storage` contra el vector oficial de AWS (GET /test.txt, 86400 s)
+- expected: firma `aeeed9bb…d404`
+- observed: coincide; la subida contra un bucket real no se ha probado
+- status: PASS
+
+### V-057 Reconciliación y rotación de credenciales
+- requirement: UNKNOWN con pista se resuelve sin republicar; los tokens rotados se guardan cifrados
+- commit: 7c77d2c + cambios de esta sesión
+- environment: sandbox con PostgreSQL 16 y Redis reales
+- execution: `apps/workers/test/e2e.test.ts` (reconcile → PUBLISHED / FAILED / sigue UNKNOWN; sin almacén → FAILED limpio; borrado del vídeo temporal; token rotado cifrado y ausente del audit)
+- expected: ninguna republicación
+- observed: 19/19 en verde
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -5,7 +5,8 @@ import { fetchIllustrations } from "@cms/media-search";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
-import { TelegramPublisher } from "@cms/publisher-telegram";
+import { createPublisher } from "@cms/publishers";
+import { uploadForPublicUrl } from "@cms/storage";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
@@ -25,10 +26,11 @@ const q = createQueues(connection);
 const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, lint: lintProject,
-  publisherFor(platform, cfg, creds) {
-    if (platform === "telegram") return new TelegramPublisher({ botToken: creds.botToken ?? "", chatId: String(cfg.chatId ?? "") });
-    return undefined;
-  }
+  publisherFor: (platform, cfg, creds, onRotate) => createPublisher(platform, cfg, creds, onRotate),
+  uploadPublic: config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
+    ? (file, key) => uploadForPublicUrl({ endpoint: config.S3_ENDPOINT, region: config.S3_REGION, bucket: config.S3_BUCKET, accessKeyId: config.S3_ACCESS_KEY_ID,
+        secretAccessKey: config.S3_SECRET_ACCESS_KEY, virtualHost: config.S3_VIRTUAL_HOST }, file, key)
+    : undefined
 };
 
 function start<T>(name: "editorial" | "render" | "publish", concurrency: number, handler: (d: Deps, data: T) => Promise<void>, lockDuration = 60_000) {

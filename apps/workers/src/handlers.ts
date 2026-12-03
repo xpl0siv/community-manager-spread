@@ -8,11 +8,11 @@ import type { Config } from "@cms/config";
 import { EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
   claimArticle, claimPublication, completePublication, getArticle, getRenderInput, loadPublicationJob,
-  saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, type VisualRecord
+  saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, updateAccountCredentials, type VisualRecord
 } from "@cms/database";
 import type { Publisher } from "@cms/publisher-core";
 import { buildProject, normalizeImage, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
-import { decrypt } from "@cms/secrets";
+import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
 
@@ -21,7 +21,9 @@ export interface Logger { info(o: object, m?: string): void; warn(o: object, m?:
 export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
   analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
-  publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>): Publisher | undefined;
+  publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>, onRotate?: (patch: Record<string, string>) => Promise<void>): Publisher | undefined;
+  /** Sube el vídeo y devuelve una URL pública temporal (solo si hay S3/R2 configurado). */
+  uploadPublic?(file: string, key: string): Promise<{ url: string; remove: () => Promise<void> }>;
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -133,11 +135,12 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
   }
 }
 
-export async function publishHandler(d: Deps, data: { jobId: string }): Promise<void> {
+export async function publishHandler(d: Deps, data: { jobId: string; reconcile?: boolean }): Promise<void> {
   const id = assertUuid(data.jobId);
   const job = await loadPublicationJob(d.pool, id);
   if (!job) { d.log.warn({ id }, "publish: trabajo inexistente"); return; }
   const ctx = { jobId: id, correlationId: job.correlation_id, platform: job.platform };
+  if (data.reconcile) { await reconcileHandler(d, job, ctx); return; }
   if (job.status === "PUBLISHED" || job.status === "CANCELLED" || job.status === "FAILED") return;
   if (job.status === "PROCESSING") {
     // Redelivery tras caída: pudo publicarse. Nunca reintentar a ciegas.
@@ -145,19 +148,51 @@ export async function publishHandler(d: Deps, data: { jobId: string }): Promise<
     d.log.warn(ctx, "publish: estado desconocido, requiere reconciliación manual");
     return;
   }
-  if (job.status === "UNKNOWN") { d.log.warn(ctx, "publish: UNKNOWN, resolver con POST /v1/publications/:id/resolve"); return; }
+  if (job.status === "UNKNOWN") { d.log.warn(ctx, "publish: UNKNOWN, resolver con POST /v1/publications/:id/reconcile o /resolve"); return; }
   if (!(await claimPublication(d.pool, id))) return;
+  let cleanup: (() => Promise<void>) | undefined;
   try {
-    if (!d.encryptionKey) throw new Error("CREDENTIALS_ENCRYPTION_KEY no configurada");
-    const creds = JSON.parse(decrypt(d.encryptionKey, job.credentials_encrypted)) as Record<string, string>;
-    const publisher = d.publisherFor(job.platform, job.config, creds);
+    const publisher = await buildPublisher(d, job);
     if (!publisher) { await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `Plataforma no implementada: ${job.platform}`); return; }
-    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, sourceUrl: job.source_url, idempotencyKey: job.idempotency_key });
+    let publicUrl: string | undefined;
+    if (publisher.needsPublicUrl) {
+      if (!d.uploadPublic) { await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `${job.platform} exige una URL pública del vídeo: configura S3_ENDPOINT, S3_BUCKET y las claves S3_*`); return; }
+      try { const up = await d.uploadPublic(job.media_path, `cms/${id}.mp4`); publicUrl = up.url; cleanup = up.remove; }
+      catch (e) { await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", msg(e)); return; }
+    }
+    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, sourceUrl: job.source_url, idempotencyKey: job.idempotency_key, publicUrl });
     if (r.status === "PUBLISHED") { await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id); d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado"); }
-    else { await setPublicationStatus(d.pool, id, ["PROCESSING"], r.status, r.error); d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado"); }
+    else { await setPublicationStatus(d.pool, id, ["PROCESSING"], r.status, r.error, r.status === "UNKNOWN" ? r.hint : undefined); d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado"); }
   } catch (e) {
     // Error inesperado tras reclamar el trabajo: el resultado remoto es ambiguo.
     await setPublicationStatus(d.pool, id, ["PROCESSING"], "UNKNOWN", msg(e));
     d.log.error({ ...ctx, error: msg(e) }, "publish: error inesperado, marcado UNKNOWN");
+  } finally {
+    // El vídeo temporal solo se borra si el resultado ya no depende de él (no UNKNOWN: Instagram aún podría estar descargándolo).
+    const after = await loadPublicationJob(d.pool, id).catch(() => undefined);
+    if (cleanup && after && after.status !== "UNKNOWN" && after.status !== "PROCESSING") await cleanup().catch(() => undefined);
   }
+}
+
+async function buildPublisher(d: Deps, job: NonNullable<Awaited<ReturnType<typeof loadPublicationJob>>>): Promise<Publisher | undefined> {
+  if (!d.encryptionKey) throw new Error("CREDENTIALS_ENCRYPTION_KEY no configurada");
+  const key = d.encryptionKey;
+  const creds = JSON.parse(decrypt(key, job.credentials_encrypted)) as Record<string, string>;
+  const onRotate = (patch: Record<string, string>) => updateAccountCredentials(d.pool, job.account_id, (cur) => ({ ...cur, ...patch }), { decrypt: (b) => decrypt(key, b), encrypt: (s) => encrypt(key, s) });
+  return d.publisherFor(job.platform, job.config, creds, onRotate);
+}
+
+/** Resuelve un UNKNOWN consultando a la plataforma con la pista guardada. Solo actúa sobre trabajos UNKNOWN. */
+async function reconcileHandler(d: Deps, job: NonNullable<Awaited<ReturnType<typeof loadPublicationJob>>>, ctx: Record<string, unknown>): Promise<void> {
+  if (job.status !== "UNKNOWN") { d.log.info(ctx, "reconcile: el trabajo no está UNKNOWN"); return; }
+  const publisher = await buildPublisher(d, job);
+  if (!publisher?.reconcile || !job.remote_hint) { d.log.warn(ctx, "reconcile: sin pista o sin soporte; resolver a mano"); return; }
+  const r = await publisher.reconcile(job.remote_hint);
+  if (r.status === "PUBLISHED") await withTxCompleteFromUnknown(d, job.id, r.remoteId, r.remoteUrl, job.correlation_id);
+  else if (r.status === "FAILED") { await setPublicationStatus(d.pool, job.id, ["UNKNOWN"], "FAILED", `Reconciliado: no se publicó (${r.error})`); }
+  else d.log.info({ ...ctx, error: r.error }, "reconcile: sigue sin poder saberse");
+}
+
+async function withTxCompleteFromUnknown(d: Deps, id: string, remoteId: string, remoteUrl: string | undefined, correlationId: string) {
+  if (await setPublicationStatus(d.pool, id, ["UNKNOWN"], "PROCESSING")) await completePublication(d.pool, id, remoteId, remoteUrl, correlationId);
 }

@@ -205,13 +205,13 @@ export interface PublicationJobRow {
   id: string; status: PublicationStatus; attempts: number; idempotency_key: string;
   media_path: string; article_id: string; article_title: string; correlation_id: string;
   platform: Platform; account_id: string; config: Record<string, unknown>; credentials_encrypted: Buffer;
-  description: string; hashtags: string[]; source_url: string;
+  description: string; hashtags: string[]; source_url: string; remote_hint: string | null; account_label: string;
 }
 
 export async function loadPublicationJob(pool: Pool, id: string): Promise<PublicationJobRow | undefined> {
   const r = await pool.query(
     `SELECT j.id, j.status, j.attempts, j.idempotency_key, m.path AS media_path, a.id AS article_id, a.title AS article_title,
-            a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.config, s.credentials_encrypted,
+            a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.label AS account_label, s.config, s.credentials_encrypted, j.remote_hint,
             COALESCE(r.analysis->>'description','') AS description,
             COALESCE(ARRAY(SELECT jsonb_array_elements_text(r.analysis->'hashtags')), '{}') AS hashtags
      FROM publication_jobs j
@@ -229,9 +229,9 @@ export async function claimPublication(pool: Pool, id: string): Promise<boolean>
   return r.rowCount === 1;
 }
 
-export async function setPublicationStatus(pool: Pool, id: string, from: PublicationStatus[], to: PublicationStatus, error?: string): Promise<boolean> {
+export async function setPublicationStatus(pool: Pool, id: string, from: PublicationStatus[], to: PublicationStatus, error?: string, hint?: string): Promise<boolean> {
   const r = await pool.query(
-    "UPDATE publication_jobs SET status=$3, last_error=$4, updated_at=now() WHERE id=$1 AND status = ANY($2)", [id, from, to, error ?? null]);
+    "UPDATE publication_jobs SET status=$3, last_error=$4, remote_hint=COALESCE($5, remote_hint), updated_at=now() WHERE id=$1 AND status = ANY($2)", [id, from, to, error ?? null, hint ?? null]);
   return r.rowCount === 1;
 }
 
@@ -245,6 +245,18 @@ export async function completePublication(pool: Pool, id: string, remoteId: stri
   });
 }
 
+/** Pide reconciliar un UNKNOWN con su pista guardada (la comprobación la hace el worker). */
+export async function requestReconcile(pool: Pool, id: string): Promise<"queued" | "not_unknown" | "no_hint"> {
+  return withTx(pool, async (c) => {
+    const r = await c.query<{ remote_hint: string | null }>("SELECT remote_hint FROM publication_jobs WHERE id=$1 AND status='UNKNOWN' FOR UPDATE", [id]);
+    if (!r.rows[0]) return "not_unknown";
+    if (!r.rows[0].remote_hint) return "no_hint";
+    await enqueue(c, "publish", { jobId: id, reconcile: true });
+    await audit(c, "operator", "publication.reconcile_requested", id);
+    return "queued";
+  });
+}
+
 /** Reintento manual de un trabajo FAILED (nunca de UNKNOWN). */
 export async function requeueFailedPublication(pool: Pool, id: string): Promise<boolean> {
   return withTx(pool, async (c) => {
@@ -252,6 +264,30 @@ export async function requeueFailedPublication(pool: Pool, id: string): Promise<
     if (r.rowCount !== 1) return false;
     await enqueue(c, "publish", { jobId: id });
     return true;
+  });
+}
+
+/** Guarda credenciales rotadas (p. ej. un refresh token de un solo uso). Fusiona con las existentes. */
+export async function updateAccountCredentials(pool: Pool, accountId: string, merge: (current: Record<string, string>) => Record<string, string>, crypt: { decrypt(b: Buffer): string; encrypt(s: string): Buffer }): Promise<void> {
+  await withTx(pool, async (c) => {
+    const r = await c.query<{ credentials_encrypted: Buffer }>("SELECT credentials_encrypted FROM social_accounts WHERE id=$1 FOR UPDATE", [accountId]);
+    if (!r.rows[0]) return;
+    const next = merge(JSON.parse(crypt.decrypt(r.rows[0].credentials_encrypted)) as Record<string, string>);
+    await c.query("UPDATE social_accounts SET credentials_encrypted=$2 WHERE id=$1", [accountId, crypt.encrypt(JSON.stringify(next))]);
+    await audit(c, "worker", "account.credentials_rotated", accountId, undefined, { keys: Object.keys(next) });
+  });
+}
+
+export async function getAccountSecrets(pool: Pool, id: string) {
+  return (await pool.query<{ id: string; platform: Platform; label: string; config: Record<string, unknown>; credentials_encrypted: Buffer }>(
+    "SELECT id, platform, label, config, credentials_encrypted FROM social_accounts WHERE id=$1", [id])).rows[0];
+}
+
+export async function setAccountEnabled(pool: Pool, id: string, enabled: boolean): Promise<boolean> {
+  return withTx(pool, async (c) => {
+    const r = await c.query("UPDATE social_accounts SET enabled=$2 WHERE id=$1", [id, enabled]);
+    if (r.rowCount === 1) await audit(c, "operator", enabled ? "account.enabled" : "account.disabled", id);
+    return r.rowCount === 1;
   });
 }
 

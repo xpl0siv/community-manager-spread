@@ -34,7 +34,14 @@ const Schema = z.object({
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),
-  CREDENTIALS_ENCRYPTION_KEY: z.string().default("")
+  CREDENTIALS_ENCRYPTION_KEY: z.string().default(""),
+  /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
+  S3_ENDPOINT: z.string().default(""),
+  S3_REGION: z.string().default("auto"),
+  S3_BUCKET: z.string().default(""),
+  S3_ACCESS_KEY_ID: z.string().default(""),
+  S3_SECRET_ACCESS_KEY: z.string().default(""),
+  S3_VIRTUAL_HOST: z.enum(["true", "false"]).default("false").transform((v) => v === "true")
 }).transform((c) => ({
   ...c,
   // Los .env vacíos (p. ej. FFMPEG_PATH=) deben caer en el valor por defecto.
