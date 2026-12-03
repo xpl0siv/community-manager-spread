@@ -2,6 +2,7 @@
   "name": "community-manager-spread",
   "version": "0.0.1",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "description": "Local AI Media Distribution Engine",
   "engines": { "node": ">=22" },

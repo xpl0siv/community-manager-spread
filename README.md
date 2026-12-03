@@ -19,3 +19,10 @@ API_KEY=<32+ chars> DATABASE_URL=... REDIS_URL=... DATA_ROOT=... npm run start:a
 - Diagnóstico: `.\scripts\doctor.ps1`
 - Modo editorial inicial: `review_all`. Sin fallback silencioso a IA en la nube.
 - Protocolo de trabajo: [docs/WORKING_PROTOCOL.md](docs/WORKING_PROTOCOL.md)
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE). Puedes usarlo localmente, modificarlo, evolucionarlo y
+hacer forks, siempre que **cites el origen** (conserva `NOTICE`/`Required Notice` y enlaza a
+<https://github.com/xpl0siv/community-manager-spread>) y **no lo comercialices**.
+Nota: no es una licencia "open source" según la OSI, sino *source-available* no comercial.
