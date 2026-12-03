@@ -1,0 +1,1 @@
+{ "id": "news", "version": "0.1.0", "variants": { "news-vertical": [1080, 1920], "news-horizontal": [1920, 1080] } }
