@@ -23,6 +23,9 @@ export type IncomingArticle = z.infer<typeof IncomingArticle>;
 
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
+  title: z.string().min(1).max(100),
+  description: z.string().max(2000),
+  hashtags: z.array(z.string().max(40)).max(10).default([]),
   topic: z.string(), language: z.string(),
   relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
   facts: z.array(z.object({
@@ -35,3 +38,14 @@ export const EditorialAnalysis = z.object({
   needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([])
 }).strict();
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
+
+export const ArticleStatus = z.enum([
+  "RECEIVED", "ANALYZING", "AWAITING_REVIEW", "APPROVED", "REJECTED", "RENDERING", "RENDERED", "FAILED"
+]);
+export type ArticleStatus = z.infer<typeof ArticleStatus>;
+
+export const ReviewDecision = z.object({
+  decision: z.enum(["approve", "reject"]),
+  decidedBy: z.string().min(1).max(100)
+}).strict();
+export type ReviewDecision = z.infer<typeof ReviewDecision>;

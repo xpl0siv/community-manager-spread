@@ -1,0 +1,45 @@
+import { z } from "zod";
+import { EditorialMode } from "@cms/contracts";
+
+const Schema = z.object({
+  APP_ENV: z.enum(["development", "production", "test"]).default("production"),
+  API_HOST: z.string().default("127.0.0.1"),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(3100),
+  API_KEY: z.string().min(32, "API_KEY debe tener al menos 32 caracteres"),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  DATA_ROOT: z.string().min(1),
+  OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
+  OLLAMA_MODEL: z.string().default(""),
+  /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
+  ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  TTS_PROVIDER: z.literal("edge").default("edge"),
+  TTS_COMMAND: z.string().default("edge-tts"),
+  TTS_VOICE: z.string().default(""),
+  /** "local" usa la versión fijada de HyperFrames instalada en node_modules. */
+  HYPERFRAMES_CLI: z.string().default("local"),
+  FFMPEG_PATH: z.string().default("ffmpeg"),
+  FFPROBE_PATH: z.string().default("ffprobe"),
+  RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  EDITORIAL_MODE: EditorialMode.default("review_all"),
+  STORAGE_PROVIDER: z.literal("local").default("local"),
+  CREDENTIALS_ENCRYPTION_KEY: z.string().default("")
+}).transform((c) => ({
+  ...c,
+  // Los .env vacíos (p. ej. FFMPEG_PATH=) deben caer en el valor por defecto.
+  FFMPEG_PATH: c.FFMPEG_PATH || "ffmpeg",
+  FFPROBE_PATH: c.FFPROBE_PATH || "ffprobe"
+}));
+export type Config = z.infer<typeof Schema>;
+
+/** Trata las cadenas vacías como "no definido" para que apliquen los valores por defecto. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const clean: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && v !== "") clean[k] = v;
+  const r = Schema.safeParse(clean);
+  if (!r.success) {
+    const msg = r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Configuración inválida: ${msg}`);
+  }
+  return r.data;
+}
