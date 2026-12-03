@@ -1,23 +1,32 @@
 # Estado del proyecto y plan
 
-> Documento vivo. Última actualización: sesión nocturna del 3-4 dic. Lo verificado está en [VERIFIED.md](VERIFIED.md).
+> Documento vivo. Última actualización: sesión nocturna del 3-4 dic. Lo verificado (y lo **no** ejecutado) está en [VERIFIED.md](VERIFIED.md).
 
 ## Fases
 
 | Fase | Estado | Notas |
 |---|---|---|
 | 1 Core (API, PostgreSQL, outbox, BullMQ, config, doctor) | ✅ hecha y probada | |
-| 2 Pipeline editorial (Ollama, hechos verificados, guion, aprobación) | ✅ hecha | calidad con el modelo real: sin medir |
-| 3 Producción multimedia (Edge TTS, HyperFrames, escenas dirigidas, FFprobe) | ✅ hecha | tiempos por palabra de Edge TTS real y fotos de Openverse: sin probar |
-| 4 Distribución | 🟡 en curso esta noche | Telegram probado con API simulada; resto, ver abajo |
-| 5 Instalador | 🟡 en curso esta noche | |
-| 6 Producto (panel, calendario, métricas, cuentas, historial) | 🟡 en curso esta noche | |
+| 2 Pipeline editorial (Ollama, hechos verificados, guion, aprobación) | ✅ hecha | calidad con el modelo real: sin medir (`ai:test`) |
+| 3 Producción multimedia (Edge TTS, HyperFrames, escenas dirigidas, FFprobe) | ✅ hecha | tiempos por palabra de Edge TTS real y fotos de Openverse: sin probar (`tts:test`, `images:test`) |
+| 4 Distribución (Telegram, YouTube, Facebook, Instagram, TikTok, LinkedIn, X) | 🟡 implementada, **sin probar en real** | tests de contrato con API simulada; ver [PLATFORMS.md](PLATFORMS.md) |
+| 5 Instalador (`install/update/uninstall.ps1`) | 🟡 implementada, **sin ejecutar en Windows** | probada solo en `-DryRun` con PowerShell 7 en Linux |
+| 6 Producto: panel `/admin` (revisión, publicaciones, calendario de actividad, estadísticas, cuentas, auditoría) | 🟢 hecha | falta: programación a futuro (el calendario muestra actividad pasada), alta de cuentas desde el panel (se hace por CLI), OAuth guiado |
 
-## Plan de la noche (orden)
+## Qué hacer mañana (en tu equipo Windows), en orden
 
-1. Distribución: infraestructura común (OAuth, reconciliación con pista), YouTube, Facebook, Instagram (+ subida S3/R2),
-   TikTok, LinkedIn, X. Todas **sin probar contra las APIs reales** (no hay credenciales ni red hacia ellas); cuentas
-   deshabilitadas por defecto y comando de verificación de solo lectura.
-2. Panel de administración local (`/admin`): revisión de guiones y vídeos, publicaciones, cuentas, métricas, auditoría.
-3. Instalador de Windows (`install.ps1`, `update.ps1`, `uninstall.ps1`) y comandos de prueba (`ai:test`, `tts:test`, `render:test`).
-4. Revisión de seguridad independiente de todo lo nuevo y correcciones.
+1. `git pull` y `npm install`.
+2. `npm run cms -- render:test` (aísla HyperFrames/FFmpeg/Chrome) → `tts:test` (Edge TTS real y tiempos por palabra) →
+   `ai:test` (tu modelo de Ollama: ¿elige bien escenas y dirección?) → `images:test "city street"` (Openverse).
+3. `.\scripts\dev.ps1` y el flujo completo con la demo. Abre `http://127.0.0.1:3100/admin` (la clave es tu `API_KEY`).
+4. Redes: empieza por **una** cuenta de prueba (ver PLATFORMS.md), `accounts:verify`, y publica en privado.
+   Las respuestas reales pueden diferir de lo simulado: eso es lo que hay que descubrir.
+5. `install.ps1 -DryRun` antes de usar el instalador de verdad; no lo hemos ejecutado nunca en Windows.
+6. En GitHub: cambia la rama por defecto a `main` (Settings → Branches).
+
+## Límites conocidos y siguientes pasos (no abordados)
+
+- Programación a futuro de publicaciones (cola con fecha) y formatos «resumen diario» / «explicativo».
+- Mapas (p. ej. España) y detección semántica de duplicados.
+- OAuth guiado desde el panel (hoy los tokens se obtienen fuera y se pegan con `accounts:add`).
+- Las APIs de TikTok, Instagram y YouTube exigen auditoría/permisos antes de publicar en público; mientras tanto solo privado.
