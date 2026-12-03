@@ -1,2 +1,17 @@
-{ "name": "@cms/cli", "version": "0.0.1", "private": true, "type": "module",
-  "dependencies": { "@cms/config": "*", "@cms/contracts": "*", "@cms/database": "*", "@cms/renderer": "*", "@cms/secrets": "*", "@cms/storage": "*", "@cms/ai": "*" } }
+{
+  "name": "@cms/cli",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cms/config": "*",
+    "@cms/contracts": "*",
+    "@cms/database": "*",
+    "@cms/renderer": "*",
+    "@cms/secrets": "*",
+    "@cms/storage": "*",
+    "@cms/ai": "*",
+    "@cms/publisher-telegram": "*",
+    "ioredis": "^5.4.0"
+  }
+}
