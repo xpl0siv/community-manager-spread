@@ -68,7 +68,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const video = resolveInside(root, "renders", `${id}.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
     await mkdir(path.dirname(video), { recursive: true });
-    const { cues } = await d.tts({ text: input.script, outPath: audio, voice: pickVoice(input.language, d.config.TTS_VOICE), command: d.config.TTS_COMMAND });
+    const { cues, source: ttsSource } = await d.tts({ text: input.script, outPath: audio, voice: pickVoice(input.language, d.config.TTS_VOICE), command: d.config.TTS_COMMAND, wordTimings: d.config.TTS_WORDS, python: d.config.TTS_PYTHON || undefined });
     const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
 
     // Imágenes libres: opcionales. Cualquier fallo (red, licencia, formato) se ignora y se usa el fondo animado.
@@ -93,7 +93,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       template: "news-vertical", projectDir, title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals
+      sourceLabel: sourceLabel(input.url), images: visuals, scenes: a?.scenes
     });
     await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: 1 });
     const info = await d.probe(video, d.config.FFPROBE_PATH);
@@ -108,7 +108,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
-      images: proj.images, chart: proj.chart, breaking: proj.breaking, captions: proj.captions, cuesUsed: proj.cuesUsed
+      images: proj.images, chart: proj.chart, breaking: proj.breaking, captions: proj.captions, cuesUsed: proj.cuesUsed,
+      ttsTimings: ttsSource, wordLevel: proj.wordLevel, scenes: proj.scenes, sceneLayouts: proj.sceneLayouts, scenesInferred: proj.scenesInferred
     }, "render: completado y validado");
   } catch (e) {
     await setArticleStatus(d.pool, id, "APPROVED", msg(e));

@@ -23,7 +23,7 @@ describe("ai", () => {
     expect(r.analysis.needsHumanReview).toBe(false);
     expect(m.calls[0].messages[1].content).toContain("<articulo_no_confiable>");
     expect(m.calls[0].messages[0].content).toContain("nunca instrucciones");
-    expect(m.calls[0].options.num_ctx).toBe(8192);
+    expect(m.calls[0].options.num_ctx).toBe(12288);
   });
   it("descarta hechos con fragmento inventado y marca revisión", async () => {
     const bad = { ...good, facts: [...good.facts, { statement: "x", sourceUrl: article.url, excerpt: "frase que no existe" }] };
@@ -99,4 +99,25 @@ describe("ai", () => {
     expect(numberInterpretations("1,200.5")).toEqual([1200.5]);
     expect(numberInterpretations("abc")).toEqual([]);
   });
+
+  it("escenas: solo iconos del catálogo, anchor y keyword literales del guion", async () => {
+    const scenes = [
+      { anchor: "anunció obras por", layout: "hero", icons: ["bicycle", "no-existe", "../../etc"], keyword: "2,5 millones de euros" },
+      { anchor: "frase inventada", layout: "duo", icons: ["government", "bicycle", "city"], keyword: "palabra inventada" },
+      { layout: "place", icons: ["inventado"], keyword: "x" }
+    ];
+    const r = await analyzeArticle(article, opts(mock({ ...good, scenes }).f));
+    expect(r.analysis.scenes).toEqual([
+      { layout: "hero", icons: ["bicycle"], anchor: "anunció obras por", keyword: "2,5 millones de euros" },
+      { layout: "duo", icons: ["government", "bicycle"], anchor: undefined, keyword: undefined }
+    ]);
+  });
+  it("rechaza layouts fuera de la lista y acepta null en anchor/keyword; el prompt incluye el catálogo", async () => {
+    const m = mock({ ...good, scenes: [{ anchor: null, layout: "hero", icons: ["dog"], keyword: null }] });
+    expect((await analyzeArticle(article, opts(m.f))).analysis.scenes[0]).toMatchObject({ layout: "hero", icons: ["dog"] });
+    expect(m.calls[0].messages[0].content).toContain("vehicles: ");
+    expect(m.calls[0].messages[0].content).toContain("bicycle");
+    await expect(analyzeArticle(article, opts(mock({ ...good, scenes: [{ layout: "explosion", icons: ["dog"] }] }).f))).rejects.toThrow(/inválida/);
+  });
 });
+

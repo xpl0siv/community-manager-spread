@@ -1,7 +1,7 @@
 # Plantillas de vídeo
 
 La composición se genera por código en `packages/renderer/src/compose.ts` (HyperFrames + GSAP, sin CDN)
-y se adapta al contenido de cada noticia. Versión actual: **0.2.0** (se guarda en `scripts.template_version`).
+y se adapta al contenido de cada noticia. Versión actual: **0.3.0** (se guarda en `scripts.template_version`).
 
 ## Qué se muestra y de dónde sale cada cosa
 
@@ -13,12 +13,37 @@ y se adapta al contenido de cada noticia. Versión actual: **0.2.0** (se guarda 
 | **Gráfico de barras** | ≥ 2 datos con la misma unidad | `dataPoints`: cada dato exige un fragmento literal de la fuente que contenga esa cifra. Los no verificables se descartan. |
 | **Cifra destacada** | 1 dato | ídem |
 | Momento del gráfico | cuando se pronuncia la cifra en la locución | posición de la cifra en el guion + tiempos reales de Edge TTS |
+| **Escenas ilustradas** (3-6 por vídeo) | siempre | La IA elige iconos del catálogo cerrado; si no lo hace bien, se infieren del guion por palabras clave. Ver abajo. |
 | Fotos con movimiento (zoom/desplazamiento) | si hay imágenes | Openverse, solo licencias de `IMAGE_LICENSES` |
 | Fondo animado | si no hay imágenes | generado por código, color según categoría |
-| Subtítulos | siempre | anclados a los tiempos reales de Edge TTS (SRT); sin ellos, reparto por longitud |
+| Subtítulos con **palabra activa** | siempre | la palabra que se pronuncia se tiñe sutilmente; las dichas quedan blancas y las pendientes atenuadas. Tiempos por palabra de Edge TTS (biblioteca Python); si no hay, por frase (SRT) y la palabra se interpola |
 | Pie: **Fuente** + crédito de imagen | siempre | hostname de la noticia; autor y licencia de cada foto |
 
 **Nunca se calculan ni se inventan cifras.** Si el artículo no trae datos comparables, no hay gráfico.
+
+## Escenas que recrean la noticia
+
+La IA identifica qué protagoniza la noticia (un objeto, un animal, un oficio, un lugar) y propone una secuencia de escenas
+animadas con iconos de un **catálogo cerrado de 217 ilustraciones** (`packages/icons`, Noto Emoji de Google, Apache-2.0):
+
+| Layout | Animación | Ejemplo |
+|---|---|---|
+| `hero` | el protagonista aparece con rebote y flota | un perro, un edificio |
+| `travel` | un vehículo/animal/persona cruza la escena sobre una carretera en movimiento (de frente, como un tren o un oso, «se acerca») | un autobús → la ciudad |
+| `duo` | dos elementos que se relacionan, unidos por puntos | gobierno + edificio |
+| `crowd` | varias personas o animales aparecen en cascada | vecinos, manifestantes |
+| `rise` / `fall` | el elemento y una flecha verde/roja que se dibuja | precios, ventas |
+| `place` | un pin cae sobre una cuadrícula con ondas y el nombre del lugar | «Valencia» |
+
+- Cada escena empieza **cuando se pronuncia su frase ancla** (3-6 palabras literales del guion) y dura hasta la siguiente.
+- La palabra destacada de cada escena (`keyword`) debe figurar **literalmente** en el guion.
+- Si hay un gráfico de datos, las escenas se reducen y suben mientras el gráfico ocupa la parte inferior.
+- **La IA no puede elegir archivos ni rutas**: solo claves del catálogo; las desconocidas se descartan. Si quedan menos de 2 escenas
+  válidas, se infieren del guion (`inferScenes`).
+- **Nunca se retrata a personas reales**: hay iconos de oficio genéricos (alcalde → `official`, policía, médico, juez…). El nombre,
+  si se menciona, aparece solo como texto literal.
+- Son ilustraciones de apoyo, no una reconstrucción de lo ocurrido.
+- El catálogo está en `packages/icons/src/catalog.ts` (alias en español e inglés para el respaldo por palabras clave).
 
 ## Imágenes sin copyright
 

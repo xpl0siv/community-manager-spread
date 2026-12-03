@@ -1,2 +1,14 @@
-{ "name": "@cms/renderer", "version": "0.0.1", "private": true, "type": "module",
-  "exports": { ".": "./src/index.ts" }, "dependencies": { "gsap": "3.12.5", "hyperframes": "0.10.10" } }
+{
+  "name": "@cms/renderer",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "gsap": "3.12.5",
+    "hyperframes": "0.10.10",
+    "@cms/icons": "*"
+  }
+}

@@ -8,3 +8,5 @@ dist/
 *.mp4
 *.mp3
 /secrets/
+__pycache__/
+*.pyc

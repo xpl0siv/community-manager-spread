@@ -12,7 +12,7 @@ const Schema = z.object({
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default(""),
   /** Ventana de contexto pedida a Ollama (por defecto Ollama usa 4096 y truncaría artículos largos). */
-  OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(8192),
+  OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(12288),
   /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
   ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   /** Buscar fotos libres en Openverse (solo se envían palabras clave genéricas, nunca el texto de la noticia). */
@@ -22,6 +22,10 @@ const Schema = z.object({
     .pipe(z.array(z.enum(["cc0", "pdm", "by"]))),
   TTS_PROVIDER: z.literal("edge").default("edge"),
   TTS_COMMAND: z.string().default("edge-tts"),
+  /** Pedir tiempos por palabra a Edge TTS (subtítulos con palabra activa). Necesita Python con edge_tts; si no, se usan los de frase. */
+  TTS_WORDS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** Intérprete de Python con edge_tts (vacío = autodetectar: py -3 / python / python3). */
+  TTS_PYTHON: z.string().default(""),
   TTS_VOICE: z.string().default(""),
   /** "local" usa la versión fijada de HyperFrames instalada en node_modules. */
   HYPERFRAMES_CLI: z.string().default("local"),

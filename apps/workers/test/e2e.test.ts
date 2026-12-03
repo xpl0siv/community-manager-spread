@@ -20,7 +20,7 @@ const ffmpeg = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", 
 
 const ARTICLE = { sourceId: "rss1", externalId: "g1", url: "https://e.com/n", title: "Carril bici", language: "es",
   content: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre." };
-const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
+const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], scenes: [{ anchor: "El pleno aprobó", layout: "hero", icons: ["bicycle"], keyword: "carril bici" }, { anchor: "Según el concejal", layout: "duo", icons: ["government", "calendar"] }], title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
   facts: [{ statement: "Carril", sourceUrl: ARTICLE.url, excerpt: "carril bici de 4,5 kilómetros" }], summary: "s",
   script: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre.", needsHumanReview: false, reviewReasons: [] };
 
@@ -47,7 +47,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     deps = {
       pool, config, log, encryptionKey: parseKey(key),
       analyze: (a, o) => analyzeArticle(a, { ...o, fetch: (async () => new Response(JSON.stringify({ message: { content: JSON.stringify(ANALYSIS) } }))) as typeof fetch }),
-      tts: async ({ outPath }) => { ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath); return { cues: [{ start: 0.1, end: 1.6, text: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia." }, { start: 1.9, end: 3, text: "Según el concejal, las obras empezarán en septiembre." }] }; },
+      tts: async ({ outPath }) => { ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath); return { cues: [{ start: 0.1, end: 1.6, text: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia." }, { start: 1.9, end: 3, text: "Según el concejal, las obras empezarán en septiembre." }], source: "sentences" as const }; },
       fetchImages: async (queries) => { imageQueries.push(...queries); return [{ query: queries[0]!, data: jpeg(), contentType: "image/jpeg", candidate: { url: "https://img.example/a.jpg", license: "cc0", creator: "Ana", provider: "flickr", landingUrl: "https://flickr.example/a" } }]; },
       render: REAL_RENDER ? renderProject : async ({ output }) => {
         ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
@@ -100,9 +100,13 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(await drain("publish", publishHandler)).toBe(0);
     expect(publishCalls).toBe(0);
   });
+  it("el render usa las escenas verificadas y el log lo refleja", () => {
+    const l = logs.find((x: any) => Array.isArray(x.sceneLayouts)) as any;
+    expect(l).toMatchObject({ scenes: 2, sceneLayouts: ["hero", "duo"], scenesInferred: false, ttsTimings: "sentences" });
+  });
   it("registra plantilla, créditos de las imágenes y usa las consultas verificadas de la IA", async () => {
     expect(imageQueries).toEqual(["bicycle lane"]);
-    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.2.0" });
+    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.3.0" });
     expect((await pool.query("SELECT license, creator, source_url FROM article_visuals WHERE article_id=$1", [id])).rows).toEqual([{ license: "cc0", creator: "Ana", source_url: "https://img.example/a.jpg" }]);
   });
   it("aprobar el vídeo encola la publicación; el vídeo pendiente aparece en la lista", async () => {

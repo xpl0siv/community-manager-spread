@@ -1,18 +1,21 @@
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { iconPath, inferScenes, isIconKey, SCENE_LAYOUTS, type SceneSpec } from "@cms/icons";
+import { buildScenes, type PlannedScene } from "./scenes.js";
 import { alignCaptions, type Cue } from "./speech.js";
+import { esc } from "./util.js";
 
 const require = createRequire(import.meta.url);
 
-export const TEMPLATE_VERSION = "0.2.0";
+export const TEMPLATE_VERSION = "0.3.0";
 export const TEMPLATE_VARIANTS = {
   "news-vertical": { width: 1080, height: 1920 },
   "news-horizontal": { width: 1920, height: 1080 }
 } as const;
 export type TemplateId = keyof typeof TEMPLATE_VARIANTS;
 
-export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+export { esc };
 
 type Cat = "economy" | "politics" | "society" | "local" | "sports" | "technology" | "world" | "culture" | "science" | "other";
 // Colores fijos (nunca derivados de datos externos).
@@ -45,24 +48,27 @@ export interface BuildProjectInput {
   audioPath: string; audioDurationSec: number; cues?: Cue[];
   category?: Cat; urgency?: number; location?: string;
   dataPoints?: ChartPoint[]; sourceLabel?: string; images?: VisualInput[];
+  /** Escenas ilustradas (claves del catálogo @cms/icons). Si faltan, se infieren del guion. */
+  scenes?: { anchor?: string | null; layout: string; icons: string[]; keyword?: string | null }[];
 }
 
 export interface BuildResult {
   durationSec: number; width: number; height: number;
   captions: number; images: number; chart: "bars" | "stat" | null; breaking: boolean; cuesUsed: boolean;
+  scenes: number; sceneLayouts: string[]; wordLevel: boolean; scenesInferred: boolean;
 }
 
-interface Layout { pad: number; badge: number; title: number; titleTop: number; caption: number; capBottom: number; capWidth: number; chart: { top: number; height: number; left: number; width: number }; footer: number; footerBottom: number; chip: number }
+interface Layout { stage: { top: number; left: number; width: number; height: number }; squeeze: { scale: number; origin: string }; pad: number; badge: number; title: number; titleTop: number; caption: number; capBottom: number; capWidth: number; chart: { top: number; height: number; left: number; width: number }; footer: number; footerBottom: number; chip: number }
 const LAYOUT: Record<TemplateId, Layout> = {
-  "news-vertical": { pad: 72, badge: 38, title: 72, titleTop: 190, caption: 54, capBottom: 250, capWidth: 936, chart: { top: 780, height: 560, left: 72, width: 936 }, footer: 26, footerBottom: 70, chip: 30 },
-  "news-horizontal": { pad: 96, badge: 30, title: 60, titleTop: 196, caption: 46, capBottom: 150, capWidth: 1728, chart: { top: 330, height: 420, left: 96, width: 1000 }, footer: 24, footerBottom: 48, chip: 26 }
+  "news-vertical": { stage: { top: 470, left: 72, width: 936, height: 900 }, squeeze: { scale: 0.52, origin: "50% 0%" }, pad: 72, badge: 38, title: 72, titleTop: 190, caption: 54, capBottom: 250, capWidth: 936, chart: { top: 960, height: 520, left: 72, width: 936 }, footer: 26, footerBottom: 70, chip: 30 },
+  "news-horizontal": { stage: { top: 310, left: 96, width: 1728, height: 480 }, squeeze: { scale: 0.46, origin: "100% 50%" }, pad: 96, badge: 30, title: 60, titleTop: 178, caption: 46, capBottom: 150, capWidth: 1728, chart: { top: 330, height: 420, left: 96, width: 880 }, footer: 24, footerBottom: 48, chip: 26 }
 };
 
 const num = (n: number, lang: string) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
 const r3 = (n: number) => +n.toFixed(3);
 
 function chartHtml(points: ChartPoint[], L: Record<string, string>, lang: string, source: string): { html: string; mode: "bars" | "stat"; ids: string[]; pct: number[] } {
-  const pts = points.slice(0, 5);
+  const pts = points.slice(0, 4);
   const comparable = pts.length >= 2 && new Set(pts.map((p) => (p.unit ?? "").toLowerCase())).size === 1;
   const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);
   const foot = source ? `<div class="chart-src">${esc(L.source!)}: ${esc(source)}</div>` : "";
@@ -98,8 +104,15 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
 
   // ---- subtítulos anclados al audio ----
   const { chunks, timeline } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, i.template === "news-vertical" ? 70 : 110);
-  const captions = chunks.map((c, n) => `    <div id="cap${n}" class="caption clip" data-start="${c.start}" data-duration="${c.duration}" data-track-index="${20 + n}">${esc(c.text)}</div>`).join("\n");
-  const capAnim = chunks.map((c, n) => `      tl.fromTo("#cap${n}", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ${c.start});`).join("\n");
+  const captions = chunks.map((c, n) => `    <div id="cap${n}" class="caption clip" data-start="${c.start}" data-duration="${c.duration}" data-track-index="${60 + n}">${c.words.map((w, k) => `<span id="w${n}_${k}" class="w">${esc(w.text)}</span>`).join(" ")}</div>`).join("\n");
+  // Palabra activa: la que se está pronunciando se tiñe sutilmente; las dichas quedan nítidas y las pendientes atenuadas.
+  const capAnim = chunks.map((c, n) => [
+    `      tl.fromTo("#cap${n}", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ${c.start});`,
+    ...c.words.flatMap((w, k) => [
+      `      tl.to("#w${n}_${k}", { color: "${th.accent}", opacity: 1, duration: 0.07, ease: "none" }, ${w.start});`,
+      `      tl.to("#w${n}_${k}", { color: "#ffffff", duration: 0.2, ease: "none" }, ${Math.max(w.start + 0.08, w.end)});`
+    ])
+  ].join("\n")).join("\n");
 
   // ---- fondo: fotos con movimiento (o fondo animado) ----
   const imgs = (i.images ?? []).slice(0, 3);
@@ -117,17 +130,30 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
 
   // ---- gráfico / cifra destacada, en el momento en que se dice el dato ----
   const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
-  let chartBlock = "", chartAnim = ""; let chartMode: "bars" | "stat" | null = null;
+  let chartBlock = "", chartAnim = ""; let chartMode: "bars" | "stat" | null = null; let squeezeAt: [number, number] | undefined;
   if (points.length) {
     const c = chartHtml(points, L, lang, i.sourceLabel ?? "");
     chartMode = c.mode;
     const spoken = timeline.find(points.flatMap((p) => [num(p.value, lang), String(p.value).replace(".", ","), String(p.value)]));
-    const tData = r3(Math.max(1.2, Math.min(duration - 4.5, (spoken ?? duration * 0.3) - 0.4)));
-    const dData = r3(Math.max(3.5, Math.min(9, duration - tData - 0.6)));
+    const tData = r3(Math.max(2.0, Math.min(duration - 4.5, (spoken ?? duration * 0.3) - 0.4)));
+    const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
     chartBlock = `    <div id="chart" class="clip" data-start="${tData}" data-duration="${dData}" data-track-index="10">${c.html}</div>`;
+    squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
     chartAnim = `      tl.fromTo("#chart", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, ${tData});\n      tl.to("#chart", { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, ${r3(tData + dData - 0.4)});`;
     c.ids.forEach((id, k) => { chartAnim += `\n      tl.fromTo("#${id}", { width: "0%" }, { width: "${r3(c.pct[k]!)}%", duration: 0.9, ease: "power3.out" }, ${r3(tData + 0.35 + k * 0.14)});`; });
   }
+
+  // ---- escenas ilustradas ----
+  const given = (i.scenes ?? []).filter((x): x is SceneSpec => (SCENE_LAYOUTS as readonly string[]).includes(x.layout) && x.icons.some(isIconKey))
+    .map((x) => ({ anchor: x.anchor ?? undefined, layout: x.layout as SceneSpec["layout"], icons: x.icons.filter(isIconKey).slice(0, 3), keyword: x.keyword ?? undefined }));
+  const scenesInferred = given.length < 2;
+  const specs: SceneSpec[] = (scenesInferred ? inferScenes(i.script, { language: lang, category: cat, location: i.location }) : given).slice(0, 8);
+  const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  const usedIcons = [...new Set(planned.flatMap((x) => x.icons))];
+  await mkdir(path.join(i.projectDir, "assets", "icons"), { recursive: true });
+  for (const k of usedIcons) await copyFile(iconPath(k), path.join(i.projectDir, "assets", "icons", `${k}.svg`));
+  const stageBox = { w: P.stage.width, h: P.stage.height };
+  const built = buildScenes({ scenes: planned, stage: stageBox, accent: th.accent, chipFont: Math.round(P.caption * 0.78) });
 
   // ---- etiquetas, lugar y pie ----
   const badgeText = breaking ? L.breaking! : L[cat]!;
@@ -152,6 +178,20 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
       #loc svg { color: ${th.accent}; flex: none; }
       #loc span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #title { position: absolute; top: ${P.titleTop}px; left: ${P.pad}px; right: ${P.pad}px; font-size: ${titleSize}px; font-weight: 800; line-height: 1.12; text-shadow: 0 3px 18px rgba(0,0,0,.7); }
+      #stage { transform-origin: ${P.squeeze.origin}; position: absolute; left: ${P.stage.left}px; top: ${P.stage.top}px; width: ${P.stage.width}px; height: ${P.stage.height}px; overflow: hidden; }
+      .scene { position: absolute; inset: 0; }
+      .mover, .halo, .dot, .ripple, .road, .grid, .arrow { position: absolute; }
+      .mover { transform-origin: 50% 50%; } .mover img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 14px 22px rgba(0,0,0,.45)); }
+      .halo { border-radius: 50%; background: radial-gradient(circle at 50% 42%, ${th.accent}55, ${th.accent}14 62%, transparent 72%); box-shadow: 0 0 0 4px ${th.accent}40 inset; }
+      .dot { width: 18px; height: 18px; border-radius: 50%; background: ${th.accent}; }
+      .road { height: 10px; border-radius: 5px; background: repeating-linear-gradient(90deg, ${th.accent} 0 44px, transparent 44px 88px); }
+      .ripple { border-radius: 50%; border: 5px solid ${th.accent}; }
+      .grid { inset: 0; background-image: linear-gradient(${th.accent}30 1px, transparent 1px), linear-gradient(90deg, ${th.accent}30 1px, transparent 1px); background-size: 72px 72px; -webkit-mask-image: radial-gradient(circle at 50% 58%, #000 0, transparent 68%); mask-image: radial-gradient(circle at 50% 58%, #000 0, transparent 68%); }
+      .arrow { overflow: visible; } .arrow.down { transform: scaleY(-1); }
+      .kwwrap { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; padding: 0 24px; }
+      .kwwrap.big { bottom: 6px; }
+      .kw { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 10px 30px; border-radius: 999px; background: rgba(6,12,24,.78); border: 3px solid ${th.accent}; font-size: ${Math.round(P.caption * 0.78)}px; font-weight: 800; color: #fff; text-shadow: none; }
+      .kwwrap.big .kw { font-size: ${Math.round(P.caption * 0.95)}px; }
       #chart { position: absolute; top: ${P.chart.top}px; left: ${P.chart.left}px; width: ${P.chart.width}px; min-height: 0; padding: 36px 40px; background: rgba(6,12,24,.82); border-left: 8px solid ${th.accent}; border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
       .chart-head { font-size: ${Math.round(P.badge * 0.7)}px; font-weight: 800; letter-spacing: .14em; color: ${th.accent}; margin-bottom: 22px; }
       .row { display: grid; grid-template-columns: 30% 1fr auto; align-items: center; gap: 22px; margin: 18px 0; font-size: ${Math.round(P.caption * 0.62)}px; }
@@ -163,7 +203,8 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
       .stat-num { font-size: ${Math.round(P.title * 1.9)}px; font-weight: 900; line-height: 1.05; color: ${th.accent}; margin-top: 8px; }
       .stat-unit { font-size: .32em; font-weight: 600; color: #fff; margin-left: 16px; }
       .chart-src { margin-top: 18px; font-size: ${P.footer}px; opacity: .65; }
-      .caption { position: absolute; left: ${P.pad}px; width: ${P.capWidth}px; bottom: ${P.capBottom}px; font-size: ${P.caption}px; font-weight: 700; line-height: 1.22; text-shadow: 0 3px 14px rgba(0,0,0,.85); opacity: 0; }
+      .w { opacity: .72; color: #fff; }
+      .caption { text-wrap: balance; position: absolute; left: ${P.pad}px; width: ${P.capWidth}px; bottom: ${P.capBottom}px; font-size: ${P.caption}px; font-weight: 700; line-height: 1.22; text-shadow: 0 3px 14px rgba(0,0,0,.85); opacity: 0; }
       #footer { position: absolute; left: ${P.pad}px; right: ${P.pad}px; bottom: ${P.footerBottom}px; font-size: ${P.footer}px; opacity: .8; display: flex; gap: 28px; flex-wrap: wrap; text-shadow: 0 2px 8px rgba(0,0,0,.8); }`;
 
   const blobs = imgs.length ? "" : `
@@ -182,6 +223,7 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
     <div id="root" data-composition-id="main" data-start="0" data-duration="${duration}" data-width="${width}" data-height="${height}">${blobs}
 ${imgHtml.join("\n")}
     <div id="shade"></div>
+    <div id="stage">${built.html}</div>
     <div id="badge" class="clip" data-start="0" data-duration="${duration}" data-track-index="4"><span id="dot"></span>${esc(badgeText)}</div>
 ${loc}
     <h1 id="title" class="clip" data-start="0" data-duration="${duration}" data-track-index="5">${esc(i.title)}</h1>
@@ -198,6 +240,8 @@ ${i.location ? '      tl.fromTo("#loc", { opacity: 0, x: 30 }, { opacity: 1, x: 
 ${breaking ? `      tl.to("#dot", { opacity: 0.2, duration: 0.45, yoyo: true, repeat: ${Math.max(1, Math.floor(duration / 0.45) - 1)}, ease: "none" }, 0);` : ""}
 ${imgs.length ? "" : `      tl.to("#blob0", { x: 120, y: 90, duration: ${duration}, ease: "none" }, 0);\n      tl.to("#blob1", { x: -140, y: -80, duration: ${duration}, ease: "none" }, 0);`}
 ${imgAnim.join("\n")}
+${built.anim}
+${squeezeAt ? `      tl.to("#stage", { scale: ${P.squeeze.scale}, duration: 0.4, ease: "power2.inOut" }, ${squeezeAt[0]});\n      tl.to("#stage", { scale: 1, duration: 0.4, ease: "power2.inOut" }, ${squeezeAt[1]});` : ""}
 ${chartAnim}
 ${capAnim}
       window.__timelines["main"] = tl;
@@ -207,5 +251,26 @@ ${capAnim}
 </html>
 `;
   await writeFile(path.join(i.projectDir, "index.html"), html);
-  return { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues };
+  return { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred };
+}
+
+/** Reparte las escenas en el tiempo: cada una empieza cuando se pronuncia su frase ancla (si existe) y dura hasta la siguiente. */
+export function planScenes(specs: SceneSpec[], timeline: { find(n: string[]): number | undefined }, audioSec: number, totalSec: number): PlannedScene[] {
+  const n = specs.length;
+  if (!n) return [];
+  const starts: number[] = [];
+  specs.forEach((sp, k) => {
+    const anchored = sp.anchor ? timeline.find([sp.anchor]) : undefined;
+    let t = anchored !== undefined ? Math.max(0, anchored - 0.3) : (k / n) * audioSec;
+    if (k === 0) t = 0.5;
+    if (k > 0) t = Math.max(t, starts[k - 1]! + 1.8);
+    starts.push(t);
+  });
+  const out: PlannedScene[] = [];
+  specs.forEach((sp, k) => {
+    if (starts[k]! > totalSec - 1.4) return;
+    out.push({ layout: sp.layout, icons: sp.icons, keyword: sp.keyword, start: r3(starts[k]!), end: 0 });
+  });
+  out.forEach((sc, k) => { sc.end = r3(k < out.length - 1 ? out[k + 1]!.start + 0.25 : totalSec); });
+  return out;
 }
