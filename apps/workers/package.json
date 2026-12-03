@@ -1,0 +1,2 @@
+{ "name": "@cms/workers", "version": "0.0.1", "private": true, "type": "module",
+  "dependencies": { "@cms/ai": "*", "@cms/config": "*", "@cms/contracts": "*", "@cms/database": "*", "@cms/domain": "*", "@cms/publisher-core": "*", "@cms/publisher-telegram": "*", "@cms/queue": "*", "@cms/renderer": "*", "@cms/secrets": "*", "@cms/storage": "*", "@cms/tts": "*", "bullmq": "^5.34.0", "pino": "^9.5.0" } }
