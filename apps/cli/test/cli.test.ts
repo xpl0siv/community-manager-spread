@@ -29,4 +29,15 @@ describe("cms init", () => {
     expect(again).toContain("no se modifica");
     expect(await readFile(path.join(d, ".env"), "utf8")).toBe(env);
   }, 60_000);
+
+  it("sin .env, doctor y migrate indican ejecutar init (en lugar de errores crípticos)", async () => {
+    const d = await mkdtemp(path.join(os.tmpdir(), "cms-noenv-"));
+    const env = { ...process.env, NODE_NO_WARNINGS: "1", API_KEY: "", DATABASE_URL: "", REDIS_URL: "", DATA_ROOT: "" };
+    for (const cmd of ["doctor", "migrate"]) {
+      let out = "";
+      try { execFileSync(process.execPath, ["--import", TSX, MAIN, cmd], { cwd: d, encoding: "utf8", env, stdio: "pipe" }); }
+      catch (e) { const x = e as { stdout?: string; stderr?: string; status?: number }; out = `${x.stdout}${x.stderr}`; expect(x.status).toBe(1); }
+      expect(out).toContain("npm run cms -- init");
+    }
+  }, 60_000);
 });
