@@ -56,6 +56,11 @@ export async function init(flags: Record<string, string>) {
   console.log(`.env creado. DATA_ROOT=${dataRoot}\nSiguiente: define OLLAMA_MODEL, 'docker compose up -d', 'npm run cms -- migrate'.`);
 }
 
+const ENV_HINT = "No se encontró .env en la carpeta actual. Ejecuta primero: npm run cms -- init";
+async function hasEnvFile(): Promise<boolean> {
+  return access(path.join(process.cwd(), ".env")).then(() => true, () => false);
+}
+
 type Check = { name: string; ok: boolean; detail: string };
 async function doctor() {
   const checks: Check[] = [];
@@ -65,7 +70,11 @@ async function doctor() {
   const major = Number(process.versions.node.split(".")[0]);
   await add("Node >= 22", async () => { if (major < 22) throw new Error(`v${process.versions.node}`); return `v${process.versions.node}`; });
   let config: ReturnType<typeof loadConfig> | undefined;
-  await add("Configuración (.env)", async () => { config = loadConfig(); return `modo editorial: ${config.EDITORIAL_MODE}`; });
+  await add("Configuración (.env)", async () => {
+    if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
+    config = loadConfig();
+    return `modo editorial: ${config.EDITORIAL_MODE}`;
+  });
   if (config) {
     const c = config;
     await add("Clave de cifrado", async () => { parseKey(c.CREDENTIALS_ENCRYPTION_KEY); return "válida (32 bytes)"; });
@@ -123,6 +132,7 @@ async function main() {
   loadDotEnv();
   if (cmd === "init") return init(flags);
   if (cmd === "doctor") return doctor();
+  if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
   const pool = createPool(config.DATABASE_URL);
   try {

@@ -74,6 +74,14 @@ npm run cms -- accounts:add-telegram --label mi-canal --chat-id @micanal   # pid
 
 Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
 
+## Problemas frecuentes
+
+- **`Configuración inválida: API_KEY ... received undefined`** o **«No se encontró .env»**: falta crear el `.env`.
+  Ejecuta `npm run cms -- init` (desde la carpeta del proyecto) y vuelve a lanzar `doctor`.
+- **`npm warn deprecated cron-parser / node-abort-controller`** durante `npm install`: avisos de dependencias
+  internas de BullMQ. No afectan al funcionamiento.
+- **Versión de Node**: se desarrolla y prueba con Node 22 LTS. Versiones más nuevas deberían funcionar, pero no están probadas.
+
 ## Modos editoriales
 
 `EDITORIAL_MODE` en `.env`: `review_all` (por defecto, todo requiere aprobación) · `review_flagged` ·
