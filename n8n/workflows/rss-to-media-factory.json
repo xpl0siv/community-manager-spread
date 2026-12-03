@@ -1,0 +1,15 @@
+{
+  "name": "RSS → Media Factory (plantilla)",
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] } }, "name": "Cada hora", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "url": "https://example.com/feed.xml" }, "name": "Leer RSS", "type": "n8n-nodes-base.rssFeedRead", "typeVersion": 1.1, "position": [240, 0] },
+    { "parameters": { "jsCode": "return $input.all().map(i => { const j = i.json; const text = String(j.contentSnippet || j.content || '').replace(/<[^>]*>/g, ' ').slice(0, 100000);\n  return { json: { sourceId: 'rss-principal', externalId: String(j.guid || j.link).slice(0, 500), url: j.link, title: String(j.title || '').slice(0, 500), content: text, ...(j.isoDate ? { publishedAt: new Date(j.isoDate).toISOString() } : {}) } }; });" }, "name": "Normalizar", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [480, 0] },
+    { "parameters": { "method": "POST", "url": "http://host.docker.internal:3100/v1/articles", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}" }, "name": "Enviar a Media Factory", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [720, 0] }
+  ],
+  "connections": {
+    "Cada hora": { "main": [[{ "node": "Leer RSS", "type": "main", "index": 0 }]] },
+    "Leer RSS": { "main": [[{ "node": "Normalizar", "type": "main", "index": 0 }]] },
+    "Normalizar": { "main": [[{ "node": "Enviar a Media Factory", "type": "main", "index": 0 }]] }
+  },
+  "settings": {}
+}

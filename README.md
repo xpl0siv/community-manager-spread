@@ -1,24 +1,129 @@
 # community-manager-spread — Local AI Media Distribution Engine
 
-Plataforma local-first que convierte noticias (RSS u otras fuentes) en vídeos y los distribuye
-a redes sociales, con IA local (Ollama), Edge TTS, HyperFrames y FFmpeg. n8n orquesta; Media
-Factory gestiona el ciclo de vida de los contenidos.
+Plataforma local-first que convierte noticias (RSS u otras fuentes) en vídeos verticales y los
+distribuye a redes sociales, usando IA local (Ollama), Edge TTS, HyperFrames y FFmpeg.
+n8n orquesta; **Media Factory** (este repo) gestiona el ciclo de vida de los contenidos.
 
-> Estado: **Fase 1 (Core) en curso**. No hay versión estable; ver criterios en `docs/`.
+> **Estado: pre-alpha (v0.0.x).** El flujo noticia → guion → voz → vídeo → aprobación → Telegram está
+> implementado. YouTube, Facebook, Instagram, TikTok, LinkedIn y X **no** están implementados todavía.
+> No hay versión estable hasta cumplir los criterios de aceptación (ver [Estado y límites](#estado-y-límites)).
 
-## Desarrollo
+## Flujo
 
 ```
+n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de verdad) + outbox
+                                            │ BullMQ/Redis
+        editorial worker: Ollama → JSON validado + verificación de hechos
+                  │  (review_all: espera aprobación humana)
+        render worker:    Edge TTS → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+        publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN
+```
+
+## Requisitos (Windows 11)
+
+| Herramienta | Para qué | Comprobación |
+|---|---|---|
+| Node.js ≥ 22 | Runtime | `node -v` |
+| Docker Desktop | PostgreSQL y Redis (aislados, solo `127.0.0.1`) | `docker version` |
+| FFmpeg + FFprobe en el `PATH` | Validación y medios | `ffprobe -version` |
+| Python + `pip install edge-tts` | Locución | `edge-tts --version` |
+| Ollama + un modelo descargado | IA editorial | `ollama list` |
+
+HyperFrames **no** hace falta instalarlo aparte: va fijado (v0.10.10) en `package.json`. En el primer render
+puede descargar su Chrome headless.
+
+## Puesta en marcha
+
+```powershell
+git clone https://github.com/xpl0siv/community-manager-spread
+cd community-manager-spread
 npm install
-npm run typecheck
-npm test
-API_KEY=<32+ chars> DATABASE_URL=... REDIS_URL=... DATA_ROOT=... npm run start:api
+
+npm run cms -- init --data-root D:\MediaEngine\data   # crea .env con secretos generados (no sobrescribe)
+# edita .env y pon OLLAMA_MODEL=<tu modelo de `ollama list`>
+
+docker compose up -d                                   # PostgreSQL + Redis (no toca tu n8n)
+npm run cms -- migrate
+npm run cms -- doctor                                  # diagnóstico: debe salir todo [OK]
 ```
 
-- Infra aislada (solo loopback): `POSTGRES_PASSWORD=... docker compose up -d`. No toca tu n8n.
-- Diagnóstico: `.\scripts\doctor.ps1`
-- Modo editorial inicial: `review_all`. Sin fallback silencioso a IA en la nube.
-- Protocolo de trabajo: [docs/WORKING_PROTOCOL.md](docs/WORKING_PROTOCOL.md)
+Arranca (dos terminales):
+
+```powershell
+npm run start:api        # http://127.0.0.1:3100
+npm run start:workers    # editorial + render + publicación
+```
+
+Prueba sin n8n:
+
+```powershell
+npm run cms -- demo:article          # inserta una noticia de ejemplo
+npm run cms -- review:list           # tras unos segundos: análisis pendiente de aprobar
+npm run cms -- review:approve <id>   # genera audio + vídeo en D:\MediaEngine\data\renders\<id>.mp4
+```
+
+Publicar en Telegram (crea el bot con @BotFather, añádelo como admin al canal):
+
+```powershell
+npm run cms -- accounts:add-telegram --label mi-canal --chat-id @micanal   # pide el token; se guarda cifrado
+```
+
+Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
+
+## Modos editoriales
+
+`EDITORIAL_MODE` en `.env`: `review_all` (por defecto, todo requiere aprobación) · `review_flagged` ·
+`fully_automatic` (publicación sin revisión; actívalo solo de forma consciente).
+
+## Garantías de seguridad implementadas
+
+- El contenido RSS se trata como datos, nunca como instrucciones; la IA no ejecuta comandos ni elige rutas ni cuentas.
+- Cada hecho debe citar un fragmento **literal** de la fuente; los inventados se descartan y las cifras del guion
+  ausentes en la fuente marcan la noticia para revisión.
+- Sin fallback a IA en la nube: Ollama debe ser local/privado salvo `ALLOW_REMOTE_OLLAMA=true`.
+- Credenciales de redes cifradas con AES-256-GCM; nunca en logs ni en el repositorio.
+- API con `x-api-key`, escucha solo en `127.0.0.1` por defecto; PostgreSQL y Redis solo en loopback.
+- Ejecución de procesos externos sin shell (`execFile`); el texto va por archivo, no por línea de comandos.
+- Estado `UNKNOWN`: ante un error ambiguo **nunca** se reintenta a ciegas; se resuelve a mano con
+  `POST /v1/publications/:id/resolve` o se reencola solo si está `FAILED`.
+
+## Privacidad: lo que NO es local
+
+- **Edge TTS** envía el texto del guion al servicio online de Microsoft.
+- HyperFrames puede obtener fuentes web al renderizar. Su telemetría se desactiva (`HYPERFRAMES_NO_TELEMETRY=1`).
+
+## Desarrollo y tests
+
+```bash
+npm run typecheck
+npm test                      # unitarios (no necesita servicios)
+TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/media_test \   # la BD debe acabar en _test (se vacía)
+TEST_REDIS_URL=redis://127.0.0.1:6379 \
+RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y render real
+```
+
+## Estado y límites
+
+| Criterio de aceptación | Estado |
+|---|---|
+| Noticia → Ollama → guion con fuentes | ✅ probado con Ollama **simulado**; falta probar con un modelo real |
+| Edge TTS | ⚠️ adaptador probado con ejecutable simulado; falta probar el servicio real |
+| Render HyperFrames + validación FFprobe | ✅ probado con el render real |
+| Aprobación humana | ✅ |
+| Publicar en una red real | ⚠️ Telegram implementado y probado con API simulada; **sin prueba real** |
+| Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
+| Migraciones, outbox, BullMQ | ✅ probado con PostgreSQL y Redis reales |
+| Instalador `install.ps1`, `update.ps1`, `uninstall.ps1` | ❌ pendiente (Fase 5) |
+| Probado en Windows 11 | ❌ desarrollado y probado en Linux; **pendiente de validar en Windows** |
+| YouTube, Facebook, Instagram, TikTok, LinkedIn, X | ❌ pendientes |
+
+Otros límites conocidos: una sola plantilla visual básica (`news-vertical`/`news-horizontal`), detección de
+duplicados por `(fuente, id)` y no semántica, y sin panel de administración.
+
+## Contribuir
+
+Convención de commits: [Conventional Commits](https://www.conventionalcommits.org/). Protocolo de trabajo:
+[docs/WORKING_PROTOCOL.md](docs/WORKING_PROTOCOL.md).
 
 ## Licencia
 
