@@ -22,7 +22,4 @@ API_KEY=<32+ chars> DATABASE_URL=... REDIS_URL=... DATA_ROOT=... npm run start:a
 
 ## Licencia
 
-[PolyForm Noncommercial 1.0.0](LICENSE). Puedes usarlo localmente, modificarlo, evolucionarlo y
-hacer forks, siempre que **cites el origen** (conserva `NOTICE`/`Required Notice` y enlaza a
-<https://github.com/xpl0siv/community-manager-spread>) y **no lo comercialices**.
-Nota: no es una licencia "open source" según la OSI, sino *source-available* no comercial.
+[MIT](LICENSE) © 2026 xpl0siv.
