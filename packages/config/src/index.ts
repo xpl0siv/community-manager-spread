@@ -11,6 +11,8 @@ const Schema = z.object({
   DATA_ROOT: z.string().min(1),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default(""),
+  /** Ventana de contexto pedida a Ollama (por defecto Ollama usa 4096 y truncaría artículos largos). */
+  OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(8192),
   /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
   ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   TTS_PROVIDER: z.literal("edge").default("edge"),
