@@ -1,7 +1,8 @@
-import { loadConfig } from "@cms/config";
+import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool } from "@cms/database";
 import { buildServer } from "./server.js";
 
+loadDotEnv();
 const config = loadConfig();
 const pool = createPool(config.DATABASE_URL);
 const app = buildServer(config, pool);

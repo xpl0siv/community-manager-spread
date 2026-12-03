@@ -1,2 +1,2 @@
 { "name": "@cms/config", "version": "0.0.1", "private": true, "type": "module",
-  "exports": { ".": "./src/index.ts" }, "dependencies": { "@cms/contracts": "*", "zod": "^3.24.0" } }
+  "exports": { ".": "./src/index.ts" }, "dependencies": { "@cms/contracts": "*", "zod": "^4.6.7" } }

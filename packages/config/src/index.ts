@@ -43,3 +43,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   return r.data;
 }
+
+/** Carga `.env` (si existe) sin sobrescribir variables ya definidas en el entorno. */
+export function loadDotEnv(file = ".env"): void {
+  try { process.loadEnvFile(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
+}

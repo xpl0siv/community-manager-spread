@@ -1,0 +1,169 @@
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { access, constants, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import readline from "node:readline/promises";
+import { loadConfig, loadDotEnv } from "@cms/config";
+import { addAccount, createPool, decideReview, listAccounts, listAwaitingReview, migrate, receiveArticle } from "@cms/database";
+import { hyperframesDoctor } from "@cms/renderer";
+import { encrypt, generateKey, parseKey } from "@cms/secrets";
+import { ensureDataDirs } from "@cms/storage";
+import { createRequire } from "node:module";
+
+const run = promisify(execFile);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const MIGRATIONS = path.join(ROOT, "infra", "migrations");
+
+function parseArgs(argv: string[]): { cmd: string; pos: string[]; flags: Record<string, string> } {
+  const [cmd = "help", ...rest] = argv;
+  const pos: string[] = []; const flags: Record<string, string> = {};
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a.startsWith("--")) { const next = rest[i + 1]; if (next && !next.startsWith("--")) { flags[a.slice(2)] = next; i++; } else flags[a.slice(2)] = "true"; }
+    else pos.push(a);
+  }
+  return { cmd, pos, flags };
+}
+
+const HELP = `cms <comando>
+  init [--data-root RUTA] [--force]  Crea .env con secretos generados (no sobrescribe si existe)
+  migrate                            Aplica migraciones pendientes
+  doctor                             Diagnóstico completo (solo lectura)
+  accounts:add-telegram --label L --chat-id ID [--skip-verify]
+                                     Token por TELEGRAM_BOT_TOKEN o prompt (nunca por argumento)
+  accounts:list                      Lista cuentas (sin credenciales)
+  demo:article                       Inserta una noticia de ejemplo
+  review:list                        Noticias pendientes de aprobación
+  review:approve <id> | review:reject <id>`;
+
+export async function init(flags: Record<string, string>) {
+  const file = path.join(process.cwd(), ".env");
+  const exists = await access(file).then(() => true, () => false);
+  if (exists && !flags.force) { console.log(".env ya existe: no se modifica (usa --force para regenerarlo; las credenciales cifradas existentes dejarían de descifrarse)."); return; }
+  const pg = randomBytes(18).toString("base64url");
+  const dataRoot = flags["data-root"] ?? path.join(process.cwd(), "data");
+  const tpl = await readFile(path.join(ROOT, ".env.example"), "utf8");
+  const set = (s: string, k: string, v: string) => s.replace(new RegExp(`^${k}=.*$`, "m"), () => `${k}=${v}`);
+  let out = tpl;
+  out = set(out, "API_KEY", randomBytes(32).toString("base64url"));
+  out = set(out, "DATABASE_URL", `postgresql://media:${pg}@127.0.0.1:5432/media`);
+  out = set(out, "DATA_ROOT", dataRoot);
+  out = set(out, "CREDENTIALS_ENCRYPTION_KEY", generateKey());
+  out = set(out, "POSTGRES_PASSWORD", pg);
+  await writeFile(file, out, { mode: 0o600 });
+  console.log(`.env creado. DATA_ROOT=${dataRoot}\nSiguiente: define OLLAMA_MODEL, 'docker compose up -d', 'npm run cms -- migrate'.`);
+}
+
+type Check = { name: string; ok: boolean; detail: string };
+async function doctor() {
+  const checks: Check[] = [];
+  const add = async (name: string, fn: () => Promise<string>) => {
+    try { checks.push({ name, ok: true, detail: await fn() }); } catch (e) { checks.push({ name, ok: false, detail: (e as Error).message.split("\n")[0]! }); }
+  };
+  const major = Number(process.versions.node.split(".")[0]);
+  await add("Node >= 22", async () => { if (major < 22) throw new Error(`v${process.versions.node}`); return `v${process.versions.node}`; });
+  let config: ReturnType<typeof loadConfig> | undefined;
+  await add("Configuración (.env)", async () => { config = loadConfig(); return `modo editorial: ${config.EDITORIAL_MODE}`; });
+  if (config) {
+    const c = config;
+    await add("Clave de cifrado", async () => { parseKey(c.CREDENTIALS_ENCRYPTION_KEY); return "válida (32 bytes)"; });
+    await add("PostgreSQL + migraciones", async () => {
+      const pool = createPool(c.DATABASE_URL);
+      try {
+        const done = (await pool.query("SELECT count(*)::int n FROM schema_migrations")).rows[0].n;
+        return `${done} migraciones aplicadas`;
+      } finally { await pool.end(); }
+    });
+    await add("Redis", async () => {
+      const { Redis } = await import("ioredis");
+      const r = new Redis(c.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1, retryStrategy: () => null });
+      r.on("error", () => undefined);
+      try { await r.connect(); return await r.ping(); } finally { r.disconnect(); }
+    });
+    await add("Ollama", async () => {
+      const res = await fetch(new URL("/api/tags", c.OLLAMA_BASE_URL), { signal: AbortSignal.timeout(5000) });
+      const names = ((await res.json()) as { models: { name: string }[] }).models.map((m) => m.name);
+      if (!c.OLLAMA_MODEL) throw new Error(`OLLAMA_MODEL vacío. Modelos instalados: ${names.join(", ") || "ninguno"}`);
+      if (!names.some((n) => n === c.OLLAMA_MODEL || n === `${c.OLLAMA_MODEL}:latest`)) throw new Error(`modelo ${c.OLLAMA_MODEL} no instalado (hay: ${names.join(", ") || "ninguno"})`);
+      return `modelo ${c.OLLAMA_MODEL} disponible`;
+    });
+    await add("FFmpeg", async () => (await run(c.FFMPEG_PATH, ["-version"])).stdout.split("\n")[0]!);
+    await add("FFprobe", async () => (await run(c.FFPROBE_PATH, ["-version"])).stdout.split("\n")[0]!);
+    await add("Edge TTS", async () => (await run(c.TTS_COMMAND, ["--version"])).stdout.trim() || "instalado");
+    await add("HyperFrames (versión fijada)", async () => {
+      const v = (createRequire(import.meta.url)("hyperframes/package.json") as { version: string }).version;
+      const d = await hyperframesDoctor(c.HYPERFRAMES_CLI);
+      if (!d.ok) throw new Error(d.output.trim().split("\n").slice(-3).join(" | "));
+      return `v${v}`;
+    });
+    await add("DATA_ROOT escribible", async () => { await ensureDataDirs(c.DATA_ROOT); await access(c.DATA_ROOT, constants.W_OK); return c.DATA_ROOT; });
+    await add("Cuentas habilitadas", async () => {
+      const pool = createPool(c.DATABASE_URL);
+      try { const n = (await listAccounts(pool)).filter((a) => a.enabled).length; if (!n) throw new Error("ninguna: los vídeos se generan pero no se publican"); return String(n); }
+      finally { await pool.end(); }
+    });
+  }
+  for (const k of checks) console.log(`[${k.ok ? "OK" : "FAIL"}] ${k.name} - ${k.detail}`);
+  const failed = checks.filter((k) => !k.ok).length;
+  console.log(failed ? `\n${failed} comprobación(es) con problemas.` : "\nTodo correcto.");
+  process.exitCode = failed ? 1 : 0;
+}
+
+async function readToken(): Promise<string> {
+  if (process.env.TELEGRAM_BOT_TOKEN) return process.env.TELEGRAM_BOT_TOKEN;
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try { return (await rl.question("Token del bot de Telegram: ")).trim(); } finally { rl.close(); }
+}
+
+async function main() {
+  const { cmd, pos, flags } = parseArgs(process.argv.slice(2));
+  if (cmd === "help" || cmd === "--help") { console.log(HELP); return; }
+  loadDotEnv();
+  if (cmd === "init") return init(flags);
+  if (cmd === "doctor") return doctor();
+  const config = loadConfig();
+  const pool = createPool(config.DATABASE_URL);
+  try {
+    switch (cmd) {
+      case "migrate": {
+        const done = await migrate(pool, MIGRATIONS);
+        console.log(done.length ? `Aplicadas: ${done.join(", ")}` : "Base de datos al día.");
+        break;
+      }
+      case "accounts:add-telegram": {
+        if (!flags.label || !flags["chat-id"]) throw new Error("Faltan --label y --chat-id");
+        const { TelegramPublisher } = await import("@cms/publisher-telegram");
+        const token = await readToken();
+        const pub = new TelegramPublisher({ botToken: token, chatId: flags["chat-id"] });
+        const v = await pub.validate();
+        if (!v.ok) throw new Error(v.problems.join("; "));
+        if (!flags["skip-verify"]) { await pub.connect(); console.log(`Verificado: ${(await pub.getAccountInfo()).name}`); }
+        const id = await addAccount(pool, { platform: "telegram", label: flags.label, credentials: encrypt(parseKey(config.CREDENTIALS_ENCRYPTION_KEY), JSON.stringify({ botToken: token })), config: { chatId: flags["chat-id"] }, enabled: true });
+        console.log(`Cuenta guardada (cifrada): ${id}`);
+        break;
+      }
+      case "accounts:list": console.table(await listAccounts(pool)); break;
+      case "demo:article": {
+        const r = await receiveArticle(pool, {
+          sourceId: "demo", externalId: `demo-${Date.now()}`, url: "https://example.com/noticia-demo", language: "es",
+          title: "El ayuntamiento aprueba un nuevo carril bici en la avenida principal",
+          content: "El pleno del ayuntamiento aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida principal. Según el concejal de Movilidad, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. La oposición criticó que no se haya consultado a los comerciantes de la zona."
+        });
+        console.log(`Artículo ${r.created ? "creado" : "duplicado"}: ${r.id}`);
+        break;
+      }
+      case "review:list": console.log(JSON.stringify(await listAwaitingReview(pool), null, 2)); break;
+      case "review:approve": case "review:reject": {
+        if (!pos[0]) throw new Error("Falta el id");
+        const ok = await decideReview(pool, pos[0], cmd === "review:approve" ? "approve" : "reject", "cli");
+        console.log(ok ? "Decisión registrada." : "El artículo no está pendiente de revisión.");
+        break;
+      }
+      default: console.log(HELP); process.exitCode = 1;
+    }
+  } finally { await pool.end(); }
+}
+
+main().catch((e) => { console.error(`Error: ${(e as Error).message}`); process.exit(1); });
