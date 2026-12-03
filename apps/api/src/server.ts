@@ -13,7 +13,7 @@ function safeEqual(a: string, b: string): boolean {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function buildServer(config: Config, pool: Pool) {
-  const app = Fastify({ logger: config.APP_ENV !== "test", bodyLimit: 1_000_000 });
+  const app = Fastify({ logger: config.APP_ENV === "test" ? false : { serializers: { req: (r: { method: string; url: string }) => ({ method: r.method, url: r.url.split("?")[0] }) } }, bodyLimit: 1_000_000 });
 
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || isPublicAdminPath(req.url.split("?")[0]!)) return;

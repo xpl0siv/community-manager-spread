@@ -47,14 +47,14 @@ describe("youtube", () => {
     expect((await mk([init, ["PUT " + SESSION, () => json({}, 503)]]).p.publish(input())).status).toBe("UNKNOWN");
     expect((await mk([init, ["PUT " + SESSION, () => json({ error: { message: "bad" } }, 400)]]).p.publish(input())).status).toBe("FAILED");
   });
-  it("reconcile: 200 => publicado; 308 => no publicado; sesión caducada => no publicado; otra cosa => sigue UNKNOWN", async () => {
+  it("reconcile: 200 => publicado; 308 => no publicado; 404 (sesión caducada) => UNKNOWN, nunca FAILED; otra cosa => sigue UNKNOWN", async () => {
     const hint = `${SESSION}|200`;
     const run = async (res: () => Response) => { const { f, p } = mk([["PUT " + SESSION, res]]); const r = await p.reconcile(hint); return { r, call: f.calls.at(-1)! }; };
     const done = await run(() => json({ id: "vid9" }, 200));
     expect(done.r).toMatchObject({ status: "PUBLISHED", remoteId: "vid9" });
     expect(done.call.headers["content-range"]).toBe("bytes */200");
     expect((await run(() => new Response("", { status: 308, headers: { range: "bytes=0-99" } }))).r.status).toBe("FAILED");
-    expect((await run(() => json({}, 404))).r.status).toBe("FAILED");
+    expect((await run(() => json({}, 404))).r.status).toBe("UNKNOWN");
     expect((await run(() => json({}, 503))).r.status).toBe("UNKNOWN");
     expect((await mk([]).p.reconcile("mal")).status).toBe("UNKNOWN");
   });

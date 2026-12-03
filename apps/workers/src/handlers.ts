@@ -10,7 +10,7 @@ import {
   claimArticle, claimPublication, completePublication, getArticle, getRenderInput, loadPublicationJob,
   saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, updateAccountCredentials, type VisualRecord
 } from "@cms/database";
-import type { Publisher } from "@cms/publisher-core";
+import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { buildProject, normalizeImage, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
@@ -141,6 +141,7 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
   if (!job) { d.log.warn({ id }, "publish: trabajo inexistente"); return; }
   const ctx = { jobId: id, correlationId: job.correlation_id, platform: job.platform };
   if (data.reconcile) { await reconcileHandler(d, job, ctx); return; }
+  if (job.status === "PENDING" && !job.account_enabled) { await setPublicationStatus(d.pool, id, ["PENDING"], "CANCELLED", "Cuenta desactivada"); d.log.warn(ctx, "publish: cuenta desactivada, trabajo cancelado"); return; }
   if (job.status === "PUBLISHED" || job.status === "CANCELLED" || job.status === "FAILED") return;
   if (job.status === "PROCESSING") {
     // Redelivery tras caída: pudo publicarse. Nunca reintentar a ciegas.
@@ -178,21 +179,29 @@ async function buildPublisher(d: Deps, job: NonNullable<Awaited<ReturnType<typeo
   if (!d.encryptionKey) throw new Error("CREDENTIALS_ENCRYPTION_KEY no configurada");
   const key = d.encryptionKey;
   const creds = JSON.parse(decrypt(key, job.credentials_encrypted)) as Record<string, string>;
-  const onRotate = (patch: Record<string, string>) => updateAccountCredentials(d.pool, job.account_id, (cur) => ({ ...cur, ...patch }), { decrypt: (b) => decrypt(key, b), encrypt: (s) => encrypt(key, s) });
+  const save = (patch: Record<string, string>) => updateAccountCredentials(d.pool, job.account_id, (cur) => ({ ...cur, ...patch }), { decrypt: (b) => decrypt(key, b), encrypt: (s) => encrypt(key, s) });
+  // El refresh token nuevo es de un solo uso y el anterior ya no sirve: si guardar falla, se reintenta y, si sigue fallando, se grita.
+  const onRotate = async (patch: Record<string, string>) => {
+    for (let i = 0; ; i++) {
+      try { return await save(patch); }
+      catch (e) { if (i >= 2) { d.log.error({ account: job.account_label }, `CRÍTICO: no se pudo guardar el token rotado; hay que reautorizar la cuenta (${msg(e)})`); throw e; } await new Promise((r) => setTimeout(r, 500 * (i + 1))); }
+    }
+  };
   return d.publisherFor(job.platform, job.config, creds, onRotate);
 }
 
-/** Resuelve un UNKNOWN consultando a la plataforma con la pista guardada. Solo actúa sobre trabajos UNKNOWN. */
+/** Resuelve un UNKNOWN consultando a la plataforma con la pista guardada. Reclama el trabajo de forma atómica: dos reconciliaciones a la vez no pueden publicar dos veces. */
 async function reconcileHandler(d: Deps, job: NonNullable<Awaited<ReturnType<typeof loadPublicationJob>>>, ctx: Record<string, unknown>): Promise<void> {
   if (job.status !== "UNKNOWN") { d.log.info(ctx, "reconcile: el trabajo no está UNKNOWN"); return; }
-  const publisher = await buildPublisher(d, job);
-  if (!publisher?.reconcile || !job.remote_hint) { d.log.warn(ctx, "reconcile: sin pista o sin soporte; resolver a mano"); return; }
-  const r = await publisher.reconcile(job.remote_hint);
-  if (r.status === "PUBLISHED") await withTxCompleteFromUnknown(d, job.id, r.remoteId, r.remoteUrl, job.correlation_id);
-  else if (r.status === "FAILED") { await setPublicationStatus(d.pool, job.id, ["UNKNOWN"], "FAILED", `Reconciliado: no se publicó (${r.error})`); }
-  else d.log.info({ ...ctx, error: r.error }, "reconcile: sigue sin poder saberse");
-}
-
-async function withTxCompleteFromUnknown(d: Deps, id: string, remoteId: string, remoteUrl: string | undefined, correlationId: string) {
-  if (await setPublicationStatus(d.pool, id, ["UNKNOWN"], "PROCESSING")) await completePublication(d.pool, id, remoteId, remoteUrl, correlationId);
+  if (!job.remote_hint) { d.log.warn(ctx, "reconcile: sin pista; resolver a mano"); return; }
+  if (!(await setPublicationStatus(d.pool, job.id, ["UNKNOWN"], "PROCESSING", "Reconciliando"))) { d.log.info(ctx, "reconcile: otro proceso ya lo está reconciliando"); return; }
+  let r: PublishResult = { status: "UNKNOWN", error: "Reconciliación interrumpida" };
+  try {
+    const publisher = await buildPublisher(d, job);
+    if (!publisher?.reconcile) r = { status: "UNKNOWN", error: "La plataforma no admite reconciliación" };
+    else r = await publisher.reconcile(job.remote_hint);
+  } catch (e) { r = { status: "UNKNOWN", error: `Reconciliación fallida: ${msg(e)}` }; }
+  if (r.status === "PUBLISHED") await completePublication(d.pool, job.id, r.remoteId, r.remoteUrl, job.correlation_id);
+  else if (r.status === "FAILED") await setPublicationStatus(d.pool, job.id, ["PROCESSING"], "FAILED", `Reconciliado: no se publicó (${r.error})`);
+  else { await setPublicationStatus(d.pool, job.id, ["PROCESSING"], "UNKNOWN", r.error); d.log.info({ ...ctx, error: r.error }, "reconcile: sigue sin poder saberse"); }
 }
