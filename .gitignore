@@ -3,8 +3,8 @@ dist/
 .env
 .env.*
 !.env.example
-data/
+/data/
 *.log
 *.mp4
 *.mp3
-secrets/
+/secrets/
