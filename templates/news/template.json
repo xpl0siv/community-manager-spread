@@ -1,1 +1,12 @@
-{ "id": "news", "version": "0.1.0", "variants": { "news-vertical": [1080, 1920], "news-horizontal": [1920, 1080] } }
+{
+  "id": "news",
+  "version": "0.2.0",
+  "description": "Composición generada por código (packages/renderer/src/compose.ts). Variantes de formato y modos según el contenido.",
+  "variants": { "news-vertical": [1080, 1920], "news-horizontal": [1920, 1080] },
+  "modes": {
+    "breaking": "urgency >= 0.8: etiqueta roja ÚLTIMA HORA",
+    "location": "chip con el lugar si la noticia lo indica y figura en la fuente",
+    "chart": "dataPoints verificados: barras (varias cifras con la misma unidad) o cifra destacada",
+    "illustrated": "fotos de bancos libres (cc0/pdm por defecto) con movimiento; fondo animado si no hay"
+  }
+}

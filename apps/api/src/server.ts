@@ -3,7 +3,7 @@ import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { IncomingArticle, ReviewDecision } from "@cms/contracts";
-import { decideReview, getArticle, listAwaitingReview, receiveArticle, requeueFailedPublication, withTx } from "@cms/database";
+import { decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requeueFailedPublication, withTx } from "@cms/database";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -54,6 +54,17 @@ export function buildServer(config: Config, pool: Pool) {
     if (!d.success) return reply.code(400).send({ error: "invalid_decision", issues: d.error.issues });
     const ok = await decideReview(pool, req.params.id, d.data.decision, d.data.decidedBy);
     return ok ? { status: d.data.decision === "approve" ? "APPROVED" : "REJECTED" } : reply.code(409).send({ error: "not_awaiting_review" });
+  });
+
+  // Aprobación del vídeo final: sin ella, en review_all no se publica nada.
+  app.get("/v1/review/videos", async () => ({ items: await listAwaitingVideo(pool) }));
+
+  app.post<{ Params: { id: string } }>("/v1/articles/:id/video-decision", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const d = ReviewDecision.safeParse(req.body);
+    if (!d.success) return reply.code(400).send({ error: "invalid_decision", issues: d.error.issues });
+    const ok = await decideVideo(pool, req.params.id, d.data.decision, d.data.decidedBy);
+    return ok ? { status: d.data.decision === "approve" ? "RENDERED" : "REJECTED" } : reply.code(409).send({ error: "not_awaiting_video_review" });
   });
 
   app.get("/v1/publications", async () => ({

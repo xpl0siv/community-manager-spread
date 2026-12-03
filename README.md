@@ -19,7 +19,8 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
                                             │ BullMQ/Redis
         editorial worker: Ollama → JSON validado + verificación de hechos
                   │  (review_all: espera aprobación humana)
-        render worker:    Edge TTS → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+        render worker:    Edge TTS (voz + tiempos) → fotos libres → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+                  │  (review_all: aprobación del VÍDEO antes de publicar)
         publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN
 ```
 
@@ -68,7 +69,10 @@ Prueba sin n8n:
 ```powershell
 npm run cms -- demo:article          # inserta una noticia de ejemplo
 npm run cms -- review:list           # tras unos segundos: análisis pendiente de aprobar
-npm run cms -- review:approve <id>   # genera audio + vídeo en D:\MediaEngine\data\renders\<id>.mp4
+npm run cms -- review:approve <id>   # aprueba el guion: genera voz + vídeo en D:\MediaEngine\data\renders\<id>.mp4
+npm run cms -- video:list            # vídeos listos pendientes de aprobar para publicar
+npm run cms -- video:approve <id>    # aprueba el vídeo final (encola la publicación)
+npm run cms -- images:test "city street"   # comprueba la búsqueda de fotos libres
 ```
 
 Publicar en Telegram (crea el bot con @BotFather, añádelo como admin al canal):
@@ -110,6 +114,7 @@ Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
 ## Privacidad: lo que NO es local
 
 - **Edge TTS** envía el texto del guion al servicio online de Microsoft.
+- **Fotos libres (Openverse):** solo se envían 1-3 palabras clave genéricas por noticia (nunca el texto). Se desactiva con `IMAGES_ENABLED=false`.
 - HyperFrames puede obtener fuentes web al renderizar. Su telemetría se desactiva (`HYPERFRAMES_NO_TELEMETRY=1`).
 
 ## Desarrollo y tests
@@ -129,7 +134,9 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Noticia → Ollama → guion con fuentes | ✅ probado con Ollama **simulado**; falta probar con un modelo real |
 | Edge TTS | ⚠️ adaptador probado con ejecutable simulado; falta probar el servicio real |
 | Render HyperFrames + validación FFprobe | ✅ probado con el render real |
-| Aprobación humana | ✅ |
+| Plantillas con fotos, lugar, gráficos y fuente | ✅ renderizadas y revisadas visualmente ([docs/templates.md](docs/templates.md)); ⚠️ la descarga de fotos reales de Openverse **no se ha podido probar aún** (usa `images:test`) |
+| Subtítulos sincronizados con la voz | ✅ con tiempos reales de Edge TTS (probado con SRT simulado; falta verificar con el servicio real) |
+| Aprobación humana (guion y vídeo final) | ✅ |
 | Publicar en una red real | ⚠️ Telegram implementado y probado con API simulada; **sin prueba real** |
 | Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
 | Migraciones, outbox, BullMQ | ✅ probado con PostgreSQL y Redis reales |
@@ -137,7 +144,7 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Probado en Windows 11 | ❌ desarrollado y probado en Linux; **pendiente de validar en Windows** |
 | YouTube, Facebook, Instagram, TikTok, LinkedIn, X | ❌ pendientes |
 
-Otros límites conocidos: una sola plantilla visual básica (`news-vertical`/`news-horizontal`), detección de
+Otros límites conocidos: plantilla única parametrizable (vertical/horizontal; sin «resumen diario» ni «explicativo» aún), detección de
 duplicados por `(fuente, id)` y no semántica, y sin panel de administración.
 
 ## Contribuir

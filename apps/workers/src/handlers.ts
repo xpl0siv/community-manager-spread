@@ -3,14 +3,15 @@ import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, type analyzeArticle } from "@cms/ai";
+import { creditLine, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
-import type { Platform } from "@cms/contracts";
+import { EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
   claimArticle, claimPublication, completePublication, getArticle, getRenderInput, loadPublicationJob,
-  saveAnalysis, saveRender, setArticleStatus, setPublicationStatus
+  saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, type VisualRecord
 } from "@cms/database";
 import type { Publisher } from "@cms/publisher-core";
-import { buildProject, type probeMedia, type renderProject, validateVideo } from "@cms/renderer";
+import { buildProject, normalizeImage, TEMPLATE_VERSION, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { decrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -19,7 +20,7 @@ export interface Logger { info(o: object, m?: string): void; warn(o: object, m?:
 
 export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
-  analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia;
+  analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations;
   publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>): Publisher | undefined;
 }
 
@@ -45,6 +46,11 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
   }
 }
 
+/** Hostname legible de la fuente (sin "www."). */
+export function sourceLabel(url: string): string {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
+}
+
 export async function renderHandler(d: Deps, data: { articleId: string }): Promise<void> {
   const id = assertUuid(data.articleId);
   if (!(await claimArticle(d.pool, id, ["APPROVED", "RENDERING"], "RENDERING"))) { d.log.info({ id }, "render: omitido (ya procesado)"); return; }
@@ -52,31 +58,64 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
   const input = await getRenderInput(d.pool, id);
   const root = d.config.DATA_ROOT;
   const projectDir = resolveInside(root, "temporary", id);
+  const imageDir = resolveInside(root, "temporary", `${id}-img`);
   try {
     if (!input) throw new Error("Falta el guion del artículo");
+    const analysis = EditorialAnalysis.safeParse(input.analysis);
+    const a = analysis.success ? analysis.data : undefined; // análisis antiguos sin los campos nuevos siguen siendo válidos
     const t0 = Date.now();
     const audio = resolveInside(root, "audio", `${id}.mp3`);
     const video = resolveInside(root, "renders", `${id}.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
     await mkdir(path.dirname(video), { recursive: true });
-    await d.tts({ text: input.script, outPath: audio, voice: pickVoice(input.language, d.config.TTS_VOICE), command: d.config.TTS_COMMAND });
+    const { cues } = await d.tts({ text: input.script, outPath: audio, voice: pickVoice(input.language, d.config.TTS_VOICE), command: d.config.TTS_COMMAND });
     const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
+
+    // Imágenes libres: opcionales. Cualquier fallo (red, licencia, formato) se ignora y se usa el fondo animado.
+    const visuals: VisualInput[] = []; const records: VisualRecord[] = [];
+    if (d.config.IMAGES_ENABLED && a?.imageQueries.length) {
+      await rm(imageDir, { recursive: true, force: true });
+      await mkdir(imageDir, { recursive: true });
+      const found = await d.fetchImages(a.imageQueries, { licenses: d.config.IMAGE_LICENSES, onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`) })
+        .catch((e) => { d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`); return []; });
+      for (const [n, ill] of found.entries()) {
+        const out = path.join(imageDir, `img${n}.jpg`);
+        try {
+          await normalizeImage(ill.data, out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
+          visuals.push({ path: out, credit: creditLine(ill.candidate) });
+          records.push({ query: ill.query, provider: ill.candidate.provider, sourceUrl: ill.candidate.url, landingUrl: ill.candidate.landingUrl, license: ill.candidate.license, licenseVersion: ill.candidate.licenseVersion, creator: ill.candidate.creator });
+        } catch (e) { d.log.warn({ id }, `imágenes: descartada (${msg(e)})`); }
+      }
+    }
+
     await rm(projectDir, { recursive: true, force: true });
-    const proj = await buildProject({ template: "news-vertical", projectDir, title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, language: input.language });
+    const proj = await buildProject({
+      template: "news-vertical", projectDir, title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
+      language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
+      dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
+      sourceLabel: sourceLabel(input.url), images: visuals
+    });
     await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: 1 });
     const info = await d.probe(video, d.config.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
+
+    const mode = d.config.EDITORIAL_MODE;
+    const requireVideoApproval = mode === "review_all" || (mode === "review_flagged" && (a?.needsHumanReview ?? true));
     const jobs = await saveRender(d.pool, article, [
       { kind: "audio", path: audio, sha256: await sha256File(audio), durationMs: Math.round(audioInfo.durationSec * 1000) },
       { kind: "video", path: video, sha256: await sha256File(video), durationMs: Math.round(info.durationSec * 1000) }
-    ], Date.now() - t0);
-    d.log.info({ id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length }, "render: completado y validado");
+    ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
+    d.log.info({
+      id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
+      images: proj.images, chart: proj.chart, breaking: proj.breaking, captions: proj.captions, cuesUsed: proj.cuesUsed
+    }, "render: completado y validado");
   } catch (e) {
     await setArticleStatus(d.pool, id, "APPROVED", msg(e));
     throw e;
   } finally {
     await rm(projectDir, { recursive: true, force: true });
+    await rm(imageDir, { recursive: true, force: true });
   }
 }
 
@@ -99,7 +138,7 @@ export async function publishHandler(d: Deps, data: { jobId: string }): Promise<
     const creds = JSON.parse(decrypt(d.encryptionKey, job.credentials_encrypted)) as Record<string, string>;
     const publisher = d.publisherFor(job.platform, job.config, creds);
     if (!publisher) { await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `Plataforma no implementada: ${job.platform}`); return; }
-    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, idempotencyKey: job.idempotency_key });
+    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, sourceUrl: job.source_url, idempotencyKey: job.idempotency_key });
     if (r.status === "PUBLISHED") { await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id); d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado"); }
     else { await setPublicationStatus(d.pool, id, ["PROCESSING"], r.status, r.error); d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado"); }
   } catch (e) {

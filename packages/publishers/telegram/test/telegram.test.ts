@@ -43,6 +43,12 @@ describe("telegram", () => {
     expect((await pub(fetch).validate()).ok).toBe(true);
   });
   it("getPublicationStatus no puede reconciliar", async () => { expect(await pub(fetch).getPublicationStatus("a:1")).toBe("UNKNOWN"); });
+  it("la fuente siempre acompaña a la publicación, aunque el texto se recorte", () => {
+    const c = buildCaption({ title: "T", description: "d".repeat(3000), hashtags: ["a1"], sourceUrl: "https://e.com/noticia" }, 1024);
+    expect(c.length).toBeLessThanOrEqual(1024);
+    expect(c.endsWith("Fuente: https://e.com/noticia")).toBe(true);
+    expect(buildCaption({ title: "T", description: "", hashtags: [] }, 100)).toBe("T");
+  });
   it("caption se trunca al límite", () => {
     expect(buildCaption({ title: "a".repeat(2000), description: "", hashtags: [] }, 1024)).toHaveLength(1024);
   });

@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import readline from "node:readline/promises";
 import { loadConfig, loadDotEnv } from "@cms/config";
-import { addAccount, createPool, decideReview, listAccounts, listAwaitingReview, migrate, receiveArticle } from "@cms/database";
+import { addAccount, createPool, decideReview, decideVideo, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle } from "@cms/database";
+import { creditLine, fetchIllustrations } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
@@ -37,7 +38,10 @@ const HELP = `cms <comando>
   accounts:list                      Lista cuentas (sin credenciales)
   demo:article                       Inserta una noticia de ejemplo
   review:list                        Noticias pendientes de aprobación
-  review:approve <id> | review:reject <id>`;
+  review:approve <id> | review:reject <id>   Aprobar/rechazar el GUION (antes de generar el vídeo)
+  video:list                         Vídeos generados pendientes de aprobación (antes de publicar)
+  video:approve <id> | video:reject <id>   Aprobar el VÍDEO (encola la publicación) o rechazarlo
+  images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
 
 export async function init(flags: Record<string, string>) {
   const file = path.join(process.cwd(), ".env");
@@ -219,6 +223,23 @@ async function main() {
         if (!pos[0]) throw new Error("Falta el id");
         const ok = await decideReview(pool, pos[0], cmd === "review:approve" ? "approve" : "reject", "cli");
         console.log(ok ? "Decisión registrada." : "El artículo no está pendiente de revisión.");
+        break;
+      }
+      case "video:list": console.log(JSON.stringify(await listAwaitingVideo(pool), null, 2)); break;
+      case "video:approve": case "video:reject": {
+        if (!pos[0]) throw new Error("Falta el id");
+        const ok = await decideVideo(pool, pos[0], cmd === "video:approve" ? "approve" : "reject", "cli");
+        console.log(ok ? (cmd === "video:approve" ? "Vídeo aprobado: publicación encolada." : "Vídeo rechazado: publicaciones canceladas.") : "El artículo no está pendiente de aprobación de vídeo.");
+        break;
+      }
+      case "images:test": {
+        const q = pos.join(" ").trim();
+        if (!q) throw new Error('Uso: images:test "city street"');
+        console.log(`Licencias: ${config.IMAGE_LICENSES.join(", ")}  (IMAGES_ENABLED=${config.IMAGES_ENABLED})`);
+        const found = await fetchIllustrations([q], { licenses: config.IMAGE_LICENSES, maxImages: 1, onWarn: (m) => console.log(`aviso: ${m}`) });
+        if (!found.length) { console.log("Sin resultados utilizables (revisa la conexión, la búsqueda o las licencias)."); process.exitCode = 1; break; }
+        const f = found[0]!;
+        console.log(`OK  ${(f.data.length / 1024).toFixed(0)} KB ${f.contentType}  ${f.candidate.width ?? "?"}x${f.candidate.height ?? "?"}\n    crédito: ${creditLine(f.candidate)}\n    origen:  ${f.candidate.landingUrl ?? f.candidate.url}`);
         break;
       }
       default: console.log(HELP); process.exitCode = 1;

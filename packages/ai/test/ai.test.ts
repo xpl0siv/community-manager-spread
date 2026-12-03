@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AiError, analyzeArticle, assertLocalBaseUrl } from "../src/index.js";
+import { AiError, analyzeArticle, assertLocalBaseUrl, numberInterpretations } from "../src/index.js";
 
 const article = { url: "https://e.com/a", title: "Alcalde anuncia obras", content: "El alcalde anunció obras por 2,5 millones de euros en el puerto. Según el consistorio, empezarán en mayo." };
 const good = {
@@ -60,5 +60,43 @@ describe("ai", () => {
   });
   it("exige modelo", async () => {
     await expect(analyzeArticle(article, { baseUrl: "http://127.0.0.1:1", model: "" })).rejects.toThrow(/OLLAMA_MODEL/);
+  });
+
+  const base = { ...good, category: "economy", location: { name: "Valencia", excerpt: "en Valencia" }, imageQueries: ["port cranes", "Port-cranes!", "!!"] };
+  const eco = { ...article, content: article.content + " La inversión en Valencia será de 2,5 millones de euros, frente a 1,8 millones el año anterior." };
+  it("acepta lugar y datos verificables y normaliza las consultas de imagen", async () => {
+    const dp = [
+      { label: "Inversión 2024", value: 2.5, unit: "millones de euros", excerpt: "será de 2,5 millones de euros" },
+      { label: "Año anterior", value: 1.8, unit: "millones de euros", excerpt: "frente a 1,8 millones el año anterior" }
+    ];
+    const r = await analyzeArticle(eco, opts(mock({ ...base, dataPoints: dp }).f));
+    expect(r.analysis.location?.name).toBe("Valencia");
+    expect(r.analysis.dataPoints).toHaveLength(2);
+    expect(r.analysis.category).toBe("economy");
+    expect(r.analysis.imageQueries).toEqual(["port cranes", "Port-cranes"]);
+    expect(r.analysis.needsHumanReview).toBe(false);
+  });
+  it("descarta lugar y datos inventados o con cifra que no coincide, y marca revisión", async () => {
+    const dp = [
+      { label: "Inventado", value: 9, unit: "%", excerpt: "un 9 por ciento" },
+      { label: "Cifra distinta", value: 3.5, unit: "millones de euros", excerpt: "será de 2,5 millones de euros" },
+      { label: "Bien", value: 2.5, unit: "millones de euros", excerpt: "será de 2,5 millones de euros" }
+    ];
+    const r = await analyzeArticle(eco, opts(mock({ ...base, location: { name: "Madrid", excerpt: "en Madrid" }, dataPoints: dp }).f));
+    expect(r.analysis.location).toBeUndefined();
+    expect(r.analysis.dataPoints.map((d) => d.label)).toEqual(["Bien"]);
+    expect(r.analysis.needsHumanReview).toBe(true);
+    expect(r.analysis.reviewReasons.join(" ")).toMatch(/Lugar "Madrid"/);
+  });
+  it("los campos nuevos son opcionales (compatibilidad con análisis antiguos)", async () => {
+    const r = await analyzeArticle(article, opts(mock(good).f));
+    expect(r.analysis).toMatchObject({ category: "other", dataPoints: [], imageQueries: [] });
+  });
+  it("interpreta formatos numéricos ES/EN", () => {
+    expect(numberInterpretations("4,5")).toContain(4.5);
+    expect(numberInterpretations("1.200")).toEqual(expect.arrayContaining([1200, 1.2]));
+    expect(numberInterpretations("1.200,50")).toEqual([1200.5]);
+    expect(numberInterpretations("1,200.5")).toEqual([1200.5]);
+    expect(numberInterpretations("abc")).toEqual([]);
   });
 });
