@@ -8,9 +8,10 @@
 distribuye a redes sociales, usando IA local (Ollama), Edge TTS, HyperFrames y FFmpeg.
 n8n orquesta; **Media Factory** (este repo) gestiona el ciclo de vida de los contenidos.
 
-> **Estado: pre-alpha (v0.0.x).** El flujo noticia → guion → voz → vídeo → aprobación → Telegram está
-> implementado. YouTube, Facebook, Instagram, TikTok, LinkedIn y X **no** están implementados todavía.
-> No hay versión estable hasta cumplir los criterios de aceptación (ver [Estado y límites](#estado-y-límites)).
+> **Estado: pre-alpha (v0.0.x).** El flujo noticia → guion → voz → vídeo → aprobación → publicación está implementado
+> para Telegram, YouTube, Facebook, Instagram, TikTok, LinkedIn y X, pero **solo se ha probado con APIs simuladas**; nada se
+> ha ejecutado aún contra las redes reales ni en Windows. No hay versión estable hasta cumplir los criterios de aceptación
+> (ver [Estado y límites](#estado-y-límites) y [docs/STATUS.md](docs/STATUS.md)).
 
 ## Flujo
 
@@ -21,7 +22,7 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
                   │  (review_all: espera aprobación humana)
         render worker:    Edge TTS (voz + tiempos por palabra) → escenas dirigidas por la IA + imágenes → lint → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
                   │  (review_all: aprobación del VÍDEO antes de publicar)
-        publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN
+        publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN (+ reconciliación)
 ```
 
 ## Requisitos (Windows 11)
@@ -81,6 +82,16 @@ Publicar en Telegram (crea el bot con @BotFather, añádelo como admin al canal)
 npm run cms -- accounts:add-telegram --label mi-canal --chat-id @micanal   # pide el token; se guarda cifrado
 ```
 
+Otras redes (cuentas desactivadas por defecto, publicación privada al empezar): [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+**Panel de administración:** con la API en marcha, abre `http://127.0.0.1:3100/admin` e introduce tu `API_KEY`. Permite
+aprobar guiones y vídeos (con reproductor), ver publicaciones, reintentar o reconciliar, activar/desactivar cuentas y revisar la auditoría.
+
+**Pruebas por pieza** (cada una por separado, sin base de datos): `npm run cms -- render:test`, `tts:test`, `ai:test`.
+
+**Instalador (Windows):** `.\scripts\install.ps1 -DryRun` muestra lo que haría; `update.ps1` hace copia y actualiza;
+`uninstall.ps1` solo para contenedores salvo que pidas borrar datos (con confirmación). Aún no se han ejecutado en Windows.
+
 Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
 
 ## Problemas frecuentes
@@ -139,15 +150,15 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Subtítulos sincronizados, con la palabra activa resaltada | ✅ lógica y render verificados; ⚠️ los tiempos **por palabra** de Edge TTS real no se han podido probar aquí (se probó con una biblioteca simulada que imita su formato; sin ellos se usan tiempos por frase) |
 | Escenas compuestas por el modelo: 14 tipos (icono, viaje, dúo, multitud, subida/bajada, lugar, cifra animada, comparación, pasos, cita, titular, órbita, alerta) con dirección de arte (paleta, ánimo, fondo, transición) | ✅ renderizadas y revisadas fotograma a fotograma; el linter de HyperFrames da 0 errores y su comprobación está en el pipeline ([docs/templates.md](docs/templates.md)); ⚠️ **la calidad de las escenas que elegirá tu modelo real no está medida** (si falla, se infieren del guion) |
 | Aprobación humana (guion y vídeo final) | ✅ |
-| Publicar en una red real | ⚠️ Telegram implementado y probado con API simulada; **sin prueba real** |
+| Publicar en una red real | ⚠️ Telegram, YouTube, Facebook, Instagram, TikTok, LinkedIn y X implementados y probados con API simulada; **ninguna con prueba real** |
 | Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
 | Migraciones, outbox, BullMQ | ✅ probado con PostgreSQL y Redis reales |
-| Instalador `install.ps1`, `update.ps1`, `uninstall.ps1` | ❌ pendiente (Fase 5) |
+| Instalador `install.ps1`, `update.ps1`, `uninstall.ps1` | ⚠️ escritos y probados en `-DryRun` (PowerShell 7 en Linux); **no ejecutados en Windows** |
+| Panel de administración `/admin` | ✅ probado con PostgreSQL real y captura en navegador |
 | Probado en Windows 11 | ❌ desarrollado y probado en Linux; **pendiente de validar en Windows** |
-| YouTube, Facebook, Instagram, TikTok, LinkedIn, X | ❌ pendientes |
 
 Otros límites conocidos: formatos vertical y horizontal (sin «resumen diario» ni «explicativo» aún; sin mapas, como el de España, todavía), detección de
-duplicados por `(fuente, id)` y no semántica, y sin panel de administración.
+duplicados por `(fuente, id)` y no semántica, sin programación a futuro de publicaciones y sin alta de cuentas desde el panel.
 
 ## Contribuir
 
