@@ -2,6 +2,8 @@ import type { Platform, PublicationStatus } from "@cms/contracts";
 
 export interface PublishInput {
   videoPath: string; title: string; description: string; hashtags: string[]; idempotencyKey: string; sourceUrl?: string;
+  /** URL HTTPS pública del vídeo, solo para plataformas que la exigen (Instagram). */
+  publicUrl?: string;
 }
 
 /**
@@ -12,7 +14,8 @@ export interface PublishInput {
 export type PublishResult =
   | { status: "PUBLISHED"; remoteId: string; remoteUrl?: string }
   | { status: "FAILED"; error: string }
-  | { status: "UNKNOWN"; error: string };
+  /** `hint`: dato que permite comprobar después si llegó a publicarse (URL de sesión de subida, publish_id…). */
+  | { status: "UNKNOWN"; error: string; hint?: string };
 
 export interface AccountInfo { id: string; name: string }
 
@@ -25,7 +28,16 @@ export interface Publisher {
   /** Devuelve UNKNOWN cuando la plataforma no permite consultar el estado. */
   getPublicationStatus(remoteId: string): Promise<PublicationStatus>;
   deletePublication?(remoteId: string): Promise<boolean>;
+  /** La plataforma necesita una URL pública del vídeo (hay que subirlo antes a S3/R2). */
+  readonly needsPublicUrl?: boolean;
+  /**
+   * Resuelve un UNKNOWN a partir de su `hint`. Devuelve PUBLISHED si se publicó, FAILED si se puede afirmar que NO
+   * se publicó (seguro reintentar) y UNKNOWN si sigue sin poder saberse.
+   */
+  reconcile?(hint: string): Promise<PublishResult>;
 }
+
+export * from "./http.js";
 
 /** Título + descripción + etiquetas, y siempre la fuente al final (el texto se recorta, la fuente no). */
 export function buildCaption(input: Pick<PublishInput, "title" | "description" | "hashtags"> & { sourceUrl?: string }, max: number): string {
