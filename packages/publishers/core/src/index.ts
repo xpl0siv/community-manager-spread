@@ -1,7 +1,7 @@
 import type { Platform, PublicationStatus } from "@cms/contracts";
 
 export interface PublishInput {
-  videoPath: string; title: string; description: string; hashtags: string[]; idempotencyKey: string;
+  videoPath: string; title: string; description: string; hashtags: string[]; idempotencyKey: string; sourceUrl?: string;
 }
 
 /**
@@ -27,8 +27,13 @@ export interface Publisher {
   deletePublication?(remoteId: string): Promise<boolean>;
 }
 
-export function buildCaption(input: Pick<PublishInput, "title" | "description" | "hashtags">, max: number): string {
+/** Título + descripción + etiquetas, y siempre la fuente al final (el texto se recorta, la fuente no). */
+export function buildCaption(input: Pick<PublishInput, "title" | "description" | "hashtags"> & { sourceUrl?: string }, max: number): string {
   const tags = input.hashtags.map((t) => "#" + t.replace(/[^\p{L}\p{N}_]/gu, "")).filter((t) => t.length > 1).join(" ");
-  const full = [input.title, input.description, tags].filter(Boolean).join("\n\n");
-  return full.length <= max ? full : full.slice(0, max - 1) + "…";
+  const source = input.sourceUrl ? `Fuente: ${input.sourceUrl}` : "";
+  const reserve = source ? source.length + 2 : 0;
+  const body = [input.title, input.description, tags].filter(Boolean).join("\n\n");
+  const room = Math.max(0, max - reserve);
+  const text = body.length <= room ? body : body.slice(0, Math.max(0, room - 1)) + "…";
+  return [text, source].filter(Boolean).join("\n\n");
 }

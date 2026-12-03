@@ -1,6 +1,7 @@
 import { Worker, type Job } from "bullmq";
 import pino from "pino";
 import { analyzeArticle } from "@cms/ai";
+import { fetchIllustrations } from "@cms/media-search";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
@@ -23,7 +24,7 @@ const q = createQueues(connection);
 
 const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
-  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia,
+  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations,
   publisherFor(platform, cfg, creds) {
     if (platform === "telegram") return new TelegramPublisher({ botToken: creds.botToken ?? "", chatId: String(cfg.chatId ?? "") });
     return undefined;

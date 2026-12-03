@@ -15,6 +15,11 @@ const Schema = z.object({
   OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(8192),
   /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
   ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  /** Buscar fotos libres en Openverse (solo se envían palabras clave genéricas, nunca el texto de la noticia). */
+  IMAGES_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** Licencias aceptadas: cc0, pdm (sin atribución) y/o by (con crédito en pantalla). */
+  IMAGE_LICENSES: z.string().default("cc0,pdm").transform((v) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))
+    .pipe(z.array(z.enum(["cc0", "pdm", "by"]))),
   TTS_PROVIDER: z.literal("edge").default("edge"),
   TTS_COMMAND: z.string().default("edge-tts"),
   TTS_VOICE: z.string().default(""),

@@ -21,11 +21,30 @@ export const IncomingArticle = z.object({
 }).strict();
 export type IncomingArticle = z.infer<typeof IncomingArticle>;
 
+export const Category = z.enum(["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"]);
+export type Category = z.infer<typeof Category>;
+
+/** Lugar donde ocurre la noticia. Debe figurar literalmente en la fuente. */
+export const NewsLocation = z.object({ name: z.string().min(1).max(120), excerpt: z.string().min(1) }).strict();
+/** Dato numérico para gráficos. Solo se acepta si su fragmento figura en la fuente y contiene la cifra. */
+export const DataPoint = z.object({
+  label: z.string().min(1).max(60),
+  value: z.number().finite(),
+  unit: z.string().max(40).default(""),
+  period: z.string().max(30).optional(),
+  excerpt: z.string().min(1)
+}).strict();
+export type DataPoint = z.infer<typeof DataPoint>;
+
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
   title: z.string().min(1).max(100),
   description: z.string().max(2000),
   hashtags: z.array(z.string().max(40)).max(10).default([]),
+  category: Category.default("other"),
+  location: NewsLocation.nullable().optional(),
+  dataPoints: z.array(DataPoint).max(6).default([]),
+  imageQueries: z.array(z.string().min(2).max(60)).max(3).default([]),
   topic: z.string(), language: z.string(),
   relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
   facts: z.array(z.object({
@@ -40,7 +59,7 @@ export const EditorialAnalysis = z.object({
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 
 export const ArticleStatus = z.enum([
-  "RECEIVED", "ANALYZING", "AWAITING_REVIEW", "APPROVED", "REJECTED", "RENDERING", "RENDERED", "FAILED"
+  "RECEIVED", "ANALYZING", "AWAITING_REVIEW", "APPROVED", "REJECTED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED", "FAILED"
 ]);
 export type ArticleStatus = z.infer<typeof ArticleStatus>;
 

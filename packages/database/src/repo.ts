@@ -71,9 +71,12 @@ export async function claimArticle(pool: Pool, id: string, from: ArticleStatus |
   return r.rowCount === 1;
 }
 
-export async function getRenderInput(pool: Pool, articleId: string): Promise<{ title: string; script: string; language: string | null } | undefined> {
+export interface RenderInput { title: string; script: string; language: string | null; url: string; analysis: unknown }
+
+export async function getRenderInput(pool: Pool, articleId: string): Promise<RenderInput | undefined> {
   const r = await pool.query(
-    `SELECT COALESCE(e.analysis->>'title', a.title) AS title, s.body AS script, COALESCE(e.analysis->>'language', a.language) AS language
+    `SELECT COALESCE(e.analysis->>'title', a.title) AS title, s.body AS script, COALESCE(e.analysis->>'language', a.language) AS language,
+            a.url, e.analysis
      FROM articles a JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      WHERE a.id=$1`, [articleId]);
@@ -127,9 +130,14 @@ export async function decideReview(pool: Pool, articleId: string, decision: "app
 }
 
 export interface AssetInput { kind: "audio" | "video"; path: string; sha256: string; durationMs: number }
+export interface VisualRecord { query: string; provider?: string; sourceUrl: string; landingUrl?: string; license: string; licenseVersion?: string; creator?: string }
+export interface RenderMeta { template: string; templateVersion: string; visuals: VisualRecord[]; requireVideoApproval: boolean }
 
-/** Registra los medios, marca RENDERED y crea (de forma idempotente) un trabajo por cuenta habilitada. */
-export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetInput[], renderMs: number): Promise<string[]> {
+/**
+ * Registra los medios y las imágenes usadas, y crea (de forma idempotente) un trabajo por cuenta habilitada.
+ * Con `requireVideoApproval` el artículo queda en AWAITING_VIDEO_REVIEW y NO se encola ninguna publicación.
+ */
+export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetInput[], renderMs: number, meta: RenderMeta): Promise<string[]> {
   return withTx(pool, async (c) => {
     let videoId = "";
     for (const a of assets) {
@@ -140,7 +148,14 @@ export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetI
       if (a.kind === "video") videoId = r.rows[0]!.id;
     }
     await c.query("INSERT INTO render_jobs (script_id, status, render_ms) SELECT id,'DONE',$2 FROM scripts WHERE article_id=$1", [article.id, renderMs]);
-    await c.query("UPDATE articles SET status='RENDERED', error=NULL WHERE id=$1", [article.id]);
+    await c.query("UPDATE scripts SET template=$2, template_version=$3 WHERE article_id=$1", [article.id, meta.template, meta.templateVersion]);
+    await c.query("DELETE FROM article_visuals WHERE article_id=$1", [article.id]);
+    for (const v of meta.visuals) {
+      await c.query(
+        `INSERT INTO article_visuals (article_id, query, provider, source_url, landing_url, license, license_version, creator) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [article.id, v.query, v.provider ?? null, v.sourceUrl, v.landingUrl ?? null, v.license, v.licenseVersion ?? null, v.creator ?? null]);
+    }
+    await c.query("UPDATE articles SET status=$2, error=NULL WHERE id=$1", [article.id, meta.requireVideoApproval ? "AWAITING_VIDEO_REVIEW" : "RENDERED"]);
     const accounts = await c.query<{ id: string; platform: Platform }>("SELECT id, platform FROM social_accounts WHERE enabled");
     const jobIds: string[] = [];
     for (const acc of accounts.rows) {
@@ -150,11 +165,39 @@ export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetI
          ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`, [videoId, acc.id, key]);
       if (j.rows[0]) {
         jobIds.push(j.rows[0].id);
-        await enqueue(c, "publish", { jobId: j.rows[0].id, correlationId: article.correlation_id });
+        if (!meta.requireVideoApproval) await enqueue(c, "publish", { jobId: j.rows[0].id, correlationId: article.correlation_id });
       }
     }
-    await audit(c, "worker", "article.rendered", article.id, article.correlation_id, { renderMs, jobs: jobIds.length });
+    await audit(c, "worker", "article.rendered", article.id, article.correlation_id, { renderMs, jobs: jobIds.length, visuals: meta.visuals.length, awaitingVideoReview: meta.requireVideoApproval });
     return jobIds;
+  });
+}
+
+export async function listAwaitingVideo(pool: Pool) {
+  return (await pool.query(
+    `SELECT a.id, a.title, a.url, m.path AS video_path, r.needs_human_review,
+            COALESCE((SELECT json_agg(json_build_object('license', v.license, 'creator', v.creator, 'landing_url', v.landing_url)) FROM article_visuals v WHERE v.article_id=a.id), '[]'::json) AS visuals
+     FROM articles a JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
+     LEFT JOIN LATERAL (SELECT needs_human_review FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
+     WHERE a.status='AWAITING_VIDEO_REVIEW' ORDER BY a.received_at`)).rows;
+}
+
+/** Aprobar el vídeo encola las publicaciones pendientes; rechazarlo las cancela. */
+export async function decideVideo(pool: Pool, articleId: string, decision: "approve" | "reject", by: string): Promise<boolean> {
+  return withTx(pool, async (c) => {
+    const r = await c.query<{ correlation_id: string }>(
+      "UPDATE articles SET status=$2 WHERE id=$1 AND status='AWAITING_VIDEO_REVIEW' RETURNING correlation_id",
+      [articleId, decision === "approve" ? "RENDERED" : "REJECTED"]);
+    if (!r.rows[0]) return false;
+    const jobs = await c.query<{ id: string }>(
+      `SELECT j.id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
+       WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING' FOR UPDATE OF j`, [articleId]);
+    for (const j of jobs.rows) {
+      if (decision === "approve") await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id });
+      else await c.query("UPDATE publication_jobs SET status='CANCELLED', updated_at=now() WHERE id=$1", [j.id]);
+    }
+    await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, { jobs: jobs.rows.length });
+    return true;
   });
 }
 
@@ -162,13 +205,13 @@ export interface PublicationJobRow {
   id: string; status: PublicationStatus; attempts: number; idempotency_key: string;
   media_path: string; article_id: string; article_title: string; correlation_id: string;
   platform: Platform; account_id: string; config: Record<string, unknown>; credentials_encrypted: Buffer;
-  description: string; hashtags: string[];
+  description: string; hashtags: string[]; source_url: string;
 }
 
 export async function loadPublicationJob(pool: Pool, id: string): Promise<PublicationJobRow | undefined> {
   const r = await pool.query(
     `SELECT j.id, j.status, j.attempts, j.idempotency_key, m.path AS media_path, a.id AS article_id, a.title AS article_title,
-            a.correlation_id, s.platform, s.id AS account_id, s.config, s.credentials_encrypted,
+            a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.config, s.credentials_encrypted,
             COALESCE(r.analysis->>'description','') AS description,
             COALESCE(ARRAY(SELECT jsonb_array_elements_text(r.analysis->'hashtags')), '{}') AS hashtags
      FROM publication_jobs j

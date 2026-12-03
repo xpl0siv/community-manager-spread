@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
-import { addAccount, assertTestDatabase, createPool, dispatchOutbox, migrate, receiveArticle, decideReview } from "@cms/database";
+import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, migrate, receiveArticle } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { probeMedia, renderProject } from "@cms/renderer";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
@@ -18,14 +19,16 @@ const migrations = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const ffmpeg = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
 
 const ARTICLE = { sourceId: "rss1", externalId: "g1", url: "https://e.com/n", title: "Carril bici", language: "es",
-  content: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre." };
-const ANALYSIS = { title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
+  content: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre." };
+const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
   facts: [{ statement: "Carril", sourceUrl: ARTICLE.url, excerpt: "carril bici de 4,5 kilómetros" }], summary: "s",
   script: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre.", needsHumanReview: false, reviewReasons: [] };
 
 describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 240_000 : 30_000 }, () => {
   const key = generateKey();
   const pool = createPool(DB ? assertTestDatabase(DB) : "");
+  const imageQueries: string[] = [];
+  const jpeg = () => { const f = path.join(os.tmpdir(), `cms-e2e-${process.pid}.jpg`); ffmpeg("-f", "lavfi", "-i", "gradients=s=1600x2400:d=1", "-frames:v", "1", f); return readFileSync(f); };
   let deps: Deps; let publishCalls: number; let nextResult: () => PublishResult | Promise<PublishResult>;
   const logs: object[] = [];
 
@@ -44,7 +47,8 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     deps = {
       pool, config, log, encryptionKey: parseKey(key),
       analyze: (a, o) => analyzeArticle(a, { ...o, fetch: (async () => new Response(JSON.stringify({ message: { content: JSON.stringify(ANALYSIS) } }))) as typeof fetch }),
-      tts: async ({ outPath }) => { ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath); },
+      tts: async ({ outPath }) => { ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath); return { cues: [{ start: 0.1, end: 1.6, text: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia." }, { start: 1.9, end: 3, text: "Según el concejal, las obras empezarán en septiembre." }] }; },
+      fetchImages: async (queries) => { imageQueries.push(...queries); return [{ query: queries[0]!, data: jpeg(), contentType: "image/jpeg", candidate: { url: "https://img.example/a.jpg", license: "cc0", creator: "Ana", provider: "flickr", landingUrl: "https://flickr.example/a" } }]; },
       render: REAL_RENDER ? renderProject : async ({ output }) => {
         ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
         return { stdout: "" };
@@ -64,6 +68,13 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     for (const r of rows) if (r.queue !== queue) await pool.query("INSERT INTO outbox (queue, payload) VALUES ($1,$2)", [r.queue, JSON.stringify(r.payload)]);
     return rows.filter((r) => r.queue === queue).length;
   };
+  /** noticia → análisis → aprobación de guion → render → aprobación de vídeo (deja la publicación encolada) */
+  const toPublish = async (externalId: string, d: Deps = deps) => {
+    const id = (await receiveArticle(pool, { ...ARTICLE, externalId })).id;
+    await drain("editorial", (x, p) => editorialHandler(d, p)); await decideReview(pool, id, "approve", "t");
+    await drain("render", (x, p) => renderHandler(d, p)); await decideVideo(pool, id, "approve", "t");
+    return id;
+  };
   const status = async (id: string) => (await pool.query("SELECT status, error FROM articles WHERE id=$1", [id])).rows[0];
   let id = "";
 
@@ -77,14 +88,29 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await editorialHandler(deps, { articleId: id });
     expect((await pool.query("SELECT count(*)::int n FROM editorial_reviews WHERE article_id=$1", [id])).rows[0].n).toBe(1);
   });
-  it("aprobación humana → render validado → trabajo de publicación", async () => {
+  it("aprobación del guion → render validado → espera la aprobación del VÍDEO (nada se publica aún)", async () => {
     expect(await decideReview(pool, id, "approve", "tester")).toBe(true);
     expect(await drain("render", renderHandler)).toBe(1);
-    expect((await status(id)).status).toBe("RENDERED");
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
     const m = (await pool.query("SELECT kind, validated, sha256 FROM media_assets WHERE article_id=$1 ORDER BY kind", [id])).rows;
     expect(m.map((x) => x.kind)).toEqual(["audio", "video"]);
     expect(m.every((x) => x.validated && x.sha256.length === 64)).toBe(true);
-    expect((await pool.query("SELECT count(*)::int n FROM publication_jobs")).rows[0].n).toBe(1);
+    expect((await pool.query("SELECT status FROM publication_jobs")).rows).toEqual([{ status: "PENDING" }]);
+    expect((await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='publish' AND dispatched_at IS NULL")).rows[0].n).toBe(0);
+    expect(await drain("publish", publishHandler)).toBe(0);
+    expect(publishCalls).toBe(0);
+  });
+  it("registra plantilla, créditos de las imágenes y usa las consultas verificadas de la IA", async () => {
+    expect(imageQueries).toEqual(["bicycle lane"]);
+    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.2.0" });
+    expect((await pool.query("SELECT license, creator, source_url FROM article_visuals WHERE article_id=$1", [id])).rows).toEqual([{ license: "cc0", creator: "Ana", source_url: "https://img.example/a.jpg" }]);
+  });
+  it("aprobar el vídeo encola la publicación; el vídeo pendiente aparece en la lista", async () => {
+    expect((await pool.query("SELECT count(*)::int n FROM articles WHERE status='AWAITING_VIDEO_REVIEW'")).rows[0].n).toBe(1);
+    expect(await decideVideo(pool, id, "approve", "tester")).toBe(true);
+    expect(await decideVideo(pool, id, "approve", "tester")).toBe(false); // no se puede aprobar dos veces
+    expect((await status(id)).status).toBe("RENDERED");
+    expect((await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='publish'")).rows[0].n).toBe(1);
   });
   it("publica una vez y es idempotente ante redelivery", async () => {
     expect(await drain("publish", publishHandler)).toBe(1);
@@ -94,20 +120,53 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(publishCalls).toBe(1);
     expect((await pool.query("SELECT remote_id FROM publications")).rows).toEqual([{ remote_id: "chat:1" }]);
   });
+  it("rechazar el vídeo cancela las publicaciones y no publica nada", async () => {
+    const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g-reject" })).id;
+    await drain("editorial", editorialHandler); await decideReview(pool, a, "approve", "t"); await drain("render", renderHandler);
+    expect(await decideVideo(pool, a, "reject", "t")).toBe(true);
+    expect((await status(a)).status).toBe("REJECTED");
+    expect((await pool.query("SELECT j.status FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows).toEqual([{ status: "CANCELLED" }]);
+    const before = publishCalls;
+    expect(await drain("publish", publishHandler)).toBe(0);
+    expect(publishCalls).toBe(before);
+  });
+  it("review_flagged con noticia no marcada: sin aprobaciones, pasa directa a publicar", async () => {
+    const d2: Deps = { ...deps, config: { ...deps.config, EDITORIAL_MODE: "review_flagged" } };
+    nextResult = () => ({ status: "PUBLISHED", remoteId: "chat:2" });
+    const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g-flagged" })).id;
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    expect((await status(a)).status).toBe("APPROVED");
+    await drain("render", (_d, p) => renderHandler(d2, p));
+    expect((await status(a)).status).toBe("RENDERED");
+    const before = publishCalls;
+    await drain("publish", publishHandler);
+    expect(publishCalls).toBe(before + 1);
+  });
+  it("si la búsqueda de imágenes falla o IMAGES_ENABLED=false, el vídeo se genera igualmente", async () => {
+    const boom: Deps = { ...deps, fetchImages: async () => { throw new Error("sin red"); } };
+    const a = await toPublish("g-noimg", boom);
+    await drain("publish", publishHandler);
+    expect((await status(a)).status).toBe("RENDERED");
+    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [a])).rows[0].n).toBe(0);
+    const off: Deps = { ...deps, config: { ...deps.config, IMAGES_ENABLED: false } };
+    const before = imageQueries.length;
+    const b = await toPublish("g-imgoff", off);
+    await drain("publish", publishHandler);
+    expect((await status(b)).status).toBe("RENDERED");
+    expect(imageQueries.length).toBe(before);
+  });
   it("error ambiguo => UNKNOWN y no se reintenta solo", async () => {
     nextResult = () => ({ status: "UNKNOWN", error: "timeout" });
-    const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g2" })).id;
-    await drain("editorial", editorialHandler); await decideReview(pool, a, "approve", "t"); await drain("render", renderHandler);
+    await toPublish("g2");
     await drain("publish", publishHandler);
-    const job = (await pool.query("SELECT id, status FROM publication_jobs WHERE status<>'PUBLISHED'")).rows[0];
-    expect(job.status).toBe("UNKNOWN");
+    const job = (await pool.query("SELECT id, status FROM publication_jobs WHERE status='UNKNOWN'")).rows[0];
+    expect(job?.status).toBe("UNKNOWN");
     const before = publishCalls;
     await publishHandler(deps, { jobId: job.id }); await publishHandler(deps, { jobId: job.id });
     expect(publishCalls).toBe(before);
   });
   it("caída durante la publicación (PROCESSING en redelivery) => UNKNOWN, sin republicar", async () => {
-    const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g3" })).id;
-    await drain("editorial", editorialHandler); await decideReview(pool, a, "approve", "t"); await drain("render", renderHandler);
+    const a = await toPublish("g3");
     const jid = (await pool.query("SELECT j.id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows[0].id;
     await pool.query("UPDATE publication_jobs SET status='PROCESSING' WHERE id=$1", [jid]);
     const before = publishCalls;
@@ -117,8 +176,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
   });
   it("excepción inesperada del publicador => UNKNOWN (no FAILED)", async () => {
     nextResult = () => { throw new Error("boom"); };
-    const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g4" })).id;
-    await drain("editorial", editorialHandler); await decideReview(pool, a, "approve", "t"); await drain("render", renderHandler);
+    await toPublish("g4");
     await drain("publish", publishHandler);
     expect((await pool.query("SELECT status FROM publication_jobs ORDER BY updated_at DESC LIMIT 1")).rows[0].status).toBe("UNKNOWN");
   });

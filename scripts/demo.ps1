@@ -35,7 +35,7 @@ if (-not (Test-Path -LiteralPath $tsxCli)) { throw 'Faltan las dependencias. Eje
 function Cms { param([string[]]$CmsArgs) & node $tsxCli $cmsMain $CmsArgs }
 
 # 1) Insertar la noticia de ejemplo
-Write-Host '== 1/4 Insertando noticia de ejemplo' -ForegroundColor Cyan
+Write-Host '== 1/5 Insertando noticia de ejemplo' -ForegroundColor Cyan
 $out = (Cms @('demo:article') | Out-String)
 if ($LASTEXITCODE -ne 0) { Write-Host $out; throw 'No se pudo insertar la noticia.' }
 $m = [regex]::Match($out, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
@@ -44,7 +44,7 @@ $id = $m.Value
 Write-Host "Id: $id"
 
 # 2) Esperar el análisis (review:list)
-Write-Host "== 2/4 Esperando el análisis de Ollama (máx. $AnalysisTimeoutSeconds s)" -ForegroundColor Cyan
+Write-Host "== 2/5 Esperando el análisis de Ollama (máx. $AnalysisTimeoutSeconds s)" -ForegroundColor Cyan
 $item = $null
 $deadline = (Get-Date).AddSeconds($AnalysisTimeoutSeconds)
 while (-not $item -and (Get-Date) -lt $deadline) {
@@ -72,7 +72,7 @@ if ($item.needs_human_review) {
 }
 
 # 3) Aprobación humana
-Write-Host '== 3/4 Aprobación' -ForegroundColor Cyan
+Write-Host '== 3/5 Aprobación del guion' -ForegroundColor Cyan
 $ok = $Yes.IsPresent
 if (-not $ok) { $ok = ((Read-Host '¿Aprobar y generar el vídeo? [s/N]').Trim().ToLower() -in @('s', 'si', 'sí', 'y', 'yes')) }
 if (-not $ok) {
@@ -85,7 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudo registrar la aprobación.' }
 # 4) Esperar el vídeo
 $dataRoot = Get-EnvValue 'DATA_ROOT' (Join-Path $root 'data')
 $video = Join-Path (Join-Path $dataRoot 'renders') "$id.mp4"
-Write-Host "== 4/4 Generando voz y vídeo (máx. $RenderTimeoutSeconds s)" -ForegroundColor Cyan
+Write-Host "== 4/5 Generando voz y vídeo (máx. $RenderTimeoutSeconds s)" -ForegroundColor Cyan
 $deadline = (Get-Date).AddSeconds($RenderTimeoutSeconds)
 while (-not (Test-Path -LiteralPath $video) -and (Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 3
@@ -98,3 +98,19 @@ if (-not (Test-Path -LiteralPath $video)) {
 }
 Write-Host "Vídeo listo: $video" -ForegroundColor Green
 if (-not $NoOpen) { Invoke-Item -LiteralPath $video }
+
+# 5) Aprobación del vídeo final (en review_all / review_flagged nada se publica sin ella)
+Write-Host '== 5/5 Aprobación del vídeo' -ForegroundColor Cyan
+Start-Sleep -Seconds 2
+$pending = @((Cms @('video:list') | Out-String | ConvertFrom-Json)) | Where-Object { $_.id -eq $id } | Select-Object -First 1
+if (-not $pending) {
+  Write-Host 'Este vídeo no requiere aprobación (o ya se procesó). Si hay cuentas habilitadas, la publicación sigue en la terminal de los workers.'
+  exit 0
+}
+$ok = $Yes.IsPresent
+if (-not $ok) { $ok = ((Read-Host 'Has visto el vídeo. ¿Aprobarlo para publicar? [s/N]').Trim().ToLower() -in @('s', 'si', 'sí', 'y', 'yes')) }
+if ($ok) {
+  Cms @('video:approve', $id)
+} else {
+  Write-Host "No aprobado. Más tarde: npm run cms -- video:approve $id  (o video:reject $id)"
+}

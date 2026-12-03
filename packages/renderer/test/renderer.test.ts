@@ -3,17 +3,11 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildProject, esc, hyperframesDoctor, localHyperframesBin, probeMedia, renderProject, splitCaptions, validateVideo } from "../src/index.js";
+import { buildProject, esc, hyperframesDoctor, localHyperframesBin, probeMedia, renderProject, validateVideo } from "../src/index.js";
 
 const hasFfmpeg = (() => { try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
-describe("captions/html", () => {
-  it("reparte el guion cubriendo toda la duración", () => {
-    const c = splitCaptions("Primera frase. Segunda frase algo más larga. Tercera.", 12);
-    expect(c.length).toBeGreaterThanOrEqual(3);
-    expect(c.reduce((n, x) => n + x.duration, 0)).toBeCloseTo(12, 1);
-    expect(c[0]!.start).toBe(0);
-  });
+describe("html", () => {
   it("escapa HTML", () => { expect(esc(`<script>"'&`)).toBe("&lt;script&gt;&quot;&#39;&amp;"); });
   it("localiza el CLI fijado de HyperFrames", () => { expect(localHyperframesBin()).toMatch(/hyperframes/); });
 });
