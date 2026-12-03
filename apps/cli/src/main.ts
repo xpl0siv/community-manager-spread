@@ -28,6 +28,7 @@ function parseArgs(argv: string[]): { cmd: string; pos: string[]; flags: Record<
 }
 
 const HELP = `cms <comando>
+  setup:tts [--yes]                  Instala Edge TTS (pip --user) y lo registra en .env
   init [--data-root RUTA] [--force]  Crea .env con secretos generados (no sobrescribe si existe)
   migrate                            Aplica migraciones pendientes
   doctor                             Diagnóstico completo (solo lectura)
@@ -59,6 +60,50 @@ export async function init(flags: Record<string, string>) {
 const ENV_HINT = "No se encontró .env en la carpeta actual. Ejecuta primero: npm run cms -- init";
 async function hasEnvFile(): Promise<boolean> {
   return access(path.join(process.cwd(), ".env")).then(() => true, () => false);
+}
+
+async function tryRun(cmd: string, args: string[]): Promise<string | undefined> {
+  try { return (await run(cmd, args, { timeout: 30_000, windowsHide: true })).stdout.trim(); } catch { return undefined; }
+}
+
+async function findPython(): Promise<{ cmd: string; pre: string[] } | undefined> {
+  const candidates: [string, string[]][] = process.platform === "win32" ? [["py", ["-3"]], ["python", []]] : [["python3", []], ["python", []]];
+  for (const [cmd, pre] of candidates) if ((await tryRun(cmd, [...pre, "--version"]))?.startsWith("Python 3")) return { cmd, pre };
+  return undefined;
+}
+
+async function setEnvValue(key: string, value: string): Promise<void> {
+  const file = path.join(process.cwd(), ".env");
+  const text = await readFile(file, "utf8");
+  const re = new RegExp(`^${key}=.*$`, "m");
+  await writeFile(file, re.test(text) ? text.replace(re, () => `${key}=${value}`) : `${text.replace(/\s*$/, "\n")}${key}=${value}\n`, { mode: 0o600 });
+}
+
+/** Instala Edge TTS para el usuario actual (pip --user, sin administrador) y lo registra en .env. */
+async function setupTts(flags: Record<string, string>): Promise<void> {
+  if (!(await hasEnvFile())) throw new Error(ENV_HINT);
+  const current = loadConfig().TTS_COMMAND;
+  const already = await tryRun(current, ["--version"]);
+  if (already) { console.log(`Edge TTS ya funciona (${current}): ${already}`); return; }
+  const py = await findPython();
+  if (!py) throw new Error("No se encontró Python 3. Instálalo desde python.org (marca «Add python.exe to PATH») y repite.");
+  console.log("Se ejecutará: python -m pip install --user edge-tts");
+  console.log("Aviso: Edge TTS envía el texto de los guiones al servicio online de Microsoft.");
+  if (!flags.yes) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const ans = (await rl.question("¿Continuar? [s/N] ")).trim().toLowerCase(); rl.close();
+    if (!["s", "si", "sí", "y", "yes"].includes(ans)) { console.log("Cancelado."); return; }
+  }
+  await run(py.cmd, [...py.pre, "-m", "pip", "install", "--user", "--upgrade", "edge-tts"], { timeout: 300_000, windowsHide: true });
+  const scheme = process.platform === "win32" ? "nt_user" : "posix_user";
+  const dir = await tryRun(py.cmd, [...py.pre, "-c", `import sysconfig;print(sysconfig.get_path("scripts","${scheme}"))`]);
+  if (!dir) throw new Error("Instalado, pero no se pudo localizar la carpeta de scripts de Python.");
+  const exe = path.join(dir, process.platform === "win32" ? "edge-tts.exe" : "edge-tts");
+  const version = await tryRun(exe, ["--version"]);
+  if (!version) throw new Error(`Instalado, pero no se pudo ejecutar ${exe}`);
+  if (await tryRun("edge-tts", ["--version"])) { console.log(`Edge TTS instalado (${version}) y disponible en el PATH.`); return; }
+  await setEnvValue("TTS_COMMAND", exe);
+  console.log(`Edge TTS instalado (${version}). No estaba en el PATH, así que se guardó TTS_COMMAND=${exe} en .env`);
 }
 
 type Check = { name: string; ok: boolean; detail: string };
@@ -100,7 +145,11 @@ async function doctor() {
     });
     await add("FFmpeg", async () => (await run(c.FFMPEG_PATH, ["-version"])).stdout.split("\n")[0]!);
     await add("FFprobe", async () => (await run(c.FFPROBE_PATH, ["-version"])).stdout.split("\n")[0]!);
-    await add("Edge TTS", async () => (await run(c.TTS_COMMAND, ["--version"])).stdout.trim() || "instalado");
+    await add("Edge TTS", async () => {
+      const v = await tryRun(c.TTS_COMMAND, ["--version"]);
+      if (!v) throw new Error(`no se puede ejecutar "${c.TTS_COMMAND}". Instálalo con: npm run cms -- setup:tts`);
+      return v;
+    });
     await add("HyperFrames (versión fijada)", async () => {
       const v = (createRequire(import.meta.url)("hyperframes/package.json") as { version: string }).version;
       const d = await hyperframesDoctor(c.HYPERFRAMES_CLI);
@@ -132,6 +181,7 @@ async function main() {
   loadDotEnv();
   if (cmd === "init") return init(flags);
   if (cmd === "doctor") return doctor();
+  if (cmd === "setup:tts") return setupTts(flags);
   if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
   const pool = createPool(config.DATABASE_URL);

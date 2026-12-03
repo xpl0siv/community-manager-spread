@@ -30,7 +30,7 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
 | Node.js ≥ 22 | Runtime | `node -v` |
 | Docker Desktop | PostgreSQL y Redis (aislados, solo `127.0.0.1`) | `docker version` |
 | FFmpeg + FFprobe en el `PATH` | Validación y medios | `ffprobe -version` |
-| Python + `pip install edge-tts` | Locución | `edge-tts --version` |
+| Python 3 (marca «Add python.exe to PATH») | Para instalar Edge TTS (locución) | `python --version` |
 | Ollama + un modelo descargado | IA editorial | `ollama list` |
 
 HyperFrames **no** hace falta instalarlo aparte: va fijado (v0.10.10) en `package.json`. En el primer render
@@ -48,6 +48,7 @@ npm run cms -- init --data-root D:\MediaEngine\data   # crea .env con secretos g
 
 docker compose up -d                                   # PostgreSQL + Redis (no toca tu n8n)
 npm run cms -- migrate
+npm run cms -- setup:tts                               # instala Edge TTS (pip --user) y lo registra en .env
 npm run cms -- doctor                                  # diagnóstico: debe salir todo [OK]
 ```
 
@@ -81,6 +82,9 @@ Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
 - **`npm warn deprecated cron-parser / node-abort-controller`** durante `npm install`: avisos de dependencias
   internas de BullMQ. No afectan al funcionamiento.
 - **Versión de Node**: se desarrolla y prueba con Node 22 LTS. Versiones más nuevas deberían funcionar, pero no están probadas.
+
+- **`Edge TTS - spawn edge-tts ENOENT`**: ejecuta `npm run cms -- setup:tts`. Instala el paquete para tu usuario y,
+  si Windows no lo encuentra en el `PATH`, guarda la ruta completa en `TTS_COMMAND`.
 
 ## Modos editoriales
 
