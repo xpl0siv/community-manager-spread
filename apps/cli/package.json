@@ -12,6 +12,7 @@
     "@cms/storage": "*",
     "@cms/ai": "*",
     "@cms/publisher-telegram": "*",
+    "@cms/publishers": "*",
     "ioredis": "^5.4.0",
     "@cms/media-search": "*",
     "@cms/tts": "*"

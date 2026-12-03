@@ -11,6 +11,7 @@
     "@cms/domain": "*",
     "@cms/publisher-core": "*",
     "@cms/publisher-telegram": "*",
+    "@cms/publishers": "*",
     "@cms/queue": "*",
     "@cms/renderer": "*",
     "@cms/secrets": "*",

@@ -37,3 +37,4 @@ export function sha256File(file: string): Promise<string> {
     createReadStream(file).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve(h.digest("hex")));
   });
 }
+export * from "./s3.js";
