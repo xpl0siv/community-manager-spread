@@ -30,3 +30,14 @@
 - Mapas (p. ej. España) y detección semántica de duplicados.
 - OAuth guiado desde el panel (hoy los tokens se obtienen fuera y se pegan con `accounts:add`).
 - Las APIs de TikTok, Instagram y YouTube exigen auditoría/permisos antes de publicar en público; mientras tanto solo privado.
+
+## Revisión de seguridad (independiente, sobre el código nuevo)
+
+Corregido: doble publicación por reconciliaciones concurrentes (ahora se reclama el trabajo de forma atómica), YouTube
+ya no marca FAILED ante 404/410 en reconcile, cuentas desactivadas cancelan sus trabajos pendientes, reintento al guardar
+tokens rotados, firma `sig` fuera de los logs, `uninstall.ps1` valida rutas antes de borrar y avisa de `backups\`,
+`dump.rdb` fuera del repositorio.
+
+Pendiente (riesgo bajo/medio, anotado): refresh tokens de un solo uso con renovaciones simultáneas de la misma cuenta
+(falta bloqueo por cuenta), objetos temporales en S3/R2 tras un UNKNOWN, y los secretos de `accounts:add` se ven al teclearlos
+(usa las variables `CMS_<CAMPO>` para evitarlo).

@@ -45,17 +45,20 @@ if (($RemoveVolumes -or $RemoveData -or $RemoveEnv) -and -not $DryRun) {
   if ($c -cne 'BORRAR') { Say 'Cancelado: no se ha borrado nada.' 'Red'; exit 1 }
 }
 
+if ($RemoveData) {
+  # Salvaguardas: ruta absoluta, no raíz de unidad ni carpeta personal, y debe contener la estructura de Media Factory.
+  if (-not $data -or -not [IO.Path]::IsPathRooted($data)) { throw 'DATA_ROOT no es una ruta absoluta; no se borra.' }
+  $full = [IO.Path]::GetFullPath($data).TrimEnd('\', '/')
+  if ($full.Length -le 3 -or $full -eq [Environment]::GetFolderPath('UserProfile') -or $full -eq $root -or $root.StartsWith($full + [IO.Path]::DirectorySeparatorChar) -or $root.StartsWith($full + '/')) { throw "Ruta demasiado amplia, no se borra: $full" }
+  if (-not ((Test-Path -LiteralPath (Join-Path $full 'renders')) -or (Test-Path -LiteralPath (Join-Path $full 'incoming')))) { throw "No parece una carpeta de datos de Media Factory (falta renders\ o incoming\): $full" }
+}
 if (Has 'docker') {
   if ($RemoveVolumes) { Do-It 'docker compose down --volumes' { & docker compose down --volumes } }
   else { Do-It 'docker compose down' { & docker compose down } }
 } else { Say '  Docker no está instalado: nada que parar.' }
 
 if ($RemoveData) {
-  # Salvaguardas: ruta absoluta, no raíz de unidad ni carpeta personal, y debe contener la estructura de Media Factory.
-  if (-not $data -or -not [IO.Path]::IsPathRooted($data)) { throw 'DATA_ROOT no es una ruta absoluta; no se borra.' }
-  $full = [IO.Path]::GetFullPath($data).TrimEnd('\', '/')
-  if ($full.Length -le 3 -or $full -eq [Environment]::GetFolderPath('UserProfile') -or $full -eq $root) { throw "Ruta demasiado amplia, no se borra: $full" }
-  if (-not ((Test-Path -LiteralPath (Join-Path $full 'renders')) -or (Test-Path -LiteralPath (Join-Path $full 'incoming')))) { throw "No parece una carpeta de datos de Media Factory (falta renders\ o incoming\): $full" }
+  Say "  Aviso: se borrarán también las copias de seguridad de update.ps1 en $full\backups" 'Yellow'
   Do-It "borrar $full" { Remove-Item -LiteralPath $full -Recurse -Force; $global:LASTEXITCODE = 0 }
 }
 if ($RemoveEnv -and (Test-Path -LiteralPath $envFile)) { Do-It 'borrar .env' { Remove-Item -LiteralPath $envFile -Force; $global:LASTEXITCODE = 0 } }

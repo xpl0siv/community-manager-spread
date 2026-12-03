@@ -243,6 +243,25 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(seen[0]).toMatch(/^https:\/\/s\.example\/cms\/.+\.mp4\?sig$/);
     expect(removed).toBe(1);
   });
+  it("dos reconciliaciones simultáneas no llaman dos veces a la plataforma; cuenta desactivada cancela lo pendiente", async () => {
+    let calls = 0;
+    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => ({ status: "UNKNOWN", error: "t", hint: "h" }) as PublishResult,
+      reconcile: async () => { calls++; await new Promise((r) => setTimeout(r, 100)); return { status: "PUBLISHED", remoteId: "ig:7" } as PublishResult; } };
+    const d2: Deps = { ...deps, publisherFor: () => pub };
+    const a = await toPublish("g-race", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const j = await jobOf(a);
+    await Promise.all([publishHandler(d2, { jobId: j.id, reconcile: true }), publishHandler(d2, { jobId: j.id, reconcile: true })]);
+    expect(calls).toBe(1);
+    expect((await jobOf(a)).status).toBe("PUBLISHED");
+    // cuenta desactivada: el trabajo pendiente no se publica
+    const b = await toPublish("g-disabled", d2);
+    await pool.query("UPDATE social_accounts SET enabled=false WHERE label='t'");
+    const before = publishCalls;
+    await drain("publish", (_d, p) => publishHandler(d2, p));
+    expect((await jobOf(b)).status).toBe("CANCELLED");
+    expect(publishCalls).toBe(before);
+    await pool.query("UPDATE social_accounts SET enabled=true WHERE label='t'");
+  });
   it("los tokens rotados se guardan cifrados en la cuenta", async () => {
     const d2: Deps = { ...deps, publisherFor: (_p, _c, _k, onRotate) => ({ ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => { await onRotate!({ refreshToken: "NUEVO_REFRESH" }); return { status: "PUBLISHED", remoteId: "x:1" } as PublishResult; } }) };
     await toPublish("g-rot", d2); await drain("publish", (_d, p) => publishHandler(d2, p));

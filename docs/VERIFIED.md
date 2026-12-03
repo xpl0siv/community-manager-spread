@@ -292,7 +292,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - environment: sandbox con PostgreSQL 16 y Redis reales
 - execution: `apps/workers/test/e2e.test.ts` (reconcile → PUBLISHED / FAILED / sigue UNKNOWN; sin almacén → FAILED limpio; borrado del vídeo temporal; token rotado cifrado y ausente del audit)
 - expected: ninguna republicación
-- observed: 19/19 en verde
+- observed: 20/20 en verde, incluida la concurrencia (dos reconciliaciones a la vez → una sola llamada a la plataforma) y la cuenta desactivada que cancela lo pendiente; la revisión de seguridad independiente halló y se corrigió un riesgo de doble publicación en reconcile
 - status: PASS
 
 ### V-058 Panel de administración local

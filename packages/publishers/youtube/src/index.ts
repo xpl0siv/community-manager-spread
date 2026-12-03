@@ -91,8 +91,10 @@ export class YouTubePublisher implements Publisher {
     try { r = await send(this.o, session, { method: "PUT", headers: { "content-range": `bytes */${size}`, "content-length": "0" } }, this.secrets); }
     catch (e) { return { status: "UNKNOWN", error: (e as Error).message, hint }; }
     if (r.status === 308) return { status: "FAILED", error: "La subida quedó incompleta: no se publicó" };
-    if (r.status === 404 || r.status === 410) return { status: "FAILED", error: "La sesión de subida caducó: no se publicó" };
-    return this.fromUpload(r, hint);
+    // Solo 308 prueba que no se publicó. Un 404/410/4xx (sesión caducada, cuota) es ambiguo: nunca FAILED, o un reintento duplicaría.
+    const id = (r.json as { id?: string } | undefined)?.id;
+    if ((r.status === 200 || r.status === 201) && id) return { status: "PUBLISHED", remoteId: id, remoteUrl: `https://youtu.be/${id}` };
+    return { status: "UNKNOWN", error: `No se pudo confirmar (YouTube respondió ${r.status}); comprueba en YouTube Studio y usa /resolve`, hint };
   }
 
   async getPublicationStatus(remoteId: string): Promise<PublicationStatus> {
