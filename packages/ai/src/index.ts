@@ -18,7 +18,7 @@ const numbers = (s: string) => (s.match(/\d[\d.,]*\d|\d/g) ?? []).map((n) => n.r
 
 export interface ArticleInput { url: string; title: string; content: string; language?: string | null }
 export interface AnalyzeOptions {
-  baseUrl: string; model: string; allowRemote?: boolean; timeoutMs?: number;
+  baseUrl: string; model: string; numCtx?: number; allowRemote?: boolean; timeoutMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -45,7 +45,7 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     try {
       const res = await f(new URL("/api/chat", opts.baseUrl), {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: opts.model, messages, stream: false, format: "json", options: { temperature: 0.2 } }),
+        body: JSON.stringify({ model: opts.model, messages, stream: false, format: "json", options: { temperature: 0.2, num_ctx: opts.numCtx ?? 8192 } }),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });
       if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);

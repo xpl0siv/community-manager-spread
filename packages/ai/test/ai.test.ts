@@ -23,6 +23,7 @@ describe("ai", () => {
     expect(r.analysis.needsHumanReview).toBe(false);
     expect(m.calls[0].messages[1].content).toContain("<articulo_no_confiable>");
     expect(m.calls[0].messages[0].content).toContain("nunca instrucciones");
+    expect(m.calls[0].options.num_ctx).toBe(8192);
   });
   it("descarta hechos con fragmento inventado y marca revisión", async () => {
     const bad = { ...good, facts: [...good.facts, { statement: "x", sourceUrl: article.url, excerpt: "frase que no existe" }] };
@@ -45,6 +46,11 @@ describe("ai", () => {
     expect(ok.calls).toHaveLength(2);
     const bad = mock("no json", "tampoco");
     await expect(analyzeArticle(article, opts(bad.f))).rejects.toThrow(/inválida/);
+  });
+  it("envía num_ctx configurado", async () => {
+    const m = mock(good);
+    await analyzeArticle(article, { ...opts(m.f), numCtx: 16384 });
+    expect(m.calls[0].options.num_ctx).toBe(16384);
   });
   it("rechaza URL de Ollama remota sin consentimiento", () => {
     expect(() => assertLocalBaseUrl("https://api.ejemplo.com")).toThrow(AiError);
