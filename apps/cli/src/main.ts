@@ -12,6 +12,7 @@ import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
 import { creditLine, fetchIllustrations } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
+import { selfTest } from "./selftest.js";
 import { ensureDataDirs } from "@cms/storage";
 import { findPythonWithEdgeTts } from "@cms/tts";
 import { createRequire } from "node:module";
@@ -50,6 +51,7 @@ const HELP = `cms <comando>
   review:approve <id> | review:reject <id>   Aprobar/rechazar el GUION (antes de generar el vídeo)
   video:list                         Vídeos generados pendientes de aprobación (antes de publicar)
   video:approve <id> | video:reject <id>   Aprobar el VÍDEO (encola la publicación) o rechazarlo
+  ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
 
 export async function init(flags: Record<string, string>) {
@@ -202,6 +204,7 @@ async function main() {
   if (cmd === "setup:tts") return setupTts(flags);
   if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
+  if (cmd === "ai:test" || cmd === "tts:test" || cmd === "render:test") return selfTest(cmd, config);
   const pool = createPool(config.DATABASE_URL);
   try {
     switch (cmd) {

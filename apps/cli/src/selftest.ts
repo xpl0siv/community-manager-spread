@@ -1,0 +1,61 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { analyzeArticle } from "@cms/ai";
+import type { Config } from "@cms/config";
+import { buildProject, lintProject, probeMedia, renderProject, validateVideo } from "@cms/renderer";
+import { pickVoice, synthesize } from "@cms/tts";
+
+const run = promisify(execFile);
+const DEMO = {
+  url: "https://example.com/noticia-demo", title: "El ayuntamiento aprueba un nuevo carril bici en la avenida principal", language: "es",
+  content: "El pleno del ayuntamiento aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida principal. Según el concejal de Movilidad, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. La oposición criticó que no se haya consultado a los comerciantes de la zona."
+};
+const SCRIPT = "El pleno aprobó un carril bici de 4,5 kilómetros en la avenida principal. Las obras empezarán en septiembre y costarán 1,2 millones de euros.";
+
+/** Pruebas de extremo a extremo de cada pieza, sin base de datos. Salen con código 1 si algo falla. */
+export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test", c: Config): Promise<void> {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "cms-selftest-"));
+  const t0 = Date.now();
+  const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
+  try {
+    if (cmd === "ai:test") {
+      console.log(`Modelo: ${c.OLLAMA_MODEL || "(sin definir)"}  ·  ${c.OLLAMA_BASE_URL}  ·  contexto ${c.OLLAMA_NUM_CTX}`);
+      const { analysis, droppedFacts } = await analyzeArticle(DEMO, { baseUrl: c.OLLAMA_BASE_URL, model: c.OLLAMA_MODEL, numCtx: c.OLLAMA_NUM_CTX, allowRemote: c.ALLOW_REMOTE_OLLAMA });
+      console.log(`OK en ${secs()}`);
+      console.log(`  categoría: ${analysis.category} · lugar: ${analysis.location?.name ?? "—"} · urgencia: ${analysis.urgency} · revisión humana: ${analysis.needsHumanReview}`);
+      console.log(`  dirección: ${JSON.stringify(analysis.direction ?? "(ninguna: se inferirá)")}`);
+      console.log(`  escenas (${analysis.scenes.length}): ${analysis.scenes.map((s) => s.layout).join(", ") || "(ninguna: se inferirán)"}`);
+      console.log(`  hechos verificados: ${analysis.facts.length} (descartados por no ser literales: ${droppedFacts})`);
+      console.log(`  guion: ${analysis.script}`);
+      return;
+    }
+    if (cmd === "tts:test") {
+      const out = path.join(tmp, "voz.mp3");
+      const r = await synthesize({ text: SCRIPT, outPath: out, voice: pickVoice("es", c.TTS_VOICE), command: c.TTS_COMMAND, wordTimings: c.TTS_WORDS, python: c.TTS_PYTHON || undefined });
+      const info = await probeMedia(out, c.FFPROBE_PATH);
+      console.log(`OK en ${secs()}: ${info.durationSec.toFixed(1)} s de audio · tiempos: ${r.source} (${r.cues.length} segmentos)`);
+      if (r.source !== "words") console.log("  aviso: sin tiempos por palabra (los subtítulos resaltarán por frase). Revisa TTS_WORDS y que Python tenga edge_tts.");
+      return;
+    }
+    // render:test — sin IA ni voz: audio sintético, para aislar HyperFrames/FFmpeg/Chrome.
+    const audio = path.join(tmp, "a.mp3");
+    await run(c.FFMPEG_PATH, ["-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=8", "-c:a", "libmp3lame", audio], { windowsHide: true });
+    const dir = path.join(tmp, "proj");
+    const proj = await buildProject({
+      template: "news-vertical", projectDir: dir, title: DEMO.title, script: SCRIPT, audioPath: audio, audioDurationSec: 8,
+      cues: [{ start: 0.2, end: 3.8, text: "El pleno aprobó un carril bici de 4,5 kilómetros en la avenida principal." }, { start: 4.2, end: 7.8, text: "Las obras empezarán en septiembre y costarán 1,2 millones de euros." }],
+      language: "es", category: "local", urgency: 0.2, location: "Valencia", sourceLabel: "example.com", images: []
+    });
+    const lint = await lintProject(dir, c.HYPERFRAMES_CLI);
+    console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
+    const out = path.join(tmp, "prueba.mp4");
+    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: 1 });
+    const info = await probeMedia(out, c.FFPROBE_PATH);
+    const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
+    if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
+    console.log(`OK en ${secs()}: ${info.width}x${info.height} ${info.durationSec.toFixed(1)} s ${((await stat(out)).size / 1024).toFixed(0)} KB (se borra al terminar)`);
+  } finally { await rm(tmp, { recursive: true, force: true }); }
+}
