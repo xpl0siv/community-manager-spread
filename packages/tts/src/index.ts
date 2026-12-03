@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 const VOICE = /^[a-z]{2,3}-[A-Za-z]{2,4}(-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/;
@@ -38,9 +39,35 @@ export function parseSubtitles(text: string): Cue[] {
   return cues;
 }
 
-export interface SynthesizeResult { cues: Cue[] }
+/** words = tiempos por palabra (biblioteca Python); sentences = por frase (CLI); none = sin tiempos. */
+export interface SynthesizeResult { cues: Cue[]; source: "words" | "sentences" | "none" }
 
-export interface SynthesizeOptions { text: string; outPath: string; voice: string; command?: string; timeoutMs?: number }
+const HELPER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../py/edge_tts_words.py");
+export interface PythonCmd { cmd: string; pre: string[] }
+
+/** Intérprete de Python que tiene instalado edge_tts (necesario para los tiempos por palabra). */
+export async function findPythonWithEdgeTts(override?: string): Promise<PythonCmd | undefined> {
+  const candidates: [string, string[]][] = override ? [[override, []]]
+    : process.platform === "win32" ? [["py", ["-3"]], ["python", []]] : [["python3", []], ["python", []]];
+  for (const [cmd, pre] of candidates) {
+    try { await run(cmd, [...pre, "-c", "import edge_tts"], { timeout: 20_000, windowsHide: true }); return { cmd, pre }; } catch { /* siguiente */ }
+  }
+  return undefined;
+}
+
+interface RawWord { start: number; end: number; text: string }
+function parseWords(json: string): Cue[] {
+  const arr = JSON.parse(json) as RawWord[];
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((w) => w && typeof w.text === "string" && w.text.trim() && Number.isFinite(w.start) && Number.isFinite(w.end) && w.end >= w.start && w.start >= 0)
+    .map((w) => ({ start: w.start, end: w.end, text: w.text.trim() }));
+}
+
+export interface SynthesizeOptions {
+  text: string; outPath: string; voice: string; command?: string; timeoutMs?: number;
+  /** Pedir tiempos por palabra (por defecto sí, si hay Python con edge_tts). */
+  wordTimings?: boolean; python?: string;
+}
 
 /** Edge TTS. Aviso: el texto se envía al servicio online de Microsoft (no es 100 % local). */
 export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult> {
@@ -51,13 +78,28 @@ export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult
     const txt = path.join(dir, "in.txt");
     await writeFile(txt, o.text, "utf8");
     // execFile sin shell + texto vía archivo: el contenido externo nunca forma parte de la línea de comandos.
+    // 1) tiempos por palabra con la biblioteca; si no está disponible o falla, 2) subtítulos por frase de la CLI.
+    if (o.wordTimings !== false) {
+      const py = await findPythonWithEdgeTts(o.python);
+      if (py) {
+        const words = path.join(dir, "words.json");
+        try {
+          await run(py.cmd, [...py.pre, HELPER, "--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-words", words],
+            { timeout: o.timeoutMs ?? 120_000, windowsHide: true });
+          if ((await stat(o.outPath)).size > 0) {
+            const cues = parseWords(await readFile(words, "utf8"));
+            if (cues.length) return { cues, source: "words" };
+          }
+        } catch { /* se continúa con la CLI */ }
+      }
+    }
     const srt = path.join(dir, "out.srt");
     await run(o.command ?? "edge-tts", ["--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-subtitles", srt, "--no-progress"],
       { timeout: o.timeoutMs ?? 120_000, windowsHide: true });
     if ((await stat(o.outPath)).size === 0) throw new Error("Edge TTS generó un archivo vacío");
     // Los tiempos son opcionales: si faltan, el renderizador reparte los subtítulos por longitud.
     const cues = await readFile(srt, "utf8").then(parseSubtitles, () => [] as Cue[]);
-    return { cues };
+    return { cues, source: cues.length ? "sentences" : "none" };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

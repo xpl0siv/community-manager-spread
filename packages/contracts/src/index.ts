@@ -36,6 +36,17 @@ export const DataPoint = z.object({
 }).strict();
 export type DataPoint = z.infer<typeof DataPoint>;
 
+export const SceneLayout = z.enum(["hero", "travel", "duo", "crowd", "rise", "fall", "place"]);
+export type SceneLayout = z.infer<typeof SceneLayout>;
+/** Escena ilustrada: iconos del catálogo cerrado (@cms/icons) animados según el layout. */
+export const SceneSpec = z.object({
+  anchor: z.string().max(120).nullish(),
+  layout: SceneLayout,
+  icons: z.array(z.string().max(40)).min(1).max(3),
+  keyword: z.string().max(40).nullish()
+}).strict();
+export type SceneSpec = z.infer<typeof SceneSpec>;
+
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
   title: z.string().min(1).max(100),
@@ -45,6 +56,7 @@ export const EditorialAnalysis = z.object({
   location: NewsLocation.nullable().optional(),
   dataPoints: z.array(DataPoint).max(6).default([]),
   imageQueries: z.array(z.string().min(2).max(60)).max(3).default([]),
+  scenes: z.array(SceneSpec).max(8).default([]),
   topic: z.string(), language: z.string(),
   relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
   facts: z.array(z.object({

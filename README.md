@@ -19,7 +19,7 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
                                             │ BullMQ/Redis
         editorial worker: Ollama → JSON validado + verificación de hechos
                   │  (review_all: espera aprobación humana)
-        render worker:    Edge TTS (voz + tiempos) → fotos libres → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+        render worker:    Edge TTS (voz + tiempos por palabra) → escenas e imágenes → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
                   │  (review_all: aprobación del VÍDEO antes de publicar)
         publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN
 ```
@@ -135,7 +135,8 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Edge TTS | ⚠️ adaptador probado con ejecutable simulado; falta probar el servicio real |
 | Render HyperFrames + validación FFprobe | ✅ probado con el render real |
 | Plantillas con fotos, lugar, gráficos y fuente | ✅ renderizadas y revisadas visualmente ([docs/templates.md](docs/templates.md)); ⚠️ la descarga de fotos reales de Openverse **no se ha podido probar aún** (usa `images:test`) |
-| Subtítulos sincronizados con la voz | ✅ con tiempos reales de Edge TTS (probado con SRT simulado; falta verificar con el servicio real) |
+| Subtítulos sincronizados, con la palabra activa resaltada | ✅ lógica y render verificados; ⚠️ los tiempos **por palabra** de Edge TTS real no se han podido probar aquí (se probó con una biblioteca simulada que imita su formato; sin ellos se usan tiempos por frase) |
+| Escenas ilustradas según la noticia (objeto, animal, oficio, lugar) | ✅ renderizadas y revisadas ([docs/templates.md](docs/templates.md)); ⚠️ la calidad de las escenas que elige Ollama con tu modelo no está probada (si falla, se infieren del guion) |
 | Aprobación humana (guion y vídeo final) | ✅ |
 | Publicar en una red real | ⚠️ Telegram implementado y probado con API simulada; **sin prueba real** |
 | Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
@@ -155,3 +156,5 @@ Convención de commits: [Conventional Commits](https://www.conventionalcommits.o
 ## Licencia
 
 [MIT](LICENSE) © 2026 xpl0siv.
+
+Avisos de licencias de terceros (iconos Noto Emoji, GSAP, HyperFrames…): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

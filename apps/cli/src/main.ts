@@ -11,6 +11,7 @@ import { creditLine, fetchIllustrations } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
+import { findPythonWithEdgeTts } from "@cms/tts";
 import { createRequire } from "node:module";
 
 const run = promisify(execFile);
@@ -153,6 +154,11 @@ async function doctor() {
       const v = await tryRun(c.TTS_COMMAND, ["--version"]);
       if (!v) throw new Error(`no se puede ejecutar "${c.TTS_COMMAND}". Instálalo con: npm run cms -- setup:tts`);
       return v;
+    });
+    await add("Subtítulos por palabra", async () => {
+      if (!c.TTS_WORDS) return "desactivados (TTS_WORDS=false): tiempos por frase";
+      const py = await findPythonWithEdgeTts(c.TTS_PYTHON || undefined);
+      return py ? `sí (Python: ${[py.cmd, ...py.pre].join(" ")})` : "no: no hay Python con edge_tts; se usarán tiempos por frase (ejecuta: npm run cms -- setup:tts)";
     });
     await add("HyperFrames (versión fijada)", async () => {
       const v = (createRequire(import.meta.url)("hyperframes/package.json") as { version: string }).version;

@@ -74,5 +74,51 @@ describe("alineación de subtítulos con el audio", () => {
       ? alignCaptions("El ministro anunció ayer por la tarde, tras la reunión del consejo, nuevas medidas urgentes.", [], 8, 60) : { chunks: [] };
     expect(chunks[0]!.text.endsWith(",")).toBe(true);
   });
+
+  describe("palabra activa (karaoke)", () => {
+    const words = SCRIPT.split(" ");
+    // cues por palabra SIN puntuación y con una pausa tras cada frase
+    let t = 0.2;
+    const cues = words.map((w) => { const c = { start: t, end: t + 0.4, text: w.replace(/[.,]/g, "") }; t += 0.45 + (/[.]$/.test(w) ? 0.4 : 0); return c; });
+    it("cada palabra recibe el tiempo exacto de su cue, aunque falte la puntuación", () => {
+      const { chunks, timeline } = alignCaptions(SCRIPT, cues, t + 0.5, 60);
+      expect(timeline.wordLevel).toBe(true);
+      const all = chunks.flatMap((c) => c.words);
+      expect(all.map((w) => w.text)).toEqual(words);
+      all.forEach((w, i) => expect(w.start, `${w.text}`).toBeCloseTo(cues[i]!.start, 1));
+    });
+    it("palabras ordenadas y contiguas dentro de cada subtítulo; la última llega al final del subtítulo", () => {
+      for (const c of alignCaptions(SCRIPT, cues, t + 0.5, 40).chunks) {
+        c.words.forEach((w, k) => {
+          expect(w.end).toBeGreaterThanOrEqual(w.start);
+          if (k > 0) expect(w.start).toBeGreaterThanOrEqual(c.words[k - 1]!.start);
+          if (k < c.words.length - 1) expect(w.end).toBeCloseTo(c.words[k + 1]!.start, 2);
+        });
+        expect(c.words.at(-1)!.end).toBeCloseTo(c.start + c.duration, 2);
+        expect(c.words[0]!.start).toBeCloseTo(c.start, 2);
+      }
+    });
+    it("tolera palabras que no coinciden (números leídos distinto) interpolando entre vecinas", () => {
+      const bad = cues.map((c) => (c.text === "1,2" ? { ...c, text: "uno" } : c));
+      const { chunks, timeline } = alignCaptions(SCRIPT, bad, t + 0.5, 60);
+      expect(timeline.wordLevel).toBe(true);
+      const w = chunks.flatMap((c) => c.words).find((x) => x.text === "1,2")!;
+      const i = words.indexOf("1,2");
+      expect(w.start).toBeGreaterThanOrEqual(cues[i - 1]!.start);
+      expect(w.start).toBeLessThanOrEqual(cues[i + 1]!.start);
+    });
+    it("con cues de frase las palabras se interpolan dentro de la frase (sin alineación directa)", () => {
+      const { chunks, timeline } = alignCaptions(SCRIPT, CUES, 12, 80);
+      expect(timeline.wordLevel).toBe(false);
+      const ws = chunks.flatMap((c) => c.words);
+      expect(ws[0]!.start).toBeCloseTo(0.1, 1);
+      expect(ws.find((w) => w.text === "septiembre")!.start).toBeGreaterThan(5);
+      expect(ws.find((w) => w.text === "septiembre")!.start).toBeLessThan(8.5);
+    });
+    it("cues que no se parecen al guion no se usan", () => {
+      const junk = words.map((_, i) => ({ start: i, end: i + 0.5, text: `zzz${i}` }));
+      expect(new SpeechTimeline(SCRIPT, junk, 30).wordLevel).toBe(false);
+    });
+  });
 });
 

@@ -13,6 +13,7 @@
     "@cms/ai": "*",
     "@cms/publisher-telegram": "*",
     "ioredis": "^5.4.0",
-    "@cms/media-search": "*"
+    "@cms/media-search": "*",
+    "@cms/tts": "*"
   }
 }
