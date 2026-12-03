@@ -1,6 +1,10 @@
-# community-manager-spread — Local AI Media Distribution Engine
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="community-manager-spread: noticias RSS → IA local → vídeo → redes sociales" width="100%">
+</p>
 
-Plataforma local-first que convierte noticias (RSS u otras fuentes) en vídeos verticales y los
+# community-manager-spread
+
+**Local AI Media Distribution Engine** — Plataforma local-first que convierte noticias (RSS u otras fuentes) en vídeos verticales y los
 distribuye a redes sociales, usando IA local (Ollama), Edge TTS, HyperFrames y FFmpeg.
 n8n orquesta; **Media Factory** (este repo) gestiona el ciclo de vida de los contenidos.
 
