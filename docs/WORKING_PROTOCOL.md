@@ -185,3 +185,9 @@ Reglas:
 4. **Evidencia** en formato `check.record`; el principal reevalúa si el código cambia (`result.route`).
 5. **Escalar** (`action.route`) ante permisos adicionales, infraestructura/BD/despliegue sin aprobación o decisiones de producto abiertas.
 6. Los subagentes no hacen push, PR ni mensajes externos salvo autorización explícita.
+
+## Convención de commits
+
+[Conventional Commits](https://www.conventionalcommits.org/): `tipo(ámbito): descripción en imperativo`.
+Tipos: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `build`, `ci`, `perf`.
+Cambios incompatibles: `!` tras el ámbito o pie `BREAKING CHANGE:`.
