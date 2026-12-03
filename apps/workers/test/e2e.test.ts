@@ -9,7 +9,7 @@ import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
 import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, migrate, receiveArticle } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
-import { probeMedia, renderProject } from "@cms/renderer";
+import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { editorialHandler, publishHandler, renderHandler, type Deps } from "../src/handlers.js";
 
@@ -20,7 +20,7 @@ const ffmpeg = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", 
 
 const ARTICLE = { sourceId: "rss1", externalId: "g1", url: "https://e.com/n", title: "Carril bici", language: "es",
   content: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre." };
-const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], scenes: [{ anchor: "El pleno aprobó", layout: "hero", icons: ["bicycle"], keyword: "carril bici" }, { anchor: "Según el concejal", layout: "duo", icons: ["government", "calendar"] }], title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
+const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], scenes: [{ anchor: "El pleno aprobó", layout: "hero", icons: ["bicycle"], keyword: "carril bici" }, { anchor: "4,5 kilómetros", layout: "stat", value: 4.5, unit: "km", label: "carril bici" }, { anchor: "Según el concejal", layout: "duo", icons: ["city hall", "calendar"] }], direction: { palette: "teal", mood: "calm", background: "waves", transition: "fade" }, title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
   facts: [{ statement: "Carril", sourceUrl: ARTICLE.url, excerpt: "carril bici de 4,5 kilómetros" }], summary: "s",
   script: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre.", needsHumanReview: false, reviewReasons: [] };
 
@@ -53,7 +53,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
         ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
         return { stdout: "" };
       },
-      probe: probeMedia,
+      probe: probeMedia, lint: lintProject,
       publisherFor: () => fakePublisher
     };
     await addAccount(pool, { platform: "telegram", label: "t", credentials: encrypt(parseKey(key), JSON.stringify({ botToken: "x" })), config: { chatId: "@c" }, enabled: true });
@@ -102,11 +102,11 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
   });
   it("el render usa las escenas verificadas y el log lo refleja", () => {
     const l = logs.find((x: any) => Array.isArray(x.sceneLayouts)) as any;
-    expect(l).toMatchObject({ scenes: 2, sceneLayouts: ["hero", "duo"], scenesInferred: false, ttsTimings: "sentences" });
+    expect(l).toMatchObject({ scenes: 2, sceneLayouts: ["hero", "stat"], scenesInferred: false, ttsTimings: "sentences", palette: "teal", mood: "calm", backdrop: "waves", transition: "fade", lintErrors: 0, lintFallback: false });
   });
   it("registra plantilla, créditos de las imágenes y usa las consultas verificadas de la IA", async () => {
     expect(imageQueries).toEqual(["bicycle lane"]);
-    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.3.0" });
+    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.4.0" });
     expect((await pool.query("SELECT license, creator, source_url FROM article_visuals WHERE article_id=$1", [id])).rows).toEqual([{ license: "cc0", creator: "Ana", source_url: "https://img.example/a.jpg" }]);
   });
   it("aprobar el vídeo encola la publicación; el vídeo pendiente aparece en la lista", async () => {
@@ -145,6 +145,17 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const before = publishCalls;
     await drain("publish", publishHandler);
     expect(publishCalls).toBe(before + 1);
+  });
+  it("si el linter de HyperFrames detecta errores en lo que propone el modelo, se usa el respaldo inferido del guion", async () => {
+    let calls = 0;
+    const lintBad: Deps = { ...deps, lint: async () => (calls++ === 0 ? { errors: 2, warnings: 0, findings: [{ code: "gsap_non_transform_motion", severity: "error" as const, message: "x" }] } : { errors: 0, warnings: 0, findings: [] }) };
+    const before = logs.length;
+    const a = await toPublish("g-lintfb", lintBad);
+    expect((await status(a)).status).toBe("RENDERED");
+    const l = logs.slice(before).find((x: any) => Array.isArray(x.sceneLayouts)) as any;
+    expect(l).toMatchObject({ lintFallback: true, scenesInferred: true });
+    expect(calls).toBe(1);
+    await drain("publish", publishHandler);
   });
   it("si la búsqueda de imágenes falla o IMAGES_ENABLED=false, el vídeo se genera igualmente", async () => {
     const boom: Deps = { ...deps, fetchImages: async () => { throw new Error("sin red"); } };

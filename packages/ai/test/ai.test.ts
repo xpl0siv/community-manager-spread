@@ -100,24 +100,80 @@ describe("ai", () => {
     expect(numberInterpretations("abc")).toEqual([]);
   });
 
-  it("escenas: solo iconos del catálogo, anchor y keyword literales del guion", async () => {
-    const scenes = [
-      { anchor: "anunció obras por", layout: "hero", icons: ["bicycle", "no-existe", "../../etc"], keyword: "2,5 millones de euros" },
-      { anchor: "frase inventada", layout: "duo", icons: ["government", "bicycle", "city"], keyword: "palabra inventada" },
-      { layout: "place", icons: ["inventado"], keyword: "x" }
-    ];
-    const r = await analyzeArticle(article, opts(mock({ ...good, scenes }).f));
-    expect(r.analysis.scenes).toEqual([
+  // Fuente con una cita; el guion la recoge parcialmente. Los textos mostrados deben ser literales.
+  const src = { ...article, content: article.content + ' El alcalde dijo: "Es una obra que Valencia llevaba esperando veinte años." La obra durará 14 meses.' };
+  const script2 = "El alcalde anunció obras por 2,5 millones de euros. Según el consistorio, empezarán en mayo y durarán 14 meses.";
+  const withScenes = (scenes: unknown[], extra: object = {}) => ({ ...good, script: script2, scenes, ...extra });
+  const run = async (scenes: unknown[]) => (await analyzeArticle(src, opts(mock(withScenes(scenes)).f))).analysis.scenes;
+
+  it("escenas con iconos: los nombres libres pasan por el resolutor; lo desconocido se descarta; anchor y keyword literales", async () => {
+    const r = await run([
+      { anchor: "anunció obras por", layout: "hero", icons: ["Bicycles", "no-existe-zzz", "../../etc"], keyword: "2,5 millones de euros" },
+      { anchor: "frase inventada", layout: "duo", icons: ["city hall", "wind turbine", "dog"], keyword: "palabra inventada" },
+      { layout: "place", icons: ["inventado-zzz"], keyword: "x" }
+    ]);
+    expect(r).toEqual([
       { layout: "hero", icons: ["bicycle"], anchor: "anunció obras por", keyword: "2,5 millones de euros" },
-      { layout: "duo", icons: ["government", "bicycle"], anchor: undefined, keyword: undefined }
+      { layout: "duo", icons: ["government", "wind-turbine"], anchor: undefined, keyword: undefined },
+      { layout: "place", icons: ["pin"], anchor: undefined, keyword: undefined }
     ]);
   });
-  it("rechaza layouts fuera de la lista y acepta null en anchor/keyword; el prompt incluye el catálogo", async () => {
-    const m = mock({ ...good, scenes: [{ anchor: null, layout: "hero", icons: ["dog"], keyword: null }] });
+  it("duo sin segundo icono baja a hero; orbit exige 3 iconos; travel admite destino", async () => {
+    const r = await run([
+      { layout: "duo", icons: ["dog"] }, { layout: "orbit", icons: ["lock", "laptop", "phone", "shield"] },
+      { layout: "orbit", icons: ["lock", "laptop"] }, { layout: "travel", icons: ["bus", "city", "dog"] }, { layout: "hero", icons: [] }
+    ]);
+    expect(r.map((x) => [x.layout, x.icons])).toEqual([["hero", ["dog"]], ["orbit", ["lock", "laptop", "phone", "shield"]], ["duo", ["lock", "laptop"]], ["travel", ["bus", "city"]]]);
+  });
+  it("stat: la cifra debe figurar en el guion (o en los datos verificados); el texto literal o se omite", async () => {
+    const r = await run([
+      { layout: "stat", value: 2.5, unit: "M€", label: "obras" },
+      { layout: "stat", value: 14, unit: "meses", label: "invento" },
+      { layout: "stat", value: 999, unit: "x", label: "obras" },
+      { layout: "stat", value: null }
+    ]);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ layout: "stat", value: 2.5, unit: "M€", label: "obras" });
+    expect(r[1]).toMatchObject({ layout: "stat", value: 14, label: undefined });
+  });
+  it("compare y steps: etiquetas literales del guion, con mínimos", async () => {
+    const r = await run([
+      { layout: "compare", items: [{ label: "obras", value: "2,5 millones" }, { label: "consistorio", icon: "bank" }] },
+      { layout: "compare", items: [{ label: "obras" }, { label: "inventado" }] },
+      { layout: "steps", items: [{ label: "anunció", icon: "megaphone" }, { label: "empezarán", icon: "crane" }, { label: "durarán", icon: "calendar" }, { label: "no está" }] },
+      { layout: "steps", items: [{ label: "anunció" }] }
+    ]);
+    expect(r.map((x) => [x.layout, x.items?.length])).toEqual([["compare", 2], ["steps", 3]]);
+    expect(r[0]!.items![0]).toMatchObject({ label: "obras", value: "2,5 millones" });
+    expect(r[0]!.items![1]).toMatchObject({ icon: "bank" });
+    expect(r[1]!.items!.map((i) => i.icon)).toEqual(["megaphone", "crane", "calendar"]);
+  });
+  it("quote: solo si figura literalmente en la FUENTE; headline y alert: literales del guion", async () => {
+    const r = await run([
+      { layout: "quote", text: "Es una obra que Valencia llevaba esperando veinte años.", by: "El alcalde" },
+      { layout: "quote", text: "Esto no lo dijo nadie.", by: "El alcalde" },
+      { layout: "headline", text: "obras por 2,5 millones" },
+      { layout: "headline", text: "Titular inventado de mentira" },
+      { layout: "alert", icons: [], text: "empezarán en mayo" },
+      { layout: "alert", icons: ["warning"], text: "texto no literal" }
+    ]);
+    expect(r.map((x) => x.layout)).toEqual(["quote", "headline", "alert", "alert"]);
+    expect(r[0]).toMatchObject({ text: "Es una obra que Valencia llevaba esperando veinte años.", by: "El alcalde" });
+    expect(r[2]).toMatchObject({ icons: ["siren"], text: "empezarán en mayo" });
+    expect(r[3]).toMatchObject({ icons: ["warning"], text: undefined });
+  });
+  it("dirección de arte: valores válidos o rechazo; por defecto todo «auto»", async () => {
+    const r = await analyzeArticle(src, opts(mock(withScenes([], { direction: { palette: "crimson", mood: "urgent", background: "rays", transition: "push" } })).f));
+    expect(r.analysis.direction).toEqual({ palette: "crimson", mood: "urgent", background: "rays", transition: "push" });
+    expect((await analyzeArticle(src, opts(mock(good).f))).analysis.direction).toEqual({ palette: "auto", mood: "auto", background: "auto", transition: "auto" });
+    await expect(analyzeArticle(src, opts(mock(withScenes([], { direction: { palette: "rosa-fucsia" } })).f))).rejects.toThrow(/inválida/);
+  });
+  it("rechaza layouts fuera de la lista; acepta null en campos opcionales; el prompt describe los layouts y orienta con nombres de iconos", async () => {
+    const m = mock({ ...good, scenes: [{ anchor: null, layout: "hero", icons: ["dog"], keyword: null, text: null, items: null }] });
     expect((await analyzeArticle(article, opts(m.f))).analysis.scenes[0]).toMatchObject({ layout: "hero", icons: ["dog"] });
-    expect(m.calls[0].messages[0].content).toContain("vehicles: ");
-    expect(m.calls[0].messages[0].content).toContain("bicycle");
+    const sys = m.calls[0].messages[0].content as string;
+    for (const w of ["direction", "stat", "compare", "steps", "quote", "headline", "orbit", "alert", "vehicles: ", "bicycle", "LITERAL"]) expect(sys, w).toContain(w);
+    expect(sys.length).toBeLessThan(9000);
     await expect(analyzeArticle(article, opts(mock({ ...good, scenes: [{ layout: "explosion", icons: ["dog"] }] }).f))).rejects.toThrow(/inválida/);
   });
 });
-

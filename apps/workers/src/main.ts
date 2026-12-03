@@ -6,7 +6,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
 import { TelegramPublisher } from "@cms/publisher-telegram";
-import { probeMedia, renderProject } from "@cms/renderer";
+import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
 import { synthesize } from "@cms/tts";
@@ -24,7 +24,7 @@ const q = createQueues(connection);
 
 const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
-  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations,
+  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, lint: lintProject,
   publisherFor(platform, cfg, creds) {
     if (platform === "telegram") return new TelegramPublisher({ botToken: creds.botToken ?? "", chatId: String(cfg.chatId ?? "") });
     return undefined;

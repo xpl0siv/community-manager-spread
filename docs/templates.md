@@ -1,71 +1,95 @@
 # Plantillas de vídeo
 
-La composición se genera por código en `packages/renderer/src/compose.ts` (HyperFrames + GSAP, sin CDN)
-y se adapta al contenido de cada noticia. Versión actual: **0.3.0** (se guarda en `scripts.template_version`).
+La composición se genera por código (`packages/renderer`) y se renderiza con HyperFrames + GSAP, sin CDN. Versión
+actual: **0.4.0** (se guarda en `scripts.template_version`).
 
-## Qué se muestra y de dónde sale cada cosa
+## Quién compone qué
 
-| Elemento | Cuándo | Origen / verificación |
+> **La IA dirige; nuestro código compone.** El modelo (Ollama) devuelve un *plan* en JSON —dirección de arte y escenas—,
+> **nunca HTML ni JavaScript**. Nuestro compilador lo convierte en una composición de HyperFrames. Así el modelo no puede
+> elegir rutas, acceder a la red ni ejecutar nada, y el resultado tiene un diseño coherente aunque el modelo sea pequeño.
+
+Cadena de seguridad y calidad (cada paso tiene tests):
+
+1. **Esquema** (Zod): el JSON debe tener la forma exacta.
+2. **Verificación** (`@cms/ai`): iconos solo vía el resolutor del catálogo; todo texto (rótulos, cifras, citas, titulares)
+   debe figurar **literalmente** en el guion (o en la fuente, para las citas); cada layout exige sus campos y, si no los
+   cumple, se degrada o se descarta.
+3. **Normalización** (`@cms/renderer`): segunda línea de defensa antes de compilar.
+4. **Linter de HyperFrames** (`hyperframes lint`) sobre lo compilado: si hay errores, se reconstruye con las escenas
+   inferidas del guion (`inferScenes`) y se registra en el log.
+5. **Validación del vídeo** con FFprobe y **doble aprobación humana** (guion y vídeo) en `review_all`.
+
+## Dirección de arte (`direction`)
+
+| Campo | Valores | Efecto |
 |---|---|---|
-| Etiqueta de categoría (ECONOMÍA, POLÍTICA…) | siempre | `category` de la IA |
-| **ÚLTIMA HORA** (roja, pulsante) | `urgency ≥ 0.8` | `urgency` de la IA |
-| **Lugar** (chip con icono) | si la noticia lo indica | `location`: el nombre y su fragmento deben figurar **literalmente** en la fuente; si no, se descarta y la noticia se marca para revisión. El guion debe mencionarlo. |
-| **Gráfico de barras** | ≥ 2 datos con la misma unidad | `dataPoints`: cada dato exige un fragmento literal de la fuente que contenga esa cifra. Los no verificables se descartan. |
-| **Cifra destacada** | 1 dato | ídem |
-| Momento del gráfico | cuando se pronuncia la cifra en la locución | posición de la cifra en el guion + tiempos reales de Edge TTS |
-| **Escenas ilustradas** (3-6 por vídeo) | siempre | La IA elige iconos del catálogo cerrado; si no lo hace bien, se infieren del guion por palabras clave. Ver abajo. |
-| Fotos con movimiento (zoom/desplazamiento) | si hay imágenes | Openverse, solo licencias de `IMAGE_LICENSES` |
-| Fondo animado | si no hay imágenes | generado por código, color según categoría |
-| Subtítulos con **palabra activa** | siempre | la palabra que se pronuncia se tiñe sutilmente; las dichas quedan blancas y las pendientes atenuadas. Tiempos por palabra de Edge TTS (biblioteca Python); si no hay, por frase (SRT) y la palabra se interpola |
-| Pie: **Fuente** + crédito de imagen | siempre | hostname de la noticia; autor y licencia de cada foto |
+| `palette` | `auto`, teal, amber, crimson, azure, violet, emerald, slate | acento y fondo; `auto` = por categoría (economía → esmeralda, política → azul…) y carmesí si es «última hora» |
+| `mood` | `auto`, serious, urgent, calm, energetic, positive, somber | curvas y velocidad de las animaciones; fija la transición y el fondo por defecto |
+| `background` | `auto`, aurora, grid, rays, dots, waves, spotlight | fondo animado determinista |
+| `transition` | `auto`, fade, push, zoom, wipe | entrada/salida entre escenas |
 
-**Nunca se calculan ni se inventan cifras.** Si el artículo no trae datos comparables, no hay gráfico.
+## Las 14 escenas
 
-## Escenas que recrean la noticia
+**Con iconos** (placas de cristal con iconos duotono, o iconos grandes con resplandor):
 
-La IA identifica qué protagoniza la noticia (un objeto, un animal, un oficio, un lugar) y propone una secuencia de escenas
-animadas con iconos de un **catálogo cerrado de 217 ilustraciones** (`packages/icons`, Noto Emoji de Google, Apache-2.0):
+| Layout | Qué muestra |
+|---|---|
+| `hero` | el protagonista en una placa grande con anillos giratorios y partículas |
+| `travel` | un vehículo cruza la escena sobre una carretera en movimiento hacia un destino; los iconos de frente (cabezas de animales, coches de frente) «se acercan» |
+| `duo` | dos elementos unidos por una línea con un pulso que viaja |
+| `crowd` | varias personas o cosas aparecen en cascada, en distintos tonos |
+| `rise` / `fall` | el elemento y una gráfica con flecha verde/roja que se dibuja |
+| `place` | un pin cae sobre una cuadrícula con ondas y el nombre del lugar |
 
-| Layout | Animación | Ejemplo |
+**Con texto y datos:**
+
+| Layout | Qué muestra | Verificación |
 |---|---|---|
-| `hero` | el protagonista aparece con rebote y flota | un perro, un edificio |
-| `travel` | un vehículo/animal/persona cruza la escena sobre una carretera en movimiento (de frente, como un tren o un oso, «se acerca») | un autobús → la ciudad |
-| `duo` | dos elementos que se relacionan, unidos por puntos | gobierno + edificio |
-| `crowd` | varias personas o animales aparecen en cascada | vecinos, manifestantes |
-| `rise` / `fall` | el elemento y una flecha verde/roja que se dibuja | precios, ventas |
-| `place` | un pin cae sobre una cuadrícula con ondas y el nombre del lugar | «Valencia» |
+| `stat` | cifra grande que **cuenta hasta su valor** + unidad + etiqueta | la cifra debe estar en el guion o en los datos verificados |
+| `compare` | dos tarjetas con icono, etiqueta, valor y barras proporcionales, con «VS» | etiquetas y valores literales del guion |
+| `steps` | 2-4 pasos con placas y conectores que se dibujan | etiquetas literales |
+| `quote` | cita con comillas grandes, revelada palabra a palabra, con su autor | texto literal de la **fuente** |
+| `headline` | titular cinético en mayúsculas con la palabra principal resaltada | frase literal del guion |
+| `orbit` | un icono central y 2-4 elementos relacionados que orbitan | iconos del catálogo |
+| `alert` | sirena con ondas y franja de aviso | texto literal opcional |
 
-- Cada escena empieza **cuando se pronuncia su frase ancla** (3-6 palabras literales del guion) y dura hasta la siguiente.
-- La palabra destacada de cada escena (`keyword`) debe figurar **literalmente** en el guion.
-- Si hay un gráfico de datos, las escenas se reducen y suben mientras el gráfico ocupa la parte inferior.
-- **La IA no puede elegir archivos ni rutas**: solo claves del catálogo; las desconocidas se descartan. Si quedan menos de 2 escenas
-  válidas, se infieren del guion (`inferScenes`).
-- **Nunca se retrata a personas reales**: hay iconos de oficio genéricos (alcalde → `official`, policía, médico, juez…). El nombre,
-  si se menciona, aparece solo como texto literal.
-- Son ilustraciones de apoyo, no una reconstrucción de lo ocurrido.
-- El catálogo está en `packages/icons/src/catalog.ts` (alias en español e inglés para el respaldo por palabras clave).
+Cada escena empieza **cuando se pronuncia su frase ancla** y dura hasta la siguiente. Si hay un gráfico de datos, las
+escenas se reducen y suben mientras el gráfico ocupa la parte inferior.
 
-## Imágenes sin copyright
+## Subtítulos
 
-- Buscador: [Openverse](https://openverse.org) (sin clave de API). Por defecto solo `cc0` y `pdm` (dominio público),
-  que no exigen atribución. Con `IMAGE_LICENSES=cc0,pdm,by` también acepta CC BY y muestra el crédito en el vídeo.
-- Son **imágenes de archivo ilustrativas**: el vídeo lo indica («Imagen ilustrativa») para no sugerir que muestran el hecho real.
-  La IA solo propone palabras clave genéricas (nunca nombres de personas ni marcas).
-- Se registran en la tabla `article_visuals` (URL, licencia, autor) para trazabilidad.
-- **Privacidad:** a Openverse solo se envían esas palabras clave, nunca el texto de la noticia. Desactívalo con
-  `IMAGES_ENABLED=false`. Las descargas solo admiten HTTPS a direcciones públicas, con límite de tamaño y tipo (JPEG/PNG/WebP),
-  y se re-codifican con FFmpeg.
-- Comprueba tu conexión con: `npm run cms -- images:test "city street"`.
-- La licencia la declara cada imagen en Openverse; este proyecto no puede garantizarla jurídicamente. Revisa el vídeo antes de publicar.
+Anclados a los tiempos reales de Edge TTS. La palabra que se pronuncia se tiñe del color de acento; las dichas quedan
+blancas y las pendientes atenuadas. Tiempos por palabra con la biblioteca Python de Edge TTS; si no están, por frase
+(interpolando la palabra). Líneas equilibradas.
 
-## Aprobación en dos pasos
+## Iconos (`packages/icons`)
 
-1. **Guion** (`review:list` / `review:approve`) — antes de gastar tiempo en renderizar.
-2. **Vídeo final** (`video:list` / `video:approve`) — antes de publicar. Con `review_all` es obligatorio; con
-   `review_flagged` solo si la IA marcó la noticia; con `fully_automatic` no hay pasos manuales.
+- **740 iconos profesionales** vectoriales de un color, agrupados en 10 categorías: Phosphor Icons (duotono, MIT) y
+  Material Design Icons (Apache-2.0), vía Iconify. Heredan el color por CSS, así que cambian con la paleta.
+- **217 ilustraciones de Noto Emoji** (Apache-2.0) como **toque opcional** (`emoji:dog`) o cuando un concepto no tiene
+  icono profesional (águila, oso, lobo…).
+- La IA **no escribe claves**: da un nombre en inglés o español («city hall», «aerogenerador») y el **resolutor**
+  (`resolveIcon`) lo convierte en el icono más parecido o lo descarta. No se vuelca el catálogo al prompt (solo ~16 nombres
+  habituales por categoría).
+- **Nunca se retrata a personas reales**: hay iconos genéricos de oficio; el nombre, si aparece, es texto literal.
+- Regenerar el catálogo: `npm i --no-save @iconify-json/ph@1.2.2 @iconify-json/mdi@1.2.3 && npx tsx tools/build-icons.mjs`
+  (la lista está en `tools/icon-manifest.mjs`).
 
-## Añadir una plantilla o formato
+## Imágenes de archivo sin copyright
 
-`TEMPLATE_VARIANTS` y `LAYOUT` en `compose.ts` definen los formatos (`news-vertical` 9:16, `news-horizontal` 16:9).
-Un formato nuevo es una entrada en ambos mapas; un tema nuevo, una entrada en `THEME`.
-Tras cualquier cambio visual, renderiza con `RUN_RENDER_TESTS=1 npm test` y revisa los fotogramas.
+- [Openverse](https://openverse.org), por defecto solo `cc0` y `pdm` (sin atribución); con `IMAGE_LICENSES=cc0,pdm,by` también
+  CC BY, con el crédito en el vídeo. Son fondos ilustrativos («Imagen ilustrativa»).
+- A Openverse solo se envían 1-3 palabras clave genéricas, nunca el texto de la noticia. `IMAGES_ENABLED=false` lo desactiva.
+- Descargas solo HTTPS a direcciones públicas, con límite de tamaño y tipo; se re-codifican con FFmpeg. Quedan registradas en
+  `article_visuals`. Prueba: `npm run cms -- images:test "city street"`.
+- La licencia la declara cada imagen; este proyecto no puede garantizarla jurídicamente. Revisa el vídeo antes de publicar.
+
+## Añadir una escena, un layout o un formato
+
+- **Escena nueva:** una rama en `buildScenes` (`scenes.ts`) usando las primitivas (`plate`, `bare`, `chip`, `words`,
+  `particles`), el tipo en `SceneLayout` (`@cms/contracts`), su verificación en `verifyScenes` (`@cms/ai`) y su
+  normalización en `normalizeScene`. Añade un test y comprueba que `hyperframes lint` sigue sin errores.
+- **Formato nuevo:** entradas en `TEMPLATE_VARIANTS` y `LAYOUT` (`project.ts`).
+- **Revisión visual rápida:** `npx hyperframes snapshot <proyecto> --at 2,5,8` genera PNG de instantes concretos en
+  segundos, sin renderizar todo el vídeo.

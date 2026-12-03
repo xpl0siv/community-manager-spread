@@ -36,16 +36,49 @@ export const DataPoint = z.object({
 }).strict();
 export type DataPoint = z.infer<typeof DataPoint>;
 
-export const SceneLayout = z.enum(["hero", "travel", "duo", "crowd", "rise", "fall", "place"]);
+export const SceneLayout = z.enum([
+  "hero", "travel", "duo", "crowd", "rise", "fall", "place", // ilustraciones con iconos
+  "stat", "compare", "steps", "quote", "headline", "orbit", "alert" // composiciones con texto y datos
+]);
 export type SceneLayout = z.infer<typeof SceneLayout>;
-/** Escena ilustrada: iconos del catálogo cerrado (@cms/icons) animados según el layout. */
+
+export const SceneItem = z.object({
+  label: z.string().min(1).max(40),
+  icon: z.string().max(40).nullish(),
+  value: z.string().max(24).nullish()
+}).strict();
+export type SceneItem = z.infer<typeof SceneItem>;
+
+/**
+ * Escena que la IA «dirige». No es HTML ni JavaScript: es un plan declarativo que compila nuestro código a HyperFrames.
+ * Todo texto debe figurar literalmente en el guion o en la fuente (se verifica en @cms/ai).
+ */
 export const SceneSpec = z.object({
   anchor: z.string().max(120).nullish(),
   layout: SceneLayout,
-  icons: z.array(z.string().max(40)).min(1).max(3),
-  keyword: z.string().max(40).nullish()
+  icons: z.array(z.string().max(40)).max(6).default([]),
+  keyword: z.string().max(40).nullish(),
+  text: z.string().max(160).nullish(),
+  by: z.string().max(60).nullish(),
+  value: z.number().finite().nullish(),
+  unit: z.string().max(24).nullish(),
+  label: z.string().max(60).nullish(),
+  items: z.array(SceneItem).max(4).nullish()
 }).strict();
 export type SceneSpec = z.infer<typeof SceneSpec>;
+
+/** Dirección de arte del vídeo. «auto» deja que decida la plantilla según la categoría y la urgencia. */
+export const Palette = z.enum(["auto", "teal", "amber", "crimson", "azure", "violet", "emerald", "slate"]);
+export const Mood = z.enum(["auto", "serious", "urgent", "calm", "energetic", "positive", "somber"]);
+export const Backdrop = z.enum(["auto", "aurora", "grid", "rays", "dots", "waves", "spotlight"]);
+export const Transition = z.enum(["auto", "fade", "push", "zoom", "wipe"]);
+export const Direction = z.object({
+  palette: Palette.default("auto"),
+  mood: Mood.default("auto"),
+  background: Backdrop.default("auto"),
+  transition: Transition.default("auto")
+}).strict();
+export type Direction = z.infer<typeof Direction>;
 
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
@@ -57,6 +90,7 @@ export const EditorialAnalysis = z.object({
   dataPoints: z.array(DataPoint).max(6).default([]),
   imageQueries: z.array(z.string().min(2).max(60)).max(3).default([]),
   scenes: z.array(SceneSpec).max(8).default([]),
+  direction: Direction.default({ palette: "auto", mood: "auto", background: "auto", transition: "auto" }),
   topic: z.string(), language: z.string(),
   relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
   facts: z.array(z.object({

@@ -11,7 +11,7 @@ import {
   saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, type VisualRecord
 } from "@cms/database";
 import type { Publisher } from "@cms/publisher-core";
-import { buildProject, normalizeImage, TEMPLATE_VERSION, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
+import { buildProject, normalizeImage, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { decrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -20,7 +20,7 @@ export interface Logger { info(o: object, m?: string): void; warn(o: object, m?:
 
 export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
-  analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations;
+  analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
   publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>): Publisher | undefined;
 }
 
@@ -89,12 +89,24 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     }
 
     await rm(projectDir, { recursive: true, force: true });
-    const proj = await buildProject({
+    const build = (planned: boolean) => buildProject({
       template: "news-vertical", projectDir, title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals, scenes: a?.scenes
+      sourceLabel: sourceLabel(input.url), images: visuals,
+      // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
+      scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
     });
+    let proj = await build(true);
+    // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
+    const lint = await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => { d.log.warn({ id }, `lint no disponible (${msg(e)})`); return undefined; });
+    let lintFallback = false;
+    if (lint && lint.errors > 0) {
+      d.log.warn({ id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) }, "lint: la composición del modelo tiene errores; se usa el respaldo");
+      await rm(projectDir, { recursive: true, force: true });
+      proj = await build(false);
+      lintFallback = true;
+    }
     await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: 1 });
     const info = await d.probe(video, d.config.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
@@ -109,7 +121,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
       images: proj.images, chart: proj.chart, breaking: proj.breaking, captions: proj.captions, cuesUsed: proj.cuesUsed,
-      ttsTimings: ttsSource, wordLevel: proj.wordLevel, scenes: proj.scenes, sceneLayouts: proj.sceneLayouts, scenesInferred: proj.scenesInferred
+      ttsTimings: ttsSource, wordLevel: proj.wordLevel, scenes: proj.scenes, sceneLayouts: proj.sceneLayouts, scenesInferred: proj.scenesInferred,
+      palette: proj.palette, mood: proj.mood, backdrop: proj.backdrop, transition: proj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
     }, "render: completado y validado");
   } catch (e) {
     await setArticleStatus(d.pool, id, "APPROVED", msg(e));
