@@ -529,6 +529,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: velo central 0,26 → 0,42 y «escenario» elíptico oscuro bajo los iconos (1 nodo estático, sin coste por fotograma); icono amarillo, placa y subtítulos legibles sobre el peor fondo. No se midió la relación de contraste numéricamente (3:1/4,5:1 son objetivo de diseño, no una medición).
 - status: PASS
 
+### V-084 `dev`: pantalla de posición fija, tablas ASCII y pista SPREAD
+- requirement: `dev.ps1` compacto y estructurado; cabecera con título, licencia y creador; progreso de arranque con modo y URLs; menú sin scroll; tabla ASCII para elegir feed; acciones s/N legibles; SPREAD como concepto visual en cada decisión
+- commit: cambios de esta sesión
+- environment: sandbox Linux, tmux 100×30 y 80×24, PostgreSQL y Redis reales, SIN Ollama; NO se ejecutó en Windows (PowerShell 5.1/Windows Terminal)
+- execution: `npx vitest run apps/cli` (11 tests: tablas alineadas en 60/80/120 columnas, recorte sin romper colores, pista SPREAD, cabecera ≤ 80 columnas con licencia y creador, el fotograma mide SIEMPRE filas×columnas); sesión real en tmux: arranque, menú, `f` → «Spain»/«ireland» → tabla de feeds con columna Idioma (`es→en` marca traducción), Esc, búsqueda sin resultados + tecla, `q` (salida limpia, sin procesos huérfanos)
+- expected: —
+- observed: PASS en Linux/tmux. Se corrigió un fallo real: «texto + Enter» llegando en un solo bloque no enviaba la línea (ahora se procesa tecla a tecla). NO probado: flujo completo guion→vídeo→aprobación en la pantalla nueva (necesita Ollama), ni la aparición de los iconos Unicode en la consola clásica de Windows (cae a ASCII si no hay Windows Terminal).
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
