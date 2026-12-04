@@ -1,7 +1,7 @@
 import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
-import { AiError, assertLocalBaseUrl, numberInterpretations, readStats, verify } from "./index.js";
+import { AiError, assertLocalBaseUrl, languageName, needsTranslation, numberInterpretations, readStats, verify } from "./index.js";
 
 /**
  * Modo rápido: el modelo escribe SOLO el guion (texto plano, ~110 tokens). Todo lo demás (título, descripción, hashtags, categoría,
@@ -151,7 +151,7 @@ export function topicQuery(title: string, lang = "es"): string {
 const trimTo = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "").trim());
 
 /** Escenas a partir del guion: icono/lugar por frase (inferScenes), cifras como stat/compare ancladas donde se dicen, y cita solo si la fuente trae comillas. */
-export function buildScenes(script: string, source: string, o: { language: string; category: string; location?: string; points: EditorialAnalysis["dataPoints"] }): EditorialAnalysis["scenes"] {
+export function buildScenes(script: string, source: string, o: { language: string; category: string; location?: string; points: EditorialAnalysis["dataPoints"]; quotes?: boolean }): EditorialAnalysis["scenes"] {
   type S = EditorialAnalysis["scenes"][number];
   const low = script.toLowerCase();
   const pos = (anchor?: string | null) => { const i = anchor ? low.indexOf(anchor.toLowerCase()) : -1; return i < 0 ? 0 : i; };
@@ -183,7 +183,8 @@ export function buildScenes(script: string, source: string, o: { language: strin
   scenes.sort((x, y) => pos(x.anchor) - pos(y.anchor));
 
   // cita: solo si la fuente trae una declaración entre comillas con su autor (el estilo indirecto no se muestra como cita)
-  const q = /[«“"]([^»”"]{15,140})[»”"]/.exec(source);
+  // (en traducciones no hay cita: el texto mostrado debe figurar literalmente en el guion, que está en otro idioma que la fuente)
+  const q = o.quotes === false ? null : /[«“"]([^»”"]{15,140})[»”"]/.exec(source);
   if (q) {
     const by = (new RegExp(`([${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+)`, "u").exec(source.slice(q.index + q[0].length, q.index + q[0].length + 80)) ?? [])[1];
     const idx = scenes.map((s) => s.layout).lastIndexOf("hero");
@@ -218,7 +219,12 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
-  const messages = [{ role: "system", content: SYSTEM }, { role: "user", content: user }];
+  const translated = needsTranslation(article, opts.targetLanguage);
+  const system = opts.targetLanguage
+    ? SYSTEM.replace("en el idioma del artículo", `en ${languageName(opts.targetLanguage)} (${opts.targetLanguage})`) +
+      (translated ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.` : "")
+    : SYSTEM;
+  const messages = [{ role: "system", content: system }, { role: "user", content: user }];
   let script = "", stats: OllamaStats | undefined, attempts = 0;
   const retryErrors: string[] = [];
   for (; attempts < 2 && !script; attempts++) {
@@ -241,11 +247,12 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   if (!script) throw new AiError(`Guion inválido tras reintento: ${retryErrors.join("; ")}`, false);
 
   const text = `${article.title}\n${article.content}`;
-  const lang = (article.language ?? "es").toLowerCase();
+  const srcLang = (article.language ?? opts.targetLanguage ?? "es").toLowerCase();
+  const lang = (opts.targetLanguage ?? srcLang).toLowerCase();
   const location = extractLocation(text);
   const category = guessCategory(text);
   const source = norm(text);
-  const points = extractDataPoints(source, script, lang);
+  const points = extractDataPoints(source, script, translated ? srcLang : lang);
   // Validación laxa: cualquier tipo de contenido es válido (guías, listas, opinión, ciencia…). Solo lo grave bloquea; el resto son avisos.
   const reasons: string[] = [];
   const notes = missingContext(text, location, category).map((r) => `Contexto: ${r}`);
@@ -253,18 +260,20 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
   if (len < 120) reasons.push(limited); else if (len < 300) notes.push(limited);
   // una frase dudosa es un aviso; varias seguidas indican que el modelo se inventó contenido
-  const weak = poorlyGrounded(script, text).map((s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
+  // traducido: las palabras del guion no están en la fuente (otro idioma); la comprobación léxica no aplica (las cifras sí se verifican)
+  const weak = (translated ? [] : poorlyGrounded(script, text)).map((s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
   if (weak.length >= 2) reasons.push(...weak); else notes.push(...weak);
   const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))].filter((k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols").slice(0, 2).map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
   const analysis: EditorialAnalysis = {
-    title: trimTo(article.title, 100),
+    title: translated ? trimTo(splitSentences(script)[0] ?? script, 100) : trimTo(article.title, 100),
+    language: opts.targetLanguage,
     description: trimTo(splitSentences(script)[0] ?? script, 120),
     hashtags: [...new Set([location ? slug(location) : "", slug(TAG[category] ?? "noticias")].filter((t) => t.length > 1))].slice(0, 5),
     category, location: location ? { name: location, excerpt: location } : undefined,
     dataPoints: points,
     imageQueries: [...new Set([topicQuery(article.title, lang), ...concepts, GENERIC_QUERY[category] ?? "city skyline"].filter(Boolean))].slice(0, 3),
-    scenes: buildScenes(script, source, { language: lang, category, location, points }),
+    scenes: buildScenes(script, source, { language: lang, category, location, points, quotes: !translated }),
     direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
     urgency: URGENT.test(text) ? 0.8 : 0.2,
     facts: pickFacts(article, script, location).map((e) => ({ statement: e, excerpt: e })) as EditorialAnalysis["facts"],

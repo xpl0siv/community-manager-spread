@@ -511,6 +511,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: lógica PASS con mocks. **NO verificado contra la API real de Pixabay** (formato de respuesta tomado de su documentación). **Vídeo de fondo de Pixabay NO implementado**: requiere convertir el clip a secuencia de fotogramas para el nodo nativo; queda como trabajo pendiente. Crédito «Pixabay · autor» en el vídeo y en `article_visuals`.
 - status: NOT_RUN
 
+### V-082 Idioma de publicación (CONTENT_LANGUAGE) y traducción con Ollama
+- requirement: la fuente en otro idioma se traduce al idioma ISO configurado en `.env`, que es el predeterminado de las publicaciones
+- commit: cambios de esta sesión
+- environment: sandbox, Ollama simulado; NO se probó la calidad de traducción con un modelo real
+- execution: `npx vitest run packages/ai packages/config` (fast.test): prompt con «español (es)» y «TRADÚCELO», `analysis.language=es` (la voz y las etiquetas lo siguen), título = primera frase del guion, sin escena de cita, sin comprobación léxica, «4.5»≈«4,5» no cuenta como cifra inventada; sin traducción si la fuente ya está en el idioma
+- expected: —
+- observed: lógica PASS con mocks. La calidad real depende del modelo (qwen2.5:14b probado antes solo en español). Los hashtags de categoría siguen en español. Código ISO validado por regex de 2 letras (los nombres se obtienen con `Intl.DisplayNames`).
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

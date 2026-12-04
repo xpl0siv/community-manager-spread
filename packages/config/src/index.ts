@@ -49,6 +49,8 @@ const Schema = z.object({
   /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
   RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
   /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
+  /** Idioma de las publicaciones (ISO 639-1). Si la fuente está en otro idioma, Ollama traduce el guion a este. */
+  CONTENT_LANGUAGE: z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, "CONTENT_LANGUAGE debe ser un código ISO 639-1 de 2 letras (es, en, ca, fr…)").default("es"),
   PIXABAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   PIXABAY_API_KEY: z.string().default(""),
   GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),

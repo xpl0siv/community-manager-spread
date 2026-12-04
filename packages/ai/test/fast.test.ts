@@ -103,3 +103,25 @@ describe("modo rápido", () => {
     expect(g.analysis.notes.join(" ")).not.toMatch(/lugar/);
   });
 });
+
+describe("idioma de publicación (CONTENT_LANGUAGE)", () => {
+  const en = { url: "https://e.example/a", title: "City approves a new bike lane", language: "en", content: "The city council of Valencia approved a new bike lane of 4.5 kilometres on Port Avenue. Works will start in September with a budget of 1.2 million euros, according to councillor Marta Ibáñez. Opposition spokesman Luis Ferrer criticised the lack of consultation with local shops. “We were not asked at all,” said Luis Ferrer." };
+  it("traduce al idioma configurado: el prompt lo pide, no hay cita ni comprobación léxica y la salida lleva el idioma", async () => {
+    let sys = "";
+    const f = (async (_u: unknown, init: { body: string }) => { sys = JSON.parse(init.body).messages[0].content; return new Response(JSON.stringify({ message: { content: "El ayuntamiento de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras empezarán en septiembre con 1,2 millones de euros, según la concejala Marta Ibáñez. Luis Ferrer, de la oposición, criticó la falta de consulta a los comercios." } }), { status: 200 }); }) as unknown as typeof fetch;
+    const r = await analyzeArticle(en, { baseUrl: "http://127.0.0.1:11434", model: "m", mode: "fast", fetch: f, targetLanguage: "es" });
+    expect(sys).toMatch(/español \(es\)/); expect(sys).toMatch(/TRADÚCELO/);
+    expect(r.analysis.language).toBe("es");
+    expect(r.analysis.title).toMatch(/^El ayuntamiento de Valencia/);
+    expect(r.analysis.scenes.some((s) => s.layout === "quote")).toBe(false);
+    expect(r.analysis.reviewReasons.join(" ")).not.toMatch(/respaldada/);
+    // «4.5» → «4,5» y «1.2 million» → «1,2 millones» no son cifras inventadas
+    expect(r.analysis.needsHumanReview).toBe(false);
+  });
+  it("sin traducción cuando la fuente ya está en el idioma de destino", async () => {
+    let sys = "";
+    const f = (async (_u: unknown, init: { body: string }) => { sys = JSON.parse(init.body).messages[0].content; return new Response(JSON.stringify({ message: { content: SCRIPT } }), { status: 200 }); }) as unknown as typeof fetch;
+    await analyzeArticle({ ...article, language: "es" }, { baseUrl: "http://127.0.0.1:11434", model: "m", mode: "fast", fetch: f, targetLanguage: "es" });
+    expect(sys).not.toMatch(/TRADÚCELO/);
+  });
+});
