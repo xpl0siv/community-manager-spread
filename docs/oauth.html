@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connecting… · Community Manager Spread</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1f;--dim:#555;--ac:#0a6b8f}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b10;--fg:#ececf1;--dim:#a0a0ad;--ac:#5ad1f5}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:48px 16px;text-align:center}a{color:var(--ac)}.dim{color:var(--dim)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="t">Connecting…</h1>
+<p id="m" class="dim">Returning to Community Manager Spread on your computer.</p>
+<p class="dim"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
+</main>
+<script>
+/*
+ * OAuth relay. Some networks (e.g. TikTok Web) only accept https redirect URIs, but Community Manager Spread listens on your own computer
+ * (http://127.0.0.1). This static page forwards the browser, and nothing else, to that local address. It only forwards to 127.0.0.1;
+ * the authorization code is useless without the app secret stored on your own machine. No script here sends data anywhere else.
+ * The `state` value has the form <network>~<port>~<random>.
+ */
+(function () {
+  var q = new URLSearchParams(location.search), parts = (q.get("state") || "").split("~");
+  var net = parts[0], port = Number(parts[1]);
+  var ok = parts.length === 3 && /^[a-z]{2,12}$/.test(net) && Number.isInteger(port) && port >= 1024 && port <= 65535 && parts[2].length >= 16;
+  if (!ok) {
+    document.getElementById("t").textContent = "Invalid link";
+    document.getElementById("m").textContent = "This page only completes a connection started from Community Manager Spread. Go back to the app and press Connect again.";
+    return;
+  }
+  location.replace("http://127.0.0.1:" + port + "/oauth/callback/" + net + location.search);
+})();
+</script>
+</body>
+</html>

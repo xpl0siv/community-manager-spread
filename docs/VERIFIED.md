@@ -729,6 +729,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 313 tests OK. La tarjeta «Publicar en tus cuentas» del editor de vídeos NO se ha revisado en navegador; la subida real a YouTube NO se ha probado
 - status: PASS
 
+### V-106 TikTok: redirección https mediante relé en GitHub Pages
+- requirement: poder conectar TikTok aunque su consola exija https
+- commit: cambios de esta sesión
+- environment: sandbox (red simulada); consola de TikTok observada por la persona usuaria
+- execution: captura de la consola de TikTok con `https://127.0.0.1:3100/...` en pestaña Web; test `apps/api/test/oauth.test.ts` del relé
+- expected: la API usa la página https como redirect_uri y el flujo termina
+- observed: TikTok Web rechaza esa URL («Enter a valid URL beginning with https://»); con el relé, 14 tests OK en simulado. NO probado: despliegue real de la página, aceptación de TikTok del relé ni de la pestaña Desktop con http://127.0.0.1
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -32,7 +32,11 @@ const page = (ok: boolean, title: string, msg: string) => `<!doctype html><html 
 interface StoredApp { id: string; secret?: string }
 export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: Pool) {
   const redirectBase = (config.OAUTH_REDIRECT_BASE || `http://127.0.0.1:${config.API_PORT}`).replace(/\/+$/, "");
-  const redirectUri = (p: OAuthPlatform) => `${redirectBase}/oauth/callback/${p}`;
+  const relayUrl = /^https:\/\/[^\s?#]+$/.test(config.OAUTH_RELAY_URL) ? config.OAUTH_RELAY_URL : "";
+  const relayFor = new Set(config.OAUTH_RELAY_PLATFORMS.split(",").map((x) => x.trim()).filter(Boolean));
+  const useRelay = (p: OAuthPlatform) => !!relayUrl && relayFor.has(p);
+  /** Con relé, la red redirige a una página https que reenvía el código a http://127.0.0.1:<puerto>/oauth/callback/<red> (ver docs/oauth.html). */
+  const redirectUri = (p: OAuthPlatform) => (useRelay(p) ? relayUrl : `${redirectBase}/oauth/callback/${p}`);
   const key = (): Buffer | null => { try { return config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null; } catch { return null; } };
   const noKey = { error: "encryption_key_missing", message: "Falta CREDENTIALS_ENCRYPTION_KEY (clave de cifrado de cuentas): defínela en .env o docker.env y reinicia." };
   const readApps = async () => (await getSetting<Record<string, StoredApp>>(pool, "oauth_apps")) ?? {};
@@ -91,7 +95,8 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
     const p = PROVIDERS[platform]; const a = await appOf(platform);
     if (!a || (p.appFields.secret === "required" && !a.clientSecret)) return reply.code(409).send({ error: "app_not_configured", message: `Primero guarda ${p.appFields.idLabel} y ${p.appFields.secretLabel}.` });
     sweep();
-    const state = newState(); const verifier = p.pkce ? newVerifier() : undefined;
+    // con relé, la propia `state` lleva red y puerto para que la página https sepa adónde reenviar (la parte aleatoria sigue siendo de 256 bits)
+    const state = useRelay(platform) ? `${platform}~${config.API_PORT}~${newState()}` : newState(); const verifier = p.pkce ? newVerifier() : undefined;
     const lbl = typeof label === "string" && label.trim() ? label.trim().slice(0, 60) : undefined;
     pending.set(state, { platform, label: lbl, verifier, at: now, status: "waiting", app: a });
     return { state, url: buildAuthUrl(p, { clientId: a.clientId, redirectUri: redirectUri(platform), state, verifier }), redirectUri: redirectUri(platform) };
