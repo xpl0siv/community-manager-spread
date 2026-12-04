@@ -88,8 +88,12 @@ services:
   n8n-import:
     image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
     profiles: ["import"]
-    entrypoint: ["/bin/sh", "-c", "sed 's#http://host.docker.internal:3100#http://api:3100#g' /import/media-factory-feeds.json > /tmp/wf.json && n8n import:workflow --input=/tmp/wf.json"]
-    environment: { N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?define N8N_ENCRYPTION_KEY en docker.env}" }
+    # Crea la credencial «Media Factory API key» (Header Auth x-api-key = tu API_KEY, cifrada por n8n con N8N_ENCRYPTION_KEY) con un id fijo
+    # y enlaza con ella los nodos HTTP del workflow; así no hay que asignarla a mano. La clave solo existe en /tmp de este contenedor efímero.
+    entrypoint: ["/bin/sh", "-c", "sed -e 's#http://host.docker.internal:3100#http://api:3100#g' -e 's#\"id\": \"\"#\"id\": \"mfApiKey0000001\"#g' /import/media-factory-feeds.json > /tmp/wf.json && printf '[{\"id\":\"mfApiKey0000001\",\"name\":\"Media Factory API key\",\"type\":\"httpHeaderAuth\",\"data\":{\"name\":\"x-api-key\",\"value\":\"%s\"}}]' \"$$API_KEY\" > /tmp/cred.json && n8n import:credentials --input=/tmp/cred.json && n8n import:workflow --input=/tmp/wf.json && rm -f /tmp/cred.json"]
+    environment:
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?define N8N_ENCRYPTION_KEY en docker.env}"
+      API_KEY: "${API_KEY:?define API_KEY en docker.env}"
     volumes: ["n8n_data:/home/node/.n8n", "./n8n/workflows:/import:ro"]
     depends_on: [n8n]
   # Opcional: Ollama en Docker (sin GPU salvo que configures el runtime). Si lo usas: OLLAMA_BASE_URL=http://ollama:11434
