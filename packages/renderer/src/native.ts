@@ -15,7 +15,7 @@ const R = Math.round;
 type Rec = Record<string, unknown>;
 export interface Tw { p: string; f?: number; t: number; at: number; d: number; e: string; rep?: number; yoyo?: boolean }
 export interface N { id?: string; k: string; x?: number; y?: number; w?: number; h?: number; ox?: number; oy?: number; st?: Rec; tw?: Tw[]; vis?: [number, number]; kids?: N[] }
-export interface NativePlan { version: 1; width: number; height: number; fps: number; duration: number; audio?: string; root: N }
+export interface NativePlan { version: 1; width: number; height: number; fps: number; duration: number; audio?: string; sfx?: { t: number; k: "whoosh" | "pop" | "hit" }[]; root: N }
 
 const PMAP: Record<string, string> = { x: "x", y: "y", scale: "s", scaleX: "sx", scaleY: "sy", rotation: "rot", opacity: "op", xPercent: "xp", yPercent: "yp", clipR: "clipR", scx: "scx", scy: "scy", val: "val", draw: "draw", wp: "wp" };
 const SQ2 = Math.SQRT2;
@@ -456,6 +456,19 @@ function backdrop(style: string, pal: Pal, W: number, H: number, total: number):
   return out;
 }
 
+const CTA: Record<string, { q: Record<string, string>; save: string }> = {
+  es: { save: "Guárdalo · Compártelo", q: { economy: "¿Te afecta? Cuéntalo en comentarios", politics: "¿Qué opinas? Debátelo en comentarios", society: "¿Te identificas? Cuéntalo en comentarios", local: "¿Pasa lo mismo en tu ciudad?", sports: "¿Quién gana? Dilo en comentarios", technology: "¿Lo usarías? Cuéntalo en comentarios", world: "¿Qué opinas? Comenta", culture: "¿Lo verías? Comenta", science: "¿Te sorprende? Comenta", other: "¿Qué te parece? Comenta" } },
+  ca: { save: "Guarda'l · Comparteix-lo", q: { economy: "T'afecta? Explica-ho als comentaris", politics: "Què en penses? Comenta", society: "T'hi identifiques? Comenta", local: "Passa el mateix a la teva ciutat?", sports: "Qui guanya? Digues-ho als comentaris", technology: "L'usaries? Comenta", world: "Què en penses? Comenta", culture: "El miraries? Comenta", science: "Et sorprèn? Comenta", other: "Què et sembla? Comenta" } },
+  en: { save: "Save it · Share it", q: { economy: "Does this affect you? Tell us below", politics: "What do you think? Join the debate", society: "Can you relate? Tell us below", local: "Is it the same in your city?", sports: "Who wins? Tell us below", technology: "Would you use it? Tell us below", world: "What do you think? Comment", culture: "Would you watch it? Comment", science: "Surprised? Comment", other: "What do you think? Comment" } }
+};
+
+/** Frase de gancho: la primera frase del guion (≤ 14 palabras; si es más larga, sus 12 primeras). */
+export function hookPhrase(script: string): string {
+  const first = (script.replace(/\s+/g, " ").trim().match(/[^.!?…]+/) ?? [""])[0]!.trim();
+  const w = first.split(" ").filter(Boolean);
+  return (w.length <= 14 ? w : w.slice(0, 12)).join(" ");
+}
+
 export interface NativeBuildOut { plan: NativePlan; result: BuildResult }
 
 /** Construye el plan nativo. Misma entrada y misma salida informativa que `buildProject`. */
@@ -474,7 +487,9 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   const duration = r3(i.audioDurationSec + 1);
   const root: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };
   const K = root.kids!;
-  K.push(...backdrop(backdropName, pal, width, height, duration));
+  const viral = { hook: true, punch: true, sfx: true, cta: true, ...(i.viral ?? {}) };
+  const bgGroup: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: backdrop(backdropName, pal, width, height, duration) };
+  K.push(bgGroup);
 
   // fotos con movimiento
   const imgs = (i.images ?? []).slice(0, 3);
@@ -498,6 +513,18 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   const scenesInferred = given.length < 2;
   const specs: SceneBase[] = (scenesInferred ? inferScenes(i.script, { language: lang, category: cat, location: i.location }).map((x) => normalizeScene(x)).filter((x): x is SceneBase => !!x) : given).slice(0, 8);
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
+  if (viral.punch) {
+    // «zoom punch»: un pequeño golpe de cámara en cada cambio de escena y, si pasan > 3,2 s, uno extra cada ~2,6 s
+    const marks: number[] = planned.map((s) => s.start);
+    for (let k = 0; k < marks.length; k++) { const next = marks[k + 1] ?? duration; for (let x = marks[k]! + 2.6; x < next - 1.0; x += 2.6) marks.push(r3(x)); }
+    marks.sort((a, b) => a - b);
+    for (const m of marks) {
+      anim(bgGroup, undefined, { scale: 1.035, duration: 0.3, ease: "power2.out" }, r3(m));
+      anim(bgGroup, undefined, { scale: 1, duration: 0.55, ease: "power2.inOut" }, r3(m + 0.3));
+    }
+  }
+  planned.forEach((s, n) => { if (n > 0) sfx.push({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" }); });
   const stage: N = { k: "group", x: P.stage.left, y: P.stage.top, w: P.stage.width, h: P.stage.height, ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5, oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5, st: { clip: true }, kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption) };
 
   // gráfico / cifra destacada
@@ -509,6 +536,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
     const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData);
     chartN = c.node; chartMode = c.mode; squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
+    sfx.push({ t: tData, k: "pop" });
   }
   if (squeezeAt) {
     anim(stage, undefined, { scale: P.squeeze.scale, duration: 0.4, ease: "power2.inOut" }, squeezeAt[0]);
@@ -550,6 +578,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(st, undefined, { rotation: 4, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 4 }, r3(tA + 0.5));
     anim(st, undefined, { scale: 0.8, opacity: 0, duration: 0.3, ease: "power2.in" }, r3(tA + 3.1));
     K.push(st);
+    sfx.push({ t: tA, k: "pop" });
   }
 
   // subtítulos por trozos
@@ -559,12 +588,46 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     K.push(cap);
   });
 
+  // gancho cinético de los 3 primeros segundos: la frase de apertura a gran tamaño, palabra a palabra, sobre un velo oscuro
+  if (viral.hook && i.script.trim()) {
+    const phrase = hookPhrase(i.script);
+    const ws = phrase.split(" ").filter(Boolean);
+    const accentIdx = Math.max(0, ws.findIndex((w) => /\d/.test(w)) >= 0 ? ws.findIndex((w) => /\d/.test(w)) : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0));
+    const fsz = ws.length <= 5 ? 132 : ws.length <= 9 ? 108 : 88;
+    const hook: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, 2.7], st: { layer: true }, kids: [] };
+    hook.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: "rgba(0,0,0,.55)" } });
+    const flow: N = { k: "flow", x: P.pad, y: Math.round(height * 0.3), w: width - 2 * P.pad, st: { words: ws, fs: fsz, fw: 900, lh: 1.05, ls: -0.02, upper: true, color: "#ffffff", tw: width - 2 * P.pad, accentIdx, accent: pal.a, tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" } }, kids: [] };
+    ws.forEach((_, k) => { const wn: N = { k: "flowword", st: { i: k } }; anim(wn, { yPercent: 115, rotation: 3, opacity: 0 }, { yPercent: 0, rotation: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, r3(0.1 + k * 0.085)); flow.kids!.push(wn); });
+    hook.kids!.push(flow);
+    anim(hook, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.35, ease: "power2.in" }, 2.3);
+    K.push(hook);
+    sfx.push({ t: 0.05, k: "hit" });
+  }
+  // tarjeta final: pregunta para abrir el debate + «guárdalo/compártelo» (las acciones que más pesan en el algoritmo)
+  if (viral.cta) {
+    const cta = CTA[lang] ?? CTA.es!;
+    const q = cta.q[cat as string] ?? cta.q.other!;
+    const t0 = r3(Math.max(duration - 2.8, duration * 0.6));
+    const grp: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [t0, duration], kids: [] };
+    const veil: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: "rgba(0,0,0,.72)" } };
+    anim(veil, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, t0);
+    grp.kids!.push(veil);
+    const qn: N = { k: "label", x: width / 2, y: height * 0.42, w: 0, st: { text: q, fs: 54, fw: 800, color: "#04110d", py: 26, px: 40, rad: 44, fill: pal.a, ha: "center", fixedw: width - 2 * P.pad, align: "center", sh: [{ dx: 0, dy: 18, b: 40, c: "rgba(0,0,0,.45)" }] } };
+    const sn: N = { k: "label", x: width / 2, y: height * 0.42 + 210, w: 0, st: { text: cta.save, fs: 40, fw: 700, color: "#ffffff", py: 14, px: 34, radp: 50, bw: 3, bc: pal.a, fill: "rgba(6,12,24,.78)", ha: "center" } };
+    anim(qn, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(2.4)" }, t0);
+    anim(qn, undefined, { scale: 1.03, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 3 }, r3(t0 + 0.6));
+    anim(sn, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, r3(t0 + 0.35));
+    grp.kids!.push(qn, sn);
+    K.push(grp);
+    sfx.push({ t: t0, k: "pop" });
+  }
+
   // pie
   const credits = [...new Set(imgs.map((x) => x.credit).filter(Boolean))].slice(0, 3).join(" / ");
   const footer = [i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "", imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : "", i.sticker?.credit ?? ""].filter(Boolean).join("      ");
   if (footer) K.push({ k: "text", x: P.pad, y: height - P.footerBottom, w: width - 2 * P.pad, st: { text: footer, fs: P.footer, fw: 400, lh: 1.21, color: pal.ink, va: "bottom", op: 0.8, tw: width - 2 * P.pad, tsh: { dx: 0, dy: 2, b: 8, c: "rgba(0,0,0,.8)" } } });
 
-  const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, root };
+  const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, sfx: viral.sfx ? sfx.sort((a, b) => a.t - b.t) : [], root };
   return { plan, result: { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred, palette: pal.name, mood: mood.name, backdrop: backdropName, transition: tr, icons: 0 } };
 }
 

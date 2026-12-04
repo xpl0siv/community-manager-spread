@@ -26,7 +26,11 @@ export interface NativeRenderOptions {
 export async function renderNative(o: NativeRenderOptions): Promise<{ stdout: string; stderr: string }> {
   const bin = nativeBinary(o.bin);
   if (!bin) throw new Error("No se encontró cms-render (compila native/cms-render o define CMS_RENDER_BIN)");
-  await writeFile(o.planPath, JSON.stringify(o.plan));
+  const attempt = async (plan: NativePlan): Promise<{ stdout: string; stderr: string }> => {
+    await writeFile(o.planPath, JSON.stringify(plan));
+    return runOnce(plan);
+  };
+  const runOnce = async (_plan: NativePlan): Promise<{ stdout: string; stderr: string }> => {
   const args = [o.planPath];
   if (o.snap?.length) { args.push("--snap", o.snap.join(","), "--snap-dir", o.snapDir ?? path.dirname(o.planPath)); }
   else args.push("-o", o.output);
@@ -36,4 +40,11 @@ export async function renderNative(o: NativeRenderOptions): Promise<{ stdout: st
   if (o.crf) args.push("--crf", String(o.crf));
   const r = await run(bin, args, { timeout: o.timeoutMs ?? 300_000, windowsHide: true, maxBuffer: 20_000_000 });
   return { stdout: r.stdout, stderr: r.stderr };
+  };
+  try { return await attempt(o.plan); }
+  catch (e) {
+    // un ffmpeg antiguo puede no soportar la mezcla de efectos (amix normalize): se reintenta sin ellos
+    if (o.plan.sfx?.length && !o.snap?.length) return attempt({ ...o.plan, sfx: [] });
+    throw e;
+  }
 }

@@ -12,8 +12,14 @@ pub struct Plan {
     pub duration: f32,
     #[serde(default)]
     pub audio: Option<String>,
+    /// efectos de sonido sintetizados (whoosh | pop | hit) en segundos: se mezclan bajo la locución
+    #[serde(default)]
+    pub sfx: Vec<Sfx>,
     pub root: Node,
 }
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Sfx { pub t: f32, pub k: String }
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]

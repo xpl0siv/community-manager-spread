@@ -64,7 +64,7 @@ ${catalogForPrompt()}
   Ejemplo: "scenes":[{"layout":"place","anchor":"En Valencia","icons":["pin"],"keyword":"Valencia"},{"layout":"stat","anchor":"2,5 millones","value":2.5,"unit":"M€","label":"inversión"},{"layout":"steps","anchor":"las obras empezarán","items":[{"label":"aprobación","icon":"scroll"},{"label":"obras","icon":"crane"},{"label":"apertura","icon":"bridge"}]}]
 OFICIO DEL GUION (locución de 55-90 palabras, en el idioma del artículo). Aplica lo que hacía grandes a los mejores guionistas y periodistas, sin inventar nada:
 - Economía (Wilder): cada frase aporta algo nuevo; sin relleno ni muletillas. Frases de ≤ 20 palabras, alternando cortas y largas para dar ritmo de locución (Sorkin).
-- Gancho (Cronkite, Murrow): la primera frase da lo más importante o sorprendente, concreto y sobrio. Nada de clickbait, exclamaciones ni preguntas retóricas vacías.
+- Gancho (Cronkite, Murrow): la primera frase (≤ 14 palabras) abre con lo más llamativo y verificable (cifra, consecuencia o contraste), sin saludos; el resto cumple esa promesa y el cierre la resuelve. Nada de clickbait, exclamaciones ni preguntas retóricas vacías.
 - Tres tiempos (Chayefsky): gancho → desarrollo con la cifra o el hecho clave y a quién afecta → cierre con lo que está en juego o lo que viene después, solo si el artículo lo dice.
 - Detalle concreto antes que adjetivo (García Márquez, hermanos Coen): usa la cifra, el lugar o el objeto específico del artículo en vez de valoraciones.
 - Rigor (Woodward y Bernstein): atribuye cada afirmación a su fuente; separa hecho de opinión; si el artículo recoge una voz discrepante, inclúyela (equilibrio).

@@ -53,6 +53,11 @@ const Schema = z.object({
   GIPHY_API_KEY: z.string().default(""),
   GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),
   GIPHY_RATING: z.enum(["g", "pg"]).default("g"),
+  /** Recursos de retención del motor nativo (gancho inicial, zoom punch, efectos de sonido, tarjeta final con pregunta). */
+  VIRAL_HOOK: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  VIRAL_PUNCH: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  VIRAL_SFX: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  VIRAL_CTA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),
