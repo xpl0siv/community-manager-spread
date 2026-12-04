@@ -322,6 +322,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 2 escenas, lint 0 errores, vídeo 1080x1920 de 9,0 s en 55 s; `ai:test` y `tts:test` no se han ejecutado (necesitan Ollama real / servicio de Microsoft)
 - status: PASS
 
+### V-061 Pruebas por pieza en Windows real
+- requirement: render, voz, IA e imágenes funcionan en el equipo del usuario
+- commit: 9369d3f..HEAD
+- environment: Windows del usuario (RTX 5060 Ti, Ollama qwen2.5:14b, contexto 8192)
+- execution: `render:test`, `tts:test`, `ai:test`, `images:test "city street"` (salida pegada por el usuario)
+- expected: todas OK
+- observed: render 1080x1920 9,0 s en 67 s (lint 0 errores); Edge TTS real con **tiempos por palabra** (22 segmentos, 10,2 s); qwen2.5:14b en 57 s eligió dirección teal/calm/waves y escenas place, stat, stat con 3 hechos verificados y 0 descartados; Openverse real devolvió una foto CC0/PD con crédito
+- status: USER_REPORTED
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
