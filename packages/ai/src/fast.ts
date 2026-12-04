@@ -141,6 +141,13 @@ export function poorlyGrounded(script: string, sourceText: string): string[] {
   return out;
 }
 
+/** Palabras clave del propio titular (las más largas, sin conectores): la foto debe parecerse al tema, no a la categoría genérica. */
+export function topicQuery(title: string, lang = "es"): string {
+  const words = (title.match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) ?? []).filter((w) => !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  const uniq = [...new Set(words.map((w) => w.toLowerCase()))];
+  return uniq.sort((a, b) => b.length - a.length).slice(0, 2).join(" ");
+}
+
 const trimTo = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "").trim());
 
 /** Escenas a partir del guion: icono/lugar por frase (inferScenes), cifras como stat/compare ancladas donde se dicen, y cita solo si la fuente trae comillas. */
@@ -256,7 +263,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     hashtags: [...new Set([location ? slug(location) : "", slug(TAG[category] ?? "noticias")].filter((t) => t.length > 1))].slice(0, 5),
     category, location: location ? { name: location, excerpt: location } : undefined,
     dataPoints: points,
-    imageQueries: [...concepts, GENERIC_QUERY[category] ?? "city skyline"].slice(0, 3),
+    imageQueries: [...new Set([topicQuery(article.title, lang), ...concepts, GENERIC_QUERY[category] ?? "city skyline"].filter(Boolean))].slice(0, 3),
     scenes: buildScenes(script, source, { language: lang, category, location, points }),
     direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
     urgency: URGENT.test(text) ? 0.8 : 0.2,

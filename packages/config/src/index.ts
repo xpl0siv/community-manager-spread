@@ -49,6 +49,8 @@ const Schema = z.object({
   /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
   RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
   /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
+  PIXABAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  PIXABAY_API_KEY: z.string().default(""),
   GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   GIPHY_API_KEY: z.string().default(""),
   GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),
