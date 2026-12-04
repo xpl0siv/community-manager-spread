@@ -331,6 +331,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: render 1080x1920 9,0 s en 67 s (lint 0 errores); Edge TTS real con **tiempos por palabra** (22 segmentos, 10,2 s); qwen2.5:14b en 57 s eligió dirección teal/calm/waves y escenas place, stat, stat con 3 hechos verificados y 0 descartados; Openverse real devolvió una foto CC0/PD con crédito
 - status: USER_REPORTED
 
+### V-062 Oficio del guion en el prompt (referentes de guion y periodismo)
+- requirement: guiones mejor escritos (economía, gancho, tres tiempos, detalle concreto, rigor, tono neutral) sin perder la veracidad
+- commit: cambios de esta sesión
+- environment: sandbox (Ollama simulado)
+- execution: `npx vitest run packages/ai` (el prompt contiene el oficio y mantiene las reglas de literalidad)
+- expected: guiones de 55-90 palabras, reescritos, sin copiar el artículo; escenas sin repetir layout seguido
+- observed: el prompt está probado; **el efecto en la calidad con qwen2.5:14b NO se ha medido** (usa `ai:test`)
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

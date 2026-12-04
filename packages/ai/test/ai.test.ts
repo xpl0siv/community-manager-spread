@@ -173,7 +173,12 @@ describe("ai", () => {
     expect((await analyzeArticle(article, opts(m.f))).analysis.scenes[0]).toMatchObject({ layout: "hero", icons: ["dog"] });
     const sys = m.calls[0].messages[0].content as string;
     for (const w of ["direction", "stat", "compare", "steps", "quote", "headline", "orbit", "alert", "vehicles: ", "bicycle", "LITERAL"]) expect(sys, w).toContain(w);
-    expect(sys.length).toBeLessThan(9000);
+    expect(sys.length).toBeLessThan(11000);
     await expect(analyzeArticle(article, opts(mock({ ...good, scenes: [{ layout: "explosion", icons: ["dog"] }] }).f))).rejects.toThrow(/inválida/);
+  });
+  it("el prompt incluye el oficio del guion (referentes) sin renunciar a las reglas de veracidad", async () => {
+    const m = mock(good); await analyzeArticle(article, opts(m.f));
+    const sys = m.calls[0].messages[0].content as string;
+    for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
   });
 });
