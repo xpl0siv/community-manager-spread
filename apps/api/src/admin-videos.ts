@@ -11,7 +11,7 @@ import { resolveInside, sha256File } from "@cms/storage";
 import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import { resolveMatch, withBadges } from "@cms/sports";
-import { COVER_VARIANTS, nativeBinary, renderCover, type CoverVariant } from "@cms/renderer";
+import { COVER_VARIANTS, loadWatermark, nativeBinary, renderCover, type CoverVariant } from "@cms/renderer";
 import { assessScript, fixScriptWithOllama } from "@cms/ai";
 import {
   getArticleSource,
@@ -628,7 +628,8 @@ export function registerAdminVideos(
             bgPath: bgPath && existsSync(bgPath) ? bgPath : undefined,
             market,
             score,
-            quake
+            quake,
+            watermark: config.WATERMARK ? loadWatermark(config.WATERMARK_PATH || undefined) : undefined
           },
           {
             dir: rDir(),

@@ -161,3 +161,89 @@ describe("escena de terremoto con datos reales", () => {
     expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.6))).toHaveLength(3); // tres ondas
   });
 });
+
+describe("escena local con datos reales", () => {
+  const day = (date: string, max: number, min: number, rain: number, icon: string) => ({
+    date,
+    max,
+    min,
+    rain,
+    label: "x",
+    icon
+  });
+  const weather = {
+    kind: "weather" as const,
+    place: "Valencia",
+    region: "Comunidad Valenciana",
+    time: "2026-12-04T21:00",
+    source: "Open-Meteo",
+    weather: {
+      temp: 17.4,
+      wind: 12.3,
+      label: "Poco nuboso",
+      icon: "cloud-sun",
+      days: [
+        day("2026-12-04", 19, 11, 0, "cloud-sun"),
+        day("2026-12-05", 21, 12, 4.2, "weather-rainy"),
+        day("2026-12-06", 16, 9, 12.5, "weather-lightning-rainy")
+      ]
+    }
+  };
+  it("tiempo: temperatura que cuenta, tres tarjetas de día con máxima y mínima, viento y fuente", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "local", local: weather });
+    expect(result.chart).toBe("local");
+    const nodes = flat(plan.root);
+    expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 17))).toBeTruthy();
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Valencia", "Hoy", "19°", "11°", "21°", "9°"]));
+    expect(texts.some((t) => /Poco nuboso\nViento 12 km\/h/.test(t))).toBe(true);
+    expect(texts.some((t) => /Datos: Open-Meteo · lluvia prevista hasta 12,5 mm/.test(t))).toBe(true);
+  });
+  it("aire: índice que cuenta, nivel con su color, escala de seis tramos y partículas", () => {
+    const air = {
+      kind: "air" as const,
+      place: "Valencia",
+      time: "2026-12-04T20:00",
+      source: "Open-Meteo",
+      air: { aqi: 50, pm25: 11, pm10: 16.2, level: { key: "moderate", label: "Moderada" } }
+    };
+    const { plan } = buildNativePlan({ ...input, category: "local", local: air });
+    const nodes = flat(plan.root);
+    expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 50))).toBeTruthy();
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Calidad moderada"]));
+    expect(texts.some((t) => /PM2,5: 11,0 µg\/m³/.test(t))).toBe(true);
+    expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx"))).toHaveLength(6);
+  });
+});
+
+describe("gráfico con cifra abreviada (descargas de npm)", () => {
+  it("usa los decimales y el sufijo de la serie y el pie propio en lugar del de precios", () => {
+    const tech = {
+      ...market,
+      ticker: "REACT",
+      name: "React en npm",
+      currency: "descargas/día",
+      source: "npm",
+      mark: { icon: "package" },
+      points: [36, 37, 38.8],
+      dates: ["2026-11-10", "2026-11-20", "2026-12-03"],
+      first: 36,
+      last: 38.8,
+      high: 39.5,
+      low: 36,
+      changePct: 7.78,
+      asOf: "2026-12-03",
+      decimals: 1,
+      unitLabel: "M",
+      caption: "Datos: npm · descargas diarias (media de 7 días)"
+    };
+    const { plan } = buildNativePlan({ ...input, category: "technology", market: tech });
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toContain("M");
+    expect(texts).toContain("Datos: npm · descargas diarias (media de 7 días)");
+    expect(texts.some((t) => /mín 36,0 M · {3}máx 39,5 M|mín 36,0 M\s+·\s+máx 39,5 M/.test(t))).toBe(true);
+    expect(nodes.find((n) => n.k === "counter" && n.st?.dec === 1)).toBeTruthy();
+  });
+});

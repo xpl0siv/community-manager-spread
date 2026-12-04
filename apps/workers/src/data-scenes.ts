@@ -1,4 +1,6 @@
 import { resolveIndicator } from "@cms/indicators";
+import { resolveLocal } from "@cms/local";
+import { resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
@@ -14,6 +16,7 @@ export interface DataScenes {
   score?: BuildProjectInput["score"];
   indicator?: BuildProjectInput["indicator"];
   quake?: BuildProjectInput["quake"];
+  local?: BuildProjectInput["local"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -32,6 +35,8 @@ export interface DataSceneInput {
   title: string;
   script: string;
   description?: string;
+  /** Ciudad de la noticia (el lugar que la IA extrajo del texto), para el tiempo o la calidad del aire. */
+  place?: string;
 }
 
 const es = (n: number) => String(n).replace(".", ",");
@@ -61,6 +66,20 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       const m = out.market;
       out.notes.push(
         `Gráfico de ${m.ticker} con datos de ${m.source}: ${es(m.changePct)} % en el periodo (cierre ${m.asOf}).`
+      );
+      return out;
+    }
+  }
+
+  // 1b) tecnología: descargas reales de un paquete de npm (usa la misma escena de gráfico que la bolsa)
+  if (config.TECH_DATA && i.category === "technology") {
+    const t = await resolveTech(i.title, body, { cacheDir: cache("tech"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (t) {
+      out.market = t;
+      out.notes.push(
+        `Gráfico de ${t.name} (datos de npm): ${es(t.changePct)} % en el periodo${t.version ? ` (última versión ${t.version})` : ""}.`
       );
       return out;
     }
@@ -135,6 +154,32 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       } else {
         out.quake = { ...r.data, landPath: LAND_PATH };
         out.notes.push(`Mapa del terremoto con datos de USGS: ${real} (${r.data.time}).`);
+      }
+    }
+  }
+
+  // 5) tiempo o calidad del aire de la ciudad (noticias locales)
+  if (config.LOCAL_DATA && i.category === "local" && i.place) {
+    const r = await resolveLocal(i.title, body, i.place, { cacheDir: cache("local"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (r) {
+      const d = r.data;
+      if (r.contrast && !r.contrast.ok) {
+        const t = d.weather?.temp;
+        out.reasons.push(
+          `Contraste: el texto dice ${es(r.contrast.said)} grados pero ${d.source} indica ${t !== undefined ? es(Math.round(t)) : "otra temperatura"} °C ahora en ${d.place}; no se muestra la tarjeta del tiempo.`
+        );
+        warn(
+          `contraste: el texto dice ${r.contrast.said} grados pero ${d.source} indica ${t} °C en ${d.place}; no se muestra la tarjeta`
+        );
+      } else {
+        out.local = d;
+        out.notes.push(
+          d.kind === "air"
+            ? `Calidad del aire de ${d.place} según ${d.source}: índice ${d.air?.aqi} (${d.air?.level.label.toLowerCase()}).`
+            : `Tiempo de ${d.place} según ${d.source}: ${d.weather ? es(Math.round(d.weather.temp)) : ""} °C, ${d.weather?.label.toLowerCase()}.`
+        );
       }
     }
   }
