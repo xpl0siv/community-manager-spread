@@ -35,6 +35,8 @@ x-app: &app
     RENDER_ENGINE: native
     PIXABAY_ENABLED: ${PIXABAY_ENABLED:-false}
     PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
+    MARKET_DATA: ${MARKET_DATA:-true}
+    TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
     GIPHY_ENABLED: ${GIPHY_ENABLED:-false}
     GIPHY_API_KEY: ${GIPHY_API_KEY:-}
   extra_hosts: ["host.docker.internal:host-gateway"]

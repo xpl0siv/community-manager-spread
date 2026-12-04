@@ -26,6 +26,16 @@ describe("youtube", () => {
     expect((ini.body as any).status).toMatchObject({ privacyStatus: "private", selfDeclaredMadeForKids: false });
     expect((ini.body as any).snippet.description).toContain("Fuente: https://e.com/n");
   });
+  it("sube la miniatura elegida tras publicar; si falla, el vídeo sigue PUBLISHED con un aviso", async () => {
+    const thumb = path.join(path.dirname(video), "t.jpg"); await writeFile(thumb, "jpegbytes");
+    const TS = "POST https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=vid123&uploadType=media";
+    const ok = mk([init, ["PUT " + SESSION, () => json({ id: "vid123" })], [TS, () => json({ items: [] })]]);
+    expect(await ok.p.publish({ ...input(), thumbnailPath: thumb })).toEqual({ status: "PUBLISHED", remoteId: "vid123", remoteUrl: "https://youtu.be/vid123" });
+    const call = ok.f.calls.at(-1)!; expect(call.headers["content-type"]).toBe("image/jpeg"); expect(call.headers.authorization).toBe("Bearer ACCESS_TOKEN_123");
+    const bad = mk([init, ["PUT " + SESSION, () => json({ id: "vid123" })], [TS, () => json({ error: { message: "forbidden" } }, 403)]]);
+    const r = await bad.p.publish({ ...input(), thumbnailPath: thumb });
+    expect(r).toMatchObject({ status: "PUBLISHED", remoteId: "vid123" }); expect((r as { note?: string }).note).toMatch(/miniatura no se pudo poner.*canal verificado/);
+  });
   it("respeta unlisted/public cuando se configura", async () => {
     const f = fakeFetch([token, init, ["PUT " + SESSION, () => json({ id: "v" })]]);
     await new YouTubePublisher({ ...CREDS, privacy: "unlisted", fetch: f.fetch }).publish(input());

@@ -53,6 +53,9 @@ const Schema = z.object({
   CONTENT_LANGUAGE: z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, "CONTENT_LANGUAGE debe ser un código ISO 639-1 de 2 letras (es, en, ca, fr…)").default("es"),
   PIXABAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   PIXABAY_API_KEY: z.string().default(""),
+  /** Gráficos de precios REALES en los vídeos de bolsa/cripto: el instrumento se infiere de la noticia (catálogo cerrado) y la serie se descarga (Binance sin clave; acciones con TWELVEDATA_API_KEY gratuita). */
+  MARKET_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  TWELVEDATA_API_KEY: z.string().default(""),
   GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   GIPHY_API_KEY: z.string().default(""),
   GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),

@@ -13,3 +13,4 @@ __pycache__/
 dump.rdb
 docker.env
 docs/media/.work-*
+dump.rdb

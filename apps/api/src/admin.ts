@@ -111,15 +111,15 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
 
   app.get<{ Params: { name: string }; Querystring: { exp?: string; sig?: string } }>("/media/:name", async (req, reply) => {
     // <id>.mp4 (el vídeo) o <id>-bg<0-2>.jpg (fondo usado en el último render); la firma cubre el nombre sin extensión
-    const m = /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|\.mp4)$/i.exec(req.params.name);
+    const m = /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|-cover-(?:bold|split|neon|market)-(?:wide|tall)\.jpg|-thumb\.jpg|\.mp4)$/i.exec(req.params.name);
     const exp = Number(req.query.exp);
-    const signedId = m ? (m[2] !== undefined ? `${m[1]}-bg${m[2]}` : m[1]!) : "";
+    const signedId = m ? req.params.name.replace(/\.(jpg|mp4)$/i, "") : "";
     if (!m || !UUID.test(m[1]!) || !Number.isInteger(exp) || exp < Date.now() / 1000 || typeof req.query.sig !== "string" || !safeEq(req.query.sig, sign(config.API_KEY, signedId, exp))) {
       return reply.code(403).send({ error: "forbidden" });
     }
-    const isImg = m[2] !== undefined;
+    const isImg = /\.jpg$/i.test(req.params.name);
     let file: string, size: number;
-    try { file = resolveInside(config.DATA_ROOT, "renders", isImg ? `${m[1]}-bg${m[2]}.jpg` : `${m[1]}.mp4`); size = (await stat(file)).size; } catch { return reply.code(404).send({ error: "not_found" }); }
+    try { file = resolveInside(config.DATA_ROOT, "renders", req.params.name); size = (await stat(file)).size; } catch { return reply.code(404).send({ error: "not_found" }); }
     if (isImg) return reply.header("content-type", "image/jpeg").header("cache-control", "private, no-store").header("x-content-type-options", "nosniff").header("content-length", size).send(createReadStream(file));
     reply.header("content-type", "video/mp4").header("accept-ranges", "bytes").header("cache-control", "private, no-store").header("x-content-type-options", "nosniff");
     const rangeHeader = req.headers.range;

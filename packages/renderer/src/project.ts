@@ -4,7 +4,7 @@ import path from "node:path";
 import { iconAsset, inferScenes, resolveIcon } from "@cms/icons";
 import { buildBackdrop } from "./backgrounds.js";
 import { pickBackdrop, pickMood, pickPalette, pickTransition } from "./design.js";
-import { buildScenes, type Layout, type PlannedItem, type PlannedScene } from "./scenes.js";
+import { buildScenes, type ChartSeries, type Layout, type PlannedItem, type PlannedScene } from "./scenes.js";
 import { alignCaptions, type Cue } from "./speech.js";
 import { esc } from "./util.js";
 
@@ -46,6 +46,8 @@ export interface BuildProjectInput {
   dataPoints?: ChartPoint[]; sourceLabel?: string; images?: VisualInput[];
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */
   scenes?: SceneInput[]; direction?: DirectionInput;
+  /** Serie de precios real (instrumento inferido de la noticia): añade una escena de gráfico animado. Solo motor nativo. */
+  market?: ChartSeries;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
@@ -56,7 +58,7 @@ export interface BuildProjectInput {
 
 export interface BuildResult {
   durationSec: number; width: number; height: number;
-  captions: number; images: number; chart: "bars" | "stat" | null; breaking: boolean; cuesUsed: boolean;
+  captions: number; images: number; chart: "bars" | "stat" | "line" | null; breaking: boolean; cuesUsed: boolean;
   scenes: number; sceneLayouts: string[]; wordLevel: boolean; scenesInferred: boolean;
   palette: string; mood: string; backdrop: string; transition: string; icons: number;
 }

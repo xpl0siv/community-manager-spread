@@ -4,6 +4,8 @@ export interface PublishInput {
   videoPath: string; title: string; description: string; hashtags: string[]; idempotencyKey: string; sourceUrl?: string;
   /** URL HTTPS pública del vídeo, solo para plataformas que la exigen (Instagram). */
   publicUrl?: string;
+  /** Miniatura (JPEG) elegida en el panel; solo la usan las plataformas que permiten subirla (YouTube). */
+  thumbnailPath?: string;
 }
 
 /**
@@ -12,7 +14,7 @@ export interface PublishInput {
  * - UNKNOWN: respuesta ambigua (timeout, 5xx, corte). NO reintentar sin reconciliar.
  */
 export type PublishResult =
-  | { status: "PUBLISHED"; remoteId: string; remoteUrl?: string }
+  | { status: "PUBLISHED"; remoteId: string; remoteUrl?: string; /** aviso no bloqueante (p. ej. la miniatura no se pudo poner) */ note?: string }
   | { status: "FAILED"; error: string }
   /** `hint`: dato que permite comprobar después si llegó a publicarse (URL de sesión de subida, publish_id…). */
   | { status: "UNKNOWN"; error: string; hint?: string };

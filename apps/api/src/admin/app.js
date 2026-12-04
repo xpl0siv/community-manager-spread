@@ -42,7 +42,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) } });
   if (r.status === 401) { key = ""; store.set(""); loginError = "La clave no es correcta o ya no es válida."; render(); throw new Error("Clave incorrecta"); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
   return j;
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
@@ -616,6 +616,36 @@ const views = {
           d.canPublish && accs.length ? go : null);
       };
 
+      /** Portada (miniatura) con el título superpuesto: se generan candidatas, se elige una y se sube a YouTube al publicar. */
+      const CV = { data: null, title: d.title, format: "wide", bg: "auto", busy: false };
+      const loadCovers = async () => { try { CV.data = await api(`/v1/admin/videos/${id}/covers`); } catch { CV.data = { items: [], selected: null, backgrounds: [], engineReady: false }; } paint(); };
+      const VARIANT_ES = { bold: "Impacto", split: "Dividida", neon: "Neón", market: "Bolsa" };
+      const coverCard = () => {
+        const c = CV.data; if (!d.video) return null;
+        if (!c) return el("div", { class: "card dim" }, "Cargando portadas…");
+        const ti = el("input", { type: "text", maxlength: 80, value: CV.title, "aria-label": "Título que se dibuja sobre la portada" }); ti.addEventListener("input", () => { CV.title = ti.value; });
+        const fmt = el("select", { "aria-label": "Formato de la portada" }, el("option", { value: "wide" }, "Horizontal 16:9 (YouTube)"), el("option", { value: "tall" }, "Vertical 9:16")); fmt.value = CV.format; fmt.addEventListener("change", () => { CV.format = fmt.value; });
+        const bg = el("select", { "aria-label": "Fondo de la portada" }, el("option", { value: "auto" }, "Fondo: automático"), ...c.backgrounds.map((n) => el("option", { value: String(n) }, `Fondo: foto ${n + 1}`)), el("option", { value: "none" }, "Fondo: solo color")); bg.value = CV.bg; bg.addEventListener("change", () => { CV.bg = bg.value; });
+        const gen = el("button", { class: "on", disabled: CV.busy || !c.engineReady ? "" : null, onclick: async () => {
+          CV.busy = true; paint();
+          try { const body = { title: CV.title.trim() || undefined, format: CV.format, ...(CV.bg === "none" ? { bg: "none" } : CV.bg !== "auto" ? { bg: Number(CV.bg) } : {}) }; CV.data = { ...(await post(`/v1/admin/videos/${id}/covers`, body)), engineReady: true }; toast("Portadas generadas: elige la que más te guste"); }
+          catch (e) { toast(e.message, true); }
+          CV.busy = false; paint();
+        } }, CV.busy ? "Generando…" : c.items.length ? "Generar de nuevo" : "Generar portadas");
+        const pick = async (it) => { try { CV.data = { ...(await post(`/v1/admin/videos/${id}/covers/select`, { variant: it.variant, format: it.format, title: CV.title })), engineReady: true }; toast("Miniatura elegida"); } catch (e) { toast(e.message, true); } paint(); };
+        const shown = c.items.filter((it) => it.format === CV.format);
+        return el("div", { class: "card" }, el("h2", {}, "Portada (miniatura)"),
+          el("p", { class: "dim" }, "Elige una portada con el título encima. Se sube como miniatura a YouTube al publicar (el canal debe estar verificado). Las demás redes usan un fotograma del vídeo."),
+          !c.engineReady ? el("p", { class: "rv-warn" }, "Falta el motor nativo (cms-render): no se pueden componer portadas en este equipo.") : null,
+          field("Título sobre la portada", ti, "máx. 80 caracteres"), el("div", { class: "row" }, fmt, bg, gen),
+          c.selected ? el("p", { class: "rv-ok" }, `✔ Miniatura elegida: ${VARIANT_ES[c.selected.variant] || c.selected.variant} (${c.selected.format === "tall" ? "vertical" : "horizontal"})`) : null,
+          shown.length ? el("div", { class: `cv-grid ${CV.format}`, role: "list", "aria-label": "Portadas candidatas" }, shown.map((it) => {
+            const on = c.selected && c.selected.variant === it.variant && c.selected.format === it.format;
+            return el("button", { class: `cv-item ${on ? "on" : ""}`, role: "listitem", "aria-pressed": on ? "true" : "false", title: `Elegir «${VARIANT_ES[it.variant] || it.variant}»`, onclick: () => pick(it) }, el("img", { src: it.url, alt: `Portada ${VARIANT_ES[it.variant] || it.variant}`, loading: "lazy" }), el("span", { class: "cv-name" }, (on ? "✔ " : "") + (VARIANT_ES[it.variant] || it.variant)));
+          })) : el("p", { class: "dim" }, c.items.length ? "No hay portadas de este formato: pulsa «Generar»." : "Aún no hay portadas."),
+          c.selected ? el("div", { class: "row" }, el("button", { class: "no", onclick: async () => { try { CV.data = { ...(await api(`/v1/admin/videos/${id}/covers/selected`, { method: "DELETE" })), engineReady: true }; toast("Miniatura quitada"); } catch (e) { toast(e.message, true); } paint(); } }, "Quitar miniatura")) : null);
+      };
+
       const bar = el("div", { class: "vm-bar card" });
       const paintBar = () => {
         const dis = !d.editable || S.busy || d.busy;
@@ -660,6 +690,7 @@ const views = {
               d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url, "aria-label": `Vídeo: ${d.title}` }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
               d.status === "AWAITING_VIDEO_REVIEW" ? el("div", { class: "row" }, el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"), el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")) : null,
               publishCard(),
+              coverCard(),
               el("div", { class: "card" }, el("h2", {}, "Fondos del último render"), el("div", { class: "vm-bgs" }, used))),
             el("div", { class: "vm-right" },
               el("div", { class: "card" }, el("h2", {}, "Contenido"), field("Título", ti, "hasta 100 caracteres"), field("Texto del vídeo", ta, ""), counter, field("Categoría", sel, "cambia la paleta y los gráficos")),
@@ -679,7 +710,7 @@ const views = {
           bar].filter((x) => x != null));
         paintBar();
       }
-      paint();
+      paint(); loadCovers();
       if (d.busy) poll();
     }
     await showList();

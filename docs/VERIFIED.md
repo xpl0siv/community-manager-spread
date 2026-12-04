@@ -756,6 +756,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 0 incidencias en las 9 secciones, 19/19 flujos, contrastes de la paleta nueva ≥ 4,5:1 en oscuro y claro; `#/seccion`, `#/videos/<id>`, Atrás, Adelante y enlace directo funcionan. Se corrigió que la animación de entrada creaba un bloque contenedor que desbordaba el cajón de Feeds. No se ha revisado en navegadores reales de la persona usuaria ni en móvil físico
 - status: PASS
 
+### V-109 Gráficos de bolsa con datos reales
+- requirement: gráficas animadas de bolsa con datos reales, con el instrumento inferido de la noticia
+- commit: cambios de esta sesión
+- environment: sandbox con `api.twelvedata.com`, `data-api.binance.vision` y `stooq.com` permitidos para `curl`/Node (con `NODE_USE_ENV_PROXY=1`)
+- execution: `curl` a cada proveedor; `resolveMarketChart` contra Binance real; Twelve Data con la clave `demo` (solo AAPL); render de una captura con `cms-render`; `packages/market/test` y `packages/renderer/test/chart.test.ts`
+- expected: serie real validada y escena dibujada con la forma de la serie
+- observed: Binance devuelve velas diarias (BTC −14,5 % en 10 días en la fecha de la prueba) y la escena se dibuja con precio contado, variación, línea, máximo/mínimo y fuente; Twelve Data devuelve cierres reales de AAPL (347,15 a 4-dic-2026) pero exige clave propia para el resto (la `demo` da 401); **Stooq bloquea clientes automáticos** (reto de JavaScript) y se descartó. Instrumentos fuera del catálogo o sin mención suficiente no generan gráfico (tests). NO probado: Twelve Data con una clave real para NVDA/SPY…, el render de un vídeo completo con gráfico dentro del worker, ni la fiabilidad de los ETF como sustitutos de índices
+- status: PASS
+
+### V-110 Portadas (miniaturas) con el título
+- requirement: sistema de portadas llamativas con el título superpuesto para elegir la miniatura
+- commit: cambios de esta sesión
+- environment: sandbox, `cms-render` nativo y Chromium (Playwright) contra la API local
+- execution: render de 4 estilos × 2 formatos con una foto de fondo; flujo completo en el panel (generar, elegir); test de API y del publicador de YouTube
+- expected: JPEG < 2 MB con el título legible; la elegida queda como activo `thumbnail` y se sube a YouTube al publicar
+- observed: los 4 estilos se ven bien en horizontal y vertical (se corrigieron título solapado, centrado del estilo Neón y el choque de textos en «Bolsa» vertical); el panel genera, muestra y elige; el publicador llama a `thumbnails.set` tras publicar y, si falla, deja el vídeo PUBLISHED con aviso. NO probado: la subida real de la miniatura a YouTube (exige canal verificado) ni que las portadas se vean bien con fotos reales muy claras
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
