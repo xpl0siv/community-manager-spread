@@ -7,26 +7,54 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { pickPalette, type Pal } from "./design.js";
-import type { N, NativePlan } from "./native.js";
+import { landLayers, type N, type NativePlan } from "./native.js";
 import { renderNative } from "./native-run.js";
 import { LABELS } from "./project.js";
-import type { ChartSeries } from "./scenes.js";
+import type { ChartSeries, QuakeScene, ScoreData } from "./scenes.js";
 
 const run = promisify(execFile);
 const R = Math.round;
-export const COVER_VARIANTS = ["bold", "split", "neon", "market"] as const;
+export const COVER_VARIANTS = ["bold", "split", "neon", "market", "score", "quake"] as const;
 export type CoverVariant = (typeof COVER_VARIANTS)[number];
 export type CoverFormat = "wide" | "tall";
-export const COVER_SIZE: Record<CoverFormat, { w: number; h: number }> = { wide: { w: 1280, h: 720 }, tall: { w: 1080, h: 1920 } };
+export const COVER_SIZE: Record<CoverFormat, { w: number; h: number }> = {
+  wide: { w: 1280, h: 720 },
+  tall: { w: 1080, h: 1920 }
+};
 
 export interface CoverInput {
-  variant: CoverVariant; format: CoverFormat; title: string; category?: string; language?: string | null;
+  variant: CoverVariant;
+  format: CoverFormat;
+  title: string;
+  category?: string;
+  language?: string | null;
   /** Foto de fondo (JPEG/PNG local). Sin ella se usa un fondo de color. */
-  bgPath?: string; market?: ChartSeries; palette?: string;
+  bgPath?: string;
+  market?: ChartSeries;
+  score?: ScoreData;
+  quake?: QuakeScene;
+  palette?: string;
 }
 
 const grad = (a: number, ...s: [number, string][]) => ({ lin: { a, s } });
-const glow = (cx: number, cy: number, r: number, color: string, op = 1): N => ({ k: "radial", x: cx - r, y: cy - r, w: 2 * r, h: 2 * r, st: { fill: { rad: { s: [[0, color], [1, "rgba(0,0,0,0)"]] } }, op } });
+const glow = (cx: number, cy: number, r: number, color: string, op = 1): N => ({
+  k: "radial",
+  x: cx - r,
+  y: cy - r,
+  w: 2 * r,
+  h: 2 * r,
+  st: {
+    fill: {
+      rad: {
+        s: [
+          [0, color],
+          [1, "rgba(0,0,0,0)"]
+        ]
+      }
+    },
+    op
+  }
+});
 
 /** Tamaño de letra para que el título ocupe como mucho `maxLines` líneas de ancho `width`. */
 export function titleFont(title: string, width: number, maxLines: number, maxFs: number, minFs: number): number {
@@ -35,79 +63,455 @@ export function titleFont(title: string, width: number, maxLines: number, maxFs:
   return Math.max(minFs, Math.min(maxFs, R(byWidth)));
 }
 
-function titleNode(i: CoverInput, x: number, y: number, width: number, fs: number, pal: Pal, o: { va?: "bottom" | "middle"; align?: "left" | "center"; color?: string } = {}): N {
-  return { k: "text", x, y, w: width, st: { text: i.title.replace(/ %/g, "\u00a0%"), fs, fw: 900, lh: 1.02, ls: -0.01, color: o.color ?? "#ffffff", upper: true, balance: true, tw: width, align: o.align ?? "left", va: o.va, tsh: { dx: R(fs * 0.05), dy: R(fs * 0.06), b: 0, c: "rgba(0,0,0,.95)" } } };
+function titleNode(
+  i: CoverInput,
+  x: number,
+  y: number,
+  width: number,
+  fs: number,
+  pal: Pal,
+  o: { va?: "bottom" | "middle"; align?: "left" | "center"; color?: string } = {}
+): N {
+  return {
+    k: "text",
+    x,
+    y,
+    w: width,
+    st: {
+      text: i.title.replace(/ %/g, "\u00a0%"),
+      fs,
+      fw: 900,
+      lh: 1.02,
+      ls: -0.01,
+      color: o.color ?? "#ffffff",
+      upper: true,
+      balance: true,
+      tw: width,
+      align: o.align ?? "left",
+      va: o.va,
+      tsh: { dx: R(fs * 0.05), dy: R(fs * 0.06), b: 0, c: "rgba(0,0,0,.95)" }
+    }
+  };
 }
 
 export function buildCoverPlan(i: CoverInput): NativePlan {
-  const { w: W, h: H } = COVER_SIZE[i.format], tall = i.format === "tall";
-  const pal = pickPalette(i.palette, i.category, false), L = LABELS[i.language && LABELS[i.language] ? i.language : "es"]!;
+  const { w: W, h: H } = COVER_SIZE[i.format],
+    tall = i.format === "tall";
+  const pal = pickPalette(i.palette, i.category, false),
+    L = LABELS[i.language && LABELS[i.language] ? i.language : "es"]!;
   const badge = L[i.category ?? "other"] ?? L.other!;
   const kids: N[] = [{ k: "rect", x: 0, y: 0, w: W, h: H, st: { fill: grad(160, [0, pal.bg0], [1, pal.bg1]) } }];
   const pad = R(W * (tall ? 0.07 : 0.05));
   const badgeFs = R(Math.min(W, H) * (tall ? 0.04 : 0.058));
   const badgeNode = (x: number, y: number): N => {
-    const bw = R(badge.length * badgeFs * 0.78 + badgeFs * 1.4), bh = R(badgeFs * 1.8);
-    return { k: "group", x, y, w: bw, h: bh, kids: [{ k: "rect", x: 0, y: 0, w: bw, h: bh, st: { fill: pal.a, radp: 12 } }, { k: "text", x: bw / 2, y: bh / 2, w: 0, st: { text: badge, fs: badgeFs, fw: 900, ls: 0.08, lh: 1, color: "#07101a", ha: "center", va: "middle" } }] };
+    const bw = R(badge.length * badgeFs * 0.78 + badgeFs * 1.4),
+      bh = R(badgeFs * 1.8);
+    return {
+      k: "group",
+      x,
+      y,
+      w: bw,
+      h: bh,
+      kids: [
+        { k: "rect", x: 0, y: 0, w: bw, h: bh, st: { fill: pal.a, radp: 12 } },
+        {
+          k: "text",
+          x: bw / 2,
+          y: bh / 2,
+          w: 0,
+          st: { text: badge, fs: badgeFs, fw: 900, ls: 0.08, lh: 1, color: "#07101a", ha: "center", va: "middle" }
+        }
+      ]
+    };
   };
-  const photo = (x: number, y: number, w: number, h: number): N | undefined => (i.bgPath ? { k: "img", x, y, w, h, st: { path: i.bgPath } } : undefined);
+  const photo = (x: number, y: number, w: number, h: number): N | undefined =>
+    i.bgPath ? { k: "img", x, y, w, h, st: { path: i.bgPath } } : undefined;
 
   switch (i.variant) {
-    case "bold": { // foto a toda la portada, velo oscuro abajo y título enorme con sombra dura
-      const p = photo(0, 0, W, H); if (p) kids.push(p); else kids.push(glow(W * 0.7, H * 0.3, H * 0.9, pal.a, 0.5));
-      kids.push({ k: "darken", x: 0, y: 0, w: W, h: H, st: { stops: [[0, 0.35], [0.4, 0.2], [1, 0.9]] } });
-      const tw = W - 2 * pad - R(W * 0.03), fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 190 : 150, tall ? 90 : 66);
+    case "bold": {
+      // foto a toda la portada, velo oscuro abajo y título enorme con sombra dura
+      const p = photo(0, 0, W, H);
+      if (p) kids.push(p);
+      else kids.push(glow(W * 0.7, H * 0.3, H * 0.9, pal.a, 0.5));
+      kids.push({
+        k: "darken",
+        x: 0,
+        y: 0,
+        w: W,
+        h: H,
+        st: {
+          stops: [
+            [0, 0.35],
+            [0.4, 0.2],
+            [1, 0.9]
+          ]
+        }
+      });
+      const tw = W - 2 * pad - R(W * 0.03),
+        fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 190 : 150, tall ? 90 : 66);
       kids.push({ k: "rect", x: pad, y: H - pad - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
       kids.push(titleNode(i, pad + R(W * 0.03), H - pad, tw, fs, pal, { va: "bottom" }));
       kids.push(badgeNode(pad, pad));
       break;
     }
-    case "split": { // panel de color con el título y la foto a un lado (arriba en vertical)
+    case "split": {
+      // panel de color con el título y la foto a un lado (arriba en vertical)
       kids.push(glow(W * 0.2, H * 0.8, H * 0.8, pal.a, 0.35));
-      const pw = tall ? W : R(W * 0.56), ph = tall ? R(H * 0.55) : H;
-      const px = tall ? 0 : W - R(W * 0.44), py = 0;
-      const p = photo(px, py, tall ? W : R(W * 0.44), tall ? R(H * 0.45) : H); if (p) { kids.push({ k: "group", x: px, y: py, w: p.w, h: p.h, st: { clip: true }, kids: [{ ...p, x: 0, y: 0 }] }); }
-      kids.push({ k: "rect", x: tall ? 0 : px - 8, y: tall ? R(H * 0.45) - 8 : 0, w: tall ? W : 8, h: tall ? 8 : H, st: { fill: pal.a } });
-      const tx = pad, ty = tall ? R(H * 0.45) + pad * 1.6 : H / 2, tw = (tall ? W : pw) - 2 * pad;
+      const pw = tall ? W : R(W * 0.56),
+        ph = tall ? R(H * 0.55) : H;
+      const px = tall ? 0 : W - R(W * 0.44),
+        py = 0;
+      const p = photo(px, py, tall ? W : R(W * 0.44), tall ? R(H * 0.45) : H);
+      if (p) {
+        kids.push({ k: "group", x: px, y: py, w: p.w, h: p.h, st: { clip: true }, kids: [{ ...p, x: 0, y: 0 }] });
+      }
+      kids.push({
+        k: "rect",
+        x: tall ? 0 : px - 8,
+        y: tall ? R(H * 0.45) - 8 : 0,
+        w: tall ? W : 8,
+        h: tall ? 8 : H,
+        st: { fill: pal.a }
+      });
+      const tx = pad,
+        ty = tall ? R(H * 0.45) + pad * 1.6 : H / 2,
+        tw = (tall ? W : pw) - 2 * pad;
       const fs = titleFont(i.title, tw, tall ? 5 : 4, tall ? 150 : 120, tall ? 80 : 56);
       kids.push(titleNode(i, tx, ty, tw, fs, pal, { va: tall ? undefined : "middle" }));
       kids.push(badgeNode(pad, tall ? R(H * 0.45) + pad * 0.3 - badgeFs * 0.9 : pad));
       void ph;
       break;
     }
-    case "neon": { // fondo oscuro con resplandores de la paleta, anillos y título centrado con halo
+    case "neon": {
+      // fondo oscuro con resplandores de la paleta, anillos y título centrado con halo
       kids.push(glow(W * 0.15, H * 0.2, H * 0.9, pal.a, 0.55), glow(W * 0.9, H * 0.85, H * 0.9, pal.b, 0.5));
-      for (const [k, f] of [[0, 0.9], [1, 0.62]] as const) kids.push({ k: "rect", x: W / 2 - H * f / 2, y: H / 2 - H * f / 2, w: H * f, h: H * f, st: { radp: 50, bw: R(H * 0.006), bc: k ? pal.b : pal.a, op: k ? 0.35 : 0.5 } });
-      const tw = R(W * 0.84), fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 170 : 140, tall ? 80 : 60);
-      const t = titleNode(i, R((W - tw) / 2), H / 2, tw, fs, pal, { va: "middle", align: "center" }); (t.st as Record<string, unknown>).tsh = { dx: 0, dy: 0, b: R(fs * 0.5), c: pal.a };
+      for (const [k, f] of [
+        [0, 0.9],
+        [1, 0.62]
+      ] as const)
+        kids.push({
+          k: "rect",
+          x: W / 2 - (H * f) / 2,
+          y: H / 2 - (H * f) / 2,
+          w: H * f,
+          h: H * f,
+          st: { radp: 50, bw: R(H * 0.006), bc: k ? pal.b : pal.a, op: k ? 0.35 : 0.5 }
+        });
+      const tw = R(W * 0.84),
+        fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 170 : 140, tall ? 80 : 60);
+      const t = titleNode(i, R((W - tw) / 2), H / 2, tw, fs, pal, { va: "middle", align: "center" });
+      (t.st as Record<string, unknown>).tsh = { dx: 0, dy: 0, b: R(fs * 0.5), c: pal.a };
       kids.push(t, badgeNode(R(W / 2 - (badge.length * badgeFs * 0.78 + badgeFs * 1.4) / 2), tall ? R(H * 0.18) : pad));
       break;
     }
-    case "market": { // línea de precios real a toda la anchura, variación y precio enormes, título arriba
-      const m = i.market; if (!m) break;
-      const up = m.changePct >= 0, color = up ? pal.good : pal.bad;
-      const p = photo(0, 0, W, H); if (p) { kids.push(p); kids.push({ k: "darken", x: 0, y: 0, w: W, h: H, st: { stops: [[0, 0.75], [1, 0.9]] } }); }
+    case "market": {
+      // línea de precios real a toda la anchura, variación y precio enormes, título arriba
+      const m = i.market;
+      if (!m) break;
+      const up = m.changePct >= 0,
+        color = up ? pal.good : pal.bad;
+      const p = photo(0, 0, W, H);
+      if (p) {
+        kids.push(p);
+        kids.push({
+          k: "darken",
+          x: 0,
+          y: 0,
+          w: W,
+          h: H,
+          st: {
+            stops: [
+              [0, 0.75],
+              [1, 0.9]
+            ]
+          }
+        });
+      }
       kids.push(glow(W * 0.5, H * 0.65, H * 0.9, color, 0.28));
-      const cx0 = pad, cw = W - 2 * pad, cy0 = tall ? R(H * 0.5) : R(H * 0.34), ch = tall ? R(H * 0.26) : R(H * 0.42);
-      const VW = 1000, VH = R((VW * ch) / cw), lo = Math.min(...m.points), hi = Math.max(...m.points), span = hi - lo || 1, n = m.points.length, pd = 18;
+      const cx0 = pad,
+        cw = W - 2 * pad,
+        cy0 = tall ? R(H * 0.5) : R(H * 0.34),
+        ch = tall ? R(H * 0.26) : R(H * 0.42);
+      const VW = 1000,
+        VH = R((VW * ch) / cw),
+        lo = Math.min(...m.points),
+        hi = Math.max(...m.points),
+        span = hi - lo || 1,
+        n = m.points.length,
+        pd = 18;
       const pts = m.points.map((v, k) => `${R((k / (n - 1)) * VW)},${R(pd + (1 - (v - lo) / span) * (VH - 2 * pd))}`);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="${pts.join(" ")} ${VW},${VH} 0,${VH}" fill="url(#a)"/><polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${tall ? 12 : 10}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       kids.push({ k: "svg", x: cx0, y: cy0, w: cw, h: ch, st: { svg } });
-      const nf = (v: number, d: number) => new Intl.NumberFormat(i.language ?? "es", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
-      const big = R(Math.min(W, H) * (tall ? 0.16 : 0.2)), label = `${up ? "▲ +" : "▼ −"}${nf(Math.abs(m.changePct), 1)} %`;
-      kids.push({ k: "text", x: pad, y: pad + badgeFs * 2.2, w: 0, st: { text: label, fs: big, fw: 900, lh: 1, color, ha: "left", tsh: { dx: 0, dy: 0, b: R(big * 0.4), c: `${color}88` } } });
-      const price = { text: `${m.ticker}  ${nf(m.last, m.last >= 1000 ? 0 : 2)}`, fs: R(big * 0.4), fw: 800, lh: 1, color: "#ffffff" };
-      kids.push(tall ? { k: "text", x: pad, y: pad + badgeFs * 2.2 + big * 1.15, w: 0, st: { ...price, ha: "left" } } : { k: "text", x: W - pad, y: pad + badgeFs * 2.2 + big * 0.18, w: 0, st: { ...price, ha: "right" } });
-      const tw = cw, fs = titleFont(i.title, tw, 2, tall ? 120 : 84, 48);
+      const nf = (v: number, d: number) =>
+        new Intl.NumberFormat(i.language ?? "es", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+      const big = R(Math.min(W, H) * (tall ? 0.16 : 0.2)),
+        label = `${up ? "▲ +" : "▼ −"}${nf(Math.abs(m.changePct), 1)} %`;
+      kids.push({
+        k: "text",
+        x: pad,
+        y: pad + badgeFs * 2.2,
+        w: 0,
+        st: {
+          text: label,
+          fs: big,
+          fw: 900,
+          lh: 1,
+          color,
+          ha: "left",
+          tsh: { dx: 0, dy: 0, b: R(big * 0.4), c: `${color}88` }
+        }
+      });
+      const price = {
+        text: `${m.ticker}  ${nf(m.last, m.last >= 1000 ? 0 : 2)}`,
+        fs: R(big * 0.4),
+        fw: 800,
+        lh: 1,
+        color: "#ffffff"
+      };
+      kids.push(
+        tall
+          ? { k: "text", x: pad, y: pad + badgeFs * 2.2 + big * 1.15, w: 0, st: { ...price, ha: "left" } }
+          : { k: "text", x: W - pad, y: pad + badgeFs * 2.2 + big * 0.18, w: 0, st: { ...price, ha: "right" } }
+      );
+      const tw = cw,
+        fs = titleFont(i.title, tw, 2, tall ? 120 : 84, 48);
       kids.push(titleNode(i, pad, H - pad, tw, fs, pal, { va: "bottom" }), badgeNode(pad, pad));
-      kids.push({ k: "text", x: W - pad, y: pad + badgeFs * 0.2, w: 0, st: { text: `Datos: ${m.source}`, fs: R(badgeFs * 0.8), fw: 600, lh: 1, color: pal.dim, ha: "right" } });
+      kids.push({
+        k: "text",
+        x: W - pad,
+        y: pad + badgeFs * 0.2,
+        w: 0,
+        st: { text: `Datos: ${m.source}`, fs: R(badgeFs * 0.8), fw: 600, lh: 1, color: pal.dim, ha: "right" }
+      });
+      break;
+    }
+    case "score": {
+      // marcador real: escudos a los lados, resultado enorme en el centro, ganador resaltado y el título abajo
+      const m = i.score;
+      if (!m) break;
+      const photoNode = photo(0, 0, W, H);
+      if (photoNode) {
+        kids.push(photoNode, {
+          k: "darken",
+          x: 0,
+          y: 0,
+          w: W,
+          h: H,
+          st: {
+            stops: [
+              [0, 0.7],
+              [1, 0.9]
+            ]
+          }
+        });
+      }
+      kids.push(glow(W * 0.5, H * 0.4, H * 0.9, pal.a, 0.35));
+      const winner = m.homeScore > m.awayScore ? "home" : m.awayScore > m.homeScore ? "away" : "draw";
+      const plate = R(Math.min(W, H) * (tall ? 0.3 : 0.3));
+      const py = tall ? R(H * 0.3) : R(H * 0.4);
+      const xs = { home: tall ? R(W * 0.26) : R(W * 0.14), away: tall ? R(W * 0.74) : R(W * 0.86) };
+      const team = (side: "home" | "away", name: string, badge: string | undefined) => {
+        const win = winner === side;
+        kids.push({
+          k: "group",
+          x: xs[side] - plate / 2,
+          y: py - plate / 2,
+          w: plate,
+          h: plate,
+          kids: [
+            {
+              k: "rect",
+              x: 0,
+              y: 0,
+              w: plate,
+              h: plate,
+              st: {
+                fill: "rgba(255,255,255,.14)",
+                radp: 50,
+                bw: win ? 6 : 2,
+                bc: win ? pal.good : "rgba(255,255,255,.35)"
+              }
+            },
+            badge
+              ? { k: "img", x: plate * 0.16, y: plate * 0.16, w: plate * 0.68, h: plate * 0.68, st: { path: badge } }
+              : {
+                  k: "text",
+                  x: plate / 2,
+                  y: plate / 2,
+                  w: 0,
+                  st: {
+                    text: name.slice(0, 3).toUpperCase(),
+                    fs: R(plate * 0.34),
+                    fw: 900,
+                    lh: 1,
+                    color: "#ffffff",
+                    ha: "center",
+                    va: "middle"
+                  }
+                }
+          ]
+        });
+        kids.push({
+          k: "text",
+          x: xs[side],
+          y: py + plate / 2 + H * 0.02,
+          w: plate * 1.5,
+          st: {
+            text: name,
+            fs: R(plate * 0.16),
+            fw: 800,
+            lh: 1.1,
+            color: win ? pal.good : "#ffffff",
+            ha: "center",
+            align: "center",
+            tw: plate * 1.5,
+            balance: true
+          }
+        });
+      };
+      team("home", m.home, m.homeBadgePath);
+      team("away", m.away, m.awayBadgePath);
+      const big = R(Math.min(W, H) * (tall ? 0.3 : 0.4));
+      kids.push({
+        k: "text",
+        x: W / 2,
+        y: tall ? R(H * 0.52) : py - big * 0.5,
+        w: 0,
+        st: {
+          text: `${m.homeScore} – ${m.awayScore}`,
+          fs: big,
+          fw: 900,
+          lh: 1,
+          color: "#ffffff",
+          ha: "center",
+          tsh: { dx: R(big * 0.03), dy: R(big * 0.04), b: 0, c: "rgba(0,0,0,.9)" }
+        }
+      });
+      kids.push(badgeNode(pad, pad));
+      const tw = W - 2 * pad;
+      kids.push(titleNode(i, pad, H - pad, tw, titleFont(i.title, tw, 2, tall ? 110 : 72, 44), pal, { va: "bottom" }));
+      kids.push({
+        k: "text",
+        x: W - pad,
+        y: pad + badgeFs * 0.2,
+        w: 0,
+        st: { text: m.league, fs: R(badgeFs * 0.9), fw: 700, lh: 1, color: pal.dim, ha: "right" }
+      });
+      break;
+    }
+    case "quake": {
+      // terremoto real: mapa a toda la portada centrado en el epicentro, magnitud enorme y título abajo
+      const q = i.quake;
+      if (!q) break;
+      const lonSpan = q.mag < 5.5 ? 50 : q.mag < 6.5 ? 75 : 110;
+      const latSpan = (lonSpan * H) / W;
+      const x0 = q.lon + 180 - lonSpan / 2;
+      const y0 = Math.min(Math.max(90 - q.lat - latSpan / 2, 0), 180 - latSpan);
+      const land = landLayers(
+        q.landPath,
+        x0,
+        lonSpan,
+        `fill="${pal.a}33" stroke="${pal.a}" stroke-opacity=".7" stroke-width=".2" stroke-linejoin="round"`
+      );
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${lonSpan} ${latSpan}" preserveAspectRatio="none">${land}</svg>`;
+      kids.push({ k: "svg", x: 0, y: 0, w: W, h: H, st: { svg } });
+      kids.push({
+        k: "darken",
+        x: 0,
+        y: 0,
+        w: W,
+        h: H,
+        st: {
+          stops: [
+            [0, 0.75],
+            [0.35, 0.15],
+            [0.65, 0.15],
+            [1, 0.9]
+          ]
+        }
+      });
+      const ex = ((q.lon + 180 - x0) / lonSpan) * W;
+      const ey = ((90 - q.lat - y0) / latSpan) * H;
+      const r0 = R(Math.min(W, H) * 0.05);
+      for (const k of [3, 2, 1]) {
+        kids.push({
+          k: "rect",
+          x: ex - r0 * k,
+          y: ey - r0 * k,
+          w: 2 * r0 * k,
+          h: 2 * r0 * k,
+          st: { radp: 50, bw: 5, bc: pal.bad, op: 0.9 - k * 0.2 }
+        });
+      }
+      kids.push({
+        k: "rect",
+        x: ex - r0 / 2,
+        y: ey - r0 / 2,
+        w: r0,
+        h: r0,
+        st: { fill: pal.bad, bw: 5, bc: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 0, b: 30, c: `${pal.bad}cc` }] }
+      });
+      const nf = new Intl.NumberFormat(i.language ?? "es", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const big = R(Math.min(W, H) * (tall ? 0.2 : 0.3));
+      kids.push({
+        k: "text",
+        x: pad,
+        y: pad + badgeFs * 2.2,
+        w: 0,
+        st: {
+          text: `M ${nf.format(q.mag)}`,
+          fs: big,
+          fw: 900,
+          lh: 1,
+          color: "#ffffff",
+          ha: "left",
+          tsh: { dx: 0, dy: 0, b: R(big * 0.4), c: `${pal.bad}aa` }
+        }
+      });
+      const place = /^(\d+) km ([NSEW]{1,3}) of (.+)$/.exec(q.place);
+      kids.push({
+        k: "text",
+        x: pad,
+        y: pad + badgeFs * 2.2 + big * 1.1,
+        w: W - 2 * pad,
+        st: {
+          text: place ? `a ${place[1]} km al ${place[2]!.replace(/W/g, "O")} de ${place[3]}` : q.place,
+          fs: R(badgeFs * 1.1),
+          fw: 700,
+          lh: 1.15,
+          color: "#ffffff",
+          tw: W - 2 * pad
+        }
+      });
+      kids.push(badgeNode(pad, pad));
+      kids.push({
+        k: "text",
+        x: W - pad,
+        y: pad + badgeFs * 0.2,
+        w: 0,
+        st: { text: `Datos: ${q.source}`, fs: R(badgeFs * 0.8), fw: 600, lh: 1, color: pal.dim, ha: "right" }
+      });
+      const tw = W - 2 * pad;
+      kids.push(titleNode(i, pad, H - pad, tw, titleFont(i.title, tw, 2, tall ? 110 : 72, 44), pal, { va: "bottom" }));
       break;
     }
   }
-  return { version: 1, width: W, height: H, fps: 25, duration: 0.2, root: { k: "group", x: 0, y: 0, w: W, h: H, kids } };
+  return {
+    version: 1,
+    width: W,
+    height: H,
+    fps: 25,
+    duration: 0.2,
+    root: { k: "group", x: 0, y: 0, w: W, h: H, kids }
+  };
 }
 
-export interface RenderCoverOptions { dir: string; basename: string; ffmpeg?: string; bin?: string }
+export interface RenderCoverOptions {
+  dir: string;
+  basename: string;
+  ffmpeg?: string;
+  bin?: string;
+}
 /** Rasteriza una portada a JPEG (≤ 2 MB: el límite de YouTube). Devuelve la ruta del archivo. */
 export async function renderCover(i: CoverInput, o: RenderCoverOptions): Promise<string> {
   await mkdir(o.dir, { recursive: true });
@@ -115,12 +519,28 @@ export async function renderCover(i: CoverInput, o: RenderCoverOptions): Promise
   await mkdir(tmp, { recursive: true });
   try {
     const plan = buildCoverPlan(i);
-    await renderNative({ plan, output: "", planPath: path.join(tmp, "plan.json"), snap: [0.04], snapDir: tmp, bin: o.bin, timeoutMs: 60_000 });
-    const png = path.join(tmp, "snap_0.04.png"), out = path.join(o.dir, `${o.basename}.jpg`);
-    for (const q of [2, 5, 9, 14]) { // sube la compresión hasta que quepa en 2 MB
-      await run(o.ffmpeg ?? "ffmpeg", ["-v", "error", "-y", "-i", png, "-frames:v", "1", "-q:v", String(q), "-pix_fmt", "yuvj420p", out], { timeout: 60_000, windowsHide: true });
+    await renderNative({
+      plan,
+      output: "",
+      planPath: path.join(tmp, "plan.json"),
+      snap: [0.04],
+      snapDir: tmp,
+      bin: o.bin,
+      timeoutMs: 60_000
+    });
+    const png = path.join(tmp, "snap_0.04.png"),
+      out = path.join(o.dir, `${o.basename}.jpg`);
+    for (const q of [2, 5, 9, 14]) {
+      // sube la compresión hasta que quepa en 2 MB
+      await run(
+        o.ffmpeg ?? "ffmpeg",
+        ["-v", "error", "-y", "-i", png, "-frames:v", "1", "-q:v", String(q), "-pix_fmt", "yuvj420p", out],
+        { timeout: 60_000, windowsHide: true }
+      );
       if ((await stat(out)).size <= 2_000_000) return out;
     }
     throw new Error("la portada supera 2 MB");
-  } finally { await rm(tmp, { recursive: true, force: true }); }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 }

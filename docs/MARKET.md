@@ -77,3 +77,12 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 - **Contraste:** si el texto dice «magnitud 6,5» y el sismo real compatible más cercano no está a ±0,3, **no se muestra el mapa** (aviso en el registro del worker).
 - Ajuste: `QUAKES_DATA=true|false`. Prioridad entre escenas de datos: bolsa → marcador → indicador → terremoto (solo una por vídeo).
 - Límites: un sismo por vídeo; la zona del Pacífico cerca de la línea de fecha se recorta en el borde del mapa; la magnitud de USGS puede diferir de la de los servicios nacionales (IGN, JMA…).
+
+## Avisos de contraste en el panel y portadas con datos
+
+- **Revisión:** cuando el texto contradice a un dato real (marcador, indicador o magnitud), la escena **no se muestra** y se añade un **motivo de revisión** al vídeo: pide
+  aprobación humana aunque el modo editorial no la exigiera, y aparece en «Revisión» (⚠) y en el editor de vídeos («Avisos y datos»). Además se deja una **nota** (ℹ) con el origen
+  de los datos mostrados (por ejemplo «Marcador de TheSportsDB: Barcelona 2-1 Atlético»).
+- **Portadas:** además de *Impacto*, *Dividida*, *Neón* y *Bolsa*, hay portadas **Marcador** (escudos, resultado enorme, ganador resaltado) y **Terremoto** (mapa a toda la portada con el
+  epicentro y la magnitud), que salen solo si hay datos reales de ese tipo para el vídeo.
+- **Mapa y línea de fecha:** la ventana del mapa ya no se recorta en ±180°: el contorno se repite desplazado 360° y el epicentro queda centrado.

@@ -22,6 +22,8 @@ describe("storage", () => {
     await ensureDataDirs(d);
     expect((await readdir(d)).sort()).toContain("renders");
     await writeFile(path.join(d, "f"), "abc");
-    expect(await sha256File(path.join(d, "f"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(await sha256File(path.join(d, "f"))).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
   });
 });

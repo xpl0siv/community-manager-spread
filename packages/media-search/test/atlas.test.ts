@@ -18,28 +18,59 @@ describe("Atlas Feed (importación opcional)", () => {
     const { feeds, groupKinds } = atlasToCatalog(recs);
     expect(feeds).toHaveLength(3); // el duplicado (www + barra final) y el que no tiene URL se descartan
     const spain = feeds.find((f) => f.title === "The Local Spain")!;
-    expect(spain).toMatchObject({ kind: "country", groups: ["Spain"], country: "ES", lang: "es", category: "general", source: "atlas", newsy: true });
+    expect(spain).toMatchObject({
+      kind: "country",
+      groups: ["Spain"],
+      country: "ES",
+      lang: "es",
+      category: "general",
+      source: "atlas",
+      newsy: true
+    });
     const tennis = feeds.find((f) => f.title.startsWith("Tennis"))!;
-    expect(tennis).toMatchObject({ kind: "topic", category: "sports", newsy: true }); expect(tennis.title).toBe("Tennis Blog & Co"); expect(tennis.tags).toContain("atp");
+    expect(tennis).toMatchObject({ kind: "topic", category: "sports", newsy: true });
+    expect(tennis.title).toBe("Tennis Blog & Co");
+    expect(tennis.tags).toContain("atp");
     expect(feeds.find((f) => f.title === "Cómics")).toMatchObject({ newsy: false });
     expect(groupKinds["Spain"]).toBe("country");
   });
   it("importAtlas descarga solo de atlasfeed.saynete.com, en orden y con pausa configurable; ignora archivos vacíos", async () => {
     const urls: string[] = [];
-    const f = (async (u: URL) => { urls.push(String(u)); return new Response(urls.length === 3 ? "" : Buffer.from(XML, "latin1"), { status: 200, headers: { "content-type": "application/xml" } }); }) as unknown as typeof fetch;
+    const f = (async (u: URL) => {
+      urls.push(String(u));
+      return new Response(urls.length === 3 ? "" : Buffer.from(XML, "latin1"), {
+        status: 200,
+        headers: { "content-type": "application/xml" }
+      });
+    }) as unknown as typeof fetch;
     const r = await importAtlas({ fetch: f, lookup: async () => ["1.2.3.4"], pauseMs: 0 });
-    expect(urls).toHaveLength(3); expect(urls.every((u) => u.startsWith("https://atlasfeed.saynete.com/"))).toBe(true);
-    expect(r.files).toBe(2); expect(r.feeds.length).toBe(3);
+    expect(urls).toHaveLength(3);
+    expect(urls.every((u) => u.startsWith("https://atlasfeed.saynete.com/"))).toBe(true);
+    expect(r.files).toBe(2);
+    expect(r.feeds.length).toBe(3);
   });
   describe("catálogos extra del usuario", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "cms-cat-"));
-    afterAll(() => { delete process.env.CMS_CATALOG_DIR; reloadCatalog(); });
+    afterAll(() => {
+      delete process.env.CMS_CATALOG_DIR;
+      reloadCatalog();
+    });
     it("se fusionan con el base sin duplicar y no se redistribuyen", () => {
       const base = loadCatalog().feeds.length;
       const feeds = atlasToCatalog(parseAtlasXml(XML)).feeds;
       const elPais = loadCatalog().feeds.find((f) => /elpais/.test(f.url))!;
-      feeds.push({ ...feeds[0]!, id: "x1", title: "El País (Atlas)", url: elPais.url, groups: ["Atlas: Presse"], tags: ["atlas-tag"] });
-      writeFileSync(path.join(dir, "atlas.json"), JSON.stringify({ license: "test", groupKinds: { Spain: "country" }, feeds }));
+      feeds.push({
+        ...feeds[0]!,
+        id: "x1",
+        title: "El País (Atlas)",
+        url: elPais.url,
+        groups: ["Atlas: Presse"],
+        tags: ["atlas-tag"]
+      });
+      writeFileSync(
+        path.join(dir, "atlas.json"),
+        JSON.stringify({ license: "test", groupKinds: { Spain: "country" }, feeds })
+      );
       process.env.CMS_CATALOG_DIR = dir;
       const c = reloadCatalog();
       expect(c.feeds.length).toBe(base + 2); // 2 nuevos; «The Local» y «El País» ya estaban en el base y se fusionaron

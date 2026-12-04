@@ -1,0 +1,12 @@
+node_modules
+native
+docs
+*.md
+*.json
+*.sql
+*.ps1
+packages/quakes/src/land.ts
+packages/icons/src/catalog-pro.ts
+packages/icons/src/emoji-catalog.ts
+*.yml
+*.yaml

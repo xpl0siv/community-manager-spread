@@ -4,7 +4,16 @@ import path from "node:path";
 import { iconAsset, inferScenes, resolveIcon } from "@cms/icons";
 import { buildBackdrop } from "./backgrounds.js";
 import { pickBackdrop, pickMood, pickPalette, pickTransition } from "./design.js";
-import { buildScenes, type ChartSeries, type IndicatorScene, type QuakeScene, type ScoreData, type Layout, type PlannedItem, type PlannedScene } from "./scenes.js";
+import {
+  buildScenes,
+  type ChartSeries,
+  type IndicatorScene,
+  type QuakeScene,
+  type ScoreData,
+  type Layout,
+  type PlannedItem,
+  type PlannedScene
+} from "./scenes.js";
 import { alignCaptions, type Cue } from "./speech.js";
 import { esc } from "./util.js";
 
@@ -19,33 +28,121 @@ export type TemplateId = keyof typeof TEMPLATE_VARIANTS;
 
 export { esc };
 
-type Cat = "economy" | "politics" | "society" | "local" | "sports" | "technology" | "world" | "culture" | "science" | "other";
-const CATS = new Set<string>(["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"]);
+type Cat =
+  "economy" | "politics" | "society" | "local" | "sports" | "technology" | "world" | "culture" | "science" | "other";
+const CATS = new Set<string>([
+  "economy",
+  "politics",
+  "society",
+  "local",
+  "sports",
+  "technology",
+  "world",
+  "culture",
+  "science",
+  "other"
+]);
 
 export const LABELS: Record<string, Record<string, string>> = {
-  es: { economy: "ECONOMÍA", politics: "POLÍTICA", society: "SOCIEDAD", local: "LOCAL", sports: "DEPORTES", technology: "TECNOLOGÍA", world: "MUNDO", culture: "CULTURA", science: "CIENCIA", other: "NOTICIAS", breaking: "ÚLTIMA HORA", source: "Fuente", illustrative: "Imagen ilustrativa", data: "DATOS" },
-  ca: { economy: "ECONOMIA", politics: "POLÍTICA", society: "SOCIETAT", local: "LOCAL", sports: "ESPORTS", technology: "TECNOLOGIA", world: "MÓN", culture: "CULTURA", science: "CIÈNCIA", other: "NOTÍCIES", breaking: "ÚLTIMA HORA", source: "Font", illustrative: "Imatge il·lustrativa", data: "DADES" },
-  en: { economy: "ECONOMY", politics: "POLITICS", society: "SOCIETY", local: "LOCAL", sports: "SPORTS", technology: "TECH", world: "WORLD", culture: "CULTURE", science: "SCIENCE", other: "NEWS", breaking: "BREAKING", source: "Source", illustrative: "Illustrative image", data: "DATA" }
+  es: {
+    economy: "ECONOMÍA",
+    politics: "POLÍTICA",
+    society: "SOCIEDAD",
+    local: "LOCAL",
+    sports: "DEPORTES",
+    technology: "TECNOLOGÍA",
+    world: "MUNDO",
+    culture: "CULTURA",
+    science: "CIENCIA",
+    other: "NOTICIAS",
+    breaking: "ÚLTIMA HORA",
+    source: "Fuente",
+    illustrative: "Imagen ilustrativa",
+    data: "DATOS"
+  },
+  ca: {
+    economy: "ECONOMIA",
+    politics: "POLÍTICA",
+    society: "SOCIETAT",
+    local: "LOCAL",
+    sports: "ESPORTS",
+    technology: "TECNOLOGIA",
+    world: "MÓN",
+    culture: "CULTURA",
+    science: "CIÈNCIA",
+    other: "NOTÍCIES",
+    breaking: "ÚLTIMA HORA",
+    source: "Font",
+    illustrative: "Imatge il·lustrativa",
+    data: "DADES"
+  },
+  en: {
+    economy: "ECONOMY",
+    politics: "POLITICS",
+    society: "SOCIETY",
+    local: "LOCAL",
+    sports: "SPORTS",
+    technology: "TECH",
+    world: "WORLD",
+    culture: "CULTURE",
+    science: "SCIENCE",
+    other: "NEWS",
+    breaking: "BREAKING",
+    source: "Source",
+    illustrative: "Illustrative image",
+    data: "DATA"
+  }
 };
 
-export interface ChartPoint { label: string; value: number; unit?: string; period?: string }
-export interface VisualInput { path: string; credit?: string }
+export interface ChartPoint {
+  label: string;
+  value: number;
+  unit?: string;
+  period?: string;
+}
+export interface VisualInput {
+  path: string;
+  credit?: string;
+}
 
 /** Escena tal como la entrega la IA (ya verificada en @cms/ai); aquí se vuelve a normalizar por seguridad. */
 export interface SceneInput {
-  anchor?: string | null; layout: string; icons?: string[]; keyword?: string | null; text?: string | null; by?: string | null;
-  value?: number | null; unit?: string | null; label?: string | null; items?: { label: string; icon?: string | null; value?: string | null }[] | null;
+  anchor?: string | null;
+  layout: string;
+  icons?: string[];
+  keyword?: string | null;
+  text?: string | null;
+  by?: string | null;
+  value?: number | null;
+  unit?: string | null;
+  label?: string | null;
+  items?: { label: string; icon?: string | null; value?: string | null }[] | null;
 }
-export interface DirectionInput { palette?: string; mood?: string; background?: string; transition?: string }
+export interface DirectionInput {
+  palette?: string;
+  mood?: string;
+  background?: string;
+  transition?: string;
+}
 
 export interface BuildProjectInput {
-  template: TemplateId; projectDir: string;
-  title: string; script: string; language?: string | null;
-  audioPath: string; audioDurationSec: number; cues?: Cue[];
-  category?: Cat; urgency?: number; location?: string;
-  dataPoints?: ChartPoint[]; sourceLabel?: string; images?: VisualInput[];
+  template: TemplateId;
+  projectDir: string;
+  title: string;
+  script: string;
+  language?: string | null;
+  audioPath: string;
+  audioDurationSec: number;
+  cues?: Cue[];
+  category?: Cat;
+  urgency?: number;
+  location?: string;
+  dataPoints?: ChartPoint[];
+  sourceLabel?: string;
+  images?: VisualInput[];
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */
-  scenes?: SceneInput[]; direction?: DirectionInput;
+  scenes?: SceneInput[];
+  direction?: DirectionInput;
   /** Serie de precios real (instrumento inferido de la noticia): añade una escena de gráfico animado. Solo motor nativo. */
   market?: ChartSeries;
   /** Marcador real de un partido (clubes inferidos de la noticia): añade una escena de marcador. Solo motor nativo. */
@@ -57,28 +154,95 @@ export interface BuildProjectInput {
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
-  overlay?: { path: string; width: number; height: number; position: "tl" | "tr" | "center"; size: "s" | "m" | "l"; opacity?: number };
+  overlay?: {
+    path: string;
+    width: number;
+    height: number;
+    position: "tl" | "tr" | "center";
+    size: "s" | "m" | "l";
+    opacity?: number;
+  };
   /** Recursos de retención (solo motor nativo): gancho cinético inicial, zoom punch, efectos de sonido y tarjeta final con pregunta. Por defecto todos activos. */
   viral?: { hook?: boolean; punch?: boolean; sfx?: boolean; cta?: boolean };
 }
 
 export interface BuildResult {
-  durationSec: number; width: number; height: number;
-  captions: number; images: number; chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | null; breaking: boolean; cuesUsed: boolean;
-  scenes: number; sceneLayouts: string[]; wordLevel: boolean; scenesInferred: boolean;
-  palette: string; mood: string; backdrop: string; transition: string; icons: number;
+  durationSec: number;
+  width: number;
+  height: number;
+  captions: number;
+  images: number;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | null;
+  breaking: boolean;
+  cuesUsed: boolean;
+  scenes: number;
+  sceneLayouts: string[];
+  wordLevel: boolean;
+  scenesInferred: boolean;
+  palette: string;
+  mood: string;
+  backdrop: string;
+  transition: string;
+  icons: number;
 }
 
-export interface Layout_ { stage: { top: number; left: number; width: number; height: number }; squeeze: { scale: number; origin: string }; pad: number; badge: number; title: number; titleTop: number; caption: number; capBottom: number; capWidth: number; chart: { top: number; height: number; left: number; width: number }; footer: number; footerBottom: number; chip: number }
+export interface Layout_ {
+  stage: { top: number; left: number; width: number; height: number };
+  squeeze: { scale: number; origin: string };
+  pad: number;
+  badge: number;
+  title: number;
+  titleTop: number;
+  caption: number;
+  capBottom: number;
+  capWidth: number;
+  chart: { top: number; height: number; left: number; width: number };
+  footer: number;
+  footerBottom: number;
+  chip: number;
+}
 export const LAYOUT: Record<TemplateId, Layout_> = {
-  "news-vertical": { stage: { top: 470, left: 72, width: 936, height: 900 }, squeeze: { scale: 0.52, origin: "50% 0%" }, pad: 72, badge: 38, title: 72, titleTop: 190, caption: 54, capBottom: 250, capWidth: 936, chart: { top: 960, height: 520, left: 72, width: 936 }, footer: 26, footerBottom: 70, chip: 30 },
-  "news-horizontal": { stage: { top: 310, left: 96, width: 1728, height: 480 }, squeeze: { scale: 0.46, origin: "100% 50%" }, pad: 96, badge: 30, title: 60, titleTop: 178, caption: 46, capBottom: 150, capWidth: 1728, chart: { top: 330, height: 420, left: 96, width: 880 }, footer: 24, footerBottom: 48, chip: 26 }
+  "news-vertical": {
+    stage: { top: 470, left: 72, width: 936, height: 900 },
+    squeeze: { scale: 0.52, origin: "50% 0%" },
+    pad: 72,
+    badge: 38,
+    title: 72,
+    titleTop: 190,
+    caption: 54,
+    capBottom: 250,
+    capWidth: 936,
+    chart: { top: 960, height: 520, left: 72, width: 936 },
+    footer: 26,
+    footerBottom: 70,
+    chip: 30
+  },
+  "news-horizontal": {
+    stage: { top: 310, left: 96, width: 1728, height: 480 },
+    squeeze: { scale: 0.46, origin: "100% 50%" },
+    pad: 96,
+    badge: 30,
+    title: 60,
+    titleTop: 178,
+    caption: 46,
+    capBottom: 150,
+    capWidth: 1728,
+    chart: { top: 330, height: 420, left: 96, width: 880 },
+    footer: 24,
+    footerBottom: 48,
+    chip: 26
+  }
 };
 
 const num = (n: number, lang: string) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
 const r3 = (n: number) => +n.toFixed(3);
 
-function chartHtml(points: ChartPoint[], L: Record<string, string>, lang: string, source: string): { html: string; mode: "bars" | "stat"; ids: string[]; pct: number[] } {
+function chartHtml(
+  points: ChartPoint[],
+  L: Record<string, string>,
+  lang: string,
+  source: string
+): { html: string; mode: "bars" | "stat"; ids: string[]; pct: number[] } {
   const pts = points.slice(0, 4);
   const comparable = pts.length >= 2 && new Set(pts.map((p) => (p.unit ?? "").toLowerCase())).size === 1;
   const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);
@@ -86,15 +250,26 @@ function chartHtml(points: ChartPoint[], L: Record<string, string>, lang: string
   if (pts.length === 1) {
     const p = pts[0]!;
     return {
-      mode: "stat", ids: [], pct: [],
+      mode: "stat",
+      ids: [],
+      pct: [],
       html: `<div class="chart-head">${esc(L.data!)}</div><div class="stat-label">${esc(p.label)}${p.period ? ` · ${esc(p.period)}` : ""}</div><div class="stat-num">${esc(num(p.value, lang))}<span class="stat-unit">${esc(p.unit ?? "")}</span></div>${foot}`
     };
   }
-  const rows = pts.map((p, i) => {
-    const bar = comparable ? `<div class="track"><div class="bar${p.value < 0 ? " neg" : ""}" id="bar${i}"></div></div>` : `<div class="track"></div>`;
-    return `<div class="row"><div class="rl">${esc(p.label)}${p.period ? ` <span class="per">${esc(p.period)}</span>` : ""}</div>${bar}<div class="rv">${esc(num(p.value, lang))} <span class="ru">${esc(p.unit ?? "")}</span></div></div>`;
-  }).join("");
-  return { mode: "bars", ids: comparable ? pts.map((_, i) => `bar${i}`) : [], pct: pts.map((p) => Math.max(3, (Math.abs(p.value) / max) * 100)), html: `<div class="chart-head">${esc(L.data!)}</div>${rows}${foot}` };
+  const rows = pts
+    .map((p, i) => {
+      const bar = comparable
+        ? `<div class="track"><div class="bar${p.value < 0 ? " neg" : ""}" id="bar${i}"></div></div>`
+        : `<div class="track"></div>`;
+      return `<div class="row"><div class="rl">${esc(p.label)}${p.period ? ` <span class="per">${esc(p.period)}</span>` : ""}</div>${bar}<div class="rv">${esc(num(p.value, lang))} <span class="ru">${esc(p.unit ?? "")}</span></div></div>`;
+    })
+    .join("");
+  return {
+    mode: "bars",
+    ids: comparable ? pts.map((_, i) => `bar${i}`) : [],
+    pct: pts.map((p) => Math.max(3, (Math.abs(p.value) / max) * 100)),
+    html: `<div class="chart-head">${esc(L.data!)}</div>${rows}${foot}`
+  };
 }
 
 /** Genera un proyecto HyperFrames autocontenido (sin CDN) adaptado al contenido. */
@@ -114,55 +289,91 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
   await mkdir(path.join(i.projectDir, "assets"), { recursive: true });
   await copyFile(i.audioPath, path.join(i.projectDir, "assets", "narration.mp3"));
   await copyFile(require.resolve("gsap/dist/gsap.min.js"), path.join(i.projectDir, "assets", "gsap.min.js"));
-  await writeFile(path.join(i.projectDir, "hyperframes.json"), JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } }));
+  await writeFile(
+    path.join(i.projectDir, "hyperframes.json"),
+    JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" } })
+  );
 
   // ---- subtítulos anclados al audio ----
-  const { chunks, timeline } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, i.template === "news-vertical" ? 70 : 110);
-  const captions = chunks.map((c, n) => `    <div id="cap${n}" class="caption clip" data-start="${c.start}" data-duration="${c.duration}" data-track-index="${60 + n}">${c.words.map((w, k) => `<span id="w${n}_${k}" class="w">${esc(w.text)}</span>`).join(" ")}</div>`).join("\n");
+  const { chunks, timeline } = alignCaptions(
+    i.script,
+    i.cues ?? [],
+    i.audioDurationSec,
+    i.template === "news-vertical" ? 70 : 110
+  );
+  const captions = chunks
+    .map(
+      (c, n) =>
+        `    <div id="cap${n}" class="caption clip" data-start="${c.start}" data-duration="${c.duration}" data-track-index="${60 + n}">${c.words.map((w, k) => `<span id="w${n}_${k}" class="w">${esc(w.text)}</span>`).join(" ")}</div>`
+    )
+    .join("\n");
   // Palabra activa: la que se está pronunciando se tiñe sutilmente; las dichas quedan nítidas y las pendientes atenuadas.
-  const capAnim = chunks.map((c, n) => [
-    `      tl.fromTo("#cap${n}", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ${c.start});`,
-    ...c.words.flatMap((w, k) => [
-      `      tl.to("#w${n}_${k}", { color: "${pal.a}", opacity: 1, duration: 0.07, ease: "none" }, ${w.start});`,
-      `      tl.to("#w${n}_${k}", { color: "#ffffff", duration: 0.2, ease: "none" }, ${Math.max(w.start + 0.08, w.end)});`
-    ])
-  ].join("\n")).join("\n");
+  const capAnim = chunks
+    .map((c, n) =>
+      [
+        `      tl.fromTo("#cap${n}", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ${c.start});`,
+        ...c.words.flatMap((w, k) => [
+          `      tl.to("#w${n}_${k}", { color: "${pal.a}", opacity: 1, duration: 0.07, ease: "none" }, ${w.start});`,
+          `      tl.to("#w${n}_${k}", { color: "#ffffff", duration: 0.2, ease: "none" }, ${Math.max(w.start + 0.08, w.end)});`
+        ])
+      ].join("\n")
+    )
+    .join("\n");
 
   // ---- fondo: fotos con movimiento (o fondo animado) ----
   const imgs = (i.images ?? []).slice(0, 3);
   const slot = imgs.length ? duration / imgs.length : duration;
-  const imgHtml: string[] = []; const imgAnim: string[] = [];
+  const imgHtml: string[] = [];
+  const imgAnim: string[] = [];
   for (let n = 0; n < imgs.length; n++) {
     const file = `img${n}.jpg`;
     await copyFile(imgs[n]!.path, path.join(i.projectDir, "assets", file));
-    const start = r3(n * slot), dur = r3(n === imgs.length - 1 ? duration - start : slot + 0.6);
-    imgHtml.push(`    <div id="photo${n}" class="photo clip" data-start="${start}" data-duration="${dur}" data-track-index="${2 + n}"><img id="pic${n}" src="assets/${file}" alt=""></div>`);
+    const start = r3(n * slot),
+      dur = r3(n === imgs.length - 1 ? duration - start : slot + 0.6);
+    imgHtml.push(
+      `    <div id="photo${n}" class="photo clip" data-start="${start}" data-duration="${dur}" data-track-index="${2 + n}"><img id="pic${n}" src="assets/${file}" alt=""></div>`
+    );
     const dir = n % 2 === 0 ? 1 : -1;
-    imgAnim.push(`      tl.fromTo("#photo${n}", { opacity: 0 }, { opacity: 1, duration: ${n === 0 ? 0.01 : 0.6}, ease: "none" }, ${start});`);
-    imgAnim.push(`      tl.fromTo("#pic${n}", { scale: 1.02, x: ${-20 * dir}, y: 0 }, { scale: 1.16, x: ${28 * dir}, y: -18, duration: ${dur}, ease: "none" }, ${start});`);
+    imgAnim.push(
+      `      tl.fromTo("#photo${n}", { opacity: 0 }, { opacity: 1, duration: ${n === 0 ? 0.01 : 0.6}, ease: "none" }, ${start});`
+    );
+    imgAnim.push(
+      `      tl.fromTo("#pic${n}", { scale: 1.02, x: ${-20 * dir}, y: 0 }, { scale: 1.16, x: ${28 * dir}, y: -18, duration: ${dur}, ease: "none" }, ${start});`
+    );
   }
 
   // ---- gráfico / cifra destacada, en el momento en que se dice el dato ----
   const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
-  let chartBlock = "", chartAnim = ""; let chartMode: "bars" | "stat" | null = null; let squeezeAt: [number, number] | undefined;
+  let chartBlock = "",
+    chartAnim = "";
+  let chartMode: "bars" | "stat" | null = null;
+  let squeezeAt: [number, number] | undefined;
   if (points.length) {
     const c = chartHtml(points, L, lang, i.sourceLabel ?? "");
     chartMode = c.mode;
-    const spoken = timeline.find(points.flatMap((p) => [num(p.value, lang), String(p.value).replace(".", ","), String(p.value)]));
+    const spoken = timeline.find(
+      points.flatMap((p) => [num(p.value, lang), String(p.value).replace(".", ","), String(p.value)])
+    );
     const tData = r3(Math.max(2.0, Math.min(duration - 4.5, (spoken ?? duration * 0.3) - 0.4)));
     const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
     chartBlock = `    <div id="chart" class="clip" data-start="${tData}" data-duration="${dData}" data-track-index="10">${c.html}</div>`;
     squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
     chartAnim = `      tl.fromTo("#chart", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, ${tData});\n      tl.to("#chart", { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, ${r3(tData + dData - 0.4)});`;
-    c.ids.forEach((id, k) => { chartAnim += `\n      tl.fromTo("#${id}", { width: "0%" }, { width: "${r3(c.pct[k]!)}%", duration: 0.9, ease: "power3.out" }, ${r3(tData + 0.35 + k * 0.14)});`; });
+    c.ids.forEach((id, k) => {
+      chartAnim += `\n      tl.fromTo("#${id}", { width: "0%" }, { width: "${r3(c.pct[k]!)}%", duration: 0.9, ease: "power3.out" }, ${r3(tData + 0.35 + k * 0.14)});`;
+    });
   }
 
   // ---- escenas (dirigidas por la IA, o inferidas del guion si no hay suficientes válidas) ----
   const given = (i.scenes ?? []).map(normalizeScene).filter((x): x is SceneBase => !!x);
   const scenesInferred = given.length < 2;
-  const specs: SceneBase[] = (scenesInferred
-    ? inferScenes(i.script, { language: lang, category: cat, location: i.location }).map((x) => normalizeScene(x)).filter((x): x is SceneBase => !!x)
-    : given).slice(0, 8);
+  const specs: SceneBase[] = (
+    scenesInferred
+      ? inferScenes(i.script, { language: lang, category: cat, location: i.location })
+          .map((x) => normalizeScene(x))
+          .filter((x): x is SceneBase => !!x)
+      : given
+  ).slice(0, 8);
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   const stageBox = { w: P.stage.width, h: P.stage.height };
   const built = buildScenes({ scenes: planned, stage: stageBox, pal, mood, transition, lang });
@@ -180,11 +391,16 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
   const badgeText = breaking ? L.breaking! : L[cat]!;
   const badgeColor = breaking ? pal.bad : pal.a;
   const credits = [...new Set(imgs.map((x) => x.credit).filter(Boolean))].slice(0, 3).join(" / ");
-  const footerParts = [i.sourceLabel ? `${esc(L.source!)}: ${esc(i.sourceLabel)}` : "", imgs.length ? `${esc(L.illustrative!)}${credits ? ` · ${esc(credits)}` : ""}` : ""].filter(Boolean);
+  const footerParts = [
+    i.sourceLabel ? `${esc(L.source!)}: ${esc(i.sourceLabel)}` : "",
+    imgs.length ? `${esc(L.illustrative!)}${credits ? ` · ${esc(credits)}` : ""}` : ""
+  ].filter(Boolean);
   const loc = i.location
-    ? `    <div id="loc" class="clip" data-start="0" data-duration="${duration}" data-track-index="6"><svg viewBox="0 0 24 24" width="${P.chip}" height="${P.chip}" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>${esc(i.location)}</span></div>` : "";
+    ? `    <div id="loc" class="clip" data-start="0" data-duration="${duration}" data-track-index="6"><svg viewBox="0 0 24 24" width="${P.chip}" height="${P.chip}" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>${esc(i.location)}</span></div>`
+    : "";
 
-  const titleSize = i.title.length > 80 ? Math.round(P.title * 0.8) : i.title.length > 55 ? Math.round(P.title * 0.9) : P.title;
+  const titleSize =
+    i.title.length > 80 ? Math.round(P.title * 0.8) : i.title.length > 55 ? Math.round(P.title * 0.9) : P.title;
   const css = `
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: ${pal.bg0}; }
@@ -302,41 +518,110 @@ ${capAnim}
 </html>
 `;
   await writeFile(path.join(i.projectDir, "index.html"), html);
-  return { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred, palette: pal.name, mood: mood.name, backdrop: backdropName, transition, icons: built.icons.length };
+  return {
+    durationSec: duration,
+    width,
+    height,
+    captions: chunks.length,
+    images: imgs.length,
+    chart: chartMode,
+    breaking,
+    cuesUsed: timeline.usesCues,
+    scenes: planned.length,
+    sceneLayouts: planned.map((x) => x.layout),
+    wordLevel: timeline.wordLevel,
+    scenesInferred,
+    palette: pal.name,
+    mood: mood.name,
+    backdrop: backdropName,
+    transition,
+    icons: built.icons.length
+  };
 }
 
 /** Escena normalizada: layout válido, iconos del catálogo (vía el resolutor) y los campos que su layout exige. */
 export type SceneBase = Omit<PlannedScene, "start" | "end"> & { anchor?: string };
-const LAYOUTS = new Set<string>(["hero", "travel", "duo", "crowd", "rise", "fall", "place", "stat", "compare", "steps", "quote", "headline", "orbit", "alert"]);
+const LAYOUTS = new Set<string>([
+  "hero",
+  "travel",
+  "duo",
+  "crowd",
+  "rise",
+  "fall",
+  "place",
+  "stat",
+  "compare",
+  "steps",
+  "quote",
+  "headline",
+  "orbit",
+  "alert"
+]);
 
 export function normalizeScene(x: SceneInput): SceneBase | undefined {
   if (!LAYOUTS.has(x.layout)) return undefined;
   let layout = x.layout as Layout;
-  const icons = [...new Set((x.icons ?? []).flatMap((n) => { const k = resolveIcon(n); return k ? [k] : []; }))];
-  const items: PlannedItem[] | undefined = x.items?.map((it) => ({ label: it.label, value: it.value ?? undefined, icon: it.icon ? resolveIcon(it.icon) : undefined })).filter((it) => it.label);
+  const icons = [
+    ...new Set(
+      (x.icons ?? []).flatMap((n) => {
+        const k = resolveIcon(n);
+        return k ? [k] : [];
+      })
+    )
+  ];
+  const items: PlannedItem[] | undefined = x.items
+    ?.map((it) => ({ label: it.label, value: it.value ?? undefined, icon: it.icon ? resolveIcon(it.icon) : undefined }))
+    .filter((it) => it.label);
   const base = { anchor: x.anchor ?? undefined, keyword: x.keyword ?? undefined };
   switch (layout) {
-    case "hero": case "rise": case "fall": case "crowd": return icons.length ? { layout, icons: icons.slice(0, 1), ...base } : undefined;
-    case "travel": return icons.length ? { layout, icons: icons.slice(0, 2), ...base } : undefined;
-    case "duo": if (icons.length >= 2) return { layout, icons: icons.slice(0, 2), ...base }; return icons.length ? { layout: "hero", icons: icons.slice(0, 1), ...base } : undefined;
-    case "place": return { layout, icons: ["pin", ...icons.filter((k) => k !== "pin").slice(0, 1)], ...base };
+    case "hero":
+    case "rise":
+    case "fall":
+    case "crowd":
+      return icons.length ? { layout, icons: icons.slice(0, 1), ...base } : undefined;
+    case "travel":
+      return icons.length ? { layout, icons: icons.slice(0, 2), ...base } : undefined;
+    case "duo":
+      if (icons.length >= 2) return { layout, icons: icons.slice(0, 2), ...base };
+      return icons.length ? { layout: "hero", icons: icons.slice(0, 1), ...base } : undefined;
+    case "place":
+      return { layout, icons: ["pin", ...icons.filter((k) => k !== "pin").slice(0, 1)], ...base };
     case "orbit":
       if (icons.length >= 3) return { layout, icons: icons.slice(0, 5), ...base };
       layout = icons.length >= 2 ? "duo" : "hero";
       return icons.length ? { layout, icons: icons.slice(0, layout === "duo" ? 2 : 1), ...base } : undefined;
-    case "alert": return { layout, icons: icons.length ? icons.slice(0, 1) : ["siren"], text: x.text ?? undefined, ...base };
-    case "stat": return typeof x.value === "number" && Number.isFinite(x.value)
-      ? { layout, icons: icons.slice(0, 1), value: x.value, unit: x.unit ?? undefined, label: x.label ?? undefined, ...base } : undefined;
-    case "compare": return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 2), ...base } : undefined;
-    case "steps": return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 4), ...base } : undefined;
-    case "quote": return x.text ? { layout, icons: [], text: x.text, by: x.by ?? undefined, ...base } : undefined;
-    case "headline": return x.text ? { layout, icons: [], text: x.text, ...base } : undefined;
+    case "alert":
+      return { layout, icons: icons.length ? icons.slice(0, 1) : ["siren"], text: x.text ?? undefined, ...base };
+    case "stat":
+      return typeof x.value === "number" && Number.isFinite(x.value)
+        ? {
+            layout,
+            icons: icons.slice(0, 1),
+            value: x.value,
+            unit: x.unit ?? undefined,
+            label: x.label ?? undefined,
+            ...base
+          }
+        : undefined;
+    case "compare":
+      return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 2), ...base } : undefined;
+    case "steps":
+      return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 4), ...base } : undefined;
+    case "quote":
+      return x.text ? { layout, icons: [], text: x.text, by: x.by ?? undefined, ...base } : undefined;
+    case "headline":
+      return x.text ? { layout, icons: [], text: x.text, ...base } : undefined;
   }
   return undefined;
 }
 
 /** Reparte las escenas en el tiempo: cada una empieza cuando se pronuncia su frase ancla (si existe) y dura hasta la siguiente. */
-export function planScenes(specs: SceneBase[], timeline: { find(n: string[]): number | undefined }, audioSec: number, totalSec: number): PlannedScene[] {
+export function planScenes(
+  specs: SceneBase[],
+  timeline: { find(n: string[]): number | undefined },
+  audioSec: number,
+  totalSec: number
+): PlannedScene[] {
   const n = specs.length;
   if (!n) return [];
   const starts: number[] = [];
@@ -353,6 +638,8 @@ export function planScenes(specs: SceneBase[], timeline: { find(n: string[]): nu
     const { anchor: _anchor, ...rest } = sp;
     out.push({ ...rest, start: r3(starts[k]!), end: 0 });
   });
-  out.forEach((sc, k) => { sc.end = r3(k < out.length - 1 ? out[k + 1]!.start + 0.25 : totalSec); });
+  out.forEach((sc, k) => {
+    sc.end = r3(k < out.length - 1 ? out[k + 1]!.start + 0.25 : totalSec);
+  });
   return out;
 }

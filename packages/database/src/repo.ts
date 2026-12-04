@@ -1,4 +1,11 @@
-import type { EditorialAnalysis, EditorialMode, IncomingArticle, Platform, PublicationStatus, ArticleStatus } from "@cms/contracts";
+import type {
+  EditorialAnalysis,
+  EditorialMode,
+  IncomingArticle,
+  Platform,
+  PublicationStatus,
+  ArticleStatus
+} from "@cms/contracts";
 import { idempotencyKey } from "@cms/domain";
 import pg from "pg";
 import type { Pool, PoolClient } from "pg";
@@ -29,25 +36,49 @@ async function enqueue(c: PoolClient, queue: string, payload: object): Promise<v
   await c.query("INSERT INTO outbox (queue, payload) VALUES ($1, $2)", [queue, JSON.stringify(payload)]);
 }
 
-async function audit(c: PoolClient, actor: string, action: string, target: string, correlationId?: string, detail?: object) {
-  await c.query("INSERT INTO audit_logs (actor, action, target, correlation_id, detail) VALUES ($1,$2,$3,$4,$5)",
-    [actor, action, target, correlationId ?? null, detail ? JSON.stringify(detail) : null]);
+async function audit(
+  c: PoolClient,
+  actor: string,
+  action: string,
+  target: string,
+  correlationId?: string,
+  detail?: object
+) {
+  await c.query("INSERT INTO audit_logs (actor, action, target, correlation_id, detail) VALUES ($1,$2,$3,$4,$5)", [
+    actor,
+    action,
+    target,
+    correlationId ?? null,
+    detail ? JSON.stringify(detail) : null
+  ]);
 }
 
 export interface ArticleRow {
-  id: string; correlation_id: string; url: string; title: string; content: string;
-  language: string | null; status: ArticleStatus; error: string | null;
+  id: string;
+  correlation_id: string;
+  url: string;
+  title: string;
+  content: string;
+  language: string | null;
+  status: ArticleStatus;
+  error: string | null;
 }
 
-export async function receiveArticle(pool: Pool, a: IncomingArticle): Promise<{ id: string; correlationId: string; created: boolean }> {
+export async function receiveArticle(
+  pool: Pool,
+  a: IncomingArticle
+): Promise<{ id: string; correlationId: string; created: boolean }> {
   return withTx(pool, async (c) => {
     const s = await c.query<{ id: string }>(
-      "INSERT INTO sources (name, kind, slug) VALUES ($1,'rss',$1) ON CONFLICT (slug) DO UPDATE SET name = sources.name RETURNING id", [a.sourceId]);
+      "INSERT INTO sources (name, kind, slug) VALUES ($1,'rss',$1) ON CONFLICT (slug) DO UPDATE SET name = sources.name RETURNING id",
+      [a.sourceId]
+    );
     const sourceId = s.rows[0]!.id;
     const ins = await c.query<{ id: string; correlation_id: string }>(
       `INSERT INTO articles (source_id, external_id, url, title, content, language)
        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (source_id, external_id) DO NOTHING RETURNING id, correlation_id`,
-      [sourceId, a.externalId, a.url, a.title, a.content, a.language ?? null]);
+      [sourceId, a.externalId, a.url, a.title, a.content, a.language ?? null]
+    );
     if (ins.rows[0]) {
       const r = ins.rows[0];
       await c.query("INSERT INTO article_sources (article_id, url) VALUES ($1,$2)", [r.id, a.url]);
@@ -56,22 +87,44 @@ export async function receiveArticle(pool: Pool, a: IncomingArticle): Promise<{ 
       return { id: r.id, correlationId: r.correlation_id, created: true };
     }
     const ex = await c.query<{ id: string; correlation_id: string }>(
-      "SELECT id, correlation_id FROM articles WHERE source_id=$1 AND external_id=$2", [sourceId, a.externalId]);
+      "SELECT id, correlation_id FROM articles WHERE source_id=$1 AND external_id=$2",
+      [sourceId, a.externalId]
+    );
     return { id: ex.rows[0]!.id, correlationId: ex.rows[0]!.correlation_id, created: false };
   });
 }
 
 export async function getArticle(pool: Pool, id: string): Promise<ArticleRow | undefined> {
-  return (await pool.query<ArticleRow>("SELECT id, correlation_id, url, title, content, language, status, error FROM articles WHERE id=$1", [id])).rows[0];
+  return (
+    await pool.query<ArticleRow>(
+      "SELECT id, correlation_id, url, title, content, language, status, error FROM articles WHERE id=$1",
+      [id]
+    )
+  ).rows[0];
 }
 
 /** Transición atómica: devuelve true solo si el artículo estaba en `from`. */
-export async function claimArticle(pool: Pool, id: string, from: ArticleStatus | ArticleStatus[], to: ArticleStatus): Promise<boolean> {
-  const r = await pool.query("UPDATE articles SET status=$3, error=NULL WHERE id=$1 AND status = ANY($2)", [id, Array.isArray(from) ? from : [from], to]);
+export async function claimArticle(
+  pool: Pool,
+  id: string,
+  from: ArticleStatus | ArticleStatus[],
+  to: ArticleStatus
+): Promise<boolean> {
+  const r = await pool.query("UPDATE articles SET status=$3, error=NULL WHERE id=$1 AND status = ANY($2)", [
+    id,
+    Array.isArray(from) ? from : [from],
+    to
+  ]);
   return r.rowCount === 1;
 }
 
-export interface RenderInput { title: string; script: string; language: string | null; url: string; analysis: unknown }
+export interface RenderInput {
+  title: string;
+  script: string;
+  language: string | null;
+  url: string;
+  analysis: unknown;
+}
 
 export async function getRenderInput(pool: Pool, articleId: string): Promise<RenderInput | undefined> {
   const r = await pool.query(
@@ -79,8 +132,41 @@ export async function getRenderInput(pool: Pool, articleId: string): Promise<Ren
             a.url, e.analysis
      FROM articles a JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
-     WHERE a.id=$1`, [articleId]);
+     WHERE a.id=$1`,
+    [articleId]
+  );
   return r.rows[0];
+}
+
+/**
+ * Añade a la última revisión editorial del artículo motivos de revisión (`reasons`, bloqueantes: piden revisión humana) y notas
+ * informativas (`notes`). Sin duplicados. Se ven en «Revisión» y en el editor de vídeos.
+ */
+export async function addReviewFlags(
+  pool: Pool,
+  articleId: string,
+  flags: { reasons?: string[]; notes?: string[] }
+): Promise<void> {
+  const reasons = flags.reasons ?? [];
+  const notes = flags.notes ?? [];
+  if (!reasons.length && !notes.length) return;
+  await pool.query(
+    `UPDATE editorial_reviews e
+        SET analysis = jsonb_set(
+              jsonb_set(
+                e.analysis || CASE WHEN $4 THEN '{"needsHumanReview": true}'::jsonb ELSE '{}'::jsonb END,
+                '{reviewReasons}',
+                (SELECT COALESCE(jsonb_agg(DISTINCT x), '[]'::jsonb)
+                   FROM jsonb_array_elements_text(COALESCE(e.analysis->'reviewReasons', '[]'::jsonb) || to_jsonb($2::text[])) AS x)
+              ),
+              '{notes}',
+              (SELECT COALESCE(jsonb_agg(DISTINCT x), '[]'::jsonb)
+                 FROM jsonb_array_elements_text(COALESCE(e.analysis->'notes', '[]'::jsonb) || to_jsonb($3::text[])) AS x)
+            ),
+            needs_human_review = e.needs_human_review OR $4
+      WHERE e.id = (SELECT id FROM editorial_reviews WHERE article_id = $1 ORDER BY created_at DESC LIMIT 1)`,
+    [articleId, reasons, notes, reasons.length > 0]
+  );
 }
 
 export async function setArticleStatus(pool: Pool, id: string, status: ArticleStatus, error?: string): Promise<void> {
@@ -88,175 +174,346 @@ export async function setArticleStatus(pool: Pool, id: string, status: ArticleSt
 }
 
 export async function listAwaitingReview(pool: Pool) {
-  return (await pool.query(
-    `SELECT a.id, a.title, a.url, r.analysis, r.needs_human_review
+  return (
+    await pool.query(
+      `SELECT a.id, a.title, a.url, r.analysis, r.needs_human_review
      FROM articles a JOIN LATERAL (SELECT * FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
-     WHERE a.status='AWAITING_REVIEW' ORDER BY a.received_at`)).rows;
+     WHERE a.status='AWAITING_REVIEW' ORDER BY a.received_at`
+    )
+  ).rows;
 }
 
 /** Guarda el análisis y decide el siguiente estado según el modo editorial. */
-export async function saveAnalysis(pool: Pool, article: ArticleRow, model: string, analysis: EditorialAnalysis, mode: EditorialMode): Promise<ArticleStatus> {
+export async function saveAnalysis(
+  pool: Pool,
+  article: ArticleRow,
+  model: string,
+  analysis: EditorialAnalysis,
+  mode: EditorialMode
+): Promise<ArticleStatus> {
   return withTx(pool, async (c) => {
     const auto = mode === "fully_automatic" || (mode === "review_flagged" && !analysis.needsHumanReview);
     const next: ArticleStatus = auto ? "APPROVED" : "AWAITING_REVIEW";
     await c.query(
       `INSERT INTO editorial_reviews (article_id, model, analysis, needs_human_review, decision, decided_by)
        VALUES ($1,$2,$3,$4,$5,$6)`,
-      [article.id, model, JSON.stringify(analysis), analysis.needsHumanReview, auto ? "approve" : null, auto ? `system:${mode}` : null]);
+      [
+        article.id,
+        model,
+        JSON.stringify(analysis),
+        analysis.needsHumanReview,
+        auto ? "approve" : null,
+        auto ? `system:${mode}` : null
+      ]
+    );
     await c.query(
       "INSERT INTO scripts (article_id, body) VALUES ($1,$2) ON CONFLICT (article_id) DO UPDATE SET body=EXCLUDED.body",
-      [article.id, analysis.script]);
+      [article.id, analysis.script]
+    );
     await c.query("UPDATE articles SET status=$2, error=NULL WHERE id=$1", [article.id, next]);
-    if (next === "APPROVED") await enqueue(c, "render", { articleId: article.id, correlationId: article.correlation_id });
-    await audit(c, "worker", "article.analyzed", article.id, article.correlation_id, { model, next, flagged: analysis.needsHumanReview });
+    if (next === "APPROVED")
+      await enqueue(c, "render", { articleId: article.id, correlationId: article.correlation_id });
+    await audit(c, "worker", "article.analyzed", article.id, article.correlation_id, {
+      model,
+      next,
+      flagged: analysis.needsHumanReview
+    });
     return next;
   });
 }
 
-export async function decideReview(pool: Pool, articleId: string, decision: "approve" | "reject", by: string): Promise<boolean> {
+export async function decideReview(
+  pool: Pool,
+  articleId: string,
+  decision: "approve" | "reject",
+  by: string
+): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(
       "UPDATE articles SET status=$2 WHERE id=$1 AND status='AWAITING_REVIEW' RETURNING correlation_id",
-      [articleId, decision === "approve" ? "APPROVED" : "REJECTED"]);
+      [articleId, decision === "approve" ? "APPROVED" : "REJECTED"]
+    );
     if (!r.rows[0]) return false;
     await c.query(
       `UPDATE editorial_reviews SET decision=$2, decided_by=$3
        WHERE id = (SELECT id FROM editorial_reviews WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1)`,
-      [articleId, decision, by]);
+      [articleId, decision, by]
+    );
     if (decision === "approve") await enqueue(c, "render", { articleId, correlationId: r.rows[0].correlation_id });
     await audit(c, by, `review.${decision}`, articleId, r.rows[0].correlation_id);
     return true;
   });
 }
 
-export interface AssetInput { kind: "audio" | "video"; path: string; sha256: string; durationMs: number }
-export interface VisualRecord { query: string; provider?: string; sourceUrl: string; landingUrl?: string; license: string; licenseVersion?: string; creator?: string }
-export interface RenderMeta { template: string; templateVersion: string; visuals: VisualRecord[]; requireVideoApproval: boolean }
+export interface AssetInput {
+  kind: "audio" | "video";
+  path: string;
+  sha256: string;
+  durationMs: number;
+}
+export interface VisualRecord {
+  query: string;
+  provider?: string;
+  sourceUrl: string;
+  landingUrl?: string;
+  license: string;
+  licenseVersion?: string;
+  creator?: string;
+}
+export interface RenderMeta {
+  template: string;
+  templateVersion: string;
+  visuals: VisualRecord[];
+  requireVideoApproval: boolean;
+}
 
 /**
  * Registra los medios y las imágenes usadas, y crea (de forma idempotente) un trabajo por cuenta habilitada.
  * Con `requireVideoApproval` el artículo queda en AWAITING_VIDEO_REVIEW y NO se encola ninguna publicación.
  */
-export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetInput[], renderMs: number, meta: RenderMeta): Promise<string[]> {
+export async function saveRender(
+  pool: Pool,
+  article: ArticleRow,
+  assets: AssetInput[],
+  renderMs: number,
+  meta: RenderMeta
+): Promise<string[]> {
   return withTx(pool, async (c) => {
     let videoId = "";
     for (const a of assets) {
       const r = await c.query<{ id: string }>(
         `INSERT INTO media_assets (article_id, kind, path, sha256, duration_ms, validated) VALUES ($1,$2,$3,$4,$5,true)
          ON CONFLICT (article_id, kind) DO UPDATE SET path=EXCLUDED.path, sha256=EXCLUDED.sha256, duration_ms=EXCLUDED.duration_ms, validated=true
-         RETURNING id`, [article.id, a.kind, a.path, a.sha256, a.durationMs]);
+         RETURNING id`,
+        [article.id, a.kind, a.path, a.sha256, a.durationMs]
+      );
       if (a.kind === "video") videoId = r.rows[0]!.id;
     }
-    await c.query("INSERT INTO render_jobs (script_id, status, render_ms) SELECT id,'DONE',$2 FROM scripts WHERE article_id=$1", [article.id, renderMs]);
-    await c.query("UPDATE scripts SET template=$2, template_version=$3 WHERE article_id=$1", [article.id, meta.template, meta.templateVersion]);
+    await c.query(
+      "INSERT INTO render_jobs (script_id, status, render_ms) SELECT id,'DONE',$2 FROM scripts WHERE article_id=$1",
+      [article.id, renderMs]
+    );
+    await c.query("UPDATE scripts SET template=$2, template_version=$3 WHERE article_id=$1", [
+      article.id,
+      meta.template,
+      meta.templateVersion
+    ]);
     await c.query("DELETE FROM article_visuals WHERE article_id=$1", [article.id]);
     for (const [pos, v] of meta.visuals.entries()) {
       await c.query(
         `INSERT INTO article_visuals (article_id, query, provider, source_url, landing_url, license, license_version, creator, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [article.id, v.query, v.provider ?? null, v.sourceUrl, v.landingUrl ?? null, v.license, v.licenseVersion ?? null, v.creator ?? null, pos]);
+        [
+          article.id,
+          v.query,
+          v.provider ?? null,
+          v.sourceUrl,
+          v.landingUrl ?? null,
+          v.license,
+          v.licenseVersion ?? null,
+          v.creator ?? null,
+          pos
+        ]
+      );
     }
-    await c.query("UPDATE articles SET status=$2, error=NULL WHERE id=$1", [article.id, meta.requireVideoApproval ? "AWAITING_VIDEO_REVIEW" : "RENDERED"]);
-    const accounts = await c.query<{ id: string; platform: Platform }>("SELECT id, platform FROM social_accounts WHERE enabled");
+    await c.query("UPDATE articles SET status=$2, error=NULL WHERE id=$1", [
+      article.id,
+      meta.requireVideoApproval ? "AWAITING_VIDEO_REVIEW" : "RENDERED"
+    ]);
+    const accounts = await c.query<{ id: string; platform: Platform }>(
+      "SELECT id, platform FROM social_accounts WHERE enabled"
+    );
     const jobIds: string[] = [];
     for (const acc of accounts.rows) {
       const key = idempotencyKey(videoId, acc.platform, acc.id);
       const j = await c.query<{ id: string }>(
         `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3)
-         ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`, [videoId, acc.id, key]);
+         ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+        [videoId, acc.id, key]
+      );
       if (j.rows[0]) {
         jobIds.push(j.rows[0].id);
-        if (!meta.requireVideoApproval) await enqueue(c, "publish", { jobId: j.rows[0].id, correlationId: article.correlation_id });
+        if (!meta.requireVideoApproval)
+          await enqueue(c, "publish", { jobId: j.rows[0].id, correlationId: article.correlation_id });
       }
     }
-    await audit(c, "worker", "article.rendered", article.id, article.correlation_id, { renderMs, jobs: jobIds.length, visuals: meta.visuals.length, awaitingVideoReview: meta.requireVideoApproval });
+    await audit(c, "worker", "article.rendered", article.id, article.correlation_id, {
+      renderMs,
+      jobs: jobIds.length,
+      visuals: meta.visuals.length,
+      awaitingVideoReview: meta.requireVideoApproval
+    });
     return jobIds;
   });
 }
 
 export async function listAwaitingVideo(pool: Pool) {
-  return (await pool.query(
-    `SELECT a.id, a.title, a.url, m.path AS video_path, r.needs_human_review,
+  return (
+    await pool.query(
+      `SELECT a.id, a.title, a.url, m.path AS video_path, r.needs_human_review,
             COALESCE((SELECT json_agg(json_build_object('license', v.license, 'creator', v.creator, 'landing_url', v.landing_url)) FROM article_visuals v WHERE v.article_id=a.id), '[]'::json) AS visuals
      FROM articles a JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
      LEFT JOIN LATERAL (SELECT needs_human_review FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
-     WHERE a.status='AWAITING_VIDEO_REVIEW' ORDER BY a.received_at`)).rows;
+     WHERE a.status='AWAITING_VIDEO_REVIEW' ORDER BY a.received_at`
+    )
+  ).rows;
 }
 
 /** Aprobar el vídeo encola las publicaciones pendientes; rechazarlo las cancela. */
 /** `accountIds` (solo al aprobar): publicar únicamente en esas cuentas; el resto de envíos pendientes se cancelan. Sin él, se publica en todas. */
-export async function decideVideo(pool: Pool, articleId: string, decision: "approve" | "reject", by: string, accountIds?: string[]): Promise<boolean> {
+export async function decideVideo(
+  pool: Pool,
+  articleId: string,
+  decision: "approve" | "reject",
+  by: string,
+  accountIds?: string[]
+): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(
       "UPDATE articles SET status=$2 WHERE id=$1 AND status='AWAITING_VIDEO_REVIEW' RETURNING correlation_id",
-      [articleId, decision === "approve" ? "RENDERED" : "REJECTED"]);
+      [articleId, decision === "approve" ? "RENDERED" : "REJECTED"]
+    );
     if (!r.rows[0]) return false;
     if (decision === "approve" && accountIds?.length) {
       // cuentas conectadas o activadas DESPUÉS del render no tienen envío todavía: se crea ahora (idempotente)
-      const vid = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
-      if (vid.rows[0]) for (const id of accountIds) {
-        const acc = await c.query<{ platform: Platform }>("SELECT platform FROM social_accounts WHERE id=$1 AND enabled", [id]);
-        if (acc.rows[0]) await c.query("INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING", [vid.rows[0].id, id, idempotencyKey(vid.rows[0].id, acc.rows[0].platform, id)]);
-      }
+      const vid = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [
+        articleId
+      ]);
+      if (vid.rows[0])
+        for (const id of accountIds) {
+          const acc = await c.query<{ platform: Platform }>(
+            "SELECT platform FROM social_accounts WHERE id=$1 AND enabled",
+            [id]
+          );
+          if (acc.rows[0])
+            await c.query(
+              "INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING",
+              [vid.rows[0].id, id, idempotencyKey(vid.rows[0].id, acc.rows[0].platform, id)]
+            );
+        }
     }
     const jobs = await c.query<{ id: string; account_id: string }>(
       `SELECT j.id, j.account_id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
-       WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING' FOR UPDATE OF j`, [articleId]);
+       WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING' FOR UPDATE OF j`,
+      [articleId]
+    );
     let sent = 0;
     for (const j of jobs.rows) {
-      if (decision === "approve" && (!accountIds || accountIds.includes(j.account_id))) { await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id }); sent++; }
-      else await c.query("UPDATE publication_jobs SET status='CANCELLED', updated_at=now() WHERE id=$1", [j.id]);
+      if (decision === "approve" && (!accountIds || accountIds.includes(j.account_id))) {
+        await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id });
+        sent++;
+      } else await c.query("UPDATE publication_jobs SET status='CANCELLED', updated_at=now() WHERE id=$1", [j.id]);
     }
-    await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, { jobs: jobs.rows.length, published_to: decision === "approve" ? sent : 0, chosen: accountIds ? accountIds.length : "all" });
+    await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, {
+      jobs: jobs.rows.length,
+      published_to: decision === "approve" ? sent : 0,
+      chosen: accountIds ? accountIds.length : "all"
+    });
     return true;
   });
 }
 
-export interface PublishNowResult { queued: string[]; skipped: { accountId: string; reason: "already_published" | "in_progress" | "account_disabled" | "unknown_account" }[] }
+export interface PublishNowResult {
+  queued: string[];
+  skipped: {
+    accountId: string;
+    reason: "already_published" | "in_progress" | "account_disabled" | "unknown_account";
+  }[];
+}
 
 /**
  * Publica un vídeo YA aprobado (RENDERED) en las cuentas elegidas, aunque se hayan conectado o activado después del render
  * (en ese caso no tenían envío). Idempotente: no duplica lo ya publicado o en curso; reactiva envíos cancelados o fallidos.
  * Devuelve `undefined` si el artículo no está en un estado publicable.
  */
-export async function publishVideoNow(pool: Pool, articleId: string, accountIds: string[], by: string): Promise<PublishNowResult | { error: string }> {
+export async function publishVideoNow(
+  pool: Pool,
+  articleId: string,
+  accountIds: string[],
+  by: string
+): Promise<PublishNowResult | { error: string }> {
   return withTx(pool, async (c) => {
-    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
+      "SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE",
+      [articleId]
+    );
     if (!a.rows[0]) return { error: "not_found" };
     if (a.rows[0].status !== "RENDERED") return { error: `status_${a.rows[0].status}` };
-    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
+    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [
+      articleId
+    ]);
     if (!m.rows[0]) return { error: "no_video" };
-    const videoId = m.rows[0].id, corr = a.rows[0].correlation_id;
+    const videoId = m.rows[0].id,
+      corr = a.rows[0].correlation_id;
     const res: PublishNowResult = { queued: [], skipped: [] };
     for (const accountId of [...new Set(accountIds)]) {
-      const acc = await c.query<{ platform: Platform; enabled: boolean }>("SELECT platform, enabled FROM social_accounts WHERE id=$1", [accountId]);
-      if (!acc.rows[0]) { res.skipped.push({ accountId, reason: "unknown_account" }); continue; }
-      if (!acc.rows[0].enabled) { res.skipped.push({ accountId, reason: "account_disabled" }); continue; }
+      const acc = await c.query<{ platform: Platform; enabled: boolean }>(
+        "SELECT platform, enabled FROM social_accounts WHERE id=$1",
+        [accountId]
+      );
+      if (!acc.rows[0]) {
+        res.skipped.push({ accountId, reason: "unknown_account" });
+        continue;
+      }
+      if (!acc.rows[0].enabled) {
+        res.skipped.push({ accountId, reason: "account_disabled" });
+        continue;
+      }
       const key = idempotencyKey(videoId, acc.rows[0].platform, accountId);
       const ins = await c.query<{ id: string }>(
-        `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`, [videoId, accountId, key]);
+        `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+        [videoId, accountId, key]
+      );
       let jobId = ins.rows[0]?.id;
       if (!jobId) {
-        const ex = await c.query<{ id: string; status: PublicationStatus }>("SELECT id, status FROM publication_jobs WHERE idempotency_key=$1 FOR UPDATE", [key]);
+        const ex = await c.query<{ id: string; status: PublicationStatus }>(
+          "SELECT id, status FROM publication_jobs WHERE idempotency_key=$1 FOR UPDATE",
+          [key]
+        );
         const j = ex.rows[0]!;
-        if (j.status === "PUBLISHED") { res.skipped.push({ accountId, reason: "already_published" }); continue; }
-        if (j.status === "PROCESSING" || j.status === "UNKNOWN") { res.skipped.push({ accountId, reason: "in_progress" }); continue; }
+        if (j.status === "PUBLISHED") {
+          res.skipped.push({ accountId, reason: "already_published" });
+          continue;
+        }
+        if (j.status === "PROCESSING" || j.status === "UNKNOWN") {
+          res.skipped.push({ accountId, reason: "in_progress" });
+          continue;
+        }
         // PENDING (sin encolar tras el render), CANCELLED o FAILED: se reactiva
-        await c.query("UPDATE publication_jobs SET status='PENDING', last_error=NULL, updated_at=now() WHERE id=$1", [j.id]);
+        await c.query("UPDATE publication_jobs SET status='PENDING', last_error=NULL, updated_at=now() WHERE id=$1", [
+          j.id
+        ]);
         jobId = j.id;
       }
       await enqueue(c, "publish", { jobId, correlationId: corr });
       res.queued.push(accountId);
     }
-    await audit(c, by, "video.publish_now", articleId, corr, { queued: res.queued.length, skipped: res.skipped.length });
+    await audit(c, by, "video.publish_now", articleId, corr, {
+      queued: res.queued.length,
+      skipped: res.skipped.length
+    });
     return res;
   });
 }
 
 export interface PublicationJobRow {
-  id: string; status: PublicationStatus; attempts: number; idempotency_key: string;
-  media_path: string; article_id: string; article_title: string; correlation_id: string;
-  platform: Platform; account_id: string; config: Record<string, unknown>; credentials_encrypted: Buffer;
-  description: string; hashtags: string[]; source_url: string; remote_hint: string | null; account_label: string; account_enabled: boolean;
+  id: string;
+  status: PublicationStatus;
+  attempts: number;
+  idempotency_key: string;
+  media_path: string;
+  article_id: string;
+  article_title: string;
+  correlation_id: string;
+  platform: Platform;
+  account_id: string;
+  config: Record<string, unknown>;
+  credentials_encrypted: Buffer;
+  description: string;
+  hashtags: string[];
+  source_url: string;
+  remote_hint: string | null;
+  account_label: string;
+  account_enabled: boolean;
   /** miniatura elegida en el panel (JPEG), si la hay */ thumbnail_path: string | null;
 }
 
@@ -271,29 +528,51 @@ export async function loadPublicationJob(pool: Pool, id: string): Promise<Public
      JOIN media_assets m ON m.id=j.media_asset_id JOIN articles a ON a.id=m.article_id
      JOIN social_accounts s ON s.id=j.account_id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
-     WHERE j.id=$1`, [id]);
+     WHERE j.id=$1`,
+    [id]
+  );
   return r.rows[0];
 }
 
 /** PENDING -> PROCESSING de forma atómica. */
 export async function claimPublication(pool: Pool, id: string): Promise<boolean> {
   const r = await pool.query(
-    "UPDATE publication_jobs SET status='PROCESSING', attempts=attempts+1, updated_at=now() WHERE id=$1 AND status='PENDING'", [id]);
+    "UPDATE publication_jobs SET status='PROCESSING', attempts=attempts+1, updated_at=now() WHERE id=$1 AND status='PENDING'",
+    [id]
+  );
   return r.rowCount === 1;
 }
 
-export async function setPublicationStatus(pool: Pool, id: string, from: PublicationStatus[], to: PublicationStatus, error?: string, hint?: string): Promise<boolean> {
+export async function setPublicationStatus(
+  pool: Pool,
+  id: string,
+  from: PublicationStatus[],
+  to: PublicationStatus,
+  error?: string,
+  hint?: string
+): Promise<boolean> {
   const r = await pool.query(
-    "UPDATE publication_jobs SET status=$3, last_error=$4, remote_hint=COALESCE($5, remote_hint), updated_at=now() WHERE id=$1 AND status = ANY($2)", [id, from, to, error ?? null, hint ?? null]);
+    "UPDATE publication_jobs SET status=$3, last_error=$4, remote_hint=COALESCE($5, remote_hint), updated_at=now() WHERE id=$1 AND status = ANY($2)",
+    [id, from, to, error ?? null, hint ?? null]
+  );
   return r.rowCount === 1;
 }
 
-export async function completePublication(pool: Pool, id: string, remoteId: string, remoteUrl?: string, correlationId?: string): Promise<void> {
+export async function completePublication(
+  pool: Pool,
+  id: string,
+  remoteId: string,
+  remoteUrl?: string,
+  correlationId?: string
+): Promise<void> {
   await withTx(pool, async (c) => {
-    await c.query("UPDATE publication_jobs SET status='PUBLISHED', last_error=NULL, updated_at=now() WHERE id=$1", [id]);
+    await c.query("UPDATE publication_jobs SET status='PUBLISHED', last_error=NULL, updated_at=now() WHERE id=$1", [
+      id
+    ]);
     await c.query(
       "INSERT INTO publications (job_id, remote_id, remote_url, published_at) VALUES ($1,$2,$3,now()) ON CONFLICT (job_id) DO NOTHING",
-      [id, remoteId, remoteUrl ?? null]);
+      [id, remoteId, remoteUrl ?? null]
+    );
     await audit(c, "worker", "publication.published", id, correlationId, { remoteId });
   });
 }
@@ -301,7 +580,10 @@ export async function completePublication(pool: Pool, id: string, remoteId: stri
 /** Pide reconciliar un UNKNOWN con su pista guardada (la comprobación la hace el worker). */
 export async function requestReconcile(pool: Pool, id: string): Promise<"queued" | "not_unknown" | "no_hint"> {
   return withTx(pool, async (c) => {
-    const r = await c.query<{ remote_hint: string | null }>("SELECT remote_hint FROM publication_jobs WHERE id=$1 AND status='UNKNOWN' FOR UPDATE", [id]);
+    const r = await c.query<{ remote_hint: string | null }>(
+      "SELECT remote_hint FROM publication_jobs WHERE id=$1 AND status='UNKNOWN' FOR UPDATE",
+      [id]
+    );
     if (!r.rows[0]) return "not_unknown";
     if (!r.rows[0].remote_hint) return "no_hint";
     await enqueue(c, "publish", { jobId: id, reconcile: true });
@@ -313,7 +595,10 @@ export async function requestReconcile(pool: Pool, id: string): Promise<"queued"
 /** Reintento manual de un trabajo FAILED (nunca de UNKNOWN). */
 export async function requeueFailedPublication(pool: Pool, id: string): Promise<boolean> {
   return withTx(pool, async (c) => {
-    const r = await c.query("UPDATE publication_jobs SET status='PENDING', updated_at=now() WHERE id=$1 AND status='FAILED'", [id]);
+    const r = await c.query(
+      "UPDATE publication_jobs SET status='PENDING', updated_at=now() WHERE id=$1 AND status='FAILED'",
+      [id]
+    );
     if (r.rowCount !== 1) return false;
     await enqueue(c, "publish", { jobId: id });
     return true;
@@ -321,19 +606,37 @@ export async function requeueFailedPublication(pool: Pool, id: string): Promise<
 }
 
 /** Guarda credenciales rotadas (p. ej. un refresh token de un solo uso). Fusiona con las existentes. */
-export async function updateAccountCredentials(pool: Pool, accountId: string, merge: (current: Record<string, string>) => Record<string, string>, crypt: { decrypt(b: Buffer): string; encrypt(s: string): Buffer }): Promise<void> {
+export async function updateAccountCredentials(
+  pool: Pool,
+  accountId: string,
+  merge: (current: Record<string, string>) => Record<string, string>,
+  crypt: { decrypt(b: Buffer): string; encrypt(s: string): Buffer }
+): Promise<void> {
   await withTx(pool, async (c) => {
-    const r = await c.query<{ credentials_encrypted: Buffer }>("SELECT credentials_encrypted FROM social_accounts WHERE id=$1 FOR UPDATE", [accountId]);
+    const r = await c.query<{ credentials_encrypted: Buffer }>(
+      "SELECT credentials_encrypted FROM social_accounts WHERE id=$1 FOR UPDATE",
+      [accountId]
+    );
     if (!r.rows[0]) return;
     const next = merge(JSON.parse(crypt.decrypt(r.rows[0].credentials_encrypted)) as Record<string, string>);
-    await c.query("UPDATE social_accounts SET credentials_encrypted=$2 WHERE id=$1", [accountId, crypt.encrypt(JSON.stringify(next))]);
+    await c.query("UPDATE social_accounts SET credentials_encrypted=$2 WHERE id=$1", [
+      accountId,
+      crypt.encrypt(JSON.stringify(next))
+    ]);
     await audit(c, "worker", "account.credentials_rotated", accountId, undefined, { keys: Object.keys(next) });
   });
 }
 
 export async function getAccountSecrets(pool: Pool, id: string) {
-  return (await pool.query<{ id: string; platform: Platform; label: string; config: Record<string, unknown>; credentials_encrypted: Buffer }>(
-    "SELECT id, platform, label, config, credentials_encrypted FROM social_accounts WHERE id=$1", [id])).rows[0];
+  return (
+    await pool.query<{
+      id: string;
+      platform: Platform;
+      label: string;
+      config: Record<string, unknown>;
+      credentials_encrypted: Buffer;
+    }>("SELECT id, platform, label, config, credentials_encrypted FROM social_accounts WHERE id=$1", [id])
+  ).rows[0];
 }
 
 export async function setAccountEnabled(pool: Pool, id: string, enabled: boolean): Promise<boolean> {
@@ -345,24 +648,37 @@ export async function setAccountEnabled(pool: Pool, id: string, enabled: boolean
 }
 
 export async function listAccounts(pool: Pool) {
-  return (await pool.query("SELECT id, platform, label, enabled, config FROM social_accounts ORDER BY created_at")).rows;
+  return (await pool.query("SELECT id, platform, label, enabled, config FROM social_accounts ORDER BY created_at"))
+    .rows;
 }
 
-export async function addAccount(pool: Pool, a: { platform: Platform; label: string; credentials: Buffer; config: object; enabled: boolean }): Promise<string> {
+export async function addAccount(
+  pool: Pool,
+  a: { platform: Platform; label: string; credentials: Buffer; config: object; enabled: boolean }
+): Promise<string> {
   const r = await pool.query<{ id: string }>(
     `INSERT INTO social_accounts (platform, label, credentials_encrypted, config, enabled) VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT (platform, label) DO UPDATE SET credentials_encrypted=EXCLUDED.credentials_encrypted, config=EXCLUDED.config, enabled=EXCLUDED.enabled
-     RETURNING id`, [a.platform, a.label, a.credentials, JSON.stringify(a.config), a.enabled]);
+     RETURNING id`,
+    [a.platform, a.label, a.credentials, JSON.stringify(a.config), a.enabled]
+  );
   return r.rows[0]!.id;
 }
 
 /** Outbox: envía lote dentro de una transacción con FOR UPDATE SKIP LOCKED (varios dispatchers seguros). */
-export async function dispatchOutbox(pool: Pool, send: (row: { id: string; queue: string; payload: unknown }) => Promise<void>, limit = 50): Promise<number> {
+export async function dispatchOutbox(
+  pool: Pool,
+  send: (row: { id: string; queue: string; payload: unknown }) => Promise<void>,
+  limit = 50
+): Promise<number> {
   return withTx(pool, async (c) => {
     const { rows } = await c.query<{ id: string; queue: string; payload: unknown }>(
-      "SELECT id, queue, payload FROM outbox WHERE dispatched_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED", [limit]);
+      "SELECT id, queue, payload FROM outbox WHERE dispatched_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
+      [limit]
+    );
     for (const r of rows) await send(r);
-    if (rows.length) await c.query("UPDATE outbox SET dispatched_at=now() WHERE id = ANY($1::bigint[])", [rows.map((r) => r.id)]);
+    if (rows.length)
+      await c.query("UPDATE outbox SET dispatched_at=now() WHERE id = ANY($1::bigint[])", [rows.map((r) => r.id)]);
     return rows.length;
   });
 }
@@ -371,30 +687,60 @@ export async function getSetting<T>(pool: Pool, key: string): Promise<T | undefi
   return (await pool.query<{ value: T }>("SELECT value FROM system_settings WHERE key=$1", [key])).rows[0]?.value;
 }
 export async function setSetting(pool: Pool, key: string, value: unknown): Promise<void> {
-  await pool.query("INSERT INTO system_settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()", [key, JSON.stringify(value)]);
+  await pool.query(
+    "INSERT INTO system_settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+    [key, JSON.stringify(value)]
+  );
 }
 
 /** Suscripciones a feeds (ids del catálogo) que sondea el workflow de n8n. */
-export interface FeedSubscriptions { ids: string[]; maxItems: number }
+export interface FeedSubscriptions {
+  ids: string[];
+  maxItems: number;
+}
 export async function getFeedSubscriptions(pool: Pool): Promise<FeedSubscriptions> {
   const v = await getSetting<Partial<FeedSubscriptions>>(pool, "feed_subscriptions");
-  return { ids: Array.isArray(v?.ids) ? v!.ids!.filter((x) => typeof x === "string") : [], maxItems: Math.min(20, Math.max(1, Number(v?.maxItems ?? 3))) };
+  return {
+    ids: Array.isArray(v?.ids) ? v!.ids!.filter((x) => typeof x === "string") : [],
+    maxItems: Math.min(20, Math.max(1, Number(v?.maxItems ?? 3)))
+  };
 }
 export async function saveFeedSubscriptions(pool: Pool, s: FeedSubscriptions, by = "operator"): Promise<void> {
   await withTx(pool, async (c) => {
-    await c.query("INSERT INTO system_settings (key, value, updated_at) VALUES ('feed_subscriptions',$1,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()", [JSON.stringify(s)]);
-    await audit(c, by, "feeds.subscriptions_saved", "feed_subscriptions", undefined, { count: s.ids.length, maxItems: s.maxItems });
+    await c.query(
+      "INSERT INTO system_settings (key, value, updated_at) VALUES ('feed_subscriptions',$1,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+      [JSON.stringify(s)]
+    );
+    await audit(c, by, "feeds.subscriptions_saved", "feed_subscriptions", undefined, {
+      count: s.ids.length,
+      maxItems: s.maxItems
+    });
   });
 }
 
 /** Noticias aceptadas en la última hora (para el límite de ingesta). */
 export async function articlesLastHour(pool: Pool): Promise<number> {
-  return (await pool.query<{ n: number }>("SELECT count(*)::int n FROM articles WHERE received_at > now() - interval '1 hour'")).rows[0]!.n;
+  return (
+    await pool.query<{ n: number }>(
+      "SELECT count(*)::int n FROM articles WHERE received_at > now() - interval '1 hour'"
+    )
+  ).rows[0]!.n;
 }
 
-
 // ---------- edición de un vídeo desde el panel ----------
-export interface VideoEditRow { id: string; status: ArticleStatus; error: string | null; title: string; script: string; language: string | null; analysis: unknown; sourceUrl: string | null; hasVideo: boolean; durationMs: number | null; updatedAt: string | null }
+export interface VideoEditRow {
+  id: string;
+  status: ArticleStatus;
+  error: string | null;
+  title: string;
+  script: string;
+  language: string | null;
+  analysis: unknown;
+  sourceUrl: string | null;
+  hasVideo: boolean;
+  durationMs: number | null;
+  updatedAt: string | null;
+}
 
 /** Datos editables de un vídeo: análisis vigente (el último), guion, estado y si existe el MP4. */
 export async function getVideoEditRow(pool: Pool, articleId: string): Promise<VideoEditRow | undefined> {
@@ -405,7 +751,9 @@ export async function getVideoEditRow(pool: Pool, articleId: string): Promise<Vi
      LEFT JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      LEFT JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
-     WHERE a.id=$1`, [articleId]);
+     WHERE a.id=$1`,
+    [articleId]
+  );
   return r.rows[0];
 }
 
@@ -413,15 +761,30 @@ export async function getVideoEditRow(pool: Pool, articleId: string): Promise<Vi
 const EDITABLE: ArticleStatus[] = ["AWAITING_REVIEW", "AWAITING_VIDEO_REVIEW", "RENDERED", "REJECTED"];
 
 /** Guarda el análisis editado (el último de editorial_reviews) y, si cambió, el guion. `changed` se anota en la auditoría. */
-export async function saveVideoEdits(pool: Pool, articleId: string, analysis: EditorialAnalysis, by: string, changed: string[]): Promise<"ok" | "not_found" | "busy"> {
+export async function saveVideoEdits(
+  pool: Pool,
+  articleId: string,
+  analysis: EditorialAnalysis,
+  by: string,
+  changed: string[]
+): Promise<"ok" | "not_found" | "busy"> {
   return withTx(pool, async (c) => {
-    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
+      "SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE",
+      [articleId]
+    );
     if (!a.rows[0]) return "not_found";
     if (!EDITABLE.includes(a.rows[0].status)) return "busy";
-    const e = await c.query<{ id: string }>("SELECT id FROM editorial_reviews WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE", [articleId]);
+    const e = await c.query<{ id: string }>(
+      "SELECT id FROM editorial_reviews WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+      [articleId]
+    );
     if (!e.rows[0]) return "not_found";
     await c.query("UPDATE editorial_reviews SET analysis=$2 WHERE id=$1", [e.rows[0].id, JSON.stringify(analysis)]);
-    await c.query("INSERT INTO scripts (article_id, body) VALUES ($1,$2) ON CONFLICT (article_id) DO UPDATE SET body=EXCLUDED.body", [articleId, analysis.script]);
+    await c.query(
+      "INSERT INTO scripts (article_id, body) VALUES ($1,$2) ON CONFLICT (article_id) DO UPDATE SET body=EXCLUDED.body",
+      [articleId, analysis.script]
+    );
     await audit(c, by, "video.edit", articleId, a.rows[0].correlation_id, { changed });
     return "ok";
   });
@@ -431,17 +794,34 @@ export async function saveVideoEdits(pool: Pool, articleId: string, analysis: Ed
  * Manda el vídeo a regenerar con los datos actuales. Solo si no hay publicaciones en marcha ni hechas (no se puede «rehacer» algo ya publicado).
  * Desde REJECTED se reactivan los envíos que se cancelaron al rechazar el vídeo.
  */
-export async function requestRegenerate(pool: Pool, articleId: string, by: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function requestRegenerate(
+  pool: Pool,
+  articleId: string,
+  by: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   return withTx(pool, async (c) => {
-    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
+      "SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE",
+      [articleId]
+    );
     const row = a.rows[0];
     if (!row) return { ok: false as const, reason: "not_found" };
-    if (row.status !== "AWAITING_VIDEO_REVIEW" && row.status !== "REJECTED") return { ok: false as const, reason: `status_${row.status}` };
-    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
+    if (row.status !== "AWAITING_VIDEO_REVIEW" && row.status !== "REJECTED")
+      return { ok: false as const, reason: `status_${row.status}` };
+    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [
+      articleId
+    ]);
     if (!m.rows[0]) return { ok: false as const, reason: "no_video" };
-    const busy = await c.query("SELECT 1 FROM publication_jobs WHERE media_asset_id=$1 AND status IN ('PUBLISHED','PROCESSING','UNKNOWN') LIMIT 1", [m.rows[0].id]);
+    const busy = await c.query(
+      "SELECT 1 FROM publication_jobs WHERE media_asset_id=$1 AND status IN ('PUBLISHED','PROCESSING','UNKNOWN') LIMIT 1",
+      [m.rows[0].id]
+    );
     if (busy.rows[0]) return { ok: false as const, reason: "already_published" };
-    if (row.status === "REJECTED") await c.query("UPDATE publication_jobs SET status='PENDING', updated_at=now() WHERE media_asset_id=$1 AND status='CANCELLED'", [m.rows[0].id]);
+    if (row.status === "REJECTED")
+      await c.query(
+        "UPDATE publication_jobs SET status='PENDING', updated_at=now() WHERE media_asset_id=$1 AND status='CANCELLED'",
+        [m.rows[0].id]
+      );
     await c.query("UPDATE articles SET status='APPROVED', error=NULL WHERE id=$1", [articleId]);
     await enqueue(c, "render", { articleId, correlationId: row.correlation_id });
     await audit(c, by, "video.regenerate", articleId, row.correlation_id, { from: row.status });
@@ -451,47 +831,74 @@ export async function requestRegenerate(pool: Pool, articleId: string, by: strin
 
 /** Vídeos gestionables desde el panel: con MP4 o pendientes de render. */
 export async function listVideos(pool: Pool, limit = 60) {
-  return (await pool.query(
-    `SELECT a.id, a.status, a.error, COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(e.analysis->>'category', 'other') AS category,
+  return (
+    await pool.query(
+      `SELECT a.id, a.status, a.error, COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(e.analysis->>'category', 'other') AS category,
             m.duration_ms AS "durationMs", COALESCE(m.created_at, a.received_at) AS "updatedAt"
      FROM articles a
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      LEFT JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
      WHERE m.id IS NOT NULL OR a.status IN ('APPROVED','RENDERING','AWAITING_VIDEO_REVIEW')
-     ORDER BY COALESCE(m.created_at, a.received_at) DESC LIMIT $1`, [limit])).rows;
+     ORDER BY COALESCE(m.created_at, a.received_at) DESC LIMIT $1`,
+      [limit]
+    )
+  ).rows;
 }
 
 export async function getVisuals(pool: Pool, articleId: string) {
-  return (await pool.query("SELECT query, provider, source_url AS \"sourceUrl\", landing_url AS \"landingUrl\", license, license_version AS \"licenseVersion\", creator FROM article_visuals WHERE article_id=$1 ORDER BY position, created_at, id", [articleId])).rows;
+  return (
+    await pool.query(
+      'SELECT query, provider, source_url AS "sourceUrl", landing_url AS "landingUrl", license, license_version AS "licenseVersion", creator FROM article_visuals WHERE article_id=$1 ORDER BY position, created_at, id',
+      [articleId]
+    )
+  ).rows;
 }
-
 
 /** Cola de trabajo humano: guiones y vídeos por aprobar (lo más cercano a publicar primero) y lo que se está procesando. */
 export async function listReviewQueue(pool: Pool) {
-  const items = (await pool.query(
-    `SELECT a.id, CASE WHEN a.status='AWAITING_VIDEO_REVIEW' THEN 'video' ELSE 'script' END AS kind, a.status,
+  const items = (
+    await pool.query(
+      `SELECT a.id, CASE WHEN a.status='AWAITING_VIDEO_REVIEW' THEN 'video' ELSE 'script' END AS kind, a.status,
             COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(e.analysis->>'category','other') AS category, COALESCE(e.needs_human_review,false) AS "needsReview", a.received_at AS since
      FROM articles a LEFT JOIN LATERAL (SELECT analysis, needs_human_review FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      WHERE a.status IN ('AWAITING_REVIEW','AWAITING_VIDEO_REVIEW')
-     ORDER BY (a.status='AWAITING_VIDEO_REVIEW') DESC, a.received_at`)).rows;
-  const processing = (await pool.query(
-    `SELECT a.id, a.status, COALESCE(e.analysis->>'title', a.title) AS title FROM articles a
+     ORDER BY (a.status='AWAITING_VIDEO_REVIEW') DESC, a.received_at`
+    )
+  ).rows;
+  const processing = (
+    await pool.query(
+      `SELECT a.id, a.status, COALESCE(e.analysis->>'title', a.title) AS title FROM articles a
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
-     WHERE a.status IN ('RECEIVED','ANALYZING','APPROVED','RENDERING') ORDER BY a.received_at LIMIT 30`)).rows;
-  const accounts = (await pool.query("SELECT id, platform, label FROM social_accounts WHERE enabled ORDER BY platform, label")).rows;
-  const pubs = (await pool.query("SELECT count(*) FILTER (WHERE status='FAILED')::int AS failed, count(*) FILTER (WHERE status='UNKNOWN')::int AS unknown FROM publication_jobs")).rows[0];
+     WHERE a.status IN ('RECEIVED','ANALYZING','APPROVED','RENDERING') ORDER BY a.received_at LIMIT 30`
+    )
+  ).rows;
+  const accounts = (
+    await pool.query("SELECT id, platform, label FROM social_accounts WHERE enabled ORDER BY platform, label")
+  ).rows;
+  const pubs = (
+    await pool.query(
+      "SELECT count(*) FILTER (WHERE status='FAILED')::int AS failed, count(*) FILTER (WHERE status='UNKNOWN')::int AS unknown FROM publication_jobs"
+    )
+  ).rows[0];
   return { items, processing, accounts, publications: pubs };
 }
 
 /** Envíos que se harían al aprobar este vídeo (uno por cuenta activa). */
 export async function listVideoTargets(pool: Pool, articleId: string) {
-  return (await pool.query(
-    `SELECT s.id AS "accountId", s.platform, s.label, s.enabled, j.status FROM publication_jobs j
+  return (
+    await pool.query(
+      `SELECT s.id AS "accountId", s.platform, s.label, s.enabled, j.status FROM publication_jobs j
      JOIN media_assets m ON m.id=j.media_asset_id JOIN social_accounts s ON s.id=j.account_id
-     WHERE m.article_id=$1 AND m.kind='video' ORDER BY s.platform, s.label`, [articleId])).rows;
+     WHERE m.article_id=$1 AND m.kind='video' ORDER BY s.platform, s.label`,
+      [articleId]
+    )
+  ).rows;
 }
 
 /** Texto de la fuente (para recalcular avisos del guion o pedir su corrección). */
-export async function getArticleSource(pool: Pool, articleId: string): Promise<{ title: string; content: string; url: string; language: string | null } | undefined> {
+export async function getArticleSource(
+  pool: Pool,
+  articleId: string
+): Promise<{ title: string; content: string; url: string; language: string | null } | undefined> {
   return (await pool.query("SELECT title, content, url, language FROM articles WHERE id=$1", [articleId])).rows[0];
 }

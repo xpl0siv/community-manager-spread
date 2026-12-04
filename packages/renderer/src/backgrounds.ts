@@ -1,6 +1,10 @@
 import type { BackdropName, Pal } from "./design.js";
 
-export interface Backdrop { html: string; css: string; anim: string }
+export interface Backdrop {
+  html: string;
+  css: string;
+  anim: string;
+}
 
 /** Fondos animados deterministas (CSS + GSAP): se ven cuando no hay foto y suavemente bajo las escenas. */
 export function buildBackdrop(style: BackdropName, pal: Pal, W: number, H: number, total: number): Backdrop {
@@ -35,12 +39,18 @@ export function buildBackdrop(style: BackdropName, pal: Pal, W: number, H: numbe
         anim: `      tl.fromTo("#bgd", { backgroundPosition: "0px 0px" }, { backgroundPosition: "${Math.round(S * 0.06 * 6)}px ${Math.round(S * 0.06 * 3)}px", duration: ${total}, ease: "none" }, 0);`
       };
     case "waves": {
-      const w = W, wave = (k: number, y: number, amp: number) =>
-        `<svg id="bgw${k}" class="bgwave" style="top:${Math.round(H * y)}px;width:${w * 2}px;height:${Math.round(H * 0.3)}px" viewBox="0 0 ${w * 2} 200" preserveAspectRatio="none"><path d="M0 100 ${Array.from({ length: 8 }, (_, j) => `Q ${(j * 2 + 1) * (w / 4)} ${100 + (j % 2 ? amp : -amp)} ${(j + 1) * (w / 4)} 100`).join(" ")} L${w * 2} 200 L0 200 Z" fill="${k % 2 ? pal.b : pal.a}" fill-opacity="${0.10 + k * 0.05}"/></svg>`;
+      const w = W,
+        wave = (k: number, y: number, amp: number) =>
+          `<svg id="bgw${k}" class="bgwave" style="top:${Math.round(H * y)}px;width:${w * 2}px;height:${Math.round(H * 0.3)}px" viewBox="0 0 ${w * 2} 200" preserveAspectRatio="none"><path d="M0 100 ${Array.from({ length: 8 }, (_, j) => `Q ${(j * 2 + 1) * (w / 4)} ${100 + (j % 2 ? amp : -amp)} ${(j + 1) * (w / 4)} 100`).join(" ")} L${w * 2} 200 L0 200 Z" fill="${k % 2 ? pal.b : pal.a}" fill-opacity="${0.1 + k * 0.05}"/></svg>`;
       return {
         html: `<div id="bg">${wave(0, 0.55, 60)}${wave(1, 0.65, 50)}${wave(2, 0.76, 40)}</div>`,
         css: `${base}\n      .bgwave { position: absolute; left: 0; }`,
-        anim: [0, 1, 2].map((k) => `      tl.fromTo("#bgw${k}", { x: ${k % 2 ? -W : 0} }, { x: ${k % 2 ? 0 : -W}, duration: ${total}, ease: "none" }, 0);`).join("\n")
+        anim: [0, 1, 2]
+          .map(
+            (k) =>
+              `      tl.fromTo("#bgw${k}", { x: ${k % 2 ? -W : 0} }, { x: ${k % 2 ? 0 : -W}, duration: ${total}, ease: "none" }, 0);`
+          )
+          .join("\n")
       };
     }
     case "spotlight":

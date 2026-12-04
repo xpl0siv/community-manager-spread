@@ -29,8 +29,16 @@ export const PALETTES: Record<PaletteName, Pal> = {
 };
 
 const CATEGORY_PALETTE: Record<string, PaletteName> = {
-  economy: "emerald", politics: "azure", society: "violet", local: "amber", sports: "emerald", technology: "teal",
-  world: "azure", culture: "violet", science: "teal", other: "slate"
+  economy: "emerald",
+  politics: "azure",
+  society: "violet",
+  local: "amber",
+  sports: "emerald",
+  technology: "teal",
+  world: "azure",
+  culture: "violet",
+  science: "teal",
+  other: "slate"
 };
 
 export function pickPalette(requested: string | undefined, category: string | undefined, urgent: boolean): Pal {
@@ -55,12 +63,60 @@ export interface Mood {
 }
 
 export const MOODS: Record<MoodName, Mood> = {
-  serious: { name: "serious", ease: "power3.out", pop: "back.out(1.4)", speed: 1, amp: 0.7, transition: "push", backdrop: "aurora" },
-  urgent: { name: "urgent", ease: "power4.out", pop: "back.out(2.4)", speed: 0.8, amp: 1, transition: "wipe", backdrop: "rays" },
-  calm: { name: "calm", ease: "sine.out", pop: "power2.out", speed: 1.25, amp: 1, transition: "fade", backdrop: "waves" },
-  energetic: { name: "energetic", ease: "expo.out", pop: "back.out(2.6)", speed: 0.85, amp: 1.3, transition: "zoom", backdrop: "grid" },
-  positive: { name: "positive", ease: "power3.out", pop: "back.out(1.9)", speed: 1, amp: 1.1, transition: "zoom", backdrop: "dots" },
-  somber: { name: "somber", ease: "power2.out", pop: "power2.out", speed: 1.35, amp: 0.4, transition: "fade", backdrop: "spotlight" }
+  serious: {
+    name: "serious",
+    ease: "power3.out",
+    pop: "back.out(1.4)",
+    speed: 1,
+    amp: 0.7,
+    transition: "push",
+    backdrop: "aurora"
+  },
+  urgent: {
+    name: "urgent",
+    ease: "power4.out",
+    pop: "back.out(2.4)",
+    speed: 0.8,
+    amp: 1,
+    transition: "wipe",
+    backdrop: "rays"
+  },
+  calm: {
+    name: "calm",
+    ease: "sine.out",
+    pop: "power2.out",
+    speed: 1.25,
+    amp: 1,
+    transition: "fade",
+    backdrop: "waves"
+  },
+  energetic: {
+    name: "energetic",
+    ease: "expo.out",
+    pop: "back.out(2.6)",
+    speed: 0.85,
+    amp: 1.3,
+    transition: "zoom",
+    backdrop: "grid"
+  },
+  positive: {
+    name: "positive",
+    ease: "power3.out",
+    pop: "back.out(1.9)",
+    speed: 1,
+    amp: 1.1,
+    transition: "zoom",
+    backdrop: "dots"
+  },
+  somber: {
+    name: "somber",
+    ease: "power2.out",
+    pop: "power2.out",
+    speed: 1.35,
+    amp: 0.4,
+    transition: "fade",
+    backdrop: "spotlight"
+  }
 };
 
 export function pickMood(requested: string | undefined, category: string | undefined, urgency: number): Mood {
@@ -74,10 +130,15 @@ export const pickTransition = (requested: string | undefined, mood: Mood): Trans
   requested && ["fade", "push", "zoom", "wipe"].includes(requested) ? (requested as TransitionName) : mood.transition;
 
 export const pickBackdrop = (requested: string | undefined, mood: Mood): BackdropName =>
-  requested && ["aurora", "grid", "rays", "dots", "waves", "spotlight"].includes(requested) ? (requested as BackdropName) : mood.backdrop;
+  requested && ["aurora", "grid", "rays", "dots", "waves", "spotlight"].includes(requested)
+    ? (requested as BackdropName)
+    : mood.backdrop;
 
 /** Generador pseudoaleatorio determinista (el render debe ser reproducible: nada de Math.random). */
 export function seeded(seed: number): () => number {
-  let s = (seed >>> 0) || 1;
-  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
 }

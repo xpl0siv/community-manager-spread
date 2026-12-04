@@ -12,30 +12,57 @@ export const visLen = (s: string) => [...stripAnsi(s)].length;
 export function clip(s: string, n: number): string {
   if (n <= 0) return "";
   if (visLen(s) <= n) return s;
-  let out = "", w = 0;
+  let out = "",
+    w = 0;
   for (const m of s.matchAll(/(\x1b\[[0-9;?]*[A-Za-z])|([\s\S])/gu)) {
-    if (m[1]) { out += m[1]; continue; }
+    if (m[1]) {
+      out += m[1];
+      continue;
+    }
     if (w >= n - 1) break;
-    out += m[2]; w++;
+    out += m[2];
+    w++;
   }
   return `${out}…\x1b[0m`;
 }
 const padEnd = (s: string, n: number) => s + " ".repeat(Math.max(0, n - visLen(s)));
 const padStart = (s: string, n: number) => " ".repeat(Math.max(0, n - visLen(s))) + s;
 
-export interface Style { fancy: boolean; color: boolean }
+export interface Style {
+  fancy: boolean;
+  color: boolean;
+}
 const c = (st: Style, code: string, s: string) => (st.color ? `\x1b[${code}m${s}\x1b[0m` : s);
-export const paint = { dim: (st: Style, s: string) => c(st, "2", s), bold: (st: Style, s: string) => c(st, "1", s), cyan: (st: Style, s: string) => c(st, "36", s), green: (st: Style, s: string) => c(st, "32", s), yellow: (st: Style, s: string) => c(st, "33", s), red: (st: Style, s: string) => c(st, "31", s), magenta: (st: Style, s: string) => c(st, "35", s) };
+export const paint = {
+  dim: (st: Style, s: string) => c(st, "2", s),
+  bold: (st: Style, s: string) => c(st, "1", s),
+  cyan: (st: Style, s: string) => c(st, "36", s),
+  green: (st: Style, s: string) => c(st, "32", s),
+  yellow: (st: Style, s: string) => c(st, "33", s),
+  red: (st: Style, s: string) => c(st, "31", s),
+  magenta: (st: Style, s: string) => c(st, "35", s)
+};
 
-export interface Column { title: string; width?: number; align?: "left" | "right" | "center" }
+export interface Column {
+  title: string;
+  width?: number;
+  align?: "left" | "right" | "center";
+}
 
 /**
  * Tabla ASCII (o con marco Unicode si la terminal lo permite) que cabe en `maxWidth`: las columnas sin ancho fijo se reparten el
  * resto y las celdas largas se recortan con «…».
  */
-export function table(cols: Column[], rows: string[][], o: { maxWidth: number; fancy?: boolean; indent?: string }): string[] {
-  const f = o.fancy ?? true, ind = o.indent ?? "";
-  const ch = f ? { tl: "┌", tr: "┐", bl: "└", br: "┘", h: "─", v: "│", t: "┬", b: "┴", l: "├", r: "┤", x: "┼" } : { tl: "+", tr: "+", bl: "+", br: "+", h: "-", v: "|", t: "+", b: "+", l: "+", r: "+", x: "+" };
+export function table(
+  cols: Column[],
+  rows: string[][],
+  o: { maxWidth: number; fancy?: boolean; indent?: string }
+): string[] {
+  const f = o.fancy ?? true,
+    ind = o.indent ?? "";
+  const ch = f
+    ? { tl: "┌", tr: "┐", bl: "└", br: "┘", h: "─", v: "│", t: "┬", b: "┴", l: "├", r: "┤", x: "┼" }
+    : { tl: "+", tr: "+", bl: "+", br: "+", h: "-", v: "|", t: "+", b: "+", l: "+", r: "+", x: "+" };
   const natural = cols.map((col, i) => Math.max(visLen(col.title), ...rows.map((r) => visLen(r[i] ?? ""))));
   const fixed = cols.map((col, i) => (col.width ? Math.min(col.width, natural[i]!) : undefined));
   const chrome = visLen(ind) + cols.length * 3 + 1; // « │ » por columna + borde final
@@ -47,16 +74,33 @@ export function table(cols: Column[], rows: string[][], o: { maxWidth: number; f
   while (total > room && flex.length) {
     const i = flex.reduce((a, b) => (widths[b]! > widths[a]! ? b : a));
     if (widths[i]! <= 6) break;
-    widths[i]!--; total--;
+    widths[i]!--;
+    total--;
   }
-  while (total > room) { const i = widths.indexOf(Math.max(...widths)); if (widths[i]! <= 3) break; widths[i]!--; total--; }
+  while (total > room) {
+    const i = widths.indexOf(Math.max(...widths));
+    if (widths[i]! <= 3) break;
+    widths[i]!--;
+    total--;
+  }
   const cell = (s: string, i: number) => {
-    const t = clip(s, widths[i]!), al = cols[i]!.align ?? "left";
-    return al === "right" ? padStart(t, widths[i]!) : al === "center" ? padEnd(" ".repeat(Math.floor((widths[i]! - visLen(t)) / 2)) + t, widths[i]!) : padEnd(t, widths[i]!);
+    const t = clip(s, widths[i]!),
+      al = cols[i]!.align ?? "left";
+    return al === "right"
+      ? padStart(t, widths[i]!)
+      : al === "center"
+        ? padEnd(" ".repeat(Math.floor((widths[i]! - visLen(t)) / 2)) + t, widths[i]!)
+        : padEnd(t, widths[i]!);
   };
   const rule = (l: string, m: string, r: string) => `${ind}${l}${widths.map((w) => ch.h.repeat(w + 2)).join(m)}${r}`;
   const line = (cells: string[]) => `${ind}${ch.v} ${cells.map((s, i) => cell(s, i)).join(` ${ch.v} `)} ${ch.v}`;
-  return [rule(ch.tl, ch.t, ch.tr), line(cols.map((col) => col.title)), rule(ch.l, ch.x, ch.r), ...rows.map((r) => line(cols.map((_, i) => r[i] ?? ""))), rule(ch.bl, ch.b, ch.br)];
+  return [
+    rule(ch.tl, ch.t, ch.tr),
+    line(cols.map((col) => col.title)),
+    rule(ch.l, ch.x, ch.r),
+    ...rows.map((r) => line(cols.map((_, i) => r[i] ?? ""))),
+    rule(ch.bl, ch.b, ch.br)
+  ];
 }
 
 // ---------- SPREAD ----------
@@ -73,12 +117,22 @@ export type StageIndex = 0 | 1 | 2 | 3 | 4 | 5;
 /** Estado de la API → etapa SPREAD en curso. */
 export function stageOf(status: string): StageIndex {
   switch (status) {
-    case "RECEIVED": case "ANALYZING": return 1;
-    case "AWAITING_REVIEW": return 2;
-    case "APPROVED": case "RENDERING": return 3;
-    case "AWAITING_VIDEO_REVIEW": return 4;
-    case "RENDERED": case "PUBLISHING": case "PUBLISHED": return 5;
-    default: return 0;
+    case "RECEIVED":
+    case "ANALYZING":
+      return 1;
+    case "AWAITING_REVIEW":
+      return 2;
+    case "APPROVED":
+    case "RENDERING":
+      return 3;
+    case "AWAITING_VIDEO_REVIEW":
+      return 4;
+    case "RENDERED":
+    case "PUBLISHING":
+    case "PUBLISHED":
+      return 5;
+    default:
+      return 0;
   }
 }
 
@@ -95,7 +149,9 @@ export function spreadTrack(current: StageIndex | -1, st: Style, tick = 0): stri
 
 /** Efecto «spread»: un punto que se propaga desde el centro (la noticia se reparte). */
 export function spreadPulse(width: number, tick: number, st: Style): string {
-  const w = Math.max(8, width), mid = Math.floor(w / 2), r = tick % (mid + 4);
+  const w = Math.max(8, width),
+    mid = Math.floor(w / 2),
+    r = tick % (mid + 4);
   const chars = st.fancy ? ["·", "∙", "•", "●"] : [".", ".", "o", "O"];
   let s = "";
   for (let x = 0; x < w; x++) {
@@ -107,7 +163,12 @@ export function spreadPulse(width: number, tick: number, st: Style): string {
 
 // ---------- cabecera ----------
 const FONT: Record<string, [string, string, string]> = {
-  S: ["▄▀▀", "▀▀▄", "▄▄▀"], P: ["█▀▄", "█▀▀", "▀  "], R: ["█▀▄", "█▀▄", "▀ ▀"], E: ["█▀▀", "█▀▀", "▀▀▀"], A: ["▄▀▄", "█▀█", "▀ ▀"], D: ["█▀▄", "█ █", "▀▀ "]
+  S: ["▄▀▀", "▀▀▄", "▄▄▀"],
+  P: ["█▀▄", "█▀▀", "▀  "],
+  R: ["█▀▄", "█▀▄", "▀ ▀"],
+  E: ["█▀▀", "█▀▀", "▀▀▀"],
+  A: ["▄▀▄", "█▀█", "▀ ▀"],
+  D: ["█▀▄", "█ █", "▀▀ "]
 };
 export const REPO = "github.com/xpl0siv/community-manager-spread";
 
@@ -118,23 +179,46 @@ export function header(width: number, st: Style, tick = 0): string[] {
     paint.dim(st, "Local AI Media Distribution Engine"),
     paint.dim(st, `MIT · ${REPO}`)
   ];
-  if (!st.fancy) return [` COMMUNITY MANAGER SPREAD · by xpl0siv`, ` ${text[1]}`, ` ${text[2]}`].map((l) => clip(l, width));
+  if (!st.fancy)
+    return [` COMMUNITY MANAGER SPREAD · by xpl0siv`, ` ${text[1]}`, ` ${text[2]}`].map((l) => clip(l, width));
   const shade = [36, 36, 35, 35, 95, 95];
-  const art = [0, 1, 2].map((row) => [..."SPREAD"].map((ch, i) => c(st, `1;${shade[(i + tick) % shade.length]}`, FONT[ch]![row]!)).join(" "));
+  const art = [0, 1, 2].map((row) =>
+    [..."SPREAD"].map((ch, i) => c(st, `1;${shade[(i + tick) % shade.length]}`, FONT[ch]![row]!)).join(" ")
+  );
   return art.map((a, i) => clip(` ${a}   ${text[i]}`, width));
 }
 
 /** Barra de estado: «● API :3000  ● WORKERS  ● OLLAMA qwen…». */
-export function statusBar(items: { name: string; ok: boolean | "wait"; detail?: string }[], st: Style, spin = "⠋"): string {
-  return items.map((i) => {
-    const icon = i.ok === "wait" ? paint.yellow(st, spin) : i.ok ? paint.green(st, st.fancy ? "●" : "+") : paint.red(st, st.fancy ? "●" : "x");
-    return `${icon} ${paint.bold(st, i.name)}${i.detail ? paint.dim(st, ` ${i.detail}`) : ""}`;
-  }).join("   ");
+export function statusBar(
+  items: { name: string; ok: boolean | "wait"; detail?: string }[],
+  st: Style,
+  spin = "⠋"
+): string {
+  return items
+    .map((i) => {
+      const icon =
+        i.ok === "wait"
+          ? paint.yellow(st, spin)
+          : i.ok
+            ? paint.green(st, st.fancy ? "●" : "+")
+            : paint.red(st, st.fancy ? "●" : "x");
+      return `${icon} ${paint.bold(st, i.name)}${i.detail ? paint.dim(st, ` ${i.detail}`) : ""}`;
+    })
+    .join("   ");
 }
 
 // ---------- pantalla de posición fija ----------
 export interface ScreenState {
-  tick: number; status: string; urls: string; stage: StageIndex | -1; panel: string[]; logs: string[]; prompt: string; input: string; busy?: string; hint?: string;
+  tick: number;
+  status: string;
+  urls: string;
+  stage: StageIndex | -1;
+  panel: string[];
+  logs: string[];
+  prompt: string;
+  input: string;
+  busy?: string;
+  hint?: string;
 }
 
 /** Compone el fotograma completo (filas × columnas). Pura: sirve para tests y para dibujar. */
@@ -146,7 +230,12 @@ export function compose(s: ScreenState, cols: number, rows: number, st: Style, s
   out.push(clip(` ${s.urls}`, cols));
   out.push(rule);
   const cur: number = s.stage;
-  out.push(clip(` ${spreadTrack(cur as StageIndex | -1, st, Math.floor(s.tick / 5))}${cur >= 0 ? paint.dim(st, `  ${STAGES[cur]!.es}`) : ""}`, cols));
+  out.push(
+    clip(
+      ` ${spreadTrack(cur as StageIndex | -1, st, Math.floor(s.tick / 5))}${cur >= 0 ? paint.dim(st, `  ${STAGES[cur]!.es}`) : ""}`,
+      cols
+    )
+  );
   out.push(cur >= 0 && s.busy ? ` ${spreadPulse(Math.min(cols - 2, 60), s.tick, st)}` : "");
   const logRows = rows >= 26 ? 5 : 3;
   const fixedBottom = 1 + logRows + 2; // regla + registros + pista + prompt
@@ -158,16 +247,29 @@ export function compose(s: ScreenState, cols: number, rows: number, st: Style, s
   const logs = s.logs.slice(-logRows).map((l) => clip(l, cols));
   while (logs.length < logRows) logs.unshift("");
   out.push(...logs);
-  out.push(clip(s.busy ? ` ${paint.cyan(st, spinFrames[s.tick % spinFrames.length]!)} ${s.busy}` : s.hint ? ` ${paint.dim(st, s.hint)}` : "", cols));
+  out.push(
+    clip(
+      s.busy
+        ? ` ${paint.cyan(st, spinFrames[s.tick % spinFrames.length]!)} ${s.busy}`
+        : s.hint
+          ? ` ${paint.dim(st, s.hint)}`
+          : "",
+      cols
+    )
+  );
   out.push(clip(`${s.prompt}${s.input}`, cols));
   return out.slice(0, rows);
 }
 
 /** Ajuste de línea por palabras a `width` columnas (para mostrar el guion dentro del panel). */
 export function wrap(text: string, width: number, indent = ""): string[] {
-  const out: string[] = []; let line = indent;
+  const out: string[] = [];
+  let line = indent;
   for (const w of text.split(/\s+/).filter(Boolean)) {
-    if (visLen(line) + visLen(w) + 1 > width && line.trim()) { out.push(line); line = indent; }
+    if (visLen(line) + visLen(w) + 1 > width && line.trim()) {
+      out.push(line);
+      line = indent;
+    }
     line += (line.trim() ? " " : "") + w;
   }
   if (line.trim()) out.push(line);

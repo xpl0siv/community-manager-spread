@@ -1,10 +1,27 @@
-export interface Cue { start: number; end: number; text: string }
-export interface CaptionWord { text: string; start: number; end: number }
-export interface CaptionChunk { text: string; start: number; duration: number; words: CaptionWord[] }
+export interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
+export interface CaptionWord {
+  text: string;
+  start: number;
+  end: number;
+}
+export interface CaptionChunk {
+  text: string;
+  start: number;
+  duration: number;
+  words: CaptionWord[];
+}
 
 const weight = (ch: string) => (",;:".includes(ch) ? 4 : 1); // las comas y los dos puntos llevan pausa
 const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
-const strip = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const strip = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 
 /**
  * Convierte posiciones del guion en segundos. Con los tiempos reales de Edge TTS (cues) la
@@ -19,7 +36,11 @@ export class SpeechTimeline {
   /** Tiempos por palabra del guion cuando los cues son por palabra (alineación directa). */
   private readonly wordTimes?: { s: number; e: number; start: number; end: number }[];
 
-  constructor(script: string, cues: Cue[], private readonly totalSec: number) {
+  constructor(
+    script: string,
+    cues: Cue[],
+    private readonly totalSec: number
+  ) {
     this.text = normalize(script);
     this.prefix = [0];
     for (const ch of this.text) this.prefix.push((this.prefix.at(-1) ?? 0) + weight(ch));
@@ -27,7 +48,11 @@ export class SpeechTimeline {
     const aligned = this.alignWords();
     if (aligned) this.wordTimes = aligned;
     const joinedLen = this.cues.map((c) => normalize(c.text)).join(" ").length;
-    this.usable = !!aligned || this.cues.length > 0 && this.text.length > 0 && Math.abs(joinedLen - this.text.length) / this.text.length <= 0.2;
+    this.usable =
+      !!aligned ||
+      (this.cues.length > 0 &&
+        this.text.length > 0 &&
+        Math.abs(joinedLen - this.text.length) / this.text.length <= 0.2);
     let acc = 0;
     for (const c of this.cues) {
       for (const ch of normalize(c.text)) acc += weight(ch);
@@ -36,9 +61,15 @@ export class SpeechTimeline {
     }
   }
 
-  get usesCues(): boolean { return this.usable; }
-  get wordLevel(): boolean { return !!this.wordTimes; }
-  get endSec(): number { return this.usable ? this.cues.at(-1)!.end : this.totalSec; }
+  get usesCues(): boolean {
+    return this.usable;
+  }
+  get wordLevel(): boolean {
+    return !!this.wordTimes;
+  }
+  get endSec(): number {
+    return this.usable ? this.cues.at(-1)!.end : this.totalSec;
+  }
 
   /**
    * Cues por palabra → tiempo de cada palabra del guion. Tolera puntuación ausente y palabras que no coinciden
@@ -47,43 +78,73 @@ export class SpeechTimeline {
   private alignWords(): { s: number; e: number; start: number; end: number }[] | undefined {
     const sw: { w: string; s: number; e: number }[] = [];
     let p = 0;
-    for (const w of this.text.split(" ").filter(Boolean)) { sw.push({ w, s: p, e: p + w.length }); p += w.length + 1; }
+    for (const w of this.text.split(" ").filter(Boolean)) {
+      sw.push({ w, s: p, e: p + w.length });
+      p += w.length + 1;
+    }
     if (sw.length < 2 || this.cues.length < sw.length * 0.6) return undefined;
     if (this.cues.filter((c) => normalize(c.text).includes(" ")).length > this.cues.length * 0.2) return undefined; // cues de frase
     const tok = (x: string) => strip(x).replace(/[^a-z0-9]/g, "");
     const ct = this.cues.map((c) => tok(c.text));
     const times: ({ start: number; end: number } | undefined)[] = [];
-    let j = 0, matched = 0;
+    let j = 0,
+      matched = 0;
     for (const w of sw) {
       const t = tok(w.w);
       let hit = -1;
-      for (let k = j; k < Math.min(ct.length, j + 4) && t; k++) if (ct[k] === t) { hit = k; break; }
-      if (hit >= 0) { times.push({ start: this.cues[hit]!.start, end: this.cues[hit]!.end }); j = hit + 1; matched++; }
-      else times.push(undefined);
+      for (let k = j; k < Math.min(ct.length, j + 4) && t; k++)
+        if (ct[k] === t) {
+          hit = k;
+          break;
+        }
+      if (hit >= 0) {
+        times.push({ start: this.cues[hit]!.start, end: this.cues[hit]!.end });
+        j = hit + 1;
+        matched++;
+      } else times.push(undefined);
     }
     if (matched < sw.length * 0.6) return undefined;
     // interpolar huecos entre vecinas conocidas, repartiendo por longitud
-    const first = this.cues[0]!.start, last = this.cues.at(-1)!.end;
+    const first = this.cues[0]!.start,
+      last = this.cues.at(-1)!.end;
     for (let i = 0; i < times.length;) {
-      if (times[i]) { i++; continue; }
-      let k = i; while (k < times.length && !times[k]) k++;
+      if (times[i]) {
+        i++;
+        continue;
+      }
+      let k = i;
+      while (k < times.length && !times[k]) k++;
       const from = i > 0 ? times[i - 1]!.end : first;
       const to = k < times.length ? times[k]!.start : last;
       const lens = sw.slice(i, k).map((x) => x.w.length);
       const sum = lens.reduce((a, b) => a + b, 0) || 1;
       let t = from;
-      for (let m = i; m < k; m++) { const d = Math.max(0, to - from) * (lens[m - i]! / sum); times[m] = { start: t, end: t + d }; t += d; }
+      for (let m = i; m < k; m++) {
+        const d = Math.max(0, to - from) * (lens[m - i]! / sum);
+        times[m] = { start: t, end: t + d };
+        t += d;
+      }
       i = k;
     }
-    return sw.map((w, i) => ({ s: w.s, e: w.e, start: times[i]!.start, end: Math.max(times[i]!.start, times[i]!.end) }));
+    return sw.map((w, i) => ({
+      s: w.s,
+      e: w.e,
+      start: times[i]!.start,
+      end: Math.max(times[i]!.start, times[i]!.end)
+    }));
   }
 
   at(pos: number): number {
     if (this.wordTimes) {
       const wt = this.wordTimes;
       const p = Math.max(0, Math.min(this.text.length, pos));
-      let lo = 0, hi = wt.length - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (wt[mid]!.e < p) lo = mid + 1; else hi = mid; }
+      let lo = 0,
+        hi = wt.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (wt[mid]!.e < p) lo = mid + 1;
+        else hi = mid;
+      }
       const w = wt[lo]!;
       if (p <= w.s) return w.start;
       return w.start + Math.min(1, (p - w.s) / Math.max(1, w.e - w.s)) * (w.end - w.start);
@@ -116,24 +177,36 @@ export class SpeechTimeline {
 }
 
 /** Reparte el guion en subtítulos (≤ maxChars) cuyos inicios siguen el audio real. */
-export function alignCaptions(script: string, cues: Cue[], totalSec: number, maxChars = 80): { chunks: CaptionChunk[]; timeline: SpeechTimeline } {
+export function alignCaptions(
+  script: string,
+  cues: Cue[],
+  totalSec: number,
+  maxChars = 80
+): { chunks: CaptionChunk[]; timeline: SpeechTimeline } {
   const tl = new SpeechTimeline(script, cues, totalSec);
   const words: { w: string; start: number }[] = [];
   let pos = 0;
-  for (const w of tl.text.split(" ").filter(Boolean)) { words.push({ w, start: pos }); pos += w.length + 1; }
+  for (const w of tl.text.split(" ").filter(Boolean)) {
+    words.push({ w, start: pos });
+    pos += w.length + 1;
+  }
 
   // 1) frases; 2) las que no caben en maxChars se parten en trozos equilibrados (mejor tras una coma).
   const sentences: { w: string; start: number }[][] = [];
   let sent: { w: string; start: number }[] = [];
   for (const word of words) {
     sent.push(word);
-    if (/[.!?…]["»”')\]]*$/.test(word.w)) { sentences.push(sent); sent = []; }
+    if (/[.!?…]["»”')\]]*$/.test(word.w)) {
+      sentences.push(sent);
+      sent = [];
+    }
   }
   if (sent.length) sentences.push(sent);
 
   const raw: { text: string; start: number; words: { w: string; start: number }[] }[] = [];
   for (const sn of sentences) {
-    for (const part of splitBalanced(sn, maxChars)) raw.push({ text: part.map((x) => x.w).join(" "), start: part[0]!.start, words: part });
+    for (const part of splitBalanced(sn, maxChars))
+      raw.push({ text: part.map((x) => x.w).join(" "), start: part[0]!.start, words: part });
   }
 
   const end = tl.endSec + 0.4;
@@ -144,7 +217,11 @@ export function alignCaptions(script: string, cues: Cue[], totalSec: number, max
     // cada palabra queda "activa" desde que se pronuncia hasta que empieza la siguiente
     const starts = c.words.map((x) => Math.min(start + duration, Math.max(start, tl.at(x.start))));
     for (let k = 1; k < starts.length; k++) starts[k] = Math.max(starts[k]!, starts[k - 1]!);
-    const words = c.words.map((x, k) => ({ text: x.w, start: +starts[k]!.toFixed(3), end: +(starts[k + 1] ?? start + duration).toFixed(3) }));
+    const words = c.words.map((x, k) => ({
+      text: x.w,
+      start: +starts[k]!.toFixed(3),
+      end: +(starts[k + 1] ?? start + duration).toFixed(3)
+    }));
     return { text: c.text, start: +start.toFixed(3), duration: +duration.toFixed(3), words };
   });
   return { chunks, timeline: tl };
@@ -159,30 +236,45 @@ function splitBalanced(sn: { w: string; start: number }[], max: number): { w: st
   const parts = Math.ceil(total / max);
   const target = total / parts;
   const cuts: number[] = []; // índices de palabra donde empieza un trozo nuevo
-  let acc = 0; const ends: number[] = []; // longitud acumulada al final de cada palabra
-  for (const x of sn) { acc += x.w.length + (ends.length ? 1 : 0); ends.push(acc); }
+  let acc = 0;
+  const ends: number[] = []; // longitud acumulada al final de cada palabra
+  for (const x of sn) {
+    acc += x.w.length + (ends.length ? 1 : 0);
+    ends.push(acc);
+  }
   for (let k = 1; k < parts; k++) {
     const ideal = target * k;
-    let best = -1, bestScore = Infinity;
-    for (let i = (cuts.at(-1) ?? 0); i < sn.length - 1; i++) {
+    let best = -1,
+      bestScore = Infinity;
+    for (let i = cuts.at(-1) ?? 0; i < sn.length - 1; i++) {
       const d = Math.abs(ends[i]! - ideal);
       if (d > 14) continue;
       const score = d - (/[,;:]$/.test(sn[i]!.w) ? 8 : 0);
-      if (score < bestScore) { bestScore = score; best = i; }
+      if (score < bestScore) {
+        bestScore = score;
+        best = i;
+      }
     }
     if (best < 0 || best + 1 <= (cuts.at(-1) ?? 0)) return greedy(sn, max);
     cuts.push(best + 1);
   }
   const out: { w: string; start: number }[][] = [];
   let from = 0;
-  for (const c of [...cuts, sn.length]) { out.push(sn.slice(from, c)); from = c; }
+  for (const c of [...cuts, sn.length]) {
+    out.push(sn.slice(from, c));
+    from = c;
+  }
   return out.every((p) => p.length && len(p) <= max) ? out : greedy(sn, max);
 }
 
 function greedy(sn: { w: string; start: number }[], max: number): { w: string; start: number }[][] {
-  const out: { w: string; start: number }[][] = []; let cur: { w: string; start: number }[] = [];
+  const out: { w: string; start: number }[][] = [];
+  let cur: { w: string; start: number }[] = [];
   for (const x of sn) {
-    if (cur.length && len([...cur, x]) > max) { out.push(cur); cur = []; }
+    if (cur.length && len([...cur, x]) > max) {
+      out.push(cur);
+      cur = [];
+    }
     cur.push(x);
   }
   if (cur.length) out.push(cur);

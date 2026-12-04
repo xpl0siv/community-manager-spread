@@ -1,35 +1,48 @@
 <!doctype html>
 <html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Community Manager Spread · Centro de mando</title>
-<link rel="icon" type="image/png" href="/admin/logo.png">
-<link rel="stylesheet" href="/admin/app.css">
-</head>
-<body>
-<a class="skip" href="#main">Saltar al contenido</a>
-<div class="app" id="app">
-  <header class="top" role="banner">
-    <div class="brand"><span class="brand-a">Community Manager</span> <span class="brand-b">SPREAD</span></div>
-    <div class="top-tools">
-      <span id="build" class="dim" title="Versión del panel que sirve este servidor"></span>
-      <button id="btn-palette" class="ghost" aria-haspopup="dialog" title="Ir a… (Ctrl+K)" hidden>Ir a… <kbd>Ctrl K</kbd></button>
-      <button id="btn-keys" class="ghost" aria-pressed="true" title="Atajos de teclado de una sola tecla" hidden>Atajos: sí</button>
-      <button id="btn-theme" class="ghost" title="Cambiar tema" hidden>Tema: auto</button>
-      <button id="btn-help" class="ghost" aria-haspopup="dialog" aria-label="Ayuda y atajos" title="Ayuda y atajos (?)" hidden>?</button>
-      <button id="logout" class="ghost" hidden>Salir</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Community Manager Spread · Centro de mando</title>
+    <link rel="icon" type="image/png" href="/admin/logo.png" />
+    <link rel="stylesheet" href="/admin/app.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Saltar al contenido</a>
+    <div class="app" id="app">
+      <header class="top" role="banner">
+        <div class="brand"><span class="brand-a">Community Manager</span> <span class="brand-b">SPREAD</span></div>
+        <div class="top-tools">
+          <span id="build" class="dim" title="Versión del panel que sirve este servidor"></span>
+          <button id="btn-palette" class="ghost" aria-haspopup="dialog" title="Ir a… (Ctrl+K)" hidden>
+            Ir a… <kbd>Ctrl K</kbd>
+          </button>
+          <button id="btn-keys" class="ghost" aria-pressed="true" title="Atajos de teclado de una sola tecla" hidden>
+            Atajos: sí
+          </button>
+          <button id="btn-theme" class="ghost" title="Cambiar tema" hidden>Tema: auto</button>
+          <button
+            id="btn-help"
+            class="ghost"
+            aria-haspopup="dialog"
+            aria-label="Ayuda y atajos"
+            title="Ayuda y atajos (?)"
+            hidden
+          >
+            ?
+          </button>
+          <button id="logout" class="ghost" hidden>Salir</button>
+        </div>
+      </header>
+      <nav id="side" class="side" aria-label="Secciones" hidden></nav>
+      <main id="main" class="main" tabindex="-1">
+        <h1 id="h1" tabindex="-1"></h1>
+        <div id="view"></div>
+      </main>
     </div>
-  </header>
-  <nav id="side" class="side" aria-label="Secciones" hidden></nav>
-  <main id="main" class="main" tabindex="-1">
-    <h1 id="h1" tabindex="-1"></h1>
-    <div id="view"></div>
-  </main>
-</div>
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
-<div id="alert" class="toast bad" role="alert" aria-live="assertive"></div>
-<script src="/admin/app.js"></script>
-</body>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="alert" class="toast bad" role="alert" aria-live="assertive"></div>
+    <script src="/admin/app.js"></script>
+  </body>
 </html>

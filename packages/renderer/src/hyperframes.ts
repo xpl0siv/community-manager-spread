@@ -23,10 +23,19 @@ function command(cli: string, args: string[]): { file: string; args: string[] } 
 }
 
 /** `ffmpeg` solo se pasa a HyperFrames si es una ruta explícita: un FFmpeg viejo en el PATH (p. ej. el de ImageMagick) le desactiva la captura rápida. */
-const env = (ffmpeg?: string, fastCapture?: boolean) => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", ...(fastCapture ? { PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "true" } : {}), ...(ffmpeg && /[\\/]/.test(ffmpeg) ? { HYPERFRAMES_FFMPEG_PATH: ffmpeg } : {}) });
+const env = (ffmpeg?: string, fastCapture?: boolean) => ({
+  ...process.env,
+  HYPERFRAMES_NO_TELEMETRY: "1",
+  DO_NOT_TRACK: "1",
+  ...(fastCapture ? { PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "true" } : {}),
+  ...(ffmpeg && /[\\/]/.test(ffmpeg) ? { HYPERFRAMES_FFMPEG_PATH: ffmpeg } : {})
+});
 
 export interface RenderOptions {
-  projectDir: string; output: string; cli?: string; timeoutMs?: number;
+  projectDir: string;
+  output: string;
+  cli?: string;
+  timeoutMs?: number;
   /** Procesos de Chrome en paralelo: número o "auto" = min(4, hilos). El «auto» de HyperFrames usó demasiados y fue más lento (26,9 s frente a 19,5 s con 4). */
   workers?: number | "auto";
   /** draft (la más rápida; SSIM 0,99 frente a looks en nuestras pruebas), looks (CRF 16) o delivery. */
@@ -45,13 +54,27 @@ export interface RenderOptions {
 }
 
 export async function renderProject(o: RenderOptions): Promise<{ stdout: string; stderr: string }> {
-  const args = ["render", o.projectDir, "-o", o.output, ...(o.verbose ? [] : ["--quiet"]), "-w", String(!o.workers || o.workers === "auto" ? Math.min(4, os.cpus().length) : o.workers)];
+  const args = [
+    "render",
+    o.projectDir,
+    "-o",
+    o.output,
+    ...(o.verbose ? [] : ["--quiet"]),
+    "-w",
+    String(!o.workers || o.workers === "auto" ? Math.min(4, os.cpus().length) : o.workers)
+  ];
   if (o.quality) args.push("-q", o.quality);
   if (o.fps) args.push("-f", String(o.fps));
   if (o.gpu) args.push("--gpu");
-  if (o.browserGpu === true) args.push("--browser-gpu"); else if (o.browserGpu === false) args.push("--no-browser-gpu");
+  if (o.browserGpu === true) args.push("--browser-gpu");
+  else if (o.browserGpu === false) args.push("--no-browser-gpu");
   const c = command(o.cli ?? "local", args);
-  const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(o.ffmpeg, o.fastCapture), maxBuffer: 20_000_000 });
+  const r = await run(c.file, c.args, {
+    timeout: o.timeoutMs ?? 600_000,
+    windowsHide: true,
+    env: env(o.ffmpeg, o.fastCapture),
+    maxBuffer: 20_000_000
+  });
   return { stdout: r.stdout, stderr: r.stderr ?? "" };
 }
 
@@ -66,20 +89,39 @@ export async function hyperframesDoctor(cli = "local"): Promise<{ ok: boolean; o
   }
 }
 
-export interface LintFinding { code: string; severity: "error" | "warning" | "info"; message: string }
-export interface LintResult { errors: number; warnings: number; findings: LintFinding[] }
+export interface LintFinding {
+  code: string;
+  severity: "error" | "warning" | "info";
+  message: string;
+}
+export interface LintResult {
+  errors: number;
+  warnings: number;
+  findings: LintFinding[];
+}
 
 /** `hyperframes lint --json` sobre un proyecto generado. Sale con código 1 si hay errores, pero el JSON sigue en stdout. */
 export async function lintProject(projectDir: string, cli = "local", timeoutMs = 60_000): Promise<LintResult> {
   const c = command(cli, ["lint", projectDir, "--json"]);
   let out = "";
   try {
-    out = (await run(c.file, c.args, { timeout: timeoutMs, windowsHide: true, env: env(), maxBuffer: 20_000_000 })).stdout;
+    out = (await run(c.file, c.args, { timeout: timeoutMs, windowsHide: true, env: env(), maxBuffer: 20_000_000 }))
+      .stdout;
   } catch (e) {
     const err = e as { stdout?: string; message: string };
     out = err.stdout ?? "";
     if (!out.includes("{")) throw new Error(`hyperframes lint falló: ${err.message}`);
   }
-  const j = JSON.parse(out.slice(out.indexOf("{"))) as { errorCount?: number; warningCount?: number; findings?: LintFinding[] };
-  return { errors: j.errorCount ?? 0, warnings: j.warningCount ?? 0, findings: (j.findings ?? []).filter((f) => f.severity !== "info").map((f) => ({ code: f.code, severity: f.severity, message: f.message })) };
+  const j = JSON.parse(out.slice(out.indexOf("{"))) as {
+    errorCount?: number;
+    warningCount?: number;
+    findings?: LintFinding[];
+  };
+  return {
+    errors: j.errorCount ?? 0,
+    warnings: j.warningCount ?? 0,
+    findings: (j.findings ?? [])
+      .filter((f) => f.severity !== "info")
+      .map((f) => ({ code: f.code, severity: f.severity, message: f.message }))
+  };
 }

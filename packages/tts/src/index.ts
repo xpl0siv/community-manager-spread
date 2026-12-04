@@ -9,7 +9,13 @@ const run = promisify(execFile);
 const VOICE = /^[a-z]{2,3}-[A-Za-z]{2,4}(-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/;
 
 const DEFAULT_VOICES: Record<string, string> = {
-  es: "es-ES-ElviraNeural", ca: "ca-ES-JoanaNeural", en: "en-US-AriaNeural", fr: "fr-FR-DeniseNeural", de: "de-DE-KatjaNeural", pt: "pt-PT-RaquelNeural", it: "it-IT-ElsaNeural"
+  es: "es-ES-ElviraNeural",
+  ca: "ca-ES-JoanaNeural",
+  en: "en-US-AriaNeural",
+  fr: "fr-FR-DeniseNeural",
+  de: "de-DE-KatjaNeural",
+  pt: "pt-PT-RaquelNeural",
+  it: "it-IT-ElsaNeural"
 };
 export function pickVoice(language: string | null | undefined, override = ""): string {
   const v = override || DEFAULT_VOICES[(language ?? "es").slice(0, 2).toLowerCase()] || DEFAULT_VOICES.es!;
@@ -17,56 +23,110 @@ export function pickVoice(language: string | null | undefined, override = ""): s
   return v;
 }
 
-export interface Cue { start: number; end: number; text: string }
+export interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
 
 const TS = /(\d+):(\d{2}):(\d{2})[,.](\d{1,3})/;
-const toSec = (m: RegExpMatchArray) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]!.padEnd(3, "0")) / 1000;
+const toSec = (m: RegExpMatchArray) =>
+  Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]!.padEnd(3, "0")) / 1000;
 
 /** Interpreta SRT/VTT (frases o palabras) y descarta cues vacíos o con tiempos incoherentes. */
 export function parseSubtitles(text: string): Cue[] {
   const cues: Cue[] = [];
   for (const block of text.replace(/\r/g, "").split(/\n\s*\n/)) {
-    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+    const lines = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     const i = lines.findIndex((l) => l.includes("-->"));
     if (i < 0) continue;
     const [a, b] = lines[i]!.split("-->");
-    const ma = a?.match(TS), mb = b?.match(TS);
-    const body = lines.slice(i + 1).join(" ").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+    const ma = a?.match(TS),
+      mb = b?.match(TS);
+    const body = lines
+      .slice(i + 1)
+      .join(" ")
+      .replace(/<[^>]*>/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!ma || !mb || !body) continue;
-    const start = toSec(ma), end = toSec(mb);
+    const start = toSec(ma),
+      end = toSec(mb);
     if (end > start) cues.push({ start, end, text: body });
   }
   return cues;
 }
 
 /** words = tiempos por palabra (biblioteca Python); sentences = por frase (CLI); none = sin tiempos. */
-export interface SynthesizeResult { cues: Cue[]; source: "words" | "sentences" | "none" }
+export interface SynthesizeResult {
+  cues: Cue[];
+  source: "words" | "sentences" | "none";
+}
 
 const HELPER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../py/edge_tts_words.py");
-export interface PythonCmd { cmd: string; pre: string[] }
+export interface PythonCmd {
+  cmd: string;
+  pre: string[];
+}
 
 /** Intérprete de Python que tiene instalado edge_tts (necesario para los tiempos por palabra). */
 export async function findPythonWithEdgeTts(override?: string): Promise<PythonCmd | undefined> {
-  const candidates: [string, string[]][] = override ? [[override, []]]
-    : process.platform === "win32" ? [["py", ["-3"]], ["python", []]] : [["python3", []], ["python", []]];
+  const candidates: [string, string[]][] = override
+    ? [[override, []]]
+    : process.platform === "win32"
+      ? [
+          ["py", ["-3"]],
+          ["python", []]
+        ]
+      : [
+          ["python3", []],
+          ["python", []]
+        ];
   for (const [cmd, pre] of candidates) {
-    try { await run(cmd, [...pre, "-c", "import edge_tts"], { timeout: 20_000, windowsHide: true }); return { cmd, pre }; } catch { /* siguiente */ }
+    try {
+      await run(cmd, [...pre, "-c", "import edge_tts"], { timeout: 20_000, windowsHide: true });
+      return { cmd, pre };
+    } catch {
+      /* siguiente */
+    }
   }
   return undefined;
 }
 
-interface RawWord { start: number; end: number; text: string }
+interface RawWord {
+  start: number;
+  end: number;
+  text: string;
+}
 function parseWords(json: string): Cue[] {
   const arr = JSON.parse(json) as RawWord[];
   if (!Array.isArray(arr)) return [];
-  return arr.filter((w) => w && typeof w.text === "string" && w.text.trim() && Number.isFinite(w.start) && Number.isFinite(w.end) && w.end >= w.start && w.start >= 0)
+  return arr
+    .filter(
+      (w) =>
+        w &&
+        typeof w.text === "string" &&
+        w.text.trim() &&
+        Number.isFinite(w.start) &&
+        Number.isFinite(w.end) &&
+        w.end >= w.start &&
+        w.start >= 0
+    )
     .map((w) => ({ start: w.start, end: w.end, text: w.text.trim() }));
 }
 
 export interface SynthesizeOptions {
-  text: string; outPath: string; voice: string; command?: string; timeoutMs?: number;
+  text: string;
+  outPath: string;
+  voice: string;
+  command?: string;
+  timeoutMs?: number;
   /** Pedir tiempos por palabra (por defecto sí, si hay Python con edge_tts). */
-  wordTimings?: boolean; python?: string;
+  wordTimings?: boolean;
+  python?: string;
 }
 
 /** Edge TTS. Aviso: el texto se envía al servicio online de Microsoft (no es 100 % local). */
@@ -84,18 +144,26 @@ export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult
       if (py) {
         const words = path.join(dir, "words.json");
         try {
-          await run(py.cmd, [...py.pre, HELPER, "--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-words", words],
-            { timeout: o.timeoutMs ?? 120_000, windowsHide: true });
+          await run(
+            py.cmd,
+            [...py.pre, HELPER, "--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-words", words],
+            { timeout: o.timeoutMs ?? 120_000, windowsHide: true }
+          );
           if ((await stat(o.outPath)).size > 0) {
             const cues = parseWords(await readFile(words, "utf8"));
             if (cues.length) return { cues, source: "words" };
           }
-        } catch { /* se continúa con la CLI */ }
+        } catch {
+          /* se continúa con la CLI */
+        }
       }
     }
     const srt = path.join(dir, "out.srt");
-    await run(o.command ?? "edge-tts", ["--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-subtitles", srt, "--no-progress"],
-      { timeout: o.timeoutMs ?? 120_000, windowsHide: true });
+    await run(
+      o.command ?? "edge-tts",
+      ["--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-subtitles", srt, "--no-progress"],
+      { timeout: o.timeoutMs ?? 120_000, windowsHide: true }
+    );
     if ((await stat(o.outPath)).size === 0) throw new Error("Edge TTS generó un archivo vacío");
     // Los tiempos son opcionales: si faltan, el renderizador reparte los subtítulos por longitud.
     const cues = await readFile(srt, "utf8").then(parseSubtitles, () => [] as Cue[]);
