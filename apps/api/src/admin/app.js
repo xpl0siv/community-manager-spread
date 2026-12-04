@@ -902,7 +902,7 @@ async function render({ focus = false } = {}) {
     const input = el("input", { id: "key-in", type: "password", autocomplete: "current-password", "aria-describedby": "key-help", "aria-invalid": loginError ? "true" : null, required: "" });
     const submit = () => { key = input.value.trim(); store.set(key); loginError = ""; render({ focus: true }); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-    view.replaceChildren(el("div", { class: "card" }, loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
+    view.replaceChildren(el("img", { src: "/admin/logo.png", alt: "Community Manager Spread", class: "login-logo", width: "300" }), el("div", { class: "card" }, loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
       el("div", { class: "vm-f" }, el("label", { for: "key-in", class: "vm-l" }, "API_KEY"), input), el("p", { class: "dim", id: "key-help" }, "Es la clave de tu .env (o docker.env). Solo se guarda en esta pestaña."),
       el("button", { class: "on", onclick: submit }, "Entrar")));
     if (focus || loginError) input.focus();

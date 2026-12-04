@@ -133,7 +133,7 @@ kbd{margin-left:8px;border:1px solid currentColor;border-radius:5px;font-size:11
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .app{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100vh}
 .top{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
-.brand{font-weight:700;font-size:17px}.brand-b{color:var(--atext);letter-spacing:.1em}.top-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}.brand-logo{object-fit:cover;border-radius:6px;background:#000}.login-logo{display:block;max-width:100%;height:auto;margin:0 auto 16px;border-radius:12px}.brand-b{color:var(--atext);letter-spacing:.1em}.top-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .side{padding:14px 10px;border-right:1px solid var(--line);background:var(--card);overflow:auto}.side[hidden]{display:none}.app.nokey{grid-template-columns:minmax(0,1fr)}
 .side-g{margin:0 0 14px;padding:0;list-style:none}.side-h{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);padding:0 10px;margin:0 0 4px;font-weight:700}
 .side button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:none;padding:8px 10px;border-radius:10px;min-height:38px}

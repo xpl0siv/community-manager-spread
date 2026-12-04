@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/assets/logo.png" alt="CommunityManager SPREAD" width="360">
+</p>
+
+<p align="center">
   <img src="docs/assets/banner.svg" alt="community-manager-spread: noticias RSS → IA local → vídeo → redes sociales" width="100%">
 </p>
 
