@@ -8,6 +8,7 @@ import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { setAccountEnabled } from "@cms/database";
 import { resolveInside } from "@cms/storage";
+import { analytics } from "./analytics.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
@@ -65,6 +66,8 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
        FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id
        WHERE j.updated_at > now() - make_interval(days => $1) GROUP BY 1,2,3 ORDER BY 1 DESC, 2`, [lim(req.query.days, 30, 120)])).rows
   }));
+
+  app.get<{ Querystring: { days?: string } }>("/v1/admin/analytics", async (req) => analytics(pool, Number(req.query.days) || 14));
 
   app.get("/v1/admin/stats", async () => ({
     perPlatform: (await pool.query(

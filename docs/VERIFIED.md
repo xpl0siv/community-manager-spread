@@ -547,6 +547,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: **la imagen NO se construyó y el compose NO se levantó**: es configuración revisada, no probada. Riesgos conocidos: imagen `node:26-bookworm-slim` y `n8n:latest` sin fijar; `read_only` puede requerir más `tmpfs` (caché de tsx); `host.docker.internal` en Linux depende de `host-gateway`; la credencial de n8n hay que crearla a mano.
 - status: NOT_RUN
 
+### V-086 /admin: Panorama 360° con analítica por plataforma
+- requirement: panel de gestión 360° con analítica de canales y rendimiento por plataforma, en estilo propio
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL 16 real con 40 noticias sembradas, Chromium (Playwright) a 1200 px
+- execution: `npx vitest run apps/api/test/admin.test.ts` (endpoint `/v1/admin/analytics`: exige API key, serie de N días acotada a 90, sin secretos; el JS sigue sin innerHTML/eval y la CSP estricta no cambia); captura visual del panel real
+- expected: —
+- observed: KPIs, embudo SPREAD (S-P-R-E-D), «Requiere tu atención», tarjeta por plataforma (anillo de éxito, estados, tiempo noticia→publicación, última), actividad de 14 días, fuentes, categorías/idiomas y errores frecuentes renderizan sin errores de consola. Limitación: son métricas de NUESTRO pipeline; vistas/me gusta por red social NO se consultan (haría falta la API de analítica de cada plataforma). No se revisó en móvil ni en modo oscuro (hay CSS responsive y variables de tema, sin comprobar).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
