@@ -21,7 +21,8 @@ export function buildServer(config: Config, pool: Pool) {
     if (req.url === "/health" || isPublicAdminPath(req.url.split("?")[0]!)) return;
     const key = req.headers["x-api-key"];
     if (typeof key !== "string" || !safeEqual(key, config.API_KEY)) {
-      return reply.code(401).send({ error: "unauthorized" });
+      // el mensaje orienta (sin revelar nada): abrir la URL en el navegador no envía la cabecera; el panel /admin sí la pide al entrar
+      return reply.code(401).send({ error: "unauthorized", hint: typeof key === "string" ? "La API key no coincide con la del servidor (¿docker.env o .env?)." : "Falta la cabecera x-api-key. Desde el navegador usa el panel /admin; con n8n, revisa la credencial Header Auth." });
     }
   });
 

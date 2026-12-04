@@ -76,3 +76,14 @@ El workflow se entrega **sin** credencial asignada (la clave nunca va en el JSON
 
 - **A mano (cualquier n8n):** *Credentials → Create* → tipo **Header Auth**, nombre «Media Factory API key», *Name* `x-api-key`, *Value* tu `API_KEY`. Abre el workflow, haz doble clic en los nodos **Leer suscripciones** y **Enviar a Media Factory**, elige esa credencial en *Credential for Header Auth* y guarda (Ctrl+S). Después, *Disparo manual*.
 - **Automático (todo en 1):** `docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import` crea la credencial con tu `API_KEY` y enlaza los dos nodos. Si ya habías importado el workflow, **bórralo en n8n antes** (si no, quedaría duplicado) y vuelve a lanzar ese comando. Estado: NO probado en un n8n real (V-096).
+
+## «unauthorized» y «no trae mis suscripciones» (n8n o el puerto 3100)
+
+- **`{"error":"unauthorized"}` al abrir `http://127.0.0.1:3100/v1/...` en el navegador es normal**: el navegador no envía la cabecera `x-api-key`. Las páginas (`/admin`) sí funcionan, porque piden la clave al entrar. Para comprobar la API:
+  ```powershell
+  $k = (Select-String '^API_KEY=' docker.env).Line.Split('=',2)[1]          # con .env: usa .env
+  Invoke-RestMethod http://127.0.0.1:3100/v1/feeds/subscriptions -Headers @{ 'x-api-key' = $k }
+  ```
+  Si **esto** da 401, la clave no coincide: la API del contenedor usa la de `docker.env`; `dev.ps1` y la CLI usan la de `.env`. Dentro de n8n el 401 significa que la credencial «Media Factory API key» tiene otro valor.
+- **Las suscripciones viven en la base de datos de cada API.** Si las creaste con `feeds:subscribe` (o desde `dev`) en tu equipo, están en la base de datos de `.env`; la API del contenedor tiene la suya, **vacía**. Suscribe en la que use n8n: en `/admin → Feeds` del contenedor (puerto 3100, clave de `docker.env`), o con
+  `docker compose -f docker-compose.full.yml --env-file docker.env run --rm api node --import tsx apps/cli/src/main.ts feeds:subscribe --grade B --group Spain --limit 20`.
