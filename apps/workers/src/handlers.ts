@@ -12,6 +12,7 @@ import {
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { buildNativePlan, buildProject, normalizeImage, normalizeOverlay, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
+import { resolveMarketChart } from "@cms/market";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -22,6 +23,8 @@ export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
   analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
   renderNative?: typeof renderNative; nativeAvailable?: () => boolean;
+  /** Solo tests: sustituye `fetch` en la descarga de series de mercado. */
+  marketFetch?: typeof fetch;
   /** Descarga un fondo elegido a mano en el panel (con las protecciones SSRF). */
   downloadImage?: typeof import("@cms/media-search").downloadImage;
   /** Busca y descarga un sticker de GIPHY (opcional). Devuelve el archivo local y su ficha de licencia. */
@@ -139,11 +142,16 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       const g = await d.fetchGif({ category: a?.category ?? "other", urgency: a?.urgency ?? 0, seed: id, dir: imageDir }).catch((e) => { d.log.warn({ id }, `giphy: omitido (${msg(e)})`); return undefined; });
       if (g) { sticker = { path: g.path, width: g.width, height: g.height, credit: GIPHY_CREDIT }; stickerRecord = g.record; }
     }
+    // gráfico de bolsa/cripto con datos REALES: instrumento inferido de la noticia (catálogo cerrado); si algo falla, el vídeo sale igual sin él
+    let market: BuildProjectInput["market"];
+    if (d.config.MARKET_DATA && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+      market = await resolveMarketChart(input.title, `${input.script} ${a?.description ?? ""}`, { twelveDataKey: d.config.TWELVEDATA_API_KEY || undefined, cacheDir: resolveInside(root, "market"), fetch: d.marketFetch, log: (m) => d.log.warn({ id }, m) }).catch(() => undefined);
+    }
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay,
+      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay, market,
       viral: { hook: d.config.VIRAL_HOOK, punch: d.config.VIRAL_PUNCH, sfx: d.config.VIRAL_SFX, cta: d.config.VIRAL_CTA },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
@@ -193,7 +201,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
-      engine, images: pj.images, chart: pj.chart, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
+      engine, images: pj.images, chart: pj.chart, market: market?.ticker, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
       ttsTimings: ttsSource, wordLevel: pj.wordLevel, scenes: pj.scenes, sceneLayouts: pj.sceneLayouts, scenesInferred: pj.scenesInferred,
       palette: pj.palette, mood: pj.mood, backdrop: pj.backdrop, transition: pj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
     }, "render: completado y validado");
@@ -232,8 +240,8 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
       try { const up = await d.uploadPublic(job.media_path, `cms/${id}.mp4`); publicUrl = up.url; cleanup = up.remove; }
       catch (e) { await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", msg(e)); return; }
     }
-    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, sourceUrl: job.source_url, idempotencyKey: job.idempotency_key, publicUrl });
-    if (r.status === "PUBLISHED") { await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id); d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado"); }
+    const r = await publisher.publish({ videoPath: job.media_path, title: job.article_title, description: job.description, hashtags: job.hashtags, sourceUrl: job.source_url, idempotencyKey: job.idempotency_key, publicUrl, thumbnailPath: job.thumbnail_path ?? undefined });
+    if (r.status === "PUBLISHED") { await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id); d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado"); if (r.note) d.log.warn({ ...ctx }, `publish: ${r.note}`); }
     else { await setPublicationStatus(d.pool, id, ["PROCESSING"], r.status, r.error, r.status === "UNKNOWN" ? r.hint : undefined); d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado"); }
   } catch (e) {
     // Error inesperado tras reclamar el trabajo: el resultado remoto es ambiguo.

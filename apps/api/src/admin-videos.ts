@@ -1,13 +1,15 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
 import type { Config } from "@cms/config";
 import { Category, EditorialAnalysis, UploadName, type PinnedImage } from "@cms/contracts";
-import { resolveInside } from "@cms/storage";
+import { resolveInside, sha256File } from "@cms/storage";
+import { resolveMarketChart } from "@cms/market";
+import { COVER_VARIANTS, nativeBinary, renderCover, type CoverVariant } from "@cms/renderer";
 import { assessScript, fixScriptWithOllama } from "@cms/ai";
 import { getArticleSource, getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, publishVideoNow, requestRegenerate, saveVideoEdits } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
@@ -224,6 +226,67 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     const r = await publishVideoNow(pool, req.params.id, b.data.accountIds, "admin-panel");
     if ("error" in r) return reply.code(r.error === "not_found" ? 404 : 409).send({ error: r.error });
     return r;
+  });
+
+  // ---- portadas (miniaturas) con el título superpuesto: candidatas → elegir una → se sube a YouTube al publicar ----
+  const rDir = () => resolveInside(root, "renders");
+  const coverName = (id: string, v: string, f: string) => `${id}-cover-${v}-${f}.jpg`;
+  const covering = new Set<string>();
+  const coverList = async (id: string) => {
+    const items = COVER_VARIANTS.flatMap((variant) => (["wide", "tall"] as const).flatMap((format) => existsSync(path.join(rDir(), coverName(id, variant, format))) ? [{ variant, format, url: signed(coverName(id, variant, format), `${id}-cover-${variant}-${format}`) }] : []));
+    let selected: { variant: string; format: string; title: string } | null = null;
+    try { selected = JSON.parse(await readFile(path.join(rDir(), `${id}-thumb.json`), "utf8")); } catch { /* sin selección */ }
+    const hasThumb = !!selected && existsSync(path.join(rDir(), `${id}-thumb.jpg`));
+    return { items, selected: hasThumb ? selected : null, thumbUrl: hasThumb ? signed(`${id}-thumb.jpg`, `${id}-thumb`) : null, backgrounds: [0, 1, 2].filter((n) => existsSync(path.join(rDir(), `${id}-bg${n}.jpg`))) };
+  };
+  app.get<{ Params: { id: string } }>("/v1/admin/videos/:id/covers", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    return { ...(await coverList(req.params.id)), engineReady: !!nativeBinary() };
+  });
+
+  const CoverBody = z.object({ title: z.string().trim().min(3).max(80).optional(), format: z.enum(["wide", "tall"]).default("wide"), bg: z.union([z.literal("none"), z.number().int().min(0).max(2)]).optional() }).strict();
+  app.post<{ Params: { id: string }; Body: unknown }>("/v1/admin/videos/:id/covers", async (req, reply) => {
+    const id = req.params.id; if (!UUID.test(id)) return reply.code(400).send({ error: "invalid_id" });
+    const b = CoverBody.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    if (!nativeBinary()) return reply.code(503).send({ error: "render_native_missing", message: "Las portadas se componen con el motor nativo (cms-render), que no está disponible en este equipo." });
+    const row = await getVideoEditRow(pool, id); if (!row) return reply.code(404).send({ error: "not_found" });
+    if (!row.hasVideo) return reply.code(409).send({ error: "no_video" });
+    if (covering.has(id)) return reply.code(409).send({ error: "busy" });
+    covering.add(id);
+    try {
+      const a = EditorialAnalysis.safeParse(row.analysis);
+      const title = b.data.title ?? row.title;
+      const bgN = b.data.bg === "none" ? undefined : b.data.bg ?? [0, 1, 2].find((n) => existsSync(path.join(rDir(), `${id}-bg${n}.jpg`)));
+      const bgPath = bgN === undefined ? undefined : path.join(rDir(), `${id}-bg${bgN}.jpg`);
+      const market = config.MARKET_DATA ? await resolveMarketChart(row.title, `${row.script} ${a.success ? a.data.description : ""}`, { twelveDataKey: config.TWELVEDATA_API_KEY || undefined, cacheDir: path.join(root, "market") }).catch(() => undefined) : undefined;
+      const made: string[] = [];
+      for (const variant of COVER_VARIANTS as readonly CoverVariant[]) {
+        if (variant === "market" && !market) continue;
+        await renderCover({ variant, format: b.data.format, title, category: a.success ? a.data.category : undefined, language: row.language, bgPath: bgPath && existsSync(bgPath) ? bgPath : undefined, market }, { dir: rDir(), basename: coverName(id, variant, b.data.format).replace(/\.jpg$/, ""), ffmpeg: config.FFMPEG_PATH });
+        made.push(variant);
+      }
+      return { ...(await coverList(id)), made, marketAvailable: !!market };
+    } catch (e) { return reply.code(500).send({ error: "cover_failed", message: (e as Error).message.slice(0, 200) }); }
+    finally { covering.delete(id); }
+  });
+
+  const SelectBody = z.object({ variant: z.enum(COVER_VARIANTS), format: z.enum(["wide", "tall"]), title: z.string().max(80).optional() }).strict();
+  app.post<{ Params: { id: string }; Body: unknown }>("/v1/admin/videos/:id/covers/select", async (req, reply) => {
+    const id = req.params.id; if (!UUID.test(id)) return reply.code(400).send({ error: "invalid_id" });
+    const b = SelectBody.safeParse(req.body); if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    const src = path.join(rDir(), coverName(id, b.data.variant, b.data.format));
+    if (!existsSync(src)) return reply.code(404).send({ error: "cover_not_found" });
+    const dst = path.join(rDir(), `${id}-thumb.jpg`);
+    await copyFile(src, dst); await writeFile(path.join(rDir(), `${id}-thumb.json`), JSON.stringify({ variant: b.data.variant, format: b.data.format, title: b.data.title ?? "" }));
+    await pool.query("INSERT INTO media_assets (article_id, kind, path, sha256, validated) VALUES ($1,'thumbnail',$2,$3,true) ON CONFLICT (article_id, kind) DO UPDATE SET path=EXCLUDED.path, sha256=EXCLUDED.sha256, validated=true", [id, dst, await sha256File(dst)]);
+    await pool.query("INSERT INTO audit_logs (actor, action, target, detail) VALUES ('admin-panel','video.cover_selected',$1,$2)", [id, JSON.stringify({ variant: b.data.variant, format: b.data.format })]);
+    return coverList(id);
+  });
+  app.delete<{ Params: { id: string } }>("/v1/admin/videos/:id/covers/selected", async (req, reply) => {
+    const id = req.params.id; if (!UUID.test(id)) return reply.code(400).send({ error: "invalid_id" });
+    await pool.query("DELETE FROM media_assets WHERE article_id=$1 AND kind='thumbnail'", [id]);
+    await rm(path.join(rDir(), `${id}-thumb.jpg`), { force: true }); await rm(path.join(rDir(), `${id}-thumb.json`), { force: true });
+    return coverList(id);
   });
 
   // Pide a Ollama una PROPUESTA de guion que resuelva los avisos actuales. No guarda nada: la persona la acepta (PATCH) o la descarta.

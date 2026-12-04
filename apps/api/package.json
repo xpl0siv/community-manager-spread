@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@cms/contracts": "*",
     "@cms/ai": "*",
     "@cms/config": "*",
+    "@cms/contracts": "*",
     "@cms/database": "*",
     "@cms/domain": "*",
     "@cms/icons": "*",
+    "@cms/market": "*",
     "@cms/media-search": "*",
+    "@cms/renderer": "*",
     "@cms/storage": "*",
     "fastify": "^5.2.0",
     "zod": "^4.6.7"

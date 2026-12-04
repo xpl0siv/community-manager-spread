@@ -257,6 +257,7 @@ export interface PublicationJobRow {
   media_path: string; article_id: string; article_title: string; correlation_id: string;
   platform: Platform; account_id: string; config: Record<string, unknown>; credentials_encrypted: Buffer;
   description: string; hashtags: string[]; source_url: string; remote_hint: string | null; account_label: string; account_enabled: boolean;
+  /** miniatura elegida en el panel (JPEG), si la hay */ thumbnail_path: string | null;
 }
 
 export async function loadPublicationJob(pool: Pool, id: string): Promise<PublicationJobRow | undefined> {
@@ -264,6 +265,7 @@ export async function loadPublicationJob(pool: Pool, id: string): Promise<Public
     `SELECT j.id, j.status, j.attempts, j.idempotency_key, m.path AS media_path, a.id AS article_id, a.title AS article_title,
             a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.label AS account_label, s.enabled AS account_enabled, s.config, s.credentials_encrypted, j.remote_hint,
             COALESCE(r.analysis->>'description','') AS description,
+            (SELECT t.path FROM media_assets t WHERE t.article_id=a.id AND t.kind='thumbnail') AS thumbnail_path,
             COALESCE(ARRAY(SELECT jsonb_array_elements_text(r.analysis->'hashtags')), '{}') AS hashtags
      FROM publication_jobs j
      JOIN media_assets m ON m.id=j.media_asset_id JOIN articles a ON a.id=m.article_id

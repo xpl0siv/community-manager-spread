@@ -10,6 +10,7 @@ import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
 import { buildServer } from "../src/server.js";
 import { _thumbs, ollamaFetch, sniffImage } from "../src/admin-videos.js";
+import { nativeBinary } from "@cms/renderer";
 import { ICON_KEYS } from "@cms/icons";
 
 const DB = process.env.TEST_DATABASE_URL;
@@ -177,6 +178,29 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await call("GET", "/v1/admin/queue")).json().items.some((i: { id: string }) => i.id === Sx)).toBe(false);
     expect((await app.inject("/v1/admin/overview")).statusCode).toBe(401);
     expect((await call("GET", "/v1/admin/overview")).json().panel.build).toMatch(/^[0-9a-f]{7}$/);
+  });
+  it.skipIf(!nativeBinary())("portadas: genera candidatas con el título, elige una (queda como activo 'thumbnail') y se puede quitar", async () => {
+    const V = "55555555-5555-4555-8555-555555555571";
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('66666666-6666-4666-8666-666666666668','c','rss','c') ON CONFLICT DO NOTHING");
+    await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,status) VALUES ($1::uuid,'66666666-6666-4666-8666-666666666668',$1::text,'https://e.example/c','Titular de la portada','RENDERED')", [V]);
+    await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/c.mp4',true,20000)", [V]);
+    const call = (method: "GET" | "POST" | "DELETE", url: string, payload?: unknown) => app.inject({ method, url, headers: h, ...(payload ? { payload: payload as object } : {}) });
+    expect((await call("GET", `/v1/admin/videos/${V}/covers`)).json().items).toEqual([]);
+    expect((await call("POST", `/v1/admin/videos/${V}/covers`, { title: "x" })).statusCode).toBe(400); // título demasiado corto
+    const g = await call("POST", `/v1/admin/videos/${V}/covers`, { title: "Titular de la portada", format: "wide" });
+    expect(g.statusCode).toBe(200); const body = g.json();
+    expect(body.made).toEqual(["bold", "split", "neon"]); // sin datos de mercado no hay variante «bolsa»
+    expect(body.items).toHaveLength(3);
+    const img = await app.inject(body.items[0].url); expect(img.statusCode).toBe(200); expect(img.headers["content-type"]).toBe("image/jpeg");
+    expect(img.rawPayload.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true); expect(img.rawPayload.length).toBeLessThan(2_000_000);
+    expect((await app.inject(body.items[0].url.replace(/sig=[0-9a-f]+/, "sig=00"))).statusCode).toBe(403);
+    expect((await call("POST", `/v1/admin/videos/${V}/covers/select`, { variant: "market", format: "wide" })).statusCode).toBe(404);
+    const sel = await call("POST", `/v1/admin/videos/${V}/covers/select`, { variant: "split", format: "wide", title: "Titular de la portada" });
+    expect(sel.json().selected).toMatchObject({ variant: "split", format: "wide" });
+    expect((await pool.query("SELECT path, validated FROM media_assets WHERE article_id=$1 AND kind='thumbnail'", [V])).rows).toMatchObject([{ validated: true }]);
+    const job = await pool.query("SELECT 1 FROM audit_logs WHERE action='video.cover_selected' AND target=$1", [V]); expect(job.rows).toHaveLength(1);
+    expect((await call("DELETE", `/v1/admin/videos/${V}/covers/selected`)).json().selected).toBeNull();
+    expect((await pool.query("SELECT 1 FROM media_assets WHERE article_id=$1 AND kind='thumbnail'", [V])).rows).toHaveLength(0);
   });
   it("el logo se sirve sin clave como imagen PNG", async () => {
     const r = await app.inject("/admin/logo.png");

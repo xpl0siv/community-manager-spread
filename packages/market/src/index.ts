@@ -1,0 +1,114 @@
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { INSTRUMENTS, type Instrument } from "./catalog.js";
+export { INSTRUMENTS, type Instrument } from "./catalog.js";
+
+/** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
+export interface MarketChart {
+  id: string; ticker: string; name: string; kind: Instrument["kind"]; currency: string; proxy?: string;
+  source: string; points: number[]; dates: string[]; first: number; last: number; changePct: number; high: number; low: number; asOf: string; rangeDays: number;
+}
+export interface MarketOptions {
+  fetch?: typeof fetch; twelveDataKey?: string; cacheDir?: string; now?: () => Date; log?: (msg: string) => void;
+  /** minutos de validez de la caché en disco */ cacheMinutes?: number;
+}
+
+const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Instrumento principal de la noticia: el que más aparece (el título pesa ×3). Hace falta una mención en el título o dos en el texto,
+ * para no graficar menciones de pasada.
+ */
+export function detectInstrument(title: string, body: string): Instrument | undefined {
+  const t = strip(title), b = strip(body);
+  let best: { i: Instrument; score: number } | undefined;
+  for (const i of INSTRUMENTS) {
+    const re = new RegExp(`(?<![a-z0-9])(?:${i.aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`, "g");
+    const inT = (t.match(re) ?? []).length, inB = (b.match(re) ?? []).length;
+    if (!(inT >= 1 || inB >= 2)) continue;
+    const score = inT * 3 + inB;
+    if (!best || score > best.score) best = { i, score };
+  }
+  return best?.i;
+}
+
+/** Periodo que se grafica según lo que diga el texto (por defecto, 30 días). */
+export function inferRangeDays(text: string): number {
+  const t = strip(text);
+  if (/\b(ano|anual|12 meses|year|ytd)\b/.test(t)) return 250;
+  if (/\b(trimestre|trimestral|3 meses|quarter)\b/.test(t)) return 65;
+  if (/\b(semana|semanal|7 dias|week)\b/.test(t)) return 10;
+  return 30;
+}
+
+const MAX_POINTS = 90;
+const downsample = <T>(xs: T[]): T[] => {
+  if (xs.length <= MAX_POINTS) return xs;
+  const out: T[] = []; for (let k = 0; k < MAX_POINTS; k++) out.push(xs[Math.round((k * (xs.length - 1)) / (MAX_POINTS - 1))]!);
+  return out;
+};
+
+interface Raw { dates: string[]; closes: number[] }
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+async function getJson(f: typeof fetch, url: string): Promise<unknown> {
+  const res = await f(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Binance (datos públicos de mercado, sin clave): velas diarias; el cierre de la última vela es el precio actual. */
+async function binance(i: Instrument, days: number, f: typeof fetch): Promise<Raw> {
+  const j = await getJson(f, `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(i.symbol)}&interval=1d&limit=${Math.min(1000, days + 1)}`);
+  if (!Array.isArray(j)) throw new Error("respuesta inesperada de Binance");
+  return { dates: j.map((k) => isoDay(Number((k as unknown[])[0]))), closes: j.map((k) => Number((k as unknown[])[4])) };
+}
+
+/** Twelve Data (clave gratuita en twelvedata.com): cierres diarios, del más reciente al más antiguo. */
+async function twelveData(i: Instrument, days: number, f: typeof fetch, key: string): Promise<Raw> {
+  const j = await getJson(f, `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(i.symbol)}&interval=1day&outputsize=${Math.min(400, days)}&apikey=${encodeURIComponent(key)}`) as { status?: string; message?: string; values?: { datetime: string; close: string }[] };
+  if (j.status === "error" || !Array.isArray(j.values)) throw new Error(`Twelve Data: ${String(j.message ?? "sin datos").slice(0, 120)}`);
+  const v = [...j.values].reverse();
+  return { dates: v.map((x) => x.datetime.slice(0, 10)), closes: v.map((x) => Number(x.close)) };
+}
+
+/** Valida y resume una serie. Devuelve undefined si no es fiable (pocos puntos, valores no numéricos o fechas desordenadas). */
+export function summarize(i: Instrument, raw: Raw, source: string, rangeDays: number): MarketChart | undefined {
+  const n = raw.closes.length;
+  if (n < 8 || raw.dates.length !== n || raw.closes.some((c) => !Number.isFinite(c) || c <= 0)) return undefined;
+  if (raw.dates.some((d, k) => k > 0 && d <= raw.dates[k - 1]!)) return undefined;
+  const closes = raw.closes.slice(-Math.max(8, rangeDays + 1)), dates = raw.dates.slice(-closes.length);
+  const first = closes[0]!, last = closes[closes.length - 1]!;
+  return {
+    id: i.id, ticker: i.ticker, name: i.name, kind: i.kind, currency: i.currency, proxy: i.proxy, source, points: downsample(closes).map((c) => +c.toFixed(4)), dates: downsample(dates),
+    first, last, changePct: +(((last - first) / first) * 100).toFixed(2), high: Math.max(...closes), low: Math.min(...closes), asOf: dates[dates.length - 1]!, rangeDays: closes.length - 1
+  };
+}
+
+/** Descarga (con caché en disco) la serie del instrumento. Lanza si el proveedor falla o los datos no son fiables. */
+export async function fetchChart(i: Instrument, rangeDays: number, o: MarketOptions = {}): Promise<MarketChart> {
+  const f = o.fetch ?? fetch, now = (o.now ?? (() => new Date()))();
+  const cacheFile = o.cacheDir ? path.join(o.cacheDir, `${i.id}-${rangeDays}-${now.toISOString().slice(0, 10)}.json`) : undefined;
+  if (cacheFile) {
+    try { const st = await stat(cacheFile); if (now.getTime() - st.mtimeMs < (o.cacheMinutes ?? 180) * 60_000) return JSON.parse(await readFile(cacheFile, "utf8")) as MarketChart; } catch { /* sin caché */ }
+  }
+  let raw: Raw, source: string;
+  if (i.provider === "binance") { raw = await binance(i, rangeDays, f); source = "Binance"; }
+  else {
+    if (!o.twelveDataKey) throw new Error("falta TWELVEDATA_API_KEY (clave gratuita de twelvedata.com)");
+    raw = await twelveData(i, rangeDays, f, o.twelveDataKey); source = "Twelve Data";
+  }
+  const c = summarize(i, raw, source, rangeDays);
+  if (!c) throw new Error(`datos de ${i.ticker} no fiables o insuficientes`);
+  if (cacheFile) { try { await mkdir(path.dirname(cacheFile), { recursive: true }); await writeFile(cacheFile, JSON.stringify(c)); } catch { /* caché opcional */ } }
+  return c;
+}
+
+/** Inferencia completa: noticia → instrumento → periodo → serie real. `undefined` (con aviso) si no procede o falla: el vídeo sale igual sin gráfico. */
+export async function resolveMarketChart(title: string, body: string, o: MarketOptions = {}): Promise<MarketChart | undefined> {
+  const i = detectInstrument(title, body);
+  if (!i) return undefined;
+  try { return await fetchChart(i, inferRangeDays(`${title} ${body}`), o); }
+  catch (e) { o.log?.(`gráfico de mercado omitido (${i.ticker}): ${(e as Error).message}`); return undefined; }
+}

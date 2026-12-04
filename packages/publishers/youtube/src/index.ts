@@ -73,7 +73,16 @@ export class YouTubePublisher implements Publisher {
     try {
       up = await send(this.o, session, { method: "PUT", headers: { "content-type": "video/mp4", "content-length": String(size) }, body: await readFile(input.videoPath) }, this.secrets);
     } catch (e) { return { status: "UNKNOWN", error: `Fallo de red durante la subida: ${(e as Error).message}`, hint }; }
-    return this.fromUpload(up, hint);
+    const res = this.fromUpload(up, hint);
+    // miniatura elegida en el panel: opcional y NUNCA hace fallar una publicación ya hecha (el vídeo ya está en YouTube)
+    if (res.status === "PUBLISHED" && input.thumbnailPath) {
+      try {
+        const t = await send(this.o, `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(res.remoteId)}&uploadType=media`,
+          { method: "POST", headers: { ...headers, "content-type": "image/jpeg" }, body: await readFile(input.thumbnailPath) }, this.secrets);
+        if (!t.ok) return { ...res, note: `Publicado, pero la miniatura no se pudo poner (${apiMessage(t, this.secrets)}). Las miniaturas personalizadas exigen un canal verificado en YouTube Studio.` };
+      } catch (e) { return { ...res, note: `Publicado, pero la miniatura no se pudo poner (${(e as Error).message})` }; }
+    }
+    return res;
   }
 
   private fromUpload(r: Awaited<ReturnType<typeof send>>, hint: string): PublishResult {

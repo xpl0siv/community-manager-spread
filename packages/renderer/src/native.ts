@@ -7,7 +7,7 @@ import { writeFile } from "node:fs/promises";
 import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
 import { pickBackdrop, pickMood, pickPalette, pickTransition, seeded, type Mood, type Pal, type TransitionName } from "./design.js";
 import { LABELS, LAYOUT, normalizeScene, planScenes, TEMPLATE_VARIANTS, type BuildProjectInput, type BuildResult, type SceneBase } from "./project.js";
-import type { Layout, PlannedScene } from "./scenes.js";
+import type { ChartSeries, Layout, PlannedScene } from "./scenes.js";
 import { alignCaptions } from "./speech.js";
 
 const r3 = (n: number) => +n.toFixed(3);
@@ -209,6 +209,60 @@ export function scenesToNodes(scenes: PlannedScene[], stage: { w: number; h: num
         c.from(plWrap, { clipR: 100 }, { clipR: 0, duration: c.du(0.9), ease: "power2.inOut" }, 0.45);
         const hd = c.add({ k: "svg", x: ax, y: ay, w: as, h: as, ox: 0.86, oy: up ? 0.28 : 0.72, st: { svg: sw(`<polygon points="${head}" fill="${color}"/>`, "") } });
         c.from(hd, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.3), ease: "back.out(3)" }, 1.25);
+        break;
+      }
+      case "chart": {
+        // gráfico de precios REAL (serie de @cms/market): línea que se dibuja, precio que cuenta del primero al último valor y variación del periodo
+        const m = sc.chart;
+        if (!m) break;
+        const up = m.changePct >= 0, color = up ? pal.good : pal.bad;
+        const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        const nf = (v: number, dec: number) => new Intl.NumberFormat(lang, { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(v);
+        const dec = m.last >= 1000 ? 0 : m.last >= 1 ? 2 : 4;
+        const fd = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+        const px = W * 0.06;
+        const tk = c.add({ k: "text", x: px, y: H * 0.04, w: 0, st: { text: m.ticker, fs: c.fs(0.1), fw: 900, lh: 1.1, color: "#ffffff", ha: "left", tsh: { dx: 0, dy: 0, b: 30, c: alpha(pal.a, "66") } } });
+        c.from(tk, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.05);
+        const nm = c.add({ k: "text", x: px, y: H * 0.04 + c.fs(0.115), w: 0, st: { text: m.name + (m.proxy ? ` · ${m.proxy}` : ""), fs: c.fs(0.05), fw: 600, lh: 1.2, color: pal.dim, ha: "left" } });
+        c.from(nm, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.25);
+        const big = c.fs(0.12);
+        const num: N = { k: "counter", x: px, y: H * 0.04 + c.fs(0.2), w: 0, h: big, st: { fs: big, fw: 900, lh: 1, ls: -0.03, color: "#ffffff", dec, dsep, gsep, tsh: { dx: 0, dy: 0, b: 40, c: alpha(color, "88") }, ha: "left" } };
+        c.from(num, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.2);
+        anim(num, { val: m.first }, { val: m.last, duration: c.du(1.6), ease: "power2.out" }, c.at(0.4));
+        c.add(num);
+        // variación del periodo (chip)
+        const chipFs = c.fs(0.062), label = `${up ? "▲" : "▼"} ${up ? "+" : "−"}${nf(Math.abs(m.changePct), 2)} %`;
+        const chipW = R(label.length * chipFs * 0.66 + chipFs * 1.2), chipH = R(chipFs * 1.7);
+        const chip = c.add({ k: "group", x: W * 0.94 - chipW, y: H * 0.07, w: chipW, h: chipH, kids: [
+          { k: "rect", x: 0, y: 0, w: chipW, h: chipH, st: { fill: alpha(color, "33"), bw: 3, bc: color, radp: 22 } },
+          { k: "text", x: chipW / 2, y: chipH / 2, w: 0, st: { text: label, fs: chipFs, fw: 800, lh: 1, color, ha: "center", va: "middle" } }] });
+        c.from(chip, { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.5), ease: mood.pop }, 1.4);
+        // área del gráfico
+        const ax = W * 0.05, aw = W * 0.9, ay = H * 0.41, ah = H * 0.36, VW = 1000, VH = R((1000 * ah) / aw), pad = 24; // el viewBox tiene la proporción del área: sin bandas
+        const lo = Math.min(...m.points), hi = Math.max(...m.points), span = hi - lo || 1, n = m.points.length;
+        const X = (k: number) => R((k / (n - 1)) * VW), Y = (v: number) => R(pad + (1 - (v - lo) / span) * (VH - 2 * pad));
+        const pts = m.points.map((v, k) => `${X(k)},${Y(v)}`).join(" ");
+        const sw = (inner: string, defs = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${defs}${inner}</svg>`;
+        const grid = [0, 1, 2, 3, 4].map((g) => `<line x1="0" y1="${R(pad + (g * (VH - 2 * pad)) / 4)}" x2="${VW}" y2="${R(pad + (g * (VH - 2 * pad)) / 4)}" stroke="#ffffff" stroke-opacity=".1" stroke-width="2" stroke-dasharray="8 10"/>`).join("");
+        const g1 = c.add({ k: "svg", x: ax, y: ay, w: aw, h: ah, st: { svg: sw(grid) } });
+        c.from(g1, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.3);
+        const defs = `<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".5"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
+        const mk = (inner: string, d?: string): N => ({ k: "group", x: ax, y: ay, w: aw, h: ah, st: { clip: true }, kids: [{ k: "svg", x: 0, y: 0, w: aw, h: ah, st: { svg: sw(inner, d) } }] });
+        const area = c.add(mk(`<polygon points="${pts} ${VW},${VH} 0,${VH}" fill="url(#a)"/>`, defs));
+        c.from(area, { clipR: 100 }, { clipR: 0, duration: c.du(1.4), ease: "power2.inOut" }, 0.5);
+        const line = c.add(mk(`<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`));
+        c.from(line, { clipR: 100 }, { clipR: 0, duration: c.du(1.4), ease: "power2.inOut" }, 0.5);
+        // punto del último precio (pulsa) y etiquetas de máximo/mínimo
+        const dot = S * 0.036, dx = ax + (X(n - 1) / VW) * aw, dy = ay + (Y(m.last) / VH) * ah;
+        const halo = c.add({ k: "rect", x: dx - dot, y: dy - dot, w: dot * 2, h: dot * 2, st: { fill: alpha(color, "44"), radp: 50 } });
+        const pt = c.add({ k: "rect", x: dx - dot / 2, y: dy - dot / 2, w: dot, h: dot, st: { fill: "#ffffff", bw: 4, bc: color, radp: 50 } });
+        c.from(halo, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.4), ease: mood.pop }, 1.95); c.to(halo, { scale: 1.5, opacity: 0.15, duration: c.du(0.8), ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((c.d - 2.4) / 0.8)) }, 2.3);
+        c.from(pt, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.3), ease: mood.pop }, 1.95);
+        const small = c.fs(0.045);
+        const foot = c.add({ k: "text", x: ax, y: ay + ah + H * 0.025, w: 0, st: { text: `${fd(m.dates[0]!)} → ${fd(m.asOf)}   ·   mín ${nf(m.low, dec)}   ·   máx ${nf(m.high, dec)}`, fs: small, fw: 600, lh: 1.2, color: pal.dim, ha: "left" } });
+        c.from(foot, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 1.6);
+        const src = c.add({ k: "text", x: ax, y: ay + ah + H * 0.025 + small * 1.6, w: 0, st: { text: `Datos: ${m.source} · ${m.currency} · cierre ${fd(m.asOf)}`, fs: R(small * 0.85), fw: 500, lh: 1.2, color: pal.dim, ha: "left" } });
+        c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.9);
         break;
       }
       case "place": {
@@ -463,6 +517,16 @@ const CTA: Record<string, { q: Record<string, string>; save: string }> = {
 };
 
 /** Frase de gancho: la primera frase del guion (≤ 14 palabras; si es más larga, sus 12 primeras). */
+/** Inserta la escena de gráfico con datos reales: sustituye una ilustración genérica de subida/bajada o se añade tras la primera escena. */
+export function withChart(specs: SceneBase[], market: ChartSeries): SceneBase[] {
+  const base: SceneBase = { layout: "chart", icons: [], chart: market };
+  const k = specs.findIndex((x) => x.layout === "rise" || x.layout === "fall");
+  if (k >= 0) return specs.map((x, j) => (j === k ? { ...base, anchor: x.anchor, keyword: x.keyword } : x));
+  if (specs.length < 8) return [...specs.slice(0, 1), base, ...specs.slice(1)];
+  const h = specs.findIndex((x) => x.layout === "hero" || x.layout === "duo");
+  return specs.map((x, j) => (j === (h >= 0 ? h : 1) ? base : x));
+}
+
 export function hookPhrase(script: string): string {
   const first = (script.replace(/\s+/g, " ").trim().match(/[^.!?…]+/) ?? [""])[0]!.trim();
   const w = first.split(" ").filter(Boolean);
@@ -515,7 +579,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // escenas
   const given = (i.scenes ?? []).map(normalizeScene).filter((x): x is SceneBase => !!x);
   const scenesInferred = given.length < 2;
-  const specs: SceneBase[] = (scenesInferred ? inferScenes(i.script, { language: lang, category: cat, location: i.location }).map((x) => normalizeScene(x)).filter((x): x is SceneBase => !!x) : given).slice(0, 8);
+  let specs: SceneBase[] = (scenesInferred ? inferScenes(i.script, { language: lang, category: cat, location: i.location }).map((x) => normalizeScene(x)).filter((x): x is SceneBase => !!x) : given).slice(0, 8);
+  if (i.market) specs = withChart(specs, i.market);
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
@@ -642,7 +707,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   if (footer) K.push({ k: "text", x: P.pad, y: height - P.footerBottom, w: width - 2 * P.pad, st: { text: footer, fs: P.footer, fw: 400, lh: 1.21, color: pal.ink, va: "bottom", op: 0.8, tw: width - 2 * P.pad, tsh: { dx: 0, dy: 2, b: 8, c: "rgba(0,0,0,.8)" } } });
 
   const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, sfx: viral.sfx ? sfx.sort((a, b) => a.t - b.t) : [], root };
-  return { plan, result: { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred, palette: pal.name, mood: mood.name, backdrop: backdropName, transition: tr, icons: 0 } };
+  return { plan, result: { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode ?? (planned.some((x) => x.layout === "chart") ? "line" : null), breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred, palette: pal.name, mood: mood.name, backdrop: backdropName, transition: tr, icons: 0 } };
 }
 
 function chartNode(points: { label: string; value: number; unit?: string; period?: string }[], L: Record<string, string>, lang: string, source: string, P: (typeof LAYOUT)["news-vertical"], pal: Pal, tData: number, dData: number): { node: N; mode: "bars" | "stat" } {
