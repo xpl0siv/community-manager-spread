@@ -158,3 +158,22 @@ Cada servidor al que se le pide un feed, una noticia o una imagen registra **la 
 - Con el proxy, el **DNS** se resuelve en local (hace falta para validar la IP): tu proveedor de DNS ve los nombres consultados. Si importa, usa un resolvedor de confianza en la red.
 - Los contadores están **en memoria y por proceso** (API y workers llevan los suyos; se reinician con el servicio).
 - No se publican puertos del proxy; protege `VPN_PROXY_PASSWORD` como cualquier secreto.
+
+### Activar la salida por VPN en Docker (paso a paso, sin probar)
+
+```powershell
+.\scripts\sync-env.ps1                                  # añade a docker.env las variables nuevas (EGRESS_*)
+$g = { $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString("x2") }) -join "" }
+Add-Content docker.env "VPN_SERVICE_PROVIDER=mullvad`nVPN_TYPE=wireguard`nWIREGUARD_PRIVATE_KEY=PEGA_AQUI`nWIREGUARD_ADDRESSES=10.64.0.2/32`nVPN_PROXY_USER=cms`nVPN_PROXY_PASSWORD=$(& $g)"
+notepad docker.env                                       # cambia el proveedor y pega la clave y la dirección de tu VPN
+docker compose -f docker-compose.full.yml -f docker-compose.vpn.example.yml --env-file docker.env up -d --build
+```
+
+Comprobar que sale por la VPN y que no hay reserva directa:
+
+```powershell
+docker compose -f docker-compose.full.yml -f docker-compose.vpn.example.yml --env-file docker.env exec vpn wget -qO- https://ipinfo.io/ip   # la IP de la VPN
+(Invoke-RestMethod https://ipinfo.io/ip)                                                                                                # la tuya: debe ser distinta
+docker compose -f docker-compose.full.yml -f docker-compose.vpn.example.yml --env-file docker.env stop vpn                              # ahora, en /admin → Feeds → Importar, la comprobación debe FALLAR con «No se pudo usar el proxy de salida»
+docker compose -f docker-compose.full.yml -f docker-compose.vpn.example.yml --env-file docker.env start vpn
+```

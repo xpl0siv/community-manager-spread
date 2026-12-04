@@ -147,6 +147,8 @@ aprobar guiones y vídeos (con reproductor), ver publicaciones, reintentar o rec
 
 **Pruebas por pieza** (cada una por separado, sin base de datos): `npm run cms -- render:test`, `tts:test`, `ai:test`.
 
+**Actualizar tu `.env` / `docker.env` con variables nuevas:** `.\scripts\sync-env.ps1 -WhatIf` muestra lo que añadiría y `.\scripts\sync-env.ps1` lo añade al final, sin tocar lo que ya tienes (con copia `.bak`).
+
 **Instalador (Windows):** `.\scripts\install.ps1 -DryRun` muestra lo que haría; `update.ps1` hace copia y actualiza;
 `uninstall.ps1` solo para contenedores salvo que pidas borrar datos (con confirmación). Aún no se han ejecutado en Windows.
 
