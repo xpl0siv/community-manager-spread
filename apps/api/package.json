@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@cms/contracts": "*",
+    "@cms/ai": "*",
     "@cms/config": "*",
     "@cms/database": "*",
     "@cms/domain": "*",

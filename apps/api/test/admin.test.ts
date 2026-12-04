@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@cms/config";
 import { addAccount, assertTestDatabase, createPool, migrate } from "@cms/database";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
@@ -207,6 +207,44 @@ describe.skipIf(!DB)("panel de administración", () => {
       ollamaFetch.fn = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;
       expect((await app2.inject({ method: "POST", url: `/v1/admin/videos/${F}/fix-warnings`, headers: h, payload: { hint: "más corto" } })).statusCode).toBe(502);
     } finally { ollamaFetch.fn = undefined; await app2.close(); }
+  });
+  it("publicación individual: feed/URL/tema → noticia → crear (sin duplicar) → seguimiento; texto propio; tokens y SSRF", async () => {
+    const para = "Texto de párrafo suficientemente largo para superar el mínimo de extracción de la noticia. ";
+    const page = `<html lang="en"><head><title>Bike lane approved</title></head><body><article><p>${para.repeat(6)}</p></article></body></html>`;
+    const rss = `<rss><channel>${[1, 2, 3].map((n) => `<item><title>Titular ${n}</title><link>https://93.184.216.34/n${n}</link><description>resumen ${n}</description><pubDate>${new Date().toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+    vi.stubGlobal("fetch", (async (u: URL | string) => { const url = String(u); return url.includes("/rss.xml") || url.includes("news/search") ? new Response(rss, { headers: { "content-type": "application/rss+xml" } }) : new Response(page, { headers: { "content-type": "text/html" } }); }) as unknown as typeof fetch);
+    try {
+      const call = (url: string, payload: unknown) => app.inject({ method: "POST", url, headers: h, payload: payload as object });
+      expect((await app.inject({ method: "POST", url: "/v1/admin/sources/url", payload: { url: "https://93.184.216.34/rss.xml" } })).statusCode).toBe(401);
+      const f = (await call("/v1/admin/sources/url", { url: "https://93.184.216.34/rss.xml" })).json();
+      expect(f.kind).toBe("feed"); expect(f.items).toHaveLength(3); expect(f.items[0]).toMatchObject({ title: "Titular 1", text: "resumen" }); expect(f.items[0].token).toMatch(/^[0-9a-f]{32}$/);
+      const a = (await call("/v1/admin/sources/resolve", { token: f.items[0].token })).json();
+      expect(a).toMatchObject({ kind: "article", title: "Bike lane approved", language: "en", translate: true, limited: false }); expect(a.excerpt.length).toBeGreaterThan(100);
+      const c1 = await call("/v1/admin/sources/create", { token: a.token }); expect(c1.statusCode).toBe(202); const id = c1.json().id;
+      expect((await call("/v1/admin/sources/create", { token: a.token })).statusCode).toBe(200); // misma noticia: no se duplica
+      expect((await app.inject({ url: `/v1/articles/${id}`, headers: h })).json().status).toBe("RECEIVED"); // entra en el pipeline (Ollama escribirá el guion)
+      expect((await pool.query("SELECT 1 FROM outbox WHERE queue='editorial' AND payload->>'articleId'=$1", [id])).rows).toHaveLength(1);
+      // una noticia suelta por URL y por tema
+      const art = (await call("/v1/admin/sources/url", { url: "https://93.184.216.34/una-noticia" })).json(); expect(art.kind).toBe("article"); expect(art.token).toBeTruthy();
+      // (el buscador de temas y los feeds del catálogo usan nombres de host reales: sin DNS en el sandbox responden 502 controlado; su lógica se prueba en media-search)
+      const nw = await call("/v1/admin/sources/news", { q: "carril bici" }); expect([200, 502]).toContain(nw.statusCode); if (nw.statusCode === 502) expect(nw.json().error).toBe("source_failed");
+      // feed del catálogo por id
+      const cat = (await app.inject({ url: "/v1/admin/feeds?size=5&grade=usable", headers: h })).json().items[0].id;
+      const cf = await call("/v1/admin/sources/feed", { feedId: cat }); expect([200, 502]).toContain(cf.statusCode); if (cf.statusCode === 502) expect(cf.json().error).toBe("source_failed");
+      expect((await call("/v1/admin/sources/feed", { feedId: "noexiste1" })).statusCode).toBe(404);
+      // tokens falsos/caducados y entradas inválidas
+      expect((await call("/v1/admin/sources/resolve", { token: "a".repeat(32) })).statusCode).toBe(410);
+      expect((await call("/v1/admin/sources/create", { token: "no-es-un-token" })).statusCode).toBe(410);
+      expect((await call("/v1/admin/sources/news", { q: "x" })).statusCode).toBe(400);
+      expect((await call("/v1/admin/sources/url", { url: "ftp://x" })).statusCode).toBe(400);
+      // SSRF: direcciones privadas se rechazan
+      expect((await call("/v1/admin/sources/url", { url: "https://127.0.0.1/rss.xml" })).statusCode).toBe(502);
+      // texto propio
+      expect((await call("/v1/admin/sources/text", { title: "ab", content: "x".repeat(100) })).statusCode).toBe(400);
+      expect((await call("/v1/admin/sources/text", { title: "Mi texto", content: "corto" })).statusCode).toBe(400);
+      const t = await call("/v1/admin/sources/text", { title: "Mi propio texto", content: "Esta es una noticia escrita a mano con datos suficientes para generar el guion del vídeo. ".repeat(3), language: "ES" });
+      expect(t.statusCode).toBe(202); expect((await pool.query("SELECT language FROM articles WHERE id=$1", [t.json().id])).rows[0].language).toBe("es");
+    } finally { vi.unstubAllGlobals(); }
   });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;
