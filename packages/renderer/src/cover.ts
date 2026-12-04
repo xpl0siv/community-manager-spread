@@ -32,6 +32,8 @@ export interface CoverInput {
   bgPath?: string;
   market?: ChartSeries;
   score?: ScoreData;
+  /** Logotipo pequeño como marca de propiedad (abajo a la derecha). */
+  watermark?: { path: string; width: number; height: number };
   quake?: QuakeScene;
   palette?: string;
 }
@@ -122,6 +124,10 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
   const badge = L[i.category ?? "other"] ?? L.other!;
   const kids: N[] = [{ k: "rect", x: 0, y: 0, w: W, h: H, st: { fill: grad(160, [0, pal.bg0], [1, pal.bg1]) } }];
   const pad = R(W * (tall ? 0.07 : 0.05));
+  // marca de propiedad: el logotipo en pequeño abajo a la derecha; los títulos que van abajo dejan ese sitio libre
+  const wmW = i.watermark ? R(W * (tall ? 0.22 : 0.11)) : 0;
+  const wmH = i.watermark ? R((wmW * i.watermark.height) / i.watermark.width) : 0;
+  const reserve = i.watermark ? wmW + R(pad * 0.6) : 0;
   const badgeFs = R(Math.min(W, H) * (tall ? 0.04 : 0.058));
   const badgeNode = (x: number, y: number): N => {
     const bw = R(badge.length * badgeFs * 0.78 + badgeFs * 1.4),
@@ -167,7 +173,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
           ]
         }
       });
-      const tw = W - 2 * pad - R(W * 0.03),
+      const tw = W - 2 * pad - R(W * 0.03) - reserve,
         fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 190 : 150, tall ? 90 : 66);
       kids.push({ k: "rect", x: pad, y: H - pad - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
       kids.push(titleNode(i, pad + R(W * 0.03), H - pad, tw, fs, pal, { va: "bottom" }));
@@ -355,7 +361,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
               st: { ...price, ha: "right" }
             }
       );
-      const tw = cw,
+      const tw = cw - reserve,
         fs = titleFont(i.title, tw, 2, tall ? 120 : 84, 48);
       kids.push(titleNode(i, pad, H - pad, tw, fs, pal, { va: "bottom" }), badgeNode(pad, pad));
       kids.push({
@@ -470,7 +476,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
         }
       });
       kids.push(badgeNode(pad, pad));
-      const tw = W - 2 * pad;
+      const tw = W - 2 * pad - reserve;
       kids.push(titleNode(i, pad, H - pad, tw, titleFont(i.title, tw, 2, tall ? 110 : 72, 44), pal, { va: "bottom" }));
       kids.push({
         k: "text",
@@ -573,10 +579,20 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
         w: 0,
         st: { text: `Datos: ${q.source}`, fs: R(badgeFs * 0.8), fw: 600, lh: 1, color: pal.dim, ha: "right" }
       });
-      const tw = W - 2 * pad;
+      const tw = W - 2 * pad - reserve;
       kids.push(titleNode(i, pad, H - pad, tw, titleFont(i.title, tw, 2, tall ? 110 : 72, 44), pal, { va: "bottom" }));
       break;
     }
+  }
+  if (i.watermark) {
+    kids.push({
+      k: "img",
+      x: W - pad - wmW,
+      y: H - R(pad * 0.7) - wmH,
+      w: wmW,
+      h: wmH,
+      st: { path: i.watermark.path, op: 0.9 }
+    });
   }
   return {
     version: 1,

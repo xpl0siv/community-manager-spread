@@ -10,6 +10,7 @@
     "@cms/database": "*",
     "@cms/domain": "*",
     "@cms/indicators": "*",
+    "@cms/local": "*",
     "@cms/market": "*",
     "@cms/media-search": "*",
     "@cms/publisher-core": "*",
@@ -21,6 +22,7 @@
     "@cms/secrets": "*",
     "@cms/sports": "*",
     "@cms/storage": "*",
+    "@cms/tech": "*",
     "@cms/tts": "*",
     "bullmq": "^5.34.0",
     "pino": "^9.5.0"

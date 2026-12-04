@@ -837,6 +837,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el reproductor muestra la portada entera con el play translúcido y la tarjeta de portadas una previsualización con la duración; el ajuste de título ya no corta palabras (baja la letra hasta 24 px si hace falta); el gráfico y la portada de bolsa llevan la placa de la moneda (₿, €, monedas, barril o ticker); el escudo se cachea en disco y, si falla, el club se dibuja con su color e iniciales y la revisión recibe una nota. NO probado: la descarga real de escudos por la propia aplicación (DNS del sandbox), ni posters con portadas verticales en un reproductor horizontal
 - status: PASS
 
+### V-118 Tarjeta local (Open-Meteo), descargas de npm y marca de propiedad
+- requirement: empezar por «local» y «tecnología» del catálogo de categorías; logotipo pequeño como marca de propiedad
+- commit: cambios de esta sesión
+- environment: sandbox con `open-meteo.com` (geocodificación, calidad del aire), `api.npmjs.org` y `registry.npmjs.org` accesibles; la previsión de Open-Meteo responde 429 (límite diario de la IP compartida del sandbox)
+- execution: `resolveLocal` y `resolveTech` contra las APIs reales; render de capturas con `cms-render`; logotipo en un vídeo y en portadas de varios estilos y formatos; tests de `@cms/local`, `@cms/tech`, worker y renderer
+- expected: datos reales de ciudad y paquete, tarjetas legibles y logotipo pequeño sin tapar el texto
+- observed: calidad del aire de Valencia con datos reales (índice 50, PM2,5 11, PM10 16,2, «moderada»); React con 38,8 M descargas/día, +7,18 % y versión 19.3.1 (datos reales de npm); la tarjeta del tiempo se dibuja bien con datos de ejemplo con el formato documentado de Open-Meteo, pero la previsión real NO se pudo obtener aquí (429), así que ese formato solo está comprobado contra los datos simulados de los tests; el logotipo aparece abajo a la derecha en el vídeo y las portadas y los títulos le dejan sitio. NO probado: un vídeo completo con estas escenas dentro del worker ni la geocodificación de ciudades homónimas fuera de España
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

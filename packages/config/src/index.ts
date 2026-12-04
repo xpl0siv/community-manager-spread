@@ -110,6 +110,22 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Logotipo pequeño como marca de propiedad en los vídeos y las portadas. `WATERMARK_PATH`: PNG propio con transparencia (por defecto, el logotipo del proyecto). */
+    WATERMARK: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    WATERMARK_PATH: z.string().default(""),
+    /** Tarjeta del tiempo o de la calidad del aire (Open-Meteo, sin clave) en noticias locales con ciudad conocida. */
+    LOCAL_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Gráfico de descargas reales (npm, sin clave) en noticias de tecnología sobre un paquete conocido. */
+    TECH_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     GIPHY_ENABLED: z
       .enum(["true", "false"])
       .default("false")

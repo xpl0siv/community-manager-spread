@@ -23,6 +23,7 @@ import {
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import {
+  loadWatermark,
   buildNativePlan,
   buildProject,
   normalizeImage,
@@ -297,9 +298,10 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       category: a?.category,
       title: input.title,
       script: input.script,
-      description: a?.description
+      description: a?.description,
+      place: a?.location?.name
     });
-    const { market, score, indicator, quake } = data;
+    const { market, score, indicator, quake, local } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
       title: input.title,
@@ -316,10 +318,12 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       images: visuals,
       sticker,
       overlay,
+      watermark: d.config.WATERMARK ? loadWatermark(d.config.WATERMARK_PATH || undefined) : undefined,
       market,
       score,
       indicator,
       quake,
+      local,
       viral: {
         hook: d.config.VIRAL_HOOK,
         punch: d.config.VIRAL_PUNCH,

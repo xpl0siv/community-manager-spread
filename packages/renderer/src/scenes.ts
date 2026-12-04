@@ -21,7 +21,8 @@ export type Layout =
   | "chart"
   | "score"
   | "indic"
-  | "quake";
+  | "quake"
+  | "local";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -35,6 +36,11 @@ export interface ChartSeries {
   proxy?: string;
   /** Marca junto al ticker: icono del catálogo de iconos o glifo corto. */
   mark?: { icon?: string; glyph?: string };
+  /** Pie de la escena; si falta se usa «Datos: fuente · moneda · cierre fecha». */
+  caption?: string;
+  /** Decimales y sufijo del valor (p. ej. 1 decimal y «M» para millones). */
+  decimals?: number;
+  unitLabel?: string;
   source: string;
   points: number[];
   dates: string[];
@@ -83,12 +89,29 @@ export interface QuakeScene {
   others: { lat: number; lon: number; mag: number }[];
   landPath: string;
 }
+/** Tiempo o calidad del aire REAL de una ciudad (de @cms/local). Solo motor nativo. */
+export interface LocalScene {
+  kind: "weather" | "air";
+  place: string;
+  region?: string;
+  time: string;
+  source: string;
+  weather?: {
+    temp: number;
+    wind: number;
+    label: string;
+    icon: string;
+    days: { date: string; max: number; min: number; rain: number; label: string; icon: string }[];
+  };
+  air?: { aqi: number; pm25?: number; pm10?: number; level: { key: string; label: string } };
+}
 export interface PlannedScene {
   layout: Layout;
   chart?: ChartSeries;
   score?: ScoreData;
   indicator?: IndicatorScene;
   quake?: QuakeScene;
+  local?: LocalScene;
   icons: string[];
   keyword?: string;
   text?: string;

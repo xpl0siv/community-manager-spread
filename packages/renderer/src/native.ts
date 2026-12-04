@@ -601,7 +601,8 @@ export function scenesToNodes(
         const [dsep, gsep] = SEP[lang] ?? SEP.es!;
         const nf = (v: number, dec: number) =>
           new Intl.NumberFormat(lang, { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(v);
-        const dec = m.last >= 1000 ? 0 : m.last >= 1 ? 2 : 4;
+        const dec = m.decimals ?? (m.last >= 1000 ? 0 : m.last >= 1 ? 2 : 4);
+        const sfx = m.unitLabel ? ` ${m.unitLabel}` : "";
         const fd = (iso: string) =>
           new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(
             new Date(`${iso}T00:00:00Z`)
@@ -689,6 +690,17 @@ export function scenesToNodes(
         c.from(num, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.2);
         anim(num, { val: m.first }, { val: m.last, duration: c.du(1.6), ease: "power2.out" }, c.at(0.4));
         c.add(num);
+        if (m.unitLabel) {
+          // sufijo del valor (M, K…) a la derecha de la cifra
+          const unit = c.add({
+            k: "text",
+            x: px + R(nf(m.last, dec).length * big * 0.62) + W * 0.015,
+            y: H * 0.04 + c.fs(0.2) + big * 0.18,
+            w: 0,
+            st: { text: m.unitLabel, fs: R(big * 0.45), fw: 800, lh: 1, color: pal.dim, ha: "left" }
+          });
+          c.from(unit, { opacity: 0 }, { opacity: 1, duration: c.du(0.4), ease: "none" }, 0.9);
+        }
         // variación del periodo (chip)
         const chipFs = c.fs(0.052),
           label = `${up ? "▲" : "▼"} ${up ? "+" : "−"}${nf(Math.abs(m.changePct), 2)} %`;
@@ -799,7 +811,8 @@ export function scenesToNodes(
           y: ay + ah + H * 0.025,
           w: 0,
           st: {
-            text: `${fd(m.dates[0]!)} → ${fd(m.asOf)}   ·   mín ${nf(m.low, dec)}   ·   máx ${nf(m.high, dec)}`,
+            text: `${fd(m.dates[0]!)} → ${fd(m.asOf)}   ·   mín ${nf(m.low, dec)}${sfx}   ·   máx ${nf(m.high, dec)}${sfx}`,
+            tw: aw,
             fs: small,
             fw: 600,
             lh: 1.2,
@@ -814,7 +827,8 @@ export function scenesToNodes(
           y: ay + ah + H * 0.025 + small * 1.6,
           w: 0,
           st: {
-            text: `Datos: ${m.source} · ${m.currency} · cierre ${fd(m.asOf)}`,
+            text: m.caption ?? `Datos: ${m.source} · ${m.currency} · cierre ${fd(m.asOf)}`,
+            tw: aw,
             fs: R(small * 0.85),
             fw: 500,
             lh: 1.2,
@@ -1325,6 +1339,276 @@ export function scenesToNodes(
           }
         });
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.9);
+        break;
+      }
+      case "local": {
+        // tiempo o calidad del aire REAL (Open-Meteo) de la ciudad de la noticia
+        const m = sc.local;
+        if (!m) break;
+        const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        const nf = (v: number, d = 0) =>
+          new Intl.NumberFormat(lang, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+        const px = W * 0.06;
+        const t1 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.03,
+          w: W * 0.88,
+          st: { text: m.place, fs: c.fs(0.075), fw: 900, lh: 1.1, color: "#ffffff", tw: W * 0.88 }
+        });
+        c.from(t1, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.05);
+        const t2 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.03 + c.fs(0.095),
+          w: W * 0.88,
+          st: {
+            text: [m.region, m.kind === "air" ? "Calidad del aire" : "Tiempo ahora"].filter(Boolean).join(" · "),
+            fs: c.fs(0.044),
+            fw: 600,
+            lh: 1.2,
+            color: pal.a,
+            tw: W * 0.88
+          }
+        });
+        c.from(t2, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.25);
+        const big = c.fs(0.2);
+        const top = H * (m.kind === "weather" ? 0.2 : 0.17);
+        if (m.kind === "weather" && m.weather) {
+          const w = m.weather;
+          const plate = c.fs(0.3);
+          c.plate(px + plate / 2, top + plate / 2, plate, c.plateIcon(w.icon), "", 0.1);
+          const num: N = {
+            k: "counter",
+            x: px + plate + W * 0.04,
+            y: top + plate * 0.08,
+            w: 0,
+            h: big,
+            st: {
+              fs: big,
+              fw: 900,
+              lh: 1,
+              ls: -0.03,
+              color: "#ffffff",
+              dec: 0,
+              dsep,
+              gsep,
+              ha: "left",
+              tsh: { dx: 0, dy: 0, b: 40, c: alpha(pal.a, "88") }
+            }
+          };
+          c.from(num, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.2);
+          anim(num, { val: 0 }, { val: Math.round(w.temp), duration: c.du(1.2), ease: "power2.out" }, c.at(0.35));
+          c.add(num);
+          const unit = c.add({
+            k: "text",
+            x: px + plate + W * 0.04 + big * (Math.abs(w.temp) >= 10 ? 1.25 : 0.65),
+            y: top + plate * 0.08 + big * 0.12,
+            w: 0,
+            st: { text: "°C", fs: R(big * 0.4), fw: 800, lh: 1, color: pal.dim, ha: "left" }
+          });
+          c.from(unit, { opacity: 0 }, { opacity: 1, duration: c.du(0.4), ease: "none" }, 0.9);
+          const lab = c.add({
+            k: "text",
+            x: px + plate + W * 0.04,
+            y: top + plate * 0.08 + big * 1.08,
+            w: W * 0.4,
+            st: {
+              text: `${w.label}\nViento ${nf(w.wind)} km/h`,
+              fs: c.fs(0.048),
+              fw: 700,
+              lh: 1.25,
+              color: "#ffffff",
+              tw: W * 0.4
+            }
+          });
+          c.from(lab, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.8);
+          // próximos días: una tarjeta por día con su icono, máxima y mínima
+          const days = w.days.slice(0, 3);
+          const gap = W * 0.025;
+          const cw = (W * 0.88 - gap * (days.length - 1)) / days.length;
+          const cy = top + plate + H * 0.085;
+          const ch = H * 0.27;
+          days.forEach((d, k) => {
+            const x = px + k * (cw + gap);
+            const wd = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(
+              new Date(`${d.date}T12:00:00Z`)
+            );
+            const g = c.add({
+              k: "group",
+              x,
+              y: cy,
+              w: cw,
+              h: ch,
+              st: { clip: false },
+              kids: [
+                {
+                  k: "rect",
+                  x: 0,
+                  y: 0,
+                  w: cw,
+                  h: ch,
+                  st: { fill: "rgba(255,255,255,.1)", bw: 2, bc: "rgba(255,255,255,.22)", radp: 12 }
+                },
+                {
+                  k: "text",
+                  x: cw / 2,
+                  y: ch * 0.07,
+                  w: 0,
+                  st: {
+                    text: k === 0 ? "Hoy" : wd,
+                    fs: R(cw * 0.15),
+                    fw: 800,
+                    lh: 1.1,
+                    color: pal.a,
+                    ha: "center",
+                    upper: true
+                  }
+                },
+                c.icon(d.icon, cw * 0.32, ch * 0.2, cw * 0.36, cw * 0.36, "#ffffff"),
+                {
+                  k: "text",
+                  x: cw / 2,
+                  y: ch * 0.55,
+                  w: 0,
+                  st: { text: `${nf(d.max)}°`, fs: R(cw * 0.2), fw: 900, lh: 1, color: pal.bad, ha: "center" }
+                },
+                {
+                  k: "text",
+                  x: cw / 2,
+                  y: ch * 0.79,
+                  w: 0,
+                  st: { text: `${nf(d.min)}°`, fs: R(cw * 0.15), fw: 700, lh: 1, color: pal.dim, ha: "center" }
+                }
+              ]
+            });
+            c.from(
+              g,
+              { y: 40, opacity: 0 },
+              { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease },
+              1.1 + k * 0.15
+            );
+          });
+          const rain = Math.max(...days.map((d) => d.rain));
+          const src = c.add({
+            k: "text",
+            x: px,
+            y: cy + ch + H * 0.02,
+            w: W * 0.88,
+            st: {
+              text: `Datos: ${m.source}${rain > 0 ? ` · lluvia prevista hasta ${nf(rain, 1)} mm` : ""}`,
+              fs: c.fs(0.036),
+              fw: 500,
+              lh: 1.2,
+              color: pal.dim,
+              tw: W * 0.88
+            }
+          });
+          c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 2.0);
+        } else if (m.kind === "air" && m.air) {
+          const a = m.air;
+          // colores del índice europeo (EAQI): bueno → extremadamente malo
+          const tones: Record<string, string> = {
+            good: "#34d399",
+            fair: "#a3e635",
+            moderate: "#fbbf24",
+            poor: "#fb923c",
+            verypoor: "#fb7185",
+            extreme: "#c084fc"
+          };
+          const col = tones[a.level.key] ?? pal.a;
+          const num: N = {
+            k: "counter",
+            x: px,
+            y: top,
+            w: 0,
+            h: big,
+            st: {
+              fs: big * 1.2,
+              fw: 900,
+              lh: 1,
+              ls: -0.03,
+              color: "#ffffff",
+              dec: 0,
+              dsep,
+              gsep,
+              ha: "left",
+              tsh: { dx: 0, dy: 0, b: 40, c: alpha(col, "99") }
+            }
+          };
+          c.from(num, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.2);
+          anim(num, { val: 0 }, { val: a.aqi, duration: c.du(1.2), ease: "power2.out" }, c.at(0.35));
+          c.add(num);
+          const lv = c.add({
+            k: "text",
+            x: px,
+            y: top + big * 1.3,
+            w: W * 0.88,
+            st: {
+              text: `Calidad ${a.level.label.toLowerCase()}`,
+              fs: c.fs(0.075),
+              fw: 900,
+              lh: 1.1,
+              color: col,
+              tw: W * 0.88
+            }
+          });
+          c.from(lv, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.9);
+          // escala de seis tramos con el marcador en el valor actual (0 – 120)
+          const barY = top + big * 1.3 + c.fs(0.12);
+          const barW = W * 0.88;
+          const seg = barW / 6;
+          Object.values(tones).forEach((tone, k) => {
+            const r = c.add({
+              k: "rect",
+              x: px + k * seg,
+              y: barY,
+              w: seg - 4,
+              h: c.fs(0.035),
+              st: { fill: tone, rad: 4, op: 0.9 }
+            });
+            c.from(r, { scaleX: 0 }, { scaleX: 1, duration: c.du(0.4), ease: "power2.out" }, 1.0 + k * 0.08);
+          });
+          const pos = Math.min(1, a.aqi / 120) * barW;
+          const mk = c.add({
+            k: "rect",
+            x: px + pos - c.fs(0.02),
+            y: barY - c.fs(0.02),
+            w: c.fs(0.04),
+            h: c.fs(0.075),
+            st: { fill: "#ffffff", bw: 3, bc: "#000000", radp: 30 }
+          });
+          c.from(mk, { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.pop }, 1.6);
+          const chips = [
+            a.pm25 !== undefined ? `PM2,5: ${nf(a.pm25, 1)} µg/m³` : "",
+            a.pm10 !== undefined ? `PM10: ${nf(a.pm10, 1)} µg/m³` : ""
+          ]
+            .filter(Boolean)
+            .join("   ·   ");
+          const pm = c.add({
+            k: "text",
+            x: px,
+            y: barY + c.fs(0.11),
+            w: W * 0.88,
+            st: { text: chips, fs: c.fs(0.05), fw: 700, lh: 1.2, color: "#ffffff", tw: W * 0.88 }
+          });
+          c.from(pm, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 1.8);
+          const src = c.add({
+            k: "text",
+            x: px,
+            y: barY + c.fs(0.19),
+            w: W * 0.88,
+            st: {
+              text: `Datos: ${m.source} · índice europeo de calidad del aire (EAQI) · ${m.time.replace("T", " ")}`,
+              fs: c.fs(0.036),
+              fw: 500,
+              lh: 1.2,
+              color: pal.dim,
+              tw: W * 0.88
+            }
+          });
+          c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 2.0);
+        }
         break;
       }
       case "place": {
@@ -2203,6 +2487,10 @@ const CTA: Record<string, { q: Record<string, string>; save: string }> = {
 
 /** Frase de gancho: la primera frase del guion (≤ 14 palabras; si es más larga, sus 12 primeras). */
 /** Inserta la escena de gráfico con datos reales: sustituye una ilustración genérica de subida/bajada o se añade tras la primera escena. */
+/** Escenas de datos reales (una por vídeo) y cómo se informa de ellas en el resultado del render. */
+const DATA_SCENES = ["chart", "score", "indic", "quake", "local"] as const;
+const DATA_SCENE_RESULT = { chart: "line", score: "score", indic: "indic", quake: "quake", local: "local" } as const;
+
 export function withChart(specs: SceneBase[], market: ChartSeries): SceneBase[] {
   return withScene(specs, { layout: "chart", icons: [], chart: market });
 }
@@ -2370,6 +2658,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });
   else if (i.quake) specs = withScene(specs, { layout: "quake", icons: [], quake: i.quake });
+  else if (i.local) specs = withScene(specs, { layout: "local", icons: [], local: i.local });
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
@@ -2694,6 +2983,22 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     sfx.push({ t: t0, k: "pop" });
   }
 
+  // marca de propiedad: el logotipo en pequeño, abajo a la derecha y por encima del pie
+  if (i.watermark) {
+    const wmW = R(width * 0.17);
+    const wmH = R((wmW * i.watermark.height) / i.watermark.width);
+    const wm: N = {
+      k: "img",
+      x: width - P.pad - wmW,
+      y: height - P.footerBottom - wmH - R(P.footer * 2.2),
+      w: wmW,
+      h: wmH,
+      st: { path: i.watermark.path, op: 0.85 }
+    };
+    anim(wm, { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 0.4);
+    K.push(wm);
+  }
+
   // pie
   const credits = [...new Set(imgs.map((x) => x.credit).filter(Boolean))].slice(0, 3).join(" / ");
   const footer = [
@@ -2722,6 +3027,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       }
     });
 
+  const dataScene = DATA_SCENES.find((l) => planned.some((x) => x.layout === l));
   const plan: NativePlan = {
     version: 1,
     width,
@@ -2740,17 +3046,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       height,
       captions: chunks.length,
       images: imgs.length,
-      chart:
-        chartMode ??
-        (planned.some((x) => x.layout === "chart")
-          ? "line"
-          : planned.some((x) => x.layout === "score")
-            ? "score"
-            : planned.some((x) => x.layout === "indic")
-              ? "indic"
-              : planned.some((x) => x.layout === "quake")
-                ? "quake"
-                : null),
+      chart: chartMode ?? (dataScene ? DATA_SCENE_RESULT[dataScene] : null),
       breaking,
       cuesUsed: timeline.usesCues,
       scenes: planned.length,

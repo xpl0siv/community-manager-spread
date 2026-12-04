@@ -136,4 +136,83 @@ describe("escenas de datos reales del worker", () => {
     expect(r.score?.homeBadgePath).toBeUndefined(); // el mismo fetch simulado no sirve imágenes
     expect(r.notes.some((n) => /Sin escudo de Barcelona/.test(n))).toBe(true);
   });
+
+  it("local: la ciudad de la noticia da calidad del aire real; los grados que contradicen al tiempo piden revisión", async () => {
+    const forecast = {
+      current: { time: "2026-12-04T21:00", temperature_2m: 17, weather_code: 2, wind_speed_10m: 10 },
+      daily: {
+        time: ["2026-12-04"],
+        temperature_2m_max: [19],
+        temperature_2m_min: [11],
+        precipitation_sum: [0],
+        weather_code: [2]
+      }
+    };
+    const fetch = (async (url: string) =>
+      url.includes("geocoding")
+        ? json({
+            results: [
+              { name: "Valencia", latitude: 39.47, longitude: -0.38, admin1: "Comunidad Valenciana", country: "España" }
+            ]
+          })
+        : url.includes("air-quality")
+          ? json({ current: { time: "2026-12-04T20:00", european_aqi: 50, pm2_5: 11, pm10: 16.2 } })
+          : json(forecast)) as unknown as typeof globalThis.fetch;
+    const air = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-local",
+        category: "local",
+        place: "Valencia",
+        title: "Mala calidad del aire en Valencia"
+      })
+    );
+    expect(air.local?.kind).toBe("air");
+    expect(air.notes[0]).toMatch(/Calidad del aire de Valencia según Open-Meteo: índice 50 \(moderada\)/);
+    const hot = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-local2",
+        category: "local",
+        place: "Valencia",
+        title: "Ola de calor en Valencia con 40 grados"
+      })
+    );
+    expect(hot.local).toBeUndefined();
+    expect(hot.reasons[0]).toMatch(/el texto dice 40 grados pero Open-Meteo indica 17 °C ahora en Valencia/);
+    const off = await resolveDataScenes(
+      base({
+        fetch,
+        config: config({ LOCAL_DATA: "false" }),
+        category: "local",
+        place: "Valencia",
+        title: "Mala calidad del aire en Valencia"
+      })
+    );
+    expect(off.local).toBeUndefined();
+  });
+
+  it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
+    const days = Array.from({ length: 30 }, (_, k) => ({
+      downloads: 40_000_000 + k * 10_000,
+      day: new Date(Date.UTC(2026, 10, 4 + k)).toISOString().slice(0, 10)
+    }));
+    let calls = 0;
+    const fetch = (async (url: string) => {
+      calls++;
+      return url.includes("api.npmjs.org") ? json({ downloads: days }) : json({ version: "19.3.1" });
+    }) as unknown as typeof globalThis.fetch;
+    const t = await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-tech", category: "technology", title: "React lanza una nueva versión" })
+    );
+    expect(t.market?.ticker).toBe("REACT");
+    expect(t.notes[0]).toMatch(
+      /Gráfico de React en npm \(datos de npm\): .* % en el periodo \(última versión 19\.3\.1\)/
+    );
+    const before = calls;
+    await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-tech2", category: "culture", title: "React lanza una nueva versión" })
+    );
+    expect(calls).toBe(before);
+  });
 });

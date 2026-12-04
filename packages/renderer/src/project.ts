@@ -8,6 +8,7 @@ import {
   buildScenes,
   type ChartSeries,
   type IndicatorScene,
+  type LocalScene,
   type QuakeScene,
   type ScoreData,
   type Layout,
@@ -151,6 +152,10 @@ export interface BuildProjectInput {
   indicator?: IndicatorScene;
   /** Terremoto real (USGS) inferido de la noticia: añade una escena con mapa. Solo motor nativo. */
   quake?: QuakeScene;
+  /** Tiempo o calidad del aire real de la ciudad de la noticia: añade una tarjeta. Solo motor nativo. */
+  local?: LocalScene;
+  /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
+  watermark?: { path: string; width: number; height: number };
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
@@ -172,7 +177,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;

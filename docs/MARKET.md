@@ -102,3 +102,24 @@ El título de la portada se ajusta para que **ninguna palabra se corte**: la let
 - **Deportes:** el escudo del club es lo más importante de la escena. Se toma del partido o de la búsqueda de equipos, se descarga con las protecciones SSRF y **se guarda en disco**
   (`DATA_ROOT/badges`): una vez descargado sale siempre, aunque luego falle la red. Si un escudo no se puede descargar, el club se dibuja con **su color** y sus iniciales,
   y la revisión recibe una nota («Sin escudo de X: no se pudo descargar»).
+
+## Tarjeta local: tiempo y calidad del aire (Open-Meteo)
+
+En noticias de la categoría **local** que hablen del **tiempo** (calor, frío, lluvia, tormenta, viento, nieve, DANA…) o de la **calidad del aire** (contaminación, partículas…) y que tengan una
+**ciudad** (el lugar que la IA extrae del texto), el vídeo incluye una tarjeta con datos reales de **Open-Meteo** (sin clave, uso no comercial):
+
+- **Tiempo:** icono y descripción del tiempo actual, temperatura que cuenta, viento y tres tarjetas de día (hoy y los dos siguientes) con máxima, mínima e icono; lluvia prevista.
+- **Aire:** índice europeo (EAQI) que cuenta, tramo con su color (buena → extremadamente mala), escala de seis tramos con marcador y PM2,5 / PM10.
+- **Contraste:** si el texto dice «40 grados» y ninguna temperatura real (actual o máximas y mínimas de los próximos días) está a ±2,5 °, no se muestra la tarjeta y se pide revisión.
+- Ajuste: `LOCAL_DATA=true|false`. Límites: un solo lugar por vídeo; la ciudad se busca por nombre (el primer resultado de la geocodificación: «Valencia» → España); los datos son de modelos meteorológicos, no oficiales (AEMET).
+
+## Gráfico de tecnología: descargas de npm
+
+En noticias de **tecnología** sobre un paquete del catálogo (React, Vue, Angular, Svelte, Next.js, Nuxt, Express, TypeScript, Vite, Webpack, Tailwind, ESLint, Prettier, Jest, Vitest, Axios,
+Lodash, Electron, Playwright, Prisma, Zod, Astro) el vídeo usa la **escena de gráfico** con las **descargas diarias** del último mes (media de 7 días, para quitar el efecto del fin de semana),
+la cifra en millones o miles, la variación y la **última versión** del registro de npm. Datos de la API pública de npm, sin clave. Ajuste: `TECH_DATA=true|false`.
+
+## Marca de propiedad (logotipo en pequeño)
+
+El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`
+y se cambia por un **PNG propio con transparencia** con `WATERMARK_PATH=/ruta/mi-logo.png` (si el archivo no existe o no es un PNG válido, se usa el logotipo del proyecto).
