@@ -111,7 +111,7 @@ aprobar guiones y vídeos (con reproductor), ver publicaciones, reintentar o rec
 **Instalador (Windows):** `.\scripts\install.ps1 -DryRun` muestra lo que haría; `update.ps1` hace copia y actualiza;
 `uninstall.ps1` solo para contenedores salvo que pidas borrar datos (con confirmación). Aún no se han ejecutado en Windows.
 
-Integración con tu n8n existente: [docs/n8n.md](docs/n8n.md).
+Feeds RSS → vídeos automáticos con n8n (Docker propio o tu n8n existente): [docs/n8n.md](docs/n8n.md). Catálogo de feeds: [docs/FEEDS.md](docs/FEEDS.md).
 
 ## Problemas frecuentes
 

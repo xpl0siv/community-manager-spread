@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { fetchFeed, type FetchDeps, type NewsHit } from "./index.js";
@@ -16,17 +16,44 @@ export interface CatalogFeed {
   category: string; lang?: string; country?: string;
   /** false = tema poco adecuado para noticias (memes, belleza, moda…): se cataloga pero se oculta por defecto. */
   newsy: boolean;
+  /** Catálogo de origen cuando no es el incluido (p. ej. «atlas»). */
+  source?: string; tags?: string[];
 }
 export interface FeedQuery { kind?: "country" | "topic"; group?: string; category?: string; lang?: string; q?: string; includeNonNews?: boolean }
 
-let cache: { feeds: CatalogFeed[]; count: number; license: string; source: string; groupKinds: Record<string, "country" | "topic"> } | undefined;
-export function loadCatalog() {
-  if (!cache) {
-    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds.json");
-    cache = JSON.parse(readFileSync(file, "utf8"));
+type Catalog = { feeds: CatalogFeed[]; count: number; license: string; source: string; groupKinds: Record<string, "country" | "topic">; extras: { name: string; count: number; license: string; fetchedAt?: string }[] };
+let cache: Catalog | undefined;
+const normUrl = (u: string) => { try { const x = new URL(u); return `${x.host.toLowerCase().replace(/^www\./, "")}${x.pathname.replace(/\/$/, "")}${x.search}`; } catch { return u; } };
+
+/**
+ * Catálogo incluido (CC0) + catálogos EXTRA opcionales del usuario: todos los `*.json` de `CMS_CATALOG_DIR` (p. ej. el importado de Atlas Feed).
+ * Los extra no se redistribuyen con el proyecto; si una URL ya está en el catálogo base, se fusionan sus grupos y etiquetas.
+ */
+export function loadCatalog(): Catalog {
+  if (cache) return cache;
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds.json");
+  const base = JSON.parse(readFileSync(file, "utf8")) as Omit<Catalog, "extras">;
+  const out: Catalog = { ...base, extras: [] };
+  const dir = process.env.CMS_CATALOG_DIR;
+  if (dir && existsSync(dir)) {
+    const byUrl = new Map(out.feeds.map((f) => [normUrl(f.url), f]));
+    for (const name of readdirSync(dir).filter((n) => n.endsWith(".json")).sort()) {
+      try {
+        const x = JSON.parse(readFileSync(path.join(dir, name), "utf8")) as { feeds: CatalogFeed[]; license?: string; fetchedAt?: string; groupKinds?: Record<string, "country" | "topic"> };
+        for (const f of x.feeds) {
+          const prev = byUrl.get(normUrl(f.url));
+          if (prev) { for (const g of f.groups) if (!prev.groups.includes(g)) prev.groups.push(g); prev.tags = [...new Set([...(prev.tags ?? []), ...(f.tags ?? [])])]; continue; }
+          out.feeds.push(f); byUrl.set(normUrl(f.url), f);
+        }
+        Object.assign(out.groupKinds, x.groupKinds ?? {});
+        out.extras.push({ name: name.replace(/\.json$/, ""), count: x.feeds.length, license: x.license ?? "desconocida", fetchedAt: x.fetchedAt });
+      } catch { /* archivo extra dañado: se ignora */ }
+    }
   }
-  return cache!;
+  cache = out;
+  return out;
 }
+export function reloadCatalog(): Catalog { cache = undefined; return loadCatalog(); }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -36,7 +63,7 @@ export function listFeeds(q: FeedQuery = {}): CatalogFeed[] {
     (q.includeNonNews || f.newsy) && (!q.kind || f.kind === q.kind) &&
     (!q.group || f.groups.some((g) => fold(g) === fold(q.group!))) && (!q.category || f.category === q.category) &&
     (!q.lang || (f.lang ?? "en") === q.lang) &&
-    (!needle || fold(`${f.title} ${f.description ?? ""} ${f.groups.join(" ")} ${f.url}`).includes(needle)));
+    (!needle || fold(`${f.title} ${f.description ?? ""} ${f.groups.join(" ")} ${(f.tags ?? []).join(" ")} ${f.url}`).includes(needle)));
 }
 
 export interface FeedGroup { name: string; kind: "country" | "topic"; count: number; lang?: string }
@@ -52,6 +79,19 @@ export function feedGroups(includeNonNews = false): FeedGroup[] {
     }
   }
   return [...m.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Comprobación estática de que un feed no apunta a la red interna (SSRF desde n8n o desde nuestras descargas): solo http/https en puertos
+ * estándar, sin credenciales, sin IP literales, sin `localhost`, `*.local`, `*.internal` ni nombres de una sola etiqueta.
+ */
+export function isSafeFeedUrl(raw: string): boolean {
+  let u: URL; try { u = new URL(raw); } catch { return false; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return false;
+  if (u.port && u.port !== "80" && u.port !== "443") return false;
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!h.includes(".") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.startsWith("[") || h.includes(":")) return false;
+  return !/(^|\.)(localhost|local|internal|lan|home|corp|intranet|docker)$/.test(h) && !h.endsWith(".host.docker.internal") && h !== "host.docker.internal";
 }
 
 /** Muchos feeds del catálogo están en http: nuestras descargas exigen https, así que se prueba primero su versión https. */

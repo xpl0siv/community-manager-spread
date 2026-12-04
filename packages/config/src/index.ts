@@ -58,6 +58,8 @@ const Schema = z.object({
   VIRAL_PUNCH: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   VIRAL_SFX: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   VIRAL_CTA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** Límite de noticias aceptadas por hora en POST /v1/articles (protege a Ollama y a la cola de un RSS desbocado; 0 = sin límite). */
+  INGEST_MAX_PER_HOUR: z.coerce.number().int().min(0).default(120),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),

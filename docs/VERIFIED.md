@@ -466,6 +466,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el catálogo y sus consultas funcionan; **no se ha verificado cuántos feeds siguen vivos** ni cuántos traen texto completo (hay que ejecutar `feeds:check` en el equipo del usuario); la clasificación por categoría de los temas es nuestra (mapa en la herramienta) y el idioma de los feeds temáticos se asume inglés
 - status: NOT_RUN
 
+### V-077 Atlas Feed (cotejo e importación opcional)
+- requirement: revisar https://atlasfeed.saynete.com y cotejarlo con nuestro catálogo
+- commit: cambios de esta sesión
+- environment: sandbox con el host permitido por el usuario (`update_environment`: atlasfeed.saynete.com)
+- execution: lectura de la página, del cargador JS y de los XML (`atlas_des_flux_rss_ang_english_moteur_{1,2,3}.xml`); análisis con Python; tests del importador con XML de ejemplo
+- expected: —
+- observed: 8 892 feeds únicos (el tercer archivo viene vacío); campos nom/adr/sit/cat/cas/pay/con/reg/tag; solo 82 URL en común con nuestro catálogo (10 %), 3 372 con dominio compartido; ≈ 130 hispanos (21 España); **ninguna licencia declarada** → no se redistribuye: importador opcional a la carpeta de datos del usuario (3 peticiones, pausa de 2 s), sin entradas a red interna. Edición francesa (`atlasflux.saynete.com`) no leída (host no permitido). El importador NO se ha ejecutado contra el sitio real
+- status: NOT_RUN
+
+### V-078 Feeds → n8n (Docker) → Media Factory
+- requirement: todo el catálogo de RSS reflejado en un workflow de n8n en Docker que alimente el pipeline local (Ollama, cms-render)
+- commit: cambios de esta sesión
+- environment: sandbox con PostgreSQL 16 real; SIN Docker ni n8n
+- execution: `npx vitest run` (API: catálogo, suscripciones validadas y auditadas con URL https, ingesta con HTML→texto y límite por hora 429; `tests/n8n.test.ts`: estructura del workflow, nodos permitidos, sin secretos, y **ejecución del código real de «Normalizar y limitar» con entradas simuladas**; endurecimiento del compose; SSRF de URL de feeds)
+- expected: —
+- observed: la lógica propia está probada; **el JSON del workflow y el compose NO se han importado/levantado en un n8n real** (tipos/versiones de nodos de n8n 1.x pueden pedir ajustes; la imagen `latest` no está fijada; el arranque y `import:workflow` están sin probar); acceso del contenedor a la API en Windows (`API_HOST`, firewall) sin probar
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
