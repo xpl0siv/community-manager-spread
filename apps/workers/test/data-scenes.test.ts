@@ -104,4 +104,36 @@ describe("escenas de datos reales del worker", () => {
     );
     expect(calls).toBe(0);
   });
+
+  it("deportes: sin escudo descargable se avisa a quien revisa y se usa el color del club", async () => {
+    const event = {
+      dateEvent: new Date().toISOString().slice(0, 10),
+      strLeague: "Spanish La Liga",
+      strHomeTeam: "Barcelona",
+      strAwayTeam: "Atlético Madrid",
+      intHomeScore: "2",
+      intAwayScore: "1",
+      strStatus: "FT"
+    };
+    const fetch = (async (url: string) =>
+      url.includes("searchteams")
+        ? json({
+            teams: [
+              {
+                idTeam: "1",
+                strTeam: url.includes("Atl") ? "Atlético Madrid" : "Barcelona",
+                strSport: "Soccer",
+                strBadge: "https://r2.thesportsdb.com/b.png",
+                strColour1: "#a50044"
+              }
+            ]
+          })
+        : json({ results: [event] })) as unknown as typeof globalThis.fetch;
+    const r = await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-badges", category: "sports", title: "El Barça gana 2-1 al Atlético" })
+    );
+    expect(r.score?.homeColor).toBe("#a50044");
+    expect(r.score?.homeBadgePath).toBeUndefined(); // el mismo fetch simulado no sirve imágenes
+    expect(r.notes.some((n) => /Sin escudo de Barcelona/.test(n))).toBe(true);
+  });
 });

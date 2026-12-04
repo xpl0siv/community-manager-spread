@@ -38,3 +38,14 @@ Leyenda: ✅ respondió con datos reales · ⚠️ responde pero con límite o c
 - Los datos pueden ir con retraso y **no son asesoramiento** (financiero, médico ni de ningún tipo).
 - Las claves se guardan en `.env`/`docker.env`, nunca en el repositorio.
 - Descartada: **Stooq** (bloquea clientes automáticos con un reto de JavaScript).
+
+## Siguientes categorías (orden propuesto)
+
+| # | Categoría | Visual | Fuente (estado) | Por qué ahora |
+|---|---|---|---|---|
+| 1 | **local** | Tarjeta del tiempo o de la calidad del aire de la ciudad de la noticia (temperatura, índice, icono) | Open-Meteo: geocodificación y aire ✅; previsión ⚠️ (límite del sandbox, la API existe) | Tema de uso diario y datos fáciles de contrastar («récord de calor», «mala calidad del aire») |
+| 2 | **tecnología** | Línea de descargas (npm) o ranking de Hacker News con contador | npm ✅, Hacker News ✅; GitHub ❓ (bloqueado en el sandbox) | Datos limpios, sin clave y de cambio rápido |
+| 3 | **política** | Tarjeta de persona y cargo (nombre, cargo, partido, desde cuándo) | Wikidata ✅ / Wikipedia ✅ | Contrasta quién ocupa qué cargo, un error muy frecuente |
+| 4 | **cultura** | Ficha de artista o disco (año, tipo, país) | MusicBrainz ✅ (1 petición/s); portadas con licencia a revisar | Catálogo cerrado de artistas y álbumes |
+| 5 | **ciencia** | Distancia de un asteroide a la Tierra / imagen NASA con crédito | USGS ✅; NASA ⚠️ (clave propia gratuita) | Depende de que el usuario saque una clave |
+| 6 | **otras** | Tarjeta «dato contrastado» con la fuente | Wikipedia ✅ / Wikidata ✅ | Genérica: la última, cuando las demás estén |

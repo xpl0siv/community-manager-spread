@@ -7,7 +7,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { pickPalette, type Pal } from "./design.js";
-import { landLayers, type N, type NativePlan } from "./native.js";
+import { iconSvg, landLayers, type N, type NativePlan } from "./native.js";
 import { renderNative } from "./native-run.js";
 import { LABELS } from "./project.js";
 import type { ChartSeries, QuakeScene, ScoreData } from "./scenes.js";
@@ -56,11 +56,31 @@ const glow = (cx: number, cy: number, r: number, color: string, op = 1): N => ({
   }
 });
 
-/** Tamaño de letra para que el título ocupe como mucho `maxLines` líneas de ancho `width`. */
+/**
+ * Tamaño de letra más grande con el que el título cabe en `maxLines` líneas de ancho `width` SIN cortar ninguna palabra:
+ * simula el ajuste de líneas con un ancho medio por carácter conservador (≈ 0,72 em en mayúsculas negrita).
+ */
 export function titleFont(title: string, width: number, maxLines: number, maxFs: number, minFs: number): number {
-  const n = Math.max(1, title.length);
-  const byWidth = width / (Math.ceil(n / maxLines) * 0.7); // ≈ 0,7 em por carácter en mayúsculas negrita (con margen para el ajuste de líneas)
-  return Math.max(minFs, Math.min(maxFs, R(byWidth)));
+  const words = title.toUpperCase().split(/\s+/).filter(Boolean);
+  for (let fs = maxFs; fs > minFs; fs -= 2) {
+    const perLine = Math.floor(width / (fs * 0.72));
+    if (words.some((w) => w.length > perLine)) continue; // una palabra no cabe entera en una línea
+    let lines = 1;
+    let used = 0;
+    for (const w of words) {
+      const add = (used ? 1 : 0) + w.length;
+      if (used + add > perLine) {
+        lines++;
+        used = w.length;
+      } else {
+        used += add;
+      }
+    }
+    if (lines <= maxLines) return fs;
+  }
+  // ni siquiera con el mínimo cabe: se baja hasta que la palabra más larga entre entera (nunca se corta una palabra)
+  const longest = Math.max(1, ...words.map((w) => w.length));
+  return Math.max(24, Math.min(minFs, Math.floor(width / (longest * 0.72))));
 }
 
 function titleNode(
@@ -244,11 +264,67 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
       kids.push({ k: "svg", x: cx0, y: cy0, w: cw, h: ch, st: { svg } });
       const nf = (v: number, d: number) =>
         new Intl.NumberFormat(i.language ?? "es", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
-      const big = R(Math.min(W, H) * (tall ? 0.16 : 0.2)),
-        label = `${up ? "▲ +" : "▼ −"}${nf(Math.abs(m.changePct), 1)} %`;
+      const label = `${up ? "▲ +" : "▼ −"}${nf(Math.abs(m.changePct), 1)} %`;
+      const priceText = `${m.ticker}  ${nf(m.last, m.last >= 1000 ? 0 : 2)}`;
+      // marca de la moneda/activo (icono o glifo) en una placa arriba a la derecha
+      const mark = m.mark;
+      const hasMark = !!(mark?.icon || mark?.glyph);
+      const plate = hasMark ? R(Math.min(W, H) * (tall ? 0.2 : 0.26)) : 0;
+      const plateX = pad;
+      const textX = hasMark ? pad + plate + R(pad * 0.5) : pad; // la variación y el precio van a la derecha de la placa
+      const plateY = pad + badgeFs * 2.1;
+      if (hasMark) {
+        const glyph = mark?.glyph ?? "";
+        kids.push({
+          k: "group",
+          x: plateX,
+          y: plateY,
+          w: plate,
+          h: plate,
+          kids: [
+            {
+              k: "rect",
+              x: 0,
+              y: 0,
+              w: plate,
+              h: plate,
+              st: { fill: "rgba(255,255,255,.14)", radp: 50, bw: 3, bc: pal.a }
+            },
+            mark?.icon
+              ? {
+                  k: "svg",
+                  x: plate * 0.19,
+                  y: plate * 0.19,
+                  w: plate * 0.62,
+                  h: plate * 0.62,
+                  st: { svg: iconSvg(mark.icon), color: pal.a }
+                }
+              : {
+                  k: "text",
+                  x: plate / 2,
+                  y: plate / 2,
+                  w: 0,
+                  st: {
+                    text: glyph,
+                    fs: R(plate * (glyph.length > 2 ? 0.27 : 0.5)),
+                    fw: 900,
+                    lh: 1,
+                    color: pal.a,
+                    ha: "center",
+                    va: "middle"
+                  }
+                }
+          ]
+        });
+      }
+      // la variación se encoge hasta caber entera (sin pisar la placa ni, en horizontal, el precio de la derecha)
+      const baseBig = R(Math.min(W, H) * (tall ? 0.16 : 0.2));
+      const priceW = tall ? 0 : R(priceText.length * baseBig * 0.4 * 0.62) + pad;
+      const room = W - textX - pad - (tall ? 0 : priceW);
+      const big = Math.min(baseBig, R(room / (label.length * 0.68)));
       kids.push({
         k: "text",
-        x: pad,
+        x: textX,
         y: pad + badgeFs * 2.2,
         w: 0,
         st: {
@@ -262,16 +338,22 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
         }
       });
       const price = {
-        text: `${m.ticker}  ${nf(m.last, m.last >= 1000 ? 0 : 2)}`,
-        fs: R(big * 0.4),
+        text: priceText,
+        fs: R(baseBig * 0.4),
         fw: 800,
         lh: 1,
         color: "#ffffff"
       };
       kids.push(
         tall
-          ? { k: "text", x: pad, y: pad + badgeFs * 2.2 + big * 1.15, w: 0, st: { ...price, ha: "left" } }
-          : { k: "text", x: W - pad, y: pad + badgeFs * 2.2 + big * 0.18, w: 0, st: { ...price, ha: "right" } }
+          ? { k: "text", x: textX, y: pad + badgeFs * 2.2 + big * 1.15, w: 0, st: { ...price, ha: "left" } }
+          : {
+              k: "text",
+              x: W - pad,
+              y: pad + badgeFs * 2.2 + big * 0.18,
+              w: 0,
+              st: { ...price, ha: "right" }
+            }
       );
       const tw = cw,
         fs = titleFont(i.title, tw, 2, tall ? 120 : 84, 48);
@@ -310,7 +392,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
       const plate = R(Math.min(W, H) * (tall ? 0.3 : 0.3));
       const py = tall ? R(H * 0.3) : R(H * 0.4);
       const xs = { home: tall ? R(W * 0.26) : R(W * 0.14), away: tall ? R(W * 0.74) : R(W * 0.86) };
-      const team = (side: "home" | "away", name: string, badge: string | undefined) => {
+      const team = (side: "home" | "away", name: string, badge: string | undefined, color?: string) => {
         const win = winner === side;
         kids.push({
           k: "group",
@@ -326,7 +408,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
               w: plate,
               h: plate,
               st: {
-                fill: "rgba(255,255,255,.14)",
+                fill: !badge && color ? color : "rgba(255,255,255,.14)", // sin escudo: el color del club
                 radp: 50,
                 bw: win ? 6 : 2,
                 bc: win ? pal.good : "rgba(255,255,255,.35)"
@@ -369,8 +451,8 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
           }
         });
       };
-      team("home", m.home, m.homeBadgePath);
-      team("away", m.away, m.awayBadgePath);
+      team("home", m.home, m.homeBadgePath, m.homeColor);
+      team("away", m.away, m.awayBadgePath, m.awayColor);
       const big = R(Math.min(W, H) * (tall ? 0.3 : 0.4));
       kids.push({
         k: "text",

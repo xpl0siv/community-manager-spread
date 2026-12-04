@@ -265,6 +265,21 @@ export function registerAdminVideos(
       a?.overlay && existsSync(path.join(upDir(req.params.id), a.overlay.file))
         ? { ...a.overlay, preview: upUrl(req.params.id, a.overlay.file) }
         : null;
+    // miniatura elegida (portada): sirve de «poster» del vídeo en la revisión y el editor
+    let thumbnail: { url: string; format: string; variant: string } | null = null;
+    if (existsSync(path.join(root, "renders", `${row.id}-thumb.jpg`))) {
+      let meta: { variant?: string; format?: string } = {};
+      try {
+        meta = JSON.parse(await readFile(path.join(root, "renders", `${row.id}-thumb.json`), "utf8"));
+      } catch {
+        /* sin metadatos: se asume horizontal */
+      }
+      thumbnail = {
+        url: signed(`${row.id}-thumb.jpg`, `${row.id}-thumb`),
+        format: meta.format === "tall" ? "tall" : "wide",
+        variant: meta.variant ?? ""
+      };
+    }
     const uploads = (await uploadsOf(req.params.id)).map((file) => ({ file, preview: upUrl(req.params.id, file) }));
     const jobs = row.hasVideo
       ? (
@@ -320,6 +335,7 @@ export function registerAdminVideos(
       overlay,
       uploads,
       visualsPinnable: visuals.slice(0, 3).length,
+      thumbnail,
       video: row.hasVideo
         ? {
             url: signed(`${row.id}.mp4`, row.id),
@@ -584,7 +600,7 @@ export function registerAdminVideos(
           apiKey: config.SPORTSDB_API_KEY,
           cacheDir: path.join(root, "sports")
         }).catch(() => undefined);
-        score = match ? await withBadges(match, path.join(root, "temporary", `${id}-badges`)) : undefined;
+        score = match ? await withBadges(match, path.join(root, "badges")) : undefined;
       }
       let quake;
       if (!market && !score && config.QUAKES_DATA && (category === "world" || category === "science")) {

@@ -83,8 +83,15 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         );
         warn(`contraste: el texto dice ${said.said} pero ${match.source} indica ${real}; no se muestra marcador`);
       } else {
-        out.score = await withBadges(match, i.imageDir, { fetch: i.fetch, log: warn });
+        out.score = await withBadges(match, cache("badges"), { fetch: i.fetch, log: warn });
         out.notes.push(`Marcador de ${match.source}: ${real} (${match.date}).`);
+        // el escudo es lo más importante de la escena: si no se pudo descargar, se avisa a quien revisa
+        for (const [team, path] of [
+          [match.home, out.score.homeBadgePath],
+          [match.away, out.score.awayBadgePath]
+        ] as const) {
+          if (!path) out.notes.push(`Sin escudo de ${team}: no se pudo descargar; se dibuja con su color e iniciales.`);
+        }
         return out;
       }
     }

@@ -2583,3 +2583,80 @@ login,
 .fm-t .meter {
   width: 44px;
 }
+
+/* Reproductor con portada («poster») y botón de play encima, a modo de previsualización */
+.vplay {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+.vplay video,
+.vplay img {
+  display: block;
+  object-fit: contain; /* la portada se ve ENTERA: el texto nunca se corta */
+  background: #000;
+}
+.vplay img {
+  width: 100%;
+  height: auto;
+}
+.vplay-btn {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 52px;
+  height: 52px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.4); /* translúcido: el texto de la portada se sigue leyendo debajo */
+  border: 2px solid #fff;
+  box-shadow: 3px 3px 0 var(--mag);
+  pointer-events: auto;
+}
+.vplay-static .vplay-btn {
+  pointer-events: none;
+}
+.vplay-btn[hidden] {
+  display: none;
+}
+.vplay-btn:hover:not(:disabled) {
+  transform: none;
+  border-color: var(--a);
+  box-shadow: 4px 4px 0 var(--a);
+}
+.vplay-tri {
+  width: 0;
+  height: 0;
+  margin-left: 4px;
+  border-style: solid;
+  border-width: 11px 0 11px 18px;
+  border-color: transparent transparent transparent #fff;
+}
+.vplay-dur {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  font: 700 12px/1.2 var(--mono);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.8);
+}
+.cv-preview {
+  margin: 10px 0;
+}
+.cv-preview.wide .vplay {
+  width: 100%;
+  max-width: 480px;
+}
+.cv-preview.tall .vplay {
+  width: auto;
+  max-width: 220px;
+}
+.rv-media .vplay {
+  flex: none;
+}
+.rv-media .vplay video {
+  max-width: none;
+}

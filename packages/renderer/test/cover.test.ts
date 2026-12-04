@@ -36,9 +36,21 @@ describe("portadas (planes)", () => {
     expect(COVER_SIZE).toEqual({ wide: { w: 1280, h: 720 }, tall: { w: 1080, h: 1920 } });
   });
 
-  it("el título se ajusta: más largo, letra más pequeña, con mínimo", () => {
+  it("el título se ajusta: más largo, letra más pequeña; nunca se corta una palabra", () => {
     expect(titleFont("Corto", 1000, 3, 150, 60)).toBe(150);
-    expect(titleFont("x".repeat(200), 1000, 3, 150, 60)).toBe(60);
+    const long = titleFont(
+      "Un titular bastante largo para comprobar el ajuste de líneas en la portada",
+      1000,
+      3,
+      150,
+      60
+    );
+    expect(long).toBeLessThan(150);
+    // una palabra de 19 letras en 589 px: el tamaño baja por debajo del mínimo para que quepa entera
+    const fs = titleFont("EXTRAORDINARIAMENTE largo", 589, 4, 120, 56);
+    expect(fs).toBeLessThan(56);
+    expect(19 * fs * 0.72).toBeLessThanOrEqual(589);
+    expect(titleFont("x".repeat(200), 1000, 3, 150, 60)).toBe(24);
   });
 
   it("marcador: goles, nombres, iniciales sin escudo, ganador resaltado y título superpuesto", () => {
@@ -99,5 +111,50 @@ describe("mapa que cruza la línea de fecha", () => {
     expect(landLayers("M1,1Z", 340, 50, style)).toContain("translate(360 0)");
     expect(landLayers("M1,1Z", -10, 50, style)).toContain("translate(-360 0)");
     expect(landLayers("M1,1Z", -10, 400, style).match(/<path/g)).toHaveLength(3);
+  });
+});
+
+describe("la moneda y el escudo siempre se ven", () => {
+  const market = {
+    ticker: "BTC",
+    name: "Bitcoin",
+    currency: "USDT",
+    source: "Binance",
+    mark: { icon: "currency-btc" },
+    points: [5, 6, 4, 7, 9, 8, 12, 10, 14],
+    dates: Array.from({ length: 9 }, (_, k) => `2026-11-${20 + k}`),
+    first: 5,
+    last: 14,
+    changePct: 180,
+    high: 14,
+    low: 4,
+    asOf: "2026-11-28"
+  };
+  it("portada de bolsa: placa con el icono de la moneda; con glifo, el texto del glifo", () => {
+    const withIcon = buildCoverPlan({ variant: "market", format: "wide", title: "Bitcoin sube", market });
+    expect(flat(withIcon.root).some((n) => n.k === "svg" && String(n.st?.svg).includes("<svg") && n.st?.color)).toBe(
+      true
+    );
+    const withGlyph = buildCoverPlan({
+      variant: "market",
+      format: "tall",
+      title: "Ether sube",
+      market: { ...market, ticker: "ETH", mark: { glyph: "ETH" } }
+    });
+    expect(texts(withGlyph)).toContain("ETH");
+  });
+  it("marcador sin escudo: el fondo del club usa su color y las iniciales", () => {
+    const plan = buildCoverPlan({
+      variant: "score",
+      format: "wide",
+      title: "x y z",
+      category: "sports",
+      score: { ...score, homeColor: "#a50044", awayColor: "#cb3524" }
+    });
+    const fills = flat(plan.root)
+      .filter((n) => n.k === "rect" && n.st?.radp === 50)
+      .map((n) => n.st?.fill);
+    expect(fills).toEqual(expect.arrayContaining(["#a50044", "#cb3524"]));
+    expect(texts(plan)).toEqual(expect.arrayContaining(["BAR", "ATL"]));
   });
 });

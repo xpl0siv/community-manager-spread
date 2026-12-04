@@ -828,6 +828,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: ancho 1180 px en Revisión, Noticias, Cuentas y Feeds; cabecera a 0 px (el hueco venía de una regla `.top` del Panorama que colisionaba con la cabecera); botones de las seis tarjetas a 12 px de la base; la tabla de Feeds cabe en 1280 y 1440 px; a11y 0 incidencias y 19/19 flujos. NO probado en móvil físico ni con listas de feeds mucho más largas de lo habitual
 - status: PASS
 
+### V-117 Portada como previsualización, texto sin cortar, escudo y moneda
+- requirement: portada elegida visible sobre el vídeo con el play; texto de la portada sin cortarse; escudo siempre en deportes y moneda en economía
+- commit: cambios de esta sesión
+- environment: sandbox, Chromium (Playwright) y `cms-render`
+- execution: flujo en el panel (generar, elegir, ver el poster en el editor y en la revisión); portadas de peor caso (80 caracteres con palabra de 19 letras) en seis estilos y dos formatos; render de la escena y portadas de bolsa con icono y glifo; portada de marcador sin escudo; tests de mercado, deportes, worker y renderer
+- expected: poster con botón de play sobre el vídeo; ninguna palabra cortada; placa de la moneda; escudo o color del club
+- observed: el reproductor muestra la portada entera con el play translúcido y la tarjeta de portadas una previsualización con la duración; el ajuste de título ya no corta palabras (baja la letra hasta 24 px si hace falta); el gráfico y la portada de bolsa llevan la placa de la moneda (₿, €, monedas, barril o ticker); el escudo se cachea en disco y, si falla, el club se dibuja con su color e iniciales y la revisión recibe una nota. NO probado: la descarga real de escudos por la propia aplicación (DNS del sandbox), ni posters con portadas verticales en un reproductor horizontal
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

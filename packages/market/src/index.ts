@@ -1,7 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { INSTRUMENTS, type Instrument } from "./catalog.js";
-export { INSTRUMENTS, type Instrument } from "./catalog.js";
+import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
+export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
 export interface MarketChart {
@@ -11,6 +11,8 @@ export interface MarketChart {
   kind: Instrument["kind"];
   currency: string;
   proxy?: string;
+  /** Marca (icono o glifo) que se dibuja junto al ticker. */
+  mark: Mark;
   source: string;
   points: number[];
   dates: string[];
@@ -123,6 +125,7 @@ export function summarize(i: Instrument, raw: Raw, source: string, rangeDays: nu
     kind: i.kind,
     currency: i.currency,
     proxy: i.proxy,
+    mark: i.mark,
     source,
     points: downsample(closes).map((c) => +c.toFixed(4)),
     dates: downsample(dates),

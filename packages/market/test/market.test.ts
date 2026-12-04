@@ -122,3 +122,19 @@ describe("series reales (proveedores simulados)", () => {
     expect(await resolveMarketChart("Sin instrumento conocido", "")).toBeUndefined();
   });
 });
+
+describe("marca de la moneda o activo", () => {
+  it("cada instrumento lleva icono o glifo, y la serie la conserva", async () => {
+    for (const i of INSTRUMENTS) expect(Boolean(i.mark.icon || i.mark.glyph), i.id).toBe(true);
+    const btc = await fetchChart(
+      INSTRUMENTS.find((i) => i.id === "BTC")!,
+      30,
+      {
+        fetch: (async () => json(kline(31))) as unknown as typeof fetch
+      }
+    );
+    expect(btc.mark).toEqual({ icon: "currency-btc" });
+    expect(INSTRUMENTS.find((i) => i.id === "ETH")!.mark).toEqual({ glyph: "ETH" });
+    expect(INSTRUMENTS.find((i) => i.id === "EURUSD")!.mark.icon).toBe("currency-eur");
+  });
+});

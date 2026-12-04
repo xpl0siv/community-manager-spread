@@ -33,6 +33,8 @@ export interface ChartSeries {
   name: string;
   currency: string;
   proxy?: string;
+  /** Marca junto al ticker: icono del catálogo de iconos o glifo corto. */
+  mark?: { icon?: string; glyph?: string };
   source: string;
   points: number[];
   dates: string[];
@@ -55,6 +57,9 @@ export interface ScoreData {
   source: string;
   homeBadgePath?: string;
   awayBadgePath?: string;
+  /** Color de cada club: fondo del escudo cuando no hay imagen. */
+  homeColor?: string;
+  awayColor?: string;
 }
 /** Comparación REAL de un indicador económico/social (de @cms/indicators). Solo la dibuja el motor nativo. */
 export interface IndicatorScene {

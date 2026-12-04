@@ -130,7 +130,8 @@ const circ = (cx: number, cy: number, r: number, color: string, op = 1): N => ({
   }
 });
 
-function iconSvg(key: string): string {
+/** SVG del icono del catálogo `key` (para las portadas y otros emisores). */
+export function iconSvg(key: string): string {
   const a = iconAsset(key);
   return a.style === "pro"
     ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.viewBox}">${a.body}</svg>`
@@ -606,9 +607,37 @@ export function scenesToNodes(
             new Date(`${iso}T00:00:00Z`)
           );
         const px = W * 0.06;
+        // marca de la moneda/activo (icono o glifo) en una placa junto al ticker; el texto se desplaza a su derecha
+        const coin = c.fs(0.18);
+        const mark = m.mark;
+        const hasMark = !!(mark?.icon || mark?.glyph);
+        const tx = hasMark ? px + coin + W * 0.03 : px;
+        if (hasMark) {
+          const glyph = mark?.glyph ?? "";
+          const inner = mark?.icon
+            ? c.plateIcon(mark.icon)
+            : (size: number): N[] => [
+                {
+                  k: "text",
+                  x: size / 2,
+                  y: size / 2,
+                  w: 0,
+                  st: {
+                    text: glyph,
+                    fs: R(size * (glyph.length > 2 ? 0.27 : 0.5)),
+                    fw: 900,
+                    lh: 1,
+                    color: pal.a,
+                    ha: "center",
+                    va: "middle"
+                  }
+                }
+              ];
+          c.plate(px + coin / 2, H * 0.04 + coin / 2, coin, inner, "", 0.05);
+        }
         const tk = c.add({
           k: "text",
-          x: px,
+          x: tx,
           y: H * 0.04,
           w: 0,
           st: {
@@ -624,7 +653,7 @@ export function scenesToNodes(
         c.from(tk, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.05);
         const nm = c.add({
           k: "text",
-          x: px,
+          x: tx,
           y: H * 0.04 + c.fs(0.115),
           w: 0,
           st: {
@@ -661,14 +690,17 @@ export function scenesToNodes(
         anim(num, { val: m.first }, { val: m.last, duration: c.du(1.6), ease: "power2.out" }, c.at(0.4));
         c.add(num);
         // variación del periodo (chip)
-        const chipFs = c.fs(0.062),
+        const chipFs = c.fs(0.052),
           label = `${up ? "▲" : "▼"} ${up ? "+" : "−"}${nf(Math.abs(m.changePct), 2)} %`;
         const chipW = R(label.length * chipFs * 0.66 + chipFs * 1.2),
           chipH = R(chipFs * 1.7);
+        // si el ticker es largo y la variación se montaría sobre él, baja a la fila del precio (a la derecha)
+        const tickerEnd = tx + m.ticker.length * c.fs(0.1) * 0.72;
+        const chipY = tickerEnd + W * 0.03 > W * 0.94 - chipW ? H * 0.04 + c.fs(0.2) + big * 0.1 : H * 0.07;
         const chip = c.add({
           k: "group",
           x: W * 0.94 - chipW,
-          y: H * 0.07,
+          y: chipY,
           w: chipW,
           h: chipH,
           kids: [
@@ -821,7 +853,14 @@ export function scenesToNodes(
         const plate = S * (wide ? 0.32 : 0.27),
           py = H * 0.27,
           dx = W * 0.24;
-        const team = (side: "home" | "away", cxT: number, name: string, badge: string | undefined, delay: number) => {
+        const team = (
+          side: "home" | "away",
+          cxT: number,
+          name: string,
+          badge: string | undefined,
+          delay: number,
+          color?: string
+        ) => {
           const win = winner === side,
             col = win ? pal.good : "#ffffff";
           const g = c.add({
@@ -838,7 +877,7 @@ export function scenesToNodes(
                 w: plate,
                 h: plate,
                 st: {
-                  fill: "rgba(255,255,255,.13)",
+                  fill: !badge && color ? color : "rgba(255,255,255,.13)", // sin escudo: el color del club
                   radp: 50,
                   bw: win ? 5 : 2,
                   bc: win ? pal.good : "rgba(255,255,255,.3)",
@@ -889,8 +928,8 @@ export function scenesToNodes(
           });
           c.from(nm, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, delay + 0.35);
         };
-        team("home", cx - dx, m.home, m.homeBadgePath, 0.2);
-        team("away", cx + dx, m.away, m.awayBadgePath, 0.35);
+        team("home", cx - dx, m.home, m.homeBadgePath, 0.2, m.homeColor);
+        team("away", cx + dx, m.away, m.awayBadgePath, 0.35, m.awayColor);
         // marcador: los goles cuentan de 0 al resultado; «–» central
         const big = c.fs(wide ? 0.24 : 0.19),
           sy = H * 0.575;

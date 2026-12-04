@@ -3,6 +3,11 @@
  * solo se reconoce lo que figura aquí (por alias literal en la noticia) y la serie se descarga de un proveedor.
  * `proxy`: el instrumento es un ETF que sigue al índice/materia prima (se rotula como tal en el vídeo para no engañar).
  */
+/** Marca junto al ticker: icono del catálogo de @cms/icons o glifo / ticker corto. */
+export interface Mark {
+  icon?: string;
+  glyph?: string;
+}
 export type Provider = "twelvedata" | "binance";
 export interface Instrument {
   id: string;
@@ -15,6 +20,8 @@ export interface Instrument {
   /** Alias en minúsculas y sin tildes; se busca como palabra completa. */
   aliases: string[];
   proxy?: string;
+  /** Marca que se dibuja junto al ticker: un icono del catálogo de @cms/icons o un glifo/ticker corto (no son logotipos de empresas). */
+  mark: Mark;
 }
 
 const stock = (ticker: string, name: string, aliases: string[]): Instrument => ({
@@ -25,9 +32,10 @@ const stock = (ticker: string, name: string, aliases: string[]): Instrument => (
   provider: "twelvedata",
   symbol: ticker,
   currency: "USD",
-  aliases
+  aliases,
+  mark: { icon: "currency-dollar" }
 });
-const coin = (ticker: string, name: string, pair: string, aliases: string[]): Instrument => ({
+const coin = (ticker: string, name: string, pair: string, aliases: string[], mark: Mark): Instrument => ({
   id: ticker,
   ticker,
   name,
@@ -35,7 +43,8 @@ const coin = (ticker: string, name: string, pair: string, aliases: string[]): In
   provider: "binance",
   symbol: pair,
   currency: "USDT",
-  aliases
+  aliases,
+  mark
 });
 
 export const INSTRUMENTS: Instrument[] = [
@@ -52,13 +61,13 @@ export const INSTRUMENTS: Instrument[] = [
   stock("PLTR", "Palantir", ["palantir"]),
   stock("COIN", "Coinbase", ["coinbase"]),
   stock("ORCL", "Oracle", ["oracle"]),
-  coin("BTC", "Bitcoin", "BTCUSDT", ["bitcoin", "btc"]),
-  coin("ETH", "Ethereum", "ETHUSDT", ["ethereum", "ether", "eth"]),
-  coin("SOL", "Solana", "SOLUSDT", ["solana"]),
-  coin("XRP", "XRP", "XRPUSDT", ["xrp", "ripple"]),
-  coin("BNB", "BNB", "BNBUSDT", ["bnb"]),
-  coin("DOGE", "Dogecoin", "DOGEUSDT", ["dogecoin"]),
-  coin("ADA", "Cardano", "ADAUSDT", ["cardano"]),
+  coin("BTC", "Bitcoin", "BTCUSDT", ["bitcoin", "btc"], { icon: "currency-btc" }),
+  coin("ETH", "Ethereum", "ETHUSDT", ["ethereum", "ether", "eth"], { glyph: "ETH" }),
+  coin("SOL", "Solana", "SOLUSDT", ["solana"], { glyph: "SOL" }),
+  coin("XRP", "XRP", "XRPUSDT", ["xrp", "ripple"], { glyph: "XRP" }),
+  coin("BNB", "BNB", "BNBUSDT", ["bnb"], { glyph: "BNB" }),
+  coin("DOGE", "Dogecoin", "DOGEUSDT", ["dogecoin"], { glyph: "DOGE" }),
+  coin("ADA", "Cardano", "ADAUSDT", ["cardano"], { glyph: "ADA" }),
   {
     id: "SPY",
     ticker: "SPY",
@@ -68,7 +77,8 @@ export const INSTRUMENTS: Instrument[] = [
     symbol: "SPY",
     currency: "USD",
     aliases: ["s&p 500", "s&p500", "sp500", "standard & poor's"],
-    proxy: "ETF SPY"
+    proxy: "ETF SPY",
+    mark: { icon: "chart-line" }
   },
   {
     id: "QQQ",
@@ -79,7 +89,8 @@ export const INSTRUMENTS: Instrument[] = [
     symbol: "QQQ",
     currency: "USD",
     aliases: ["nasdaq 100", "nasdaq"],
-    proxy: "ETF QQQ"
+    proxy: "ETF QQQ",
+    mark: { icon: "chart-line" }
   },
   {
     id: "GLD",
@@ -90,7 +101,8 @@ export const INSTRUMENTS: Instrument[] = [
     symbol: "GLD",
     currency: "USD",
     aliases: ["oro", "gold"],
-    proxy: "ETF GLD"
+    proxy: "ETF GLD",
+    mark: { icon: "coins" }
   },
   {
     id: "USO",
@@ -101,7 +113,8 @@ export const INSTRUMENTS: Instrument[] = [
     symbol: "USO",
     currency: "USD",
     aliases: ["petroleo", "brent", "crudo", "oil", "wti"],
-    proxy: "ETF USO"
+    proxy: "ETF USO",
+    mark: { icon: "oil" }
   },
   {
     id: "EURUSD",
@@ -111,6 +124,7 @@ export const INSTRUMENTS: Instrument[] = [
     provider: "twelvedata",
     symbol: "EUR/USD",
     currency: "USD",
-    aliases: ["eur/usd", "euro dolar", "euro-dolar", "eurusd"]
+    aliases: ["eur/usd", "euro dolar", "euro-dolar", "eurusd"],
+    mark: { icon: "currency-eur" }
   }
 ];
