@@ -210,10 +210,20 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     let feeds: CatalogFeed[] = listFeeds({ group: q, onlyUsable: true });
     if (!feeds.length) feeds = listFeeds({ q, onlyUsable: true });
     if (!feeds.length) { note(["", E("Sin feeds para esa búsqueda.")]); return; }
-    // mejores primero: nota de la validación real (A texto completo · B activo · C flojo · X falla · ? sin validar)
+    // mejores primero: suscritos, y luego por nota de la validación real (A texto completo · B activo · C flojo · X falla · ? sin validar)
     const hl = feedHealth().grades, order: Record<string, number> = { A: 0, B: 1, "?": 2, C: 3, X: 4 };
-    feeds = [...feeds].sort((a, b) => order[hl.get(a.id) ?? "?"]! - order[hl.get(b.id) ?? "?"]!);
-    const i = await pick({ title: "S · SOURCE — feeds (nota: A texto completo · B activo · C flojo · X falla)", label: "Número del feed:", cols: [{ title: "Nota", width: 4, align: "center" }, { title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }], rows: feeds.map((f) => [hl.get(f.id) ?? "?", f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? ""]) });
+    const subs = await subscribedIds();
+    feeds = [...feeds].sort((a, b) => Number(subs.has(b.id)) - Number(subs.has(a.id)) || order[hl.get(a.id) ?? "?"]! - order[hl.get(b.id) ?? "?"]!);
+    return pickFeedAndRun(feeds, "S · SOURCE — feeds (★ = suscrito · nota: A texto completo · B activo)", subs);
+  };
+
+  /** Ids de los feeds suscritos para n8n (vacío si la API no responde). */
+  const subscribedIds = async (): Promise<Set<string>> => { try { return new Set(((await api("/v1/feeds/subscriptions")).items as { id: string }[]).map((x) => x.id)); } catch { return new Set(); } };
+
+  /** Tabla de feeds → elegir uno → tabla de titulares → confirmar y crear el vídeo. */
+  const pickFeedAndRun = async (feeds: CatalogFeed[], title: string, subs: Set<string>) => {
+    const hl = feedHealth().grades;
+    const i = await pick({ title, label: "Número del feed:", cols: [{ title: "★", width: 1, align: "center" }, { title: "Nota", width: 4, align: "center" }, { title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }], rows: feeds.map((f) => [subs.has(f.id) ? "★" : "", hl.get(f.id) ?? "?", f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? ""]) });
     if (i === undefined) return;
     ui.busy("Leyendo el feed…");
     let hits: NewsHit[] = [];
@@ -221,6 +231,16 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     if (!hits.length) { note(["", E("El feed no tiene entradas (puede haber cambiado: prueba otro).")]); return; }
     const h = await pickHit(hits); if (!h) return;
     return confirmAndRun(await readHit(h));
+  };
+
+  /** Los feeds que sondea n8n (los que suscribiste con feeds:subscribe). */
+  const mySubscriptions = async () => {
+    setStage(0);
+    const subs = await subscribedIds();
+    const byId = new Map(listFeeds({ includeNonNews: true }).map((f) => [f.id, f]));
+    const feeds = [...subs].flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []));
+    if (!feeds.length) { note(["", E("Aún no hay feeds suscritos."), E(dim("Suscribe los buenos con:  npm run cms -- feeds:subscribe --grade B --group Spain --limit 20"))]); return; }
+    return pickFeedAndRun(feeds, `S · SOURCE — mis feeds suscritos (n8n los lee cada 15 min)`, subs);
   };
 
   /** Noticia real: un tema, la URL de una noticia o de un feed, un .txt, o «f» para el catálogo. */
@@ -267,7 +287,8 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     ui.panel([
       "", E(`${b("¿Qué quieres repartir hoy?")}   ${mode()}`), "",
       E(`${paint.cyan(st, "[n]")} Noticia real       tema, URL, feed RSS o archivo .txt`),
-      E(`${paint.cyan(st, "[f]")} Catálogo de feeds    ≈ 830 medios por país y tema (tabla)`),
+      E(`${paint.cyan(st, "[f]")} Catálogo de feeds    solo los validados (A/B), por país y tema`),
+      E(`${paint.cyan(st, "[m]")} Mis feeds           los que tienes suscritos para n8n (★)`),
       E(`${paint.cyan(st, "[d]")} Demo               noticia de ejemplo, sin red`),
       E(`${paint.cyan(st, "[a]")} Panel /admin       se abre en el navegador`),
       E(`${paint.cyan(st, "[l]")} Pendientes         guiones y vídeos por aprobar`),
@@ -279,12 +300,13 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   if (o.demo) { try { await demo(); } catch (e) { ui.log(paint.red(st, `Demo: ${(e as Error).message}`)); } }
   for (;;) {
     menu();
-    const k = await ui.key(" Opción:", "nfdalq");
+    const k = await ui.key(" Opción:", "nfmdalq");
     pause = false;
     try {
       if (k === "q") break;
       if (k === "n") await real();
       else if (k === "f") await browseCatalog();
+      else if (k === "m") await mySubscriptions();
       else if (k === "d") await demo();
       else if (k === "a") open(`${base}/admin`);
       else if (k === "l") {

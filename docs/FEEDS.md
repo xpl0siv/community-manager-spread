@@ -94,3 +94,7 @@ npm run cms -- feeds:list --all-grades               # ver también C/X
 npm run cms -- feeds:list --unchecked                # incluir los sin validar (p. ej. Atlas recién importado)
 ```
 Con `--deep`, un feed cuyo texto no se puede tratar (la web bloquea la lectura y el RSS solo trae un resumen corto o nada) baja a **C** y se oculta; así queda lo que da texto utilizable: el propio feed trae el artículo completo, o la web se puede leer. Sin `--deep` solo se mide que responda, tenga entradas y esté activo. Los feeds de Atlas recién importados no aparecen hasta que los valides.
+
+### En `dev.ps1`
+
+La tabla del catálogo (`f`) solo muestra los feeds A/B validados, con los **suscritos primero y marcados con ★**; la opción `m` («Mis feeds») lista solo los que tienes suscritos para n8n y permite elegir un titular y crear el vídeo desde ahí. Si acabas de suscribir feeds, aparecen sin reiniciar `dev`.
