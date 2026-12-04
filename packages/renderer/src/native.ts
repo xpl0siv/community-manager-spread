@@ -1,0 +1,608 @@
+/**
+ * Emisor del plan nativo: traduce la misma composición que genera `buildProject` (HTML + GSAP) a un árbol de nodos con
+ * animaciones (IR) que reproduce `native/cms-render` (Rust). El diseño vive aquí; Rust solo dibuja.
+ */
+import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
+import { pickBackdrop, pickMood, pickPalette, pickTransition, seeded, type Mood, type Pal, type TransitionName } from "./design.js";
+import { LABELS, LAYOUT, normalizeScene, planScenes, TEMPLATE_VARIANTS, type BuildProjectInput, type BuildResult, type SceneBase } from "./project.js";
+import type { Layout, PlannedScene } from "./scenes.js";
+import { alignCaptions } from "./speech.js";
+
+const r3 = (n: number) => +n.toFixed(3);
+const R = Math.round;
+type Rec = Record<string, unknown>;
+export interface Tw { p: string; f?: number; t: number; at: number; d: number; e: string; rep?: number; yoyo?: boolean }
+export interface N { id?: string; k: string; x?: number; y?: number; w?: number; h?: number; ox?: number; oy?: number; st?: Rec; tw?: Tw[]; vis?: [number, number]; kids?: N[] }
+export interface NativePlan { version: 1; width: number; height: number; fps: number; duration: number; audio?: string; root: N }
+
+const PMAP: Record<string, string> = { x: "x", y: "y", scale: "s", scaleX: "sx", scaleY: "sy", rotation: "rot", opacity: "op", xPercent: "xp", yPercent: "yp", clipR: "clipR", scx: "scx", scy: "scy", val: "val", draw: "draw", wp: "wp" };
+const SQ2 = Math.SQRT2;
+const alpha = (hex: string, a: string) => `${hex}${a}`; // "#rrggbb" + "66" → #rrggbb66
+
+/** Aplica una animación `fromTo`/`to` de GSAP (subconjunto) al nodo. */
+function anim(n: N, from: Rec | undefined, to: Rec, at: number, extra: Partial<Tw> = {}) {
+  const d = Number(to.duration ?? 0), e = String(to.ease ?? "none");
+  const rep = Number(to.repeat ?? 0), yoyo = !!to.yoyo;
+  for (const [k, v] of Object.entries(to)) {
+    if (["duration", "ease", "repeat", "yoyo", "transformOrigin"].includes(k)) continue;
+    const p = PMAP[k]; if (!p) continue;
+    const num = (x: unknown) => (typeof x === "string" ? parseFloat(x) : Number(x));
+    const f = from && k in from ? num(from[k]) : undefined;
+    (n.tw ??= []).push({ p, f, t: num(v), at: r3(at), d, e, rep: rep || undefined, yoyo: yoyo || undefined, ...extra });
+  }
+  // propiedades solo presentes en `from` (p. ej. fromTo({opacity:0},{scale:1}) no ocurre) se ignoran
+}
+const css = (c: string, a: number) => { // "#rrggbb" → rgba
+  const h = c.replace("#", ""); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
+};
+const grad = (a: number, ...s: [number, string][]) => ({ lin: { a, s } });
+const radial = (...s: [number, string][]) => ({ rad: { s: s.map(([p, c]) => [p / SQ2, c]) } }); // elipse «farthest-corner» de CSS
+
+/** Círculo con degradado radial CSS (`circle at cx cy, color, transparent stop%`): radio ya resuelto. */
+const circ = (cx: number, cy: number, r: number, color: string, op = 1): N => ({ k: "radial", x: cx - r, y: cy - r, w: 2 * r, h: 2 * r, st: { fill: { rad: { s: [[0, color], [1, "rgba(0,0,0,0)"]] } }, op } });
+
+function iconSvg(key: string): string {
+  const a = iconAsset(key);
+  return a.style === "pro" ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.viewBox}">${a.body}</svg>` : readFileSync(a.file, "utf8");
+}
+
+class C {
+  readonly kids: N[] = [];
+  constructor(readonly id: string, readonly t0: number, readonly d: number, readonly W: number, readonly H: number, readonly S: number,
+    readonly wide: boolean, readonly pal: Pal, readonly mood: Mood, readonly lang: string) {}
+  at(x: number) { return r3(this.t0 + x * this.mood.speed); }
+  du(x: number) { return r3(x * this.mood.speed); }
+  fs(f: number) { return R(this.S * f); }
+  add(n: N) { this.kids.push(n); return n; }
+  from(n: N, from: Rec, to: Rec, at: number) { anim(n, from, to, this.at(at)); }
+  to(n: N, to: Rec, at: number) { anim(n, undefined, to, this.at(at)); }
+  idle(n: N, from: number, amp: number, per: number) {
+    const rep = Math.floor((this.d - from * this.mood.speed) / (per * this.mood.speed)) - 1;
+    if (rep >= 1) this.to(n, { y: -amp * this.mood.amp, duration: this.du(per), ease: "sine.inOut", yoyo: true, repeat: rep }, from);
+  }
+  icon(key: string, x: number, y: number, w: number, h: number, color: string, sh: Rec[] = []): N {
+    return { k: "svg", x, y, w, h, st: { svg: iconSvg(key), color, sh } };
+  }
+  iconColor(cls: string) { return cls === "cb" ? this.pal.b : cls === "cw" ? "#ffffff" : cls === "cbad" ? this.pal.bad : this.pal.a; }
+  /** placa de cristal con un icono (62 %) dentro, o con otro contenido */
+  plate(cx: number, cy: number, size: number, inner: ((size: number) => N[]) | undefined, cls = "", entrance = 0.1): N {
+    const p = this.pal;
+    const border = cls === "b" ? alpha(p.b, "66") : cls === "bad" ? alpha(p.bad, "99") : "rgba(255,255,255,.22)";
+    const fill = cls === "bad" ? grad(150, [0, alpha(p.bad, "33")], [1, "rgba(255,255,255,.04)"]) : grad(150, [0, "rgba(255,255,255,.17)"], [1, "rgba(255,255,255,.05)"]);
+    const shine: N = { k: "rect", x: 0, y: -size * 0.3, w: size * 0.36, h: size * 1.6, ox: 0.5, oy: 0.5, st: { fill: grad(90, [0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,.42)"], [1, "rgba(255,255,255,0)"]), skx: -18 } };
+    const plate: N = { k: "rect", x: cx - size / 2, y: cy - size / 2, w: size, h: size, st: { fill, radp: 30, bw: 2, bc: border, sh: [{ dx: 0, dy: 30, b: 70, c: "rgba(0,0,0,.45)" }], hl: "rgba(255,255,255,.3)", clip: true }, kids: [...(inner?.(size) ?? []), shine] };
+    this.from(plate, { scale: 0.35, rotation: -10, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: this.du(0.6), ease: this.mood.pop }, entrance);
+    // xPercent: -200 → 420 (porcentaje del ancho de la franja)
+    this.from(shine, { xPercent: -200 }, { xPercent: 420, duration: this.du(0.9), ease: "power2.inOut" }, entrance + 0.45);
+    return this.add(plate);
+  }
+  plateIcon(key: string | undefined, cls = ""): (size: number) => N[] {
+    return (size) => key ? [this.icon(key, size * 0.19, size * 0.19, size * 0.62, size * 0.62, this.iconColor(cls), [{ dx: 0, dy: 6, b: 14, c: "rgba(0,0,0,.35)" }])] : [];
+  }
+  bare(cx: number, cy: number, size: number, key: string, cls = "", bottomAnchor = false, flip = false): N {
+    const n: N = { k: "group", x: cx - size / 2, y: bottomAnchor ? cy - size : cy - size / 2, w: size, h: size, kids: [{ ...this.icon(key, 0, 0, size, size, this.iconColor(cls), [{ dx: 0, dy: 18, b: 24, c: "rgba(0,0,0,.5)" }, { dx: 0, dy: 0, b: 30, c: alpha(this.pal.a, "66") }]), ...(flip ? { st: { svg: iconSvg(key), color: this.iconColor(cls), flipx: true, sh: [{ dx: 0, dy: 18, b: 24, c: "rgba(0,0,0,.5)" }, { dx: 0, dy: 0, b: 30, c: alpha(this.pal.a, "66") }] } } : {}) }] };
+    return this.add(n);
+  }
+}
+
+/** Transiciones de entrada/salida de cada escena. */
+function transition(n: N, t0: number, d: number, last: boolean, tr: TransitionName, W: number, mood: Mood) {
+  const dIn = r3(0.45 * mood.speed), tOut = r3(t0 + d - 0.3);
+  switch (tr) {
+    case "push":
+      anim(n, { opacity: 0, x: R(W * 0.1) }, { opacity: 1, x: 0, duration: dIn, ease: mood.ease }, t0);
+      if (!last) anim(n, undefined, { opacity: 0, x: -R(W * 0.08), duration: 0.3, ease: "power2.in" }, tOut);
+      break;
+    case "zoom":
+      anim(n, { opacity: 0, scale: 1.14 }, { opacity: 1, scale: 1, duration: dIn, ease: mood.ease }, t0);
+      if (!last) anim(n, undefined, { opacity: 0, scale: 0.92, duration: 0.3, ease: "power2.in" }, tOut);
+      break;
+    case "wipe":
+      anim(n, { clipR: 100, opacity: 1 }, { clipR: 0, opacity: 1, duration: r3(0.5 * mood.speed), ease: "power3.inOut" }, t0);
+      if (!last) anim(n, undefined, { opacity: 0, duration: 0.25, ease: "none" }, tOut);
+      break;
+    default:
+      anim(n, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, t0);
+      if (!last) anim(n, undefined, { opacity: 0, duration: 0.25, ease: "none" }, tOut);
+  }
+}
+
+const numOf = (s?: string) => { const m = s?.match(/-?\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(",", ".")) : undefined; };
+const decOf = (v: number) => Math.min(2, (String(v).split(".")[1] ?? "").length);
+const SEP: Record<string, [string, string]> = { es: [",", "."], ca: [",", "."], en: [".", ","] };
+
+export function scenesToNodes(scenes: PlannedScene[], stage: { w: number; h: number }, pal: Pal, mood: Mood, tr: TransitionName, lang: string, captionFs: number): N[] {
+  const { w: W, h: H } = stage;
+  const wide = W > H * 1.4;
+  const S = wide ? H * 1.1 : Math.min(W, H);
+  const out: N[] = [];
+  scenes.forEach((sc, n) => {
+    const t0 = sc.start, d = Math.max(1.2, sc.end - sc.start), last = n === scenes.length - 1;
+    const c = new C(`sc${n}`, t0, d, W, H, S, wide, pal, mood, lang);
+    const K = sc.icons[0], K2 = sc.icons[1];
+    const cx = W / 2;
+    switch (sc.layout) {
+      case "hero": {
+        const ico = S * 0.5, cy = H * (wide ? 0.5 : 0.44);
+        for (const [k, f, dashed] of [[0, 1.32, false], [1, 1.68, true]] as const) {
+          const ring = c.add({ k: "rect", x: cx - ico * f / 2, y: cy - ico * f / 2, w: ico * f, h: ico * f, st: { radp: 50, bw: 2, bc: dashed ? pal.b : pal.a, bdash: dashed ? [6, 6] : undefined } });
+          c.from(ring, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: k ? 0.35 : 0.55, duration: c.du(0.8), ease: mood.ease }, 0.1 + k * 0.15);
+          c.to(ring, { rotation: k ? -50 : 40, duration: c.d, ease: "none" }, 0);
+        }
+        particles(c, 8, 11 + n);
+        const p = c.plate(cx, cy, ico, c.plateIcon(K));
+        c.idle(p, 0.9, 14, 1.1);
+        break;
+      }
+      case "travel": {
+        const size = S * 0.44, road = H * 0.76, face = K ? iconFacing(K) : "front";
+        const roadN = c.add({ k: "pattern", x: 0, y: road, w: W, h: 10, st: { kind: "stripe", color: pal.a, tile: 88, on: 44 } });
+        c.from(roadN, { scx: 0, opacity: 0 }, { scx: face === "front" ? 0 : 264, opacity: 0.55, duration: c.d, ease: "none" }, 0);
+        if (K && face === "front") {
+          const glow = c.add({ k: "radial", x: cx - size * 0.5, y: road - size * 0.06, w: size, h: size * 0.16, st: { fill: radial([0, alpha(pal.a, "77")], [0.7, "rgba(0,0,0,0)"]) } });
+          c.from(glow, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: c.du(0.9), ease: mood.ease }, 0.1);
+          const m = c.bare(cx, road + size * 0.04, size, K, "", true);
+          c.from(m, { scale: 0.22, y: -size * 0.1, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: c.du(1.2), ease: mood.ease }, 0.1);
+          c.idle(m, 1.4, 8, 0.5);
+        } else if (K) {
+          for (let k = 0; k < 3; k++) {
+            const l = c.add({ k: "rect", x: W * 0.05, y: road - size * (0.2 + k * 0.22), w: size * (0.5 - k * 0.08), h: 6, st: { fill: grad(90, [0, "rgba(0,0,0,0)"], [1, pal.a]), rad: 3 } });
+            c.from(l, { x: -W * 0.1, opacity: 0 }, { x: W * (0.28 + k * 0.03), opacity: 0.55, duration: c.du(1.4), ease: "power2.out" }, 0.15 + k * 0.1);
+            c.to(l, { opacity: 0, duration: c.du(0.4) }, 1.7 + k * 0.1);
+          }
+          const m = c.bare(0, road + size * 0.06, size, K, "", true, face === "left");
+          const target = W * (K2 ? 0.46 : 0.54) - size / 2, run = Math.min(c.d - 0.5, 3.4);
+          anim(m, { x: R(-size * 1.3) }, { x: R(target), duration: r3(run), ease: "power2.out" }, c.at(0.1));
+          anim(m, undefined, { y: -10, duration: 0.28, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor(run / 0.28) - 1) }, c.at(0.1));
+        }
+        if (K2) c.plate(W * 0.82, road - size * 0.32, size * 0.6, c.plateIcon(K2), "", 1.0);
+        break;
+      }
+      case "duo": {
+        const ico = S * 0.38, cy = H * 0.45, x0 = W * (wide ? 0.3 : 0.27), x1 = W * (wide ? 0.7 : 0.73);
+        const link = c.add({ k: "pattern", x: x0 + ico / 2, y: cy - 2, w: x1 - x0 - ico, h: 4, ox: 0, oy: 0.5, st: { kind: "stripe", color: pal.a, tile: 26, on: 14 } });
+        const pulse = c.add({ k: "rect", x: x0 + ico / 2, y: cy - S * 0.012, w: S * 0.024, h: S * 0.024, st: { fill: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 0, b: 18, c: pal.a }] } });
+        c.from(link, { scaleX: 0 }, { scaleX: 1, duration: c.du(0.7), ease: "power2.inOut" }, 0.6);
+        anim(pulse, { x: 0, opacity: 0 }, { x: R(x1 - x0 - ico), opacity: 1, duration: c.du(1.2), ease: "power1.inOut", repeat: Math.max(0, Math.floor(c.d / 1.4) - 1) }, c.at(1.0));
+        let p0: N | undefined;
+        if (K) p0 = c.plate(x0, cy, ico, c.plateIcon(K), "", 0.1);
+        const p1 = c.plate(x1, cy, ico, c.plateIcon(K2 ?? K ?? "star", "cb"), "b", 0.45);
+        if (p0) c.idle(p0, 1.2, 10, 1.0);
+        c.idle(p1, 1.5, 10, 1.0);
+        break;
+      }
+      case "crowd": {
+        const size = S * 0.23, rows = wide ? [{ y: H * 0.32, n: 5 }, { y: H * 0.7, n: 4 }] : [{ y: H * 0.3, n: 4 }, { y: H * 0.6, n: 3 }];
+        let k = 0; const nodes: N[] = [];
+        for (const row of rows) {
+          const gap = W / (row.n + 1);
+          for (let m = 0; m < row.n; m++, k++) {
+            const b = c.bare(gap * (m + 1), row.y, size, K ?? "user", k % 3 === 1 ? "cb" : k % 3 === 2 ? "cw" : "");
+            c.from(b, { scale: 0, opacity: 0, y: 30 }, { scale: 1, opacity: 1, y: 0, duration: c.du(0.5), ease: mood.pop }, 0.08 + k * 0.11);
+            nodes.push(b);
+          }
+        }
+        for (let j = 0; j < k; j += 2) c.idle(nodes[j]!, 1.2 + j * 0.05, 9, 0.9);
+        break;
+      }
+      case "rise": case "fall": {
+        const up = sc.layout === "rise", color = up ? pal.good : pal.bad;
+        const ico = S * 0.4, ccx = W * 0.27, cy = H * 0.46, as = Math.min(W * 0.44, H * 0.7), ax = W * 0.52, ay = cy - as / 2;
+        const p = c.plate(ccx, cy, ico, c.plateIcon(K), "", 0.1);
+        c.idle(p, 1.2, 12, 1.1);
+        const line = up ? "20,250 90,190 140,215 210,120 270,60" : "20,60 90,120 140,95 210,190 270,250";
+        const head = up ? "292,30 236,44 284,92" : "292,280 236,266 284,218";
+        const sw = (s: string, extra: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">${extra}${s}</svg>`;
+        const grid = [60, 120, 180, 240].map((y) => `<line x1="10" y1="${y}" x2="290" y2="${y}" stroke="#ffffff" stroke-opacity=".08" stroke-width="2"/>`).join("");
+        const gradDef = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${up ? 0.45 : 0.05}"/><stop offset="1" stop-color="${color}" stop-opacity="${up ? 0.02 : 0.45}"/></linearGradient></defs>`;
+        const base = c.add({ k: "svg", x: ax, y: ay, w: as, h: as, st: { svg: sw(grid, "") } });
+        void base;
+        const area = c.add({ k: "svg", x: ax, y: ay, w: as, h: as, st: { svg: sw(`<polygon points="${line} ${up ? "270,290 20,290" : "270,10 20,10"}" fill="url(#g)"/>`, gradDef) } });
+        c.from(area, { opacity: 0 }, { opacity: 1, duration: c.du(0.8), ease: "none" }, 0.9);
+        const pl = c.add({ k: "svg", x: ax, y: ay, w: as, h: as, st: { svg: sw(`<polyline points="${line}" fill="none" stroke="${color}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`, ""), clip: true }, kids: [] });
+        // trazo que se dibuja de izquierda a derecha (equivalente visual del stroke-dashoffset)
+        const plWrap: N = { k: "group", x: ax, y: ay, w: as, h: as, st: { clip: true }, kids: [{ ...pl, x: 0, y: 0 }] };
+        c.kids.splice(c.kids.indexOf(pl), 1);
+        c.add(plWrap);
+        c.from(plWrap, { clipR: 100 }, { clipR: 0, duration: c.du(0.9), ease: "power2.inOut" }, 0.45);
+        const hd = c.add({ k: "svg", x: ax, y: ay, w: as, h: as, ox: 0.86, oy: up ? 0.28 : 0.72, st: { svg: sw(`<polygon points="${head}" fill="${color}"/>`, "") } });
+        c.from(hd, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.3), ease: "back.out(3)" }, 1.25);
+        break;
+      }
+      case "place": {
+        const cy = H * 0.6, pin = S * 0.3;
+        const g = c.add({ k: "pattern", x: 0, y: 0, w: W, h: H, st: { kind: "grid", color: alpha(pal.a, "30"), tile: 72, lw: 1, bake: true, mask: { cx: W * 0.5, cy: H * 0.58, rx: Math.hypot(Math.max(W * 0.5, W * 0.5), Math.max(H * 0.58, H * 0.42)), ry: Math.hypot(Math.max(W * 0.5, W * 0.5), Math.max(H * 0.58, H * 0.42)), stop: 0.68 } } });
+        const rip: N[] = [];
+        for (let k = 0; k < 3; k++) rip.push(c.add({ k: "rect", x: cx - S * 0.25, y: cy - S * 0.25, w: S * 0.5, h: S * 0.5, st: { radp: 50, bw: 5, bc: pal.a } }));
+        const m = c.bare(cx, cy, pin, K ?? "pin", "cb", true);
+        c.from(g, { opacity: 0 }, { opacity: 0.5, duration: c.du(0.6), ease: "none" }, 0);
+        c.from(m, { y: -S * 0.7, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.9), ease: "bounce.out" }, 0.2);
+        for (let k = 0; k < 3; k++) {
+          const rep = Math.max(0, Math.floor((d - 1.1 - k * 0.45) / 1.5) - 1);
+          anim(rip[k]!, { scale: 0.15, opacity: 0.8 }, { scale: 1.5, opacity: 0, duration: 1.5, ease: "power1.out", repeat: rep }, c.at(1.0 + k * 0.45));
+        }
+        if (K2 && K2 !== "pin") c.plate(W * 0.82, cy - S * 0.1, S * 0.28, c.plateIcon(K2, "cb"), "b", 0.9);
+        break;
+      }
+      case "stat": {
+        const v = sc.value ?? 0, big = c.fs(wide ? 0.34 : 0.3), cy = H * (K ? 0.5 : 0.46);
+        const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        if (K) c.plate(cx, H * 0.2, S * 0.2, c.plateIcon(K), "", 0.05);
+        const top = cy - big * 0.6;
+        const unitFs = R(big * 0.34);
+        const num: N = { k: "counter", x: 0, y: 0, w: 0, h: big, st: { fs: big, fw: 900, lh: 1, ls: -0.03, color: "#ffffff", dec: decOf(v), dsep, gsep, tsh: { dx: 0, dy: 0, b: 40, c: alpha(pal.a, "77") }, ha: "left" } };
+        c.from(num, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.6), ease: mood.ease }, 0.15);
+        anim(num, { val: 0 }, { val: v, duration: c.du(1.4), ease: "power2.out" }, c.at(0.3));
+        const kids: N[] = [num];
+        if (sc.unit) {
+          const u: N = { k: "text", x: 0, y: 0, w: 0, st: { text: sc.unit, fs: unitFs, fw: 700, lh: 1.21, color: pal.a, ha: "left" } };
+          c.from(u, { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.5);
+          kids.push(u);
+        }
+        c.add({ k: "hrow", x: cx, y: top, w: 0, h: big, st: { gap: 16, align: "baseline" }, kids });
+        let y = top + big;
+        if (sc.label) {
+          const lf = c.fs(0.07);
+          const l = c.add({ k: "text", x: cx, y: y + 14, w: 0, st: { text: sc.label, fs: lf, fw: 600, lh: 1.21, color: pal.dim, ha: "center" } });
+          c.from(l, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.7);
+          y += 14 + lf * 1.21;
+        }
+        const bar = c.add({ k: "rect", x: cx - W * 0.25, y: y + 26, w: W * 0.5, h: 10, ox: 0, oy: 0.5, st: { fill: grad(90, [0, pal.a], [1, pal.b]), rad: 5 } });
+        c.from(bar, { scaleX: 0 }, { scaleX: 1, duration: c.du(1.4), ease: "power2.out" }, 0.4);
+        break;
+      }
+      case "compare": {
+        const items = (sc.items ?? []).slice(0, 2);
+        const cw = W * (wide ? 0.36 : 0.4), ch = H * (wide ? 0.82 : 0.66), top = H * (wide ? 0.09 : 0.14);
+        const vals = items.map((it) => numOf(it.value)), mx = Math.max(...vals.map((v) => Math.abs(v ?? 0)), 1e-9);
+        items.forEach((it, k) => {
+          const x = W * (k ? 0.73 : 0.27), left = x - cw / 2;
+          const pct = vals[k] !== undefined ? Math.max(8, (Math.abs(vals[k]!) / mx) * 100) : undefined;
+          const col = k ? pal.b : pal.a;
+          const kidsN: N[] = [];
+          let y = ch * 0.5;
+          const labelFs = c.fs(0.062), valFs = c.fs(wide ? 0.12 : 0.105), icoS = cw * 0.26;
+          const blocks: { h: number; mk: (y: number) => N }[] = [];
+          if (it.icon) blocks.push({ h: icoS, mk: (yy) => c.icon(it.icon!, (cw - icoS) / 2, yy, icoS, icoS, col) });
+          blocks.push({ h: labelFs * 1.21, mk: (yy) => ({ k: "text", x: cw / 2, y: yy, w: cw * 0.9, st: { text: it.label, fs: labelFs, fw: 700, lh: 1.21, color: pal.dim, align: "center", ha: "center", tw: cw * 0.9 } }) });
+          if (it.value) blocks.push({ h: valFs * 1.21, mk: (yy) => ({ k: "text", x: cw / 2, y: yy, w: cw * 0.9, st: { text: it.value!, fs: valFs, fw: 900, lh: 1.21, color: col, align: "center", ha: "center", tw: cw * 0.9 } }) });
+          if (pct !== undefined) blocks.push({ h: 16, mk: (yy) => ({ k: "group", x: cw * 0.05, y: yy, w: cw * 0.9, h: 16, st: { clip: true, rad: 8, fill: "rgba(255,255,255,.12)" }, kids: [] }) });
+          const gap = ch * 0.03, total = blocks.reduce((s, b) => s + b.h, 0) + gap * (blocks.length - 1);
+          y = (ch - total) / 2;
+          let barN: N | undefined;
+          for (const b of blocks) { const nn = b.mk(y); kidsN.push(nn); if (nn.k === "group" && nn.h === 16) { barN = { k: "rect", x: 0, y: 0, w: cw * 0.9 * (pct! / 100), h: 16, ox: 0, oy: 0.5, st: { fill: col, rad: 8 } }; nn.kids = [{ k: "rect", x: 0, y: 0, w: cw * 0.9, h: 16, st: { fill: "rgba(255,255,255,.12)", rad: 8 } }, barN]; nn.st = { clip: true, rad: 8 }; } y += b.h + gap; }
+          const card = c.add({ k: "rect", x: left, y: top, w: cw, h: ch, st: { fill: grad(160, [0, "rgba(255,255,255,.14)"], [1, "rgba(255,255,255,.04)"]), rad: 36, bw: 2, bc: "rgba(255,255,255,.2)", sh: [{ dx: 0, dy: 30, b: 70, c: "rgba(0,0,0,.45)" }] }, kids: kidsN });
+          c.from(card, { y: 50, opacity: 0, scale: 0.94 }, { y: 0, opacity: 1, scale: 1, duration: c.du(0.6), ease: mood.ease }, 0.1 + k * 0.25);
+          if (barN) c.from(barN, { scaleX: 0 }, { scaleX: 1, duration: c.du(1.0), ease: "power3.out" }, 0.8 + k * 0.2);
+        });
+        const vsS = c.fs(0.12);
+        const vs = c.add({ k: "rect", x: cx - vsS / 2, y: top + ch / 2 - vsS / 2, w: vsS, h: vsS, st: { fill: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 10, b: 30, c: "rgba(0,0,0,.45)" }] }, kids: [{ k: "text", x: vsS / 2, y: vsS / 2, w: vsS, st: { text: "VS", fs: c.fs(0.045), fw: 900, lh: 1.21, color: "#0b1220", ha: "center", va: "middle" } }] });
+        c.from(vs, { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: c.du(0.5), ease: "back.out(2.5)" }, 0.5);
+        break;
+      }
+      case "steps": {
+        const items = (sc.items ?? []).slice(0, 4), nn = items.length;
+        const psize = S * (wide ? 0.3 : 0.2);
+        items.forEach((it, k) => {
+          const px_ = wide ? W * ((k + 1) / (nn + 1)) : W * 0.2;
+          const py_ = wide ? H * 0.4 : H * (nn > 1 ? 0.15 + (k * 0.7) / (nn - 1) : 0.5);
+          if (k < nn - 1) {
+            const nx = wide ? W * ((k + 2) / (nn + 1)) : W * 0.2, ny = wide ? H * 0.4 : H * (0.15 + ((k + 1) * 0.7) / (nn - 1));
+            const ln = c.add(wide
+              ? { k: "pattern", x: px_ + psize / 2, y: py_ - 2, w: nx - px_ - psize, h: 4, ox: 0, oy: 0.5, st: { kind: "stripe", color: pal.a, tile: 26, on: 14 } }
+              : { k: "pattern", x: px_ - 2, y: py_ + psize / 2, w: 4, h: ny - py_ - psize, ox: 0.5, oy: 0, st: { kind: "stripe", color: pal.a, tile: 26, on: 14, dir: "v" } });
+            c.from(ln, wide ? { scaleX: 0 } : { scaleY: 0 }, wide ? { scaleX: 1, duration: c.du(0.5), ease: "power2.inOut" } : { scaleY: 1, duration: c.du(0.5), ease: "power2.inOut" }, 0.5 + k * 0.45);
+          }
+          const inner = it.icon ? c.plateIcon(it.icon, k % 2 ? "cb" : "") : (size: number): N[] => [{ k: "text", x: size / 2, y: size / 2, w: size, st: { text: String(k + 1), fs: R(size * 0.5), fw: 900, lh: 1.21, color: pal.a, ha: "center", va: "middle" } }];
+          c.plate(px_, py_, psize, inner, k % 2 ? "b" : "", 0.1 + k * 0.45);
+          const tf = c.fs(wide ? 0.088 : 0.062);
+          const t = c.add(wide
+            ? { k: "text", x: px_, y: py_ + psize / 2 + 14, w: W / (nn + 1), st: { text: it.label, fs: tf, fw: 700, lh: 1.15, color: "#ffffff", align: "center", ha: "center", tw: W / (nn + 1), tsh: { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.6)" } } }
+            : { k: "text", x: W * 0.2 + psize / 2 + 28, y: py_ - c.fs(0.04), w: W * 0.7 - psize, st: { text: it.label, fs: tf, fw: 700, lh: 1.15, color: "#ffffff", align: "left", tw: W * 0.7 - psize, tsh: { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.6)" } } });
+          c.from(t, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.45), ease: mood.ease }, 0.35 + k * 0.45);
+        });
+        break;
+      }
+      case "quote": {
+        const t = sc.text ?? "", len = t.length;
+        const f = len <= 60 ? 0.078 : len <= 110 ? 0.064 : 0.052, fsz = c.fs(wide ? f * 1.3 : f);
+        const qm = c.add({ k: "text", x: W * 0.06, y: H * 0.04, w: 0, st: { text: "“", fs: c.fs(wide ? 0.4 : 0.3), fw: 900, lh: 0.8, color: pal.a } });
+        c.from(qm, { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 0.9, duration: c.du(0.6), ease: mood.pop }, 0.05);
+        revealWords(c, t, { x: W * 0.07, y: H * (wide ? 0.2 : 0.24), width: W * 0.86, fs: fsz, fw: 700, lh: 1.2, color: "#ffffff", tsh: { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.6)" } }, 0.3, 0.05);
+        if (sc.by) {
+          const by = c.add({ k: "text", x: W * 0.07, y: H * 0.94, w: 0, st: { text: `— ${sc.by}`, fs: c.fs(wide ? 0.07 : 0.05), fw: 700, lh: 1.21, color: pal.a, va: "bottom" } });
+          c.from(by, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.3 + Math.min(t.split(/\s+/).length, 20) * 0.05 + 0.2);
+        }
+        break;
+      }
+      case "headline": {
+        const t = sc.text ?? "", len = t.length, f = len <= 14 ? 0.2 : len <= 28 ? 0.14 : 0.1;
+        const ws = t.split(/\s+/).filter(Boolean), accent = ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0);
+        revealWords(c, t, { x: W * 0.06, y: H * (wide ? 0.12 : 0.2), width: W * 0.88, fs: c.fs(wide ? f * 0.85 : f), fw: 900, lh: 1.02, ls: -0.02, upper: true, color: "#ffffff", accentIdx: accent, accent: pal.a, tsh: { dx: 0, dy: 4, b: 24, c: "rgba(0,0,0,.5)" } }, 0.15, 0.14, { rotate: true });
+        const u = c.add({ k: "rect", x: W * 0.06, y: H * 0.82 - 10, w: W * 0.3, h: 10, ox: 0, oy: 0.5, st: { fill: grad(90, [0, pal.a], [1, pal.b]), rad: 5 } });
+        c.from(u, { scaleX: 0 }, { scaleX: 1, duration: c.du(0.8), ease: "power3.out" }, 0.5 + ws.length * 0.14);
+        break;
+      }
+      case "orbit": {
+        const cy = H * 0.47, Rr = wide ? H * 0.36 : S * 0.34, sat = sc.icons.slice(1, 5), center = S * (wide ? 0.34 : 0.3), ps = S * (wide ? 0.22 : 0.19);
+        const orb: N = { k: "group", x: cx - Rr, y: cy - Rr, w: Rr * 2, h: Rr * 2, kids: [{ k: "rect", x: 0, y: 0, w: Rr * 2, h: Rr * 2, st: { radp: 50, bw: 2, bc: pal.b, bdash: [6, 6] } }] };
+        sat.forEach((key, k) => {
+          const ang = (k / sat.length) * Math.PI * 2 - Math.PI / 2, x = Rr + Math.cos(ang) * Rr, y = Rr + Math.sin(ang) * Rr;
+          const border = alpha(pal.b, "66");
+          const s: N = { k: "rect", x: x - ps / 2, y: y - ps / 2, w: ps, h: ps, st: { fill: grad(150, [0, "rgba(255,255,255,.17)"], [1, "rgba(255,255,255,.05)"]), radp: 30, bw: 2, bc: border, sh: [{ dx: 0, dy: 30, b: 70, c: "rgba(0,0,0,.45)" }], hl: "rgba(255,255,255,.3)", clip: true }, kids: c.plateIcon(key, k % 2 ? "cb" : "")(ps) };
+          c.from(s, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.5), ease: mood.pop }, 0.5 + k * 0.15);
+          c.to(s, { rotation: -60, duration: c.d, ease: "none" }, 0);
+          orb.kids!.push(s);
+        });
+        c.add(orb);
+        c.from(orb, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.7), ease: mood.ease }, 0.2);
+        c.to(orb, { rotation: 60, duration: c.d, ease: "none" }, 0);
+        c.plate(cx, cy, center, c.plateIcon(K), "", 0.05);
+        break;
+      }
+      case "alert": {
+        const cy = H * (sc.text ? 0.38 : 0.46), size = S * 0.38;
+        for (let k = 0; k < 3; k++) {
+          const rp = c.add({ k: "rect", x: cx - size * 0.9, y: cy - size * 0.9, w: size * 1.8, h: size * 1.8, st: { radp: 50, bw: 5, bc: pal.bad } });
+          const rep = Math.max(0, Math.floor((d - 0.3 - k * 0.35) / 1.1) - 1);
+          anim(rp, { scale: 0.4, opacity: 0.8 }, { scale: 1.2, opacity: 0, duration: 1.1, ease: "power1.out", repeat: rep }, c.at(0.2 + k * 0.35));
+        }
+        const p = c.plate(cx, cy, size, c.plateIcon(K ?? "siren", "cbad"), "bad", 0.05);
+        anim(p, undefined, { scale: 1.06, duration: 0.3, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((d - 0.8) / 0.3) - 1) }, c.at(0.7));
+        if (sc.text) {
+          const bf = c.fs(0.062);
+          const bn = c.add({ k: "label", x: W * 0.06, y: H * 0.92, w: W * 0.88, st: { text: sc.text, fs: bf, fw: 800, ls: 0.04, color: "#ffffff", upper: true, py: 18, px: 28, rad: 18, fill: grad(135, [0, alpha(pal.bad, "ee")], [1, alpha(pal.bad, "b0")]), va: "bottom", fixedw: W * 0.88, align: "center", sh: [{ dx: 0, dy: 20, b: 50, c: "rgba(0,0,0,.4)" }] } });
+          c.from(bn, { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.5);
+        }
+        break;
+      }
+    }
+    if (sc.keyword && !["quote", "headline", "stat", "compare", "steps"].includes(sc.layout)) {
+      const big = sc.layout === "place";
+      const chipN: N = { k: "label", x: cx, y: H - (big ? 6 : 14), w: W - 48, st: { text: sc.keyword, fs: R(captionFs * (big ? 0.95 : 0.78)), fw: 800, color: "#ffffff", py: 10, px: 30, radp: 50, bw: 3, bc: pal.a, fill: "rgba(6,12,24,.78)", ha: "center", va: "bottom", maxw: W - 48, big } };
+      c.from(chipN, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.42), ease: mood.ease }, 0.55);
+      c.add(chipN);
+    }
+    const scene: N = { k: "group", x: 0, y: 0, w: W, h: H, st: { layer: true }, vis: [r3(t0), r3(t0 + d)], kids: c.kids };
+    transition(scene, r3(t0), d, last, tr, W, mood);
+    out.push(scene);
+  });
+  return out;
+}
+
+function particles(c: C, count: number, seed: number) {
+  const rnd = seeded(seed);
+  for (let k = 0; k < count; k++) {
+    const x = rnd() * c.W, y = c.H * (0.15 + rnd() * 0.7), s = c.S * (0.012 + rnd() * 0.014);
+    const p = c.add({ k: "rect", x, y, w: s, h: s, st: { fill: c.pal.a, radp: 50 } });
+    const at = 0.3 + rnd() * 0.8, drift = c.S * (0.05 + rnd() * 0.08), total = Math.max(1.2, c.d / c.mood.speed - at);
+    c.from(p, { y: 0 }, { y: -drift, duration: c.du(total), ease: "sine.out" }, at);
+    c.from(p, { opacity: 0 }, { opacity: 0.7, duration: c.du(0.4), ease: "none" }, at);
+    c.to(p, { opacity: 0, duration: c.du(0.5) }, Math.max(at + 0.6, c.d / c.mood.speed - 0.8));
+  }
+}
+
+/** Texto que se revela palabra a palabra (cada palabra sube desde una máscara). Rust coloca las palabras (kind «flow»). */
+function revealWords(c: C, text: string, o: { x: number; y: number; width: number; fs: number; fw: number; lh: number; ls?: number; upper?: boolean; color: string; accentIdx?: number; accent?: string; tsh?: Rec }, at: number, stagger: number, opt: { rotate?: boolean } = {}) {
+  const ws = text.split(/\s+/).filter(Boolean);
+  const flow: N = { k: "flow", x: o.x, y: o.y, w: o.width, st: { words: ws, fs: o.fs, fw: o.fw, lh: o.lh, ls: o.ls ?? 0, upper: !!o.upper, color: o.color, tw: o.width, accentIdx: o.accentIdx ?? -1, accent: o.accent, tsh: o.tsh }, kids: [] };
+  ws.forEach((_, k) => {
+    const wn: N = { k: "flowword", st: { i: k } };
+    anim(wn, opt.rotate ? { yPercent: 120, rotation: 4, opacity: 0 } : { yPercent: 115, opacity: 0 }, { yPercent: 0, rotation: 0, opacity: 1, duration: c.du(opt.rotate ? 0.55 : 0.5), ease: c.mood.ease }, c.at(at + k * stagger));
+    if (!opt.rotate) wn.tw = wn.tw!.filter((t) => t.p !== "rot");
+    flow.kids!.push(wn);
+  });
+  c.add(flow);
+}
+
+// ---------------- fondos ----------------
+function backdrop(style: string, pal: Pal, W: number, H: number, total: number): N[] {
+  const S = Math.min(W, H);
+  const base: N = { k: "rect", x: 0, y: 0, w: W, h: H, st: { fill: grad(165, [0, pal.bg0], [1, pal.bg1]), opaque: true } };
+  const out: N[] = [base];
+  const lin = (n: N, p: string, f: number, t: number, e = "none") => anim(n, { [p]: f }, { [p]: t, duration: total, ease: e }, 0);
+  switch (style) {
+    case "grid": {
+      const tile = R(S * 0.09);
+      const g: N = { k: "pattern", x: 0, y: 0, w: W, h: H, st: { kind: "grid", color: alpha(pal.a, "26"), tile, lw: 2, mask: { cx: W * 0.5, cy: H * 0.55, rx: SQ2 * Math.max(W * 0.5, W * 0.5), ry: SQ2 * Math.max(H * 0.55, H * 0.45), stop: 0.75 } } };
+      anim(g, { scx: 0, scy: 0 }, { scx: tile * 4, scy: tile * 4, duration: total, ease: "none" }, 0);
+      out.push(g, circ(W * 0.5, H, Math.hypot(W * 0.5, H) * 0.55, alpha(pal.b, "55")));
+      break;
+    }
+    case "rays": {
+      const big = Math.max(W, H) * 2.4;
+      const r: N = { k: "wedges", x: W / 2 - big / 2, y: H * 0.3 - big / 2, w: big, h: big, st: { color: alpha(pal.a, "30"), from: 0, on: 7, period: 22, r: big / 2, mask: { cx: W / 2, cy: H * 0.3, rx: (big / 2) * SQ2 * 0.55, ry: (big / 2) * SQ2 * 0.55, stop: 1 } } };
+      lin(r, "rotation", 0, 60);
+      out.push(r, circ(W * 0.5, H * 0.28, Math.hypot(W * 0.5, H * 0.72) * 0.5, alpha(pal.b, "40")));
+      break;
+    }
+    case "dots": {
+      const tile = R(S * 0.06);
+      const g: N = { k: "pattern", x: 0, y: 0, w: W, h: H, st: { kind: "dots", color: alpha(pal.a, "55"), tile, r: 3, mask: { cx: W * 0.5, cy: H * 0.5, rx: SQ2 * W * 0.5, ry: SQ2 * H * 0.5, stop: 0.8 } } };
+      anim(g, { scx: 0, scy: 0 }, { scx: tile * 6, scy: tile * 3, duration: total, ease: "none" }, 0);
+      out.push(g, circ(W * 0.8, H * 0.15, Math.hypot(W * 0.8, H * 0.85) * 0.45, alpha(pal.b, "40")));
+      break;
+    }
+    case "waves": {
+      const w = W;
+      const wave = (k: number, y: number, amp: number) => {
+        const path = `M0 100 ${Array.from({ length: 8 }, (_, j) => `Q ${(j * 2 + 1) * (w / 4)} ${100 + (j % 2 ? amp : -amp)} ${(j + 1) * (w / 4)} 100`).join(" ")} L ${w * 2} 200 L 0 200 Z`;
+        const col = k === 0 ? alpha(pal.a, "22") : k === 1 ? alpha(pal.b, "22") : alpha(pal.a, "18");
+        const n: N = { k: "svg", x: 0, y: R(H * y), w: w * 2, h: R(H * 0.3), st: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 2} 200" preserveAspectRatio="none"><path d="${path}" fill="${col}"/></svg>`, stretch: true } };
+        anim(n, { x: k % 2 ? -W : 0 }, { x: k % 2 ? 0 : -W, duration: total, ease: "none" }, 0);
+        return n;
+      };
+      out.push(wave(0, 0.55, 60), wave(1, 0.65, 50), wave(2, 0.76, 40));
+      break;
+    }
+    case "spotlight": {
+      const sr = W * 0.65 * SQ2 * 0.62, s = circ(-W * 0.15 + W * 0.65, H * 0.1 + W * 0.65, sr, alpha(pal.a, "33"));
+      anim(s, { x: R(-W * 0.1), y: 0 }, { x: R(W * 0.15), y: R(H * 0.12), duration: total, ease: "sine.inOut" }, 0);
+      out.push(s);
+      break;
+    }
+    default: {
+      const b0: N = { k: "radial", x: -W * 0.1, y: H * 0.08, w: W * 0.7, h: W * 0.7, st: { fill: pal.a, blur: 90, op: 0.5 } };
+      const b1: N = { k: "radial", x: W * 1.15 - W * 0.55, y: H * 0.52, w: W * 0.55, h: W * 0.55, st: { fill: pal.b, blur: 90, op: 0.5 } };
+      anim(b0, undefined, { x: 120, y: 90, duration: total, ease: "none" }, 0);
+      anim(b1, undefined, { x: -140, y: -80, duration: total, ease: "none" }, 0);
+      out.push(b0, b1);
+    }
+  }
+  return out;
+}
+
+export interface NativeBuildOut { plan: NativePlan; result: BuildResult }
+
+/** Construye el plan nativo. Misma entrada y misma salida informativa que `buildProject`. */
+export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
+  const { width, height } = TEMPLATE_VARIANTS[i.template];
+  const P = LAYOUT[i.template];
+  const lang = (i.language ?? "es").slice(0, 2).toLowerCase();
+  const L = LABELS[lang] ?? LABELS.es!;
+  const cats = ["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"];
+  const cat = (i.category && cats.includes(i.category) ? i.category : "other") as keyof typeof L;
+  const breaking = (i.urgency ?? 0) >= 0.8;
+  const pal = pickPalette(i.direction?.palette, cat, breaking);
+  const mood = pickMood(i.direction?.mood, cat, i.urgency ?? 0);
+  const tr = pickTransition(i.direction?.transition, mood);
+  const backdropName = pickBackdrop(i.direction?.background, mood);
+  const duration = r3(i.audioDurationSec + 1);
+  const root: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };
+  const K = root.kids!;
+  K.push(...backdrop(backdropName, pal, width, height, duration));
+
+  // fotos con movimiento
+  const imgs = (i.images ?? []).slice(0, 3);
+  const slot = imgs.length ? duration / imgs.length : duration;
+  imgs.forEach((im, n) => {
+    const start = r3(n * slot), dur = r3(n === imgs.length - 1 ? duration - start : slot + 0.6), dir = n % 2 === 0 ? 1 : -1;
+    const ph: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [start, r3(start + dur)], st: { clip: true }, kids: [] };
+    const pic: N = { k: "img", x: 0, y: 0, w: width, h: height, st: { path: im.path } };
+    anim(ph, { opacity: 0 }, { opacity: 1, duration: n === 0 ? 0.01 : 0.6, ease: "none" }, start);
+    anim(pic, { scale: 1.02, x: -20 * dir, y: 0 }, { scale: 1.16, x: 28 * dir, y: -18, duration: dur, ease: "none" }, start);
+    ph.kids!.push(pic); K.push(ph);
+  });
+  K.push({ k: "darken", x: 0, y: 0, w: width, h: height, st: { stops: [[0, 0.55], [0.34, 0.1], [0.52, 0.1], [1, 0.72]] } });
+
+  // subtítulos
+  const { chunks, timeline } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, i.template === "news-vertical" ? 70 : 110);
+  const spoken = (pts: { value: number }[]) => timeline.find(pts.flatMap((p) => [new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(p.value), String(p.value).replace(".", ","), String(p.value)]));
+
+  // escenas
+  const given = (i.scenes ?? []).map(normalizeScene).filter((x): x is SceneBase => !!x);
+  const scenesInferred = given.length < 2;
+  const specs: SceneBase[] = (scenesInferred ? inferScenes(i.script, { language: lang, category: cat, location: i.location }).map((x) => normalizeScene(x)).filter((x): x is SceneBase => !!x) : given).slice(0, 8);
+  const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  const stage: N = { k: "group", x: P.stage.left, y: P.stage.top, w: P.stage.width, h: P.stage.height, ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5, oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5, st: { clip: true }, kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption) };
+
+  // gráfico / cifra destacada
+  const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
+  let chartMode: "bars" | "stat" | null = null; let squeezeAt: [number, number] | undefined; let chartN: N | undefined;
+  if (points.length) {
+    const sp = spoken(points);
+    const tData = r3(Math.max(2.0, Math.min(duration - 4.5, (sp ?? duration * 0.3) - 0.4)));
+    const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
+    const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData);
+    chartN = c.node; chartMode = c.mode; squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
+  }
+  if (squeezeAt) {
+    anim(stage, undefined, { scale: P.squeeze.scale, duration: 0.4, ease: "power2.inOut" }, squeezeAt[0]);
+    anim(stage, undefined, { scale: 1, duration: 0.4, ease: "power2.inOut" }, squeezeAt[1]);
+  }
+  K.push(stage);
+
+  // marca de categoría, lugar, título
+  const badgeText = breaking ? L.breaking! : L[cat]!;
+  const badgeColor = breaking ? pal.bad : pal.a;
+  const bPy = 12, bPx = 26, lead = breaking ? 26 : 0;
+  const badge: N = { k: "label", x: P.pad, y: P.pad, w: 0, st: { text: badgeText, fs: P.badge, fw: 800, ls: 0.08, color: breaking ? "#ffffff" : "#04110d", py: bPy, px: bPx, rad: 6, fill: badgeColor, lead } };
+  anim(badge, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" }, 0);
+  K.push(badge);
+  if (breaking) {
+    const bh = P.badge * 1.21 + 2 * bPy;
+    const dot: N = { k: "rect", x: P.pad + bPx, y: P.pad + bh / 2 - 7, w: 14, h: 14, st: { fill: "#ffffff", radp: 50 } };
+    anim(dot, { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0);
+    anim(dot, { opacity: 1 }, { opacity: 0.2, duration: 0.45, ease: "none", yoyo: true, repeat: Math.max(1, Math.floor(duration / 0.45) - 1) }, 0.4);
+    K.push(dot);
+  }
+  if (i.location) {
+    const pin = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`;
+    const loc: N = { k: "label", x: width - P.pad, y: P.pad, w: 0, st: { text: i.location, fs: P.chip, fw: 700, color: "#ffffff", py: 10, px: 22, radp: 50, bw: 2, bc: pal.a, fill: "rgba(0,0,0,.45)", ha: "right", maxw: R(width * 0.46), icon: pin, iconSize: P.chip, iconColor: pal.a, gap: 10 } };
+    anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
+    K.push(loc);
+  }
+  const titleSize = i.title.length > 80 ? R(P.title * 0.8) : i.title.length > 55 ? R(P.title * 0.9) : P.title;
+  const title: N = { k: "text", x: P.pad, y: P.titleTop, w: width - 2 * P.pad, st: { text: i.title, fs: titleSize, fw: 800, lh: 1.12, color: pal.ink, tw: width - 2 * P.pad, tsh: { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.7)" } } };
+  anim(title, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+  K.push(title);
+  if (chartN) K.push(chartN);
+
+  // subtítulos por trozos
+  chunks.forEach((ch) => {
+    const cap: N = { k: "words", x: P.pad, y: height - P.capBottom, w: P.capWidth, vis: [ch.start, r3(ch.start + ch.duration)], st: { va: "bottom", fs: P.caption, fw: 700, lh: 1.22, tw: P.capWidth, balance: true, accent: pal.a, tsh: { dx: 0, dy: 3, b: 14, c: "rgba(0,0,0,.85)" }, words: ch.words.map((w) => ({ t: w.text, s: r3(w.start), e: r3(w.end) })) } };
+    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
+    K.push(cap);
+  });
+
+  // pie
+  const credits = [...new Set(imgs.map((x) => x.credit).filter(Boolean))].slice(0, 3).join(" / ");
+  const footer = [i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "", imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : ""].filter(Boolean).join("      ");
+  if (footer) K.push({ k: "text", x: P.pad, y: height - P.footerBottom, w: width - 2 * P.pad, st: { text: footer, fs: P.footer, fw: 400, lh: 1.21, color: pal.ink, va: "bottom", op: 0.8, tw: width - 2 * P.pad, tsh: { dx: 0, dy: 2, b: 8, c: "rgba(0,0,0,.8)" } } });
+
+  const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, root };
+  return { plan, result: { durationSec: duration, width, height, captions: chunks.length, images: imgs.length, chart: chartMode, breaking, cuesUsed: timeline.usesCues, scenes: planned.length, sceneLayouts: planned.map((x) => x.layout), wordLevel: timeline.wordLevel, scenesInferred, palette: pal.name, mood: mood.name, backdrop: backdropName, transition: tr, icons: 0 } };
+}
+
+function chartNode(points: { label: string; value: number; unit?: string; period?: string }[], L: Record<string, string>, lang: string, source: string, P: (typeof LAYOUT)["news-vertical"], pal: Pal, tData: number, dData: number): { node: N; mode: "bars" | "stat" } {
+  const num = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
+  const pts = points.slice(0, 4), W = P.chart.width, pad = 40;
+  const kids: N[] = [];
+  let y = 36;
+  const headFs = R(P.badge * 0.7);
+  kids.push({ k: "text", x: pad + 8, y, w: 0, st: { text: L.data!, fs: headFs, fw: 800, ls: 0.14, color: pal.a, lh: 1.21 } });
+  y += headFs * 1.21 + 22;
+  let mode: "bars" | "stat" = "bars";
+  if (pts.length === 1) {
+    mode = "stat";
+    const p = pts[0]!, lf = R(P.caption * 0.7), nf = R(P.title * 1.9);
+    kids.push({ k: "text", x: pad + 8, y, w: 0, st: { text: `${p.label}${p.period ? ` · ${p.period}` : ""}`, fs: lf, fw: 600, color: pal.ink, op: 0.9, lh: 1.21 } });
+    y += lf * 1.21 + 8;
+    kids.push({ k: "hrow", x: pad + 8, y, w: 0, h: nf * 1.05, st: { gap: R(nf * 0.32 * 0.5), align: "baseline", left: true }, kids: [
+      { k: "text", x: 0, y: 0, w: 0, st: { text: num(p.value), fs: nf, fw: 900, lh: 1.05, color: pal.a } },
+      ...(p.unit ? [{ k: "text", x: 0, y: 0, w: 0, st: { text: p.unit, fs: R(nf * 0.32), fw: 600, lh: 1.21, color: "#ffffff" } } as N] : [])] });
+    y += nf * 1.05;
+  } else {
+    const comparable = pts.length >= 2 && new Set(pts.map((p) => (p.unit ?? "").toLowerCase())).size === 1;
+    const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);
+    const rf = R(P.caption * 0.62), inner = W - 2 * pad - 8, labelW = inner * 0.3;
+    pts.forEach((p, k) => {
+      const valText = `${num(p.value)} ${p.unit ?? ""}`.trim();
+      const vW = Math.min(inner * 0.35, valText.length * rf * 0.62);
+      const rowH = Math.max(34, rf * 1.21 * 2);
+      kids.push({ k: "text", x: pad + 8, y: y + (rowH - rf * 1.1) / 2, w: labelW, st: { text: p.label, fs: rf, fw: 700, lh: 1.1, color: pal.ink, tw: labelW } });
+      const trackX = pad + 8 + labelW + 22, trackW = inner - labelW - vW - 44;
+      if (comparable) {
+        kids.push({ k: "rect", x: trackX, y: y + (rowH - 34) / 2, w: trackW, h: 34, st: { fill: "rgba(255,255,255,.1)", rad: 17 } });
+        const bar: N = { k: "rect", x: trackX, y: y + (rowH - 34) / 2, w: trackW * (Math.max(3, (Math.abs(p.value) / max) * 100) / 100), h: 34, ox: 0, oy: 0.5, st: { fill: p.value < 0 ? pal.bad : pal.a, rad: 17 } };
+        anim(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power3.out" }, r3(tData + 0.35 + k * 0.14));
+        kids.push(bar);
+      }
+      kids.push({ k: "text", x: W - pad, y: y + (rowH - rf * 1.21) / 2, w: 0, st: { text: valText, fs: rf, fw: 800, lh: 1.21, color: pal.ink, ha: "right" } });
+      y += rowH + 36;
+    });
+  }
+  if (source) { y += 4; kids.push({ k: "text", x: pad + 8, y, w: 0, st: { text: `${L.source}: ${source}`, fs: P.footer, fw: 400, lh: 1.21, color: pal.ink, op: 0.65 } }); y += P.footer * 1.21; }
+  const h = y + 36;
+  const node: N = { k: "rect", x: P.chart.left, y: P.chart.top, w: W, h, vis: [tData, r3(tData + dData)], st: { fill: "rgba(6,12,24,.82)", rad: 18, sh: [{ dx: 0, dy: 20, b: 60, c: "rgba(0,0,0,.45)" }], accentBar: pal.a }, kids };
+  anim(node, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, tData);
+  anim(node, undefined, { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, r3(tData + dData - 0.4));
+  return { node, mode };
+}
+
+export async function writeNativePlan(file: string, plan: NativePlan): Promise<void> {
+  await writeFile(file, JSON.stringify(plan));
+}
+export type { Layout };
