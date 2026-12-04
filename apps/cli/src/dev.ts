@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 import type { Config } from "@cms/config";
@@ -14,7 +14,6 @@ export interface DevOptions { root: string; demo?: boolean; verbose?: boolean }
 
 /** Una sola terminal: arranca API y workers, muestra sus logs formateados y guía la demo (guion → vídeo → aprobación). */
 export async function devSession(config: Config, o: DevOptions): Promise<void> {
-  const tsx = path.join(o.root, "node_modules", "tsx", "dist", "cli.mjs");
   const base = `http://127.0.0.1:${config.API_PORT}`;
   const headers = { "x-api-key": config.API_KEY, "content-type": "application/json" };
   const color = !!process.stdout.isTTY;
@@ -39,10 +38,19 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     child.on("exit", (code) => { if (!quitting) out(`\x1b[31m${tag} terminó (código ${code}). Cierra con Ctrl+C y revisa el error de arriba.\x1b[0m`); });
   };
   const start = (tag: string, script: string) => {
-    const c = spawn(process.execPath, [tsx, path.join(o.root, script)], { cwd: o.root, env: { ...process.env, FORCE_COLOR: "0" }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    // `--import tsx` ejecuta el programa en ESTE proceso hijo (con `tsx cli.mjs` habría un nieto que sobrevive al cierre)
+    const c = spawn(process.execPath, ["--import", "tsx", path.join(o.root, script)], { cwd: o.root, env: { ...process.env, FORCE_COLOR: "0" }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     children.push(c); pipeLogs(tag, c); return c;
   };
-  const stopAll = () => { quitting = true; for (const c of children) { try { c.kill(); } catch { /* ya terminó */ } } };
+  const stopAll = () => {
+    quitting = true;
+    for (const c of children) {
+      try {
+        if (process.platform === "win32" && c.pid) spawnSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); // mata también a los nietos
+        else c.kill("SIGTERM");
+      } catch { /* ya terminó */ }
+    }
+  };
   process.on("SIGINT", () => { stopAll(); process.exit(0); });
   process.on("SIGTERM", () => { stopAll(); process.exit(0); });
 
@@ -194,6 +202,11 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     });
     rl.on("close", () => resolve());
   });
+  spinStop();
   stopAll();
   out("Hasta luego.");
+  rl.close();
+  // salida explícita: no deben quedar temporizadores, lectores de stdin ni tuberías de los hijos reteniendo el proceso
+  setTimeout(() => process.exit(0), 300).unref();
+  process.exit(0);
 }
