@@ -42,6 +42,8 @@ const Schema = z.object({
   RENDER_GPU: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   /** GPU para el propio Chrome: auto (detecta), true o false. */
   RENDER_BROWSER_GPU: z.enum(["auto", "true", "false"]).default("auto"),
+  /** Captura rápida experimental de HyperFrames (solo con GPU real; mídelo con render:bench). */
+  RENDER_FAST_CAPTURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),
