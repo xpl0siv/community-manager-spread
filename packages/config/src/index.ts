@@ -13,6 +13,8 @@ const Schema = z.object({
   OLLAMA_MODEL: z.string().default(""),
   /** Ventana de contexto pedida a Ollama (por defecto Ollama usa 4096 y truncaría artículos largos). */
   OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(12288),
+  /** "fast" (por defecto): el modelo solo escribe el guion y el código calcula título, cifras, escenas, etc. (≈ 10× más rápido). "full": el modelo propone también escenas, cifras y dirección de arte. */
+  AI_MODE: z.enum(["fast", "full"]).default("fast"),
   /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
   ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   /** Buscar fotos libres en Openverse (solo se envían palabras clave genéricas, nunca el texto de la noticia). */

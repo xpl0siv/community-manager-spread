@@ -34,7 +34,7 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
   const article = (await getArticle(d.pool, id))!;
   try {
     const { analysis, droppedFacts } = await d.analyze(article, {
-      baseUrl: d.config.OLLAMA_BASE_URL, model: d.config.OLLAMA_MODEL, numCtx: d.config.OLLAMA_NUM_CTX, allowRemote: d.config.ALLOW_REMOTE_OLLAMA
+      baseUrl: d.config.OLLAMA_BASE_URL, model: d.config.OLLAMA_MODEL, numCtx: d.config.OLLAMA_NUM_CTX, allowRemote: d.config.ALLOW_REMOTE_OLLAMA, mode: d.config.AI_MODE
     });
     const next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
     d.log.info({ id, correlationId: article.correlation_id, next, droppedFacts, flagged: analysis.needsHumanReview }, "editorial: análisis guardado");

@@ -358,6 +358,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 49/49 capas en GPU (CUDA0, 8148 MiB), contexto 8192, flash attention activo, KV cache f16 (tras quitar q8_0), caché de prompt funcionando (prompts de ~3000 tok reutilizan ~2900 en caché). La causa de los reintentos (2.ª llamada = tiempo doble) NO era Ollama: `dataPoints.excerpt` ausente y claves extra en `items` (p. ej. `unit`) rechazadas por validación estricta
 - status: USER_REPORTED
 
+### V-065 Modo rápido de la IA (AI_MODE=fast)
+- requirement: análisis ≈ 10× más rápido que los ~28 s iniciales sin perder verificación
+- commit: cambios de esta sesión
+- environment: sandbox (Ollama simulado); referencia real: modo `full` tras las optimizaciones = 12,7-14,2 s, 508-522 tok de salida (USER_REPORTED)
+- execution: `npx vitest run packages/ai` (fast.test.ts) — el modelo solo escribe el guion en texto plano (~110 tok, num_predict 260, sin JSON); título, descripción, hashtags, categoría, lugar, hechos, cifras, escenas, consultas de imágenes, urgencia y revisión (5W) los calcula el código y pasan por `verify()`
+- expected: ≈ 3-4 s (110 tok / ~40 tok/s + prompt corto)
+- observed: la lógica está probada; **el tiempo real y la calidad del guion en modo rápido NO se han medido**. Límites: categoría/lugar/etiquetas por heurística (puede equivocarse), citas solo con comillas en la fuente
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -22,8 +22,8 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test", c: C
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
   try {
     if (cmd === "ai:test") {
-      console.log(`Modelo: ${c.OLLAMA_MODEL || "(sin definir)"}  ·  ${c.OLLAMA_BASE_URL}  ·  contexto ${c.OLLAMA_NUM_CTX}`);
-      const { analysis, droppedFacts, stats, attempts, retryErrors } = await analyzeArticle(DEMO, { baseUrl: c.OLLAMA_BASE_URL, model: c.OLLAMA_MODEL, numCtx: c.OLLAMA_NUM_CTX, allowRemote: c.ALLOW_REMOTE_OLLAMA });
+      console.log(`Modelo: ${c.OLLAMA_MODEL || "(sin definir)"}  ·  ${c.OLLAMA_BASE_URL}  ·  contexto ${c.OLLAMA_NUM_CTX}  ·  modo ${c.AI_MODE}`);
+      const { analysis, droppedFacts, stats, attempts, retryErrors } = await analyzeArticle(DEMO, { baseUrl: c.OLLAMA_BASE_URL, model: c.OLLAMA_MODEL, numCtx: c.OLLAMA_NUM_CTX, allowRemote: c.ALLOW_REMOTE_OLLAMA, mode: c.AI_MODE });
       console.log(`OK en ${secs()}`);
       console.log(`  categoría: ${analysis.category} · lugar: ${analysis.location?.name ?? "—"} · urgencia: ${analysis.urgency} · revisión humana: ${analysis.needsHumanReview}`);
       console.log(`  dirección: ${JSON.stringify(analysis.direction ?? "(ninguna: se inferirá)")}`);
