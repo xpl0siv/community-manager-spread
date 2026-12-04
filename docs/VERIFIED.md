@@ -394,6 +394,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 206 de 207 tests en verde; el único fallo era la guarda de versión fijada (esperaba 0.10.10; actualizada a propósito). `render:test` 19,3 s (igual que en 0.10.10), lint 0 errores. **Reevaluación del resto de entradas V-001…V-067**: las medidas de velocidad y calidad hechas con 0.10.10 no se repitieron salvo el render; el entorno real del usuario (Node 26.0.0 en Windows) NO se ha probado con 0.10.12
 - status: PASS
 
+### V-069 Viabilidad de un renderizador nativo en Rust
+- requirement: saber cuánto se ganaría sustituyendo Chrome/HyperFrames por un compositor nativo (tiny-skia + resvg + rayon, fotogramas por tubería a ffmpeg)
+- commit: cambios de esta sesión (`native/render-spike`)
+- environment: sandbox Linux, 4 núcleos, sin GPU, Rust 1.97, ffmpeg 6.1 (libx264)
+- execution: escena representativa a 1080x1920, 24 fps, 9 s (fondo con manchas animadas, tarjeta, icono Phosphor SVG, 3 textos con entrada escalonada). Comparado con HyperFrames 0.10.12 `-w 4 -q draft -f 24` en el mismo sandbox (19-20 s)
+- expected: —
+- observed: **versión ingenua (un hilo, degradados a resolución completa): 46 ms/fotograma, 12,0 s en total.** Con fondo a 1/4 de resolución + un escalado bilineal y fotogramas en paralelo (rayon): **27,5 ms/fotograma, 6,2 s total con x264 veryfast; 4,9 s con ultrafast** (≈ 3-4× más rápido que HyperFrames aquí). Suelo de la codificación con fotogramas estáticos: 1,6-2,2 s. El resultado visual es correcto (fondo, icono, texto nítido). Límites: el spike es UNA escena sin bordes redondeados, transiciones ni subtítulos por palabra; el ffmpeg compite por los mismos 4 núcleos; **no medido en el equipo del usuario**. ×100 es inalcanzable: el codificador de vídeo fija un suelo de ~2-5 s (con NVENC, ~1 s)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
