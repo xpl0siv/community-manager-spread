@@ -8,7 +8,7 @@ import { addAccount, assertTestDatabase, createPool, migrate } from "@cms/databa
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
 import { buildServer } from "../src/server.js";
-import { _thumbs, ollamaFetch } from "../src/admin-videos.js";
+import { _thumbs, ollamaFetch, sniffImage } from "../src/admin-videos.js";
 import { ICON_KEYS } from "@cms/icons";
 
 const DB = process.env.TEST_DATABASE_URL;
@@ -245,6 +245,60 @@ describe.skipIf(!DB)("panel de administración", () => {
       const t = await call("/v1/admin/sources/text", { title: "Mi propio texto", content: "Esta es una noticia escrita a mano con datos suficientes para generar el guion del vídeo. ".repeat(3), language: "ES" });
       expect(t.statusCode).toBe(202); expect((await pool.query("SELECT language FROM articles WHERE id=$1", [t.json().id])).rows[0].language).toBe("es");
     } finally { vi.unstubAllGlobals(); }
+  });
+  it("editor: reordenar iconos y fondos, subir una imagen propia (fondo o superpuesta) con validación real del archivo", async () => {
+    const U = "99999999-9999-4999-8999-999999999991";
+    const [i0, i1, i2] = [ICON_KEYS[0]!, ICON_KEYS[1]!, ICON_KEYS[2]!];
+    const analysis = { title: "Imagen propia", description: "d", category: "local", urgency: 0.1, needsHumanReview: false, reviewReasons: [], notes: [], script: "Guion de prueba suficientemente largo para el editor de imágenes.", facts: [{ statement: "x", excerpt: "x" }], scenes: [{ layout: "travel", icons: [i0, i1, i2] }], imageQueries: ["bike lane"] };
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('99999999-0000-4000-8000-000000000000','u','rss','u') ON CONFLICT DO NOTHING");
+    await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,status) VALUES ($1::uuid,'99999999-0000-4000-8000-000000000000',$1::text,'https://e.example/u','Fuente','AWAITING_VIDEO_REVIEW')", [U]);
+    await pool.query("INSERT INTO editorial_reviews (article_id,model,analysis,needs_human_review) VALUES ($1,'m',$2,false)", [U, JSON.stringify(analysis)]);
+    await pool.query("INSERT INTO scripts (article_id,body) VALUES ($1,$2)", [U, analysis.script]);
+    await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/x.mp4',true,9000)", [U]);
+    await pool.query("INSERT INTO article_visuals (article_id,query,provider,source_url,license,creator,position) VALUES ($1,'q','openverse','https://cdn.example/a.jpg','cc0','Ana',0),($1,'q','pixabay','https://cdn.example/b.jpg','pixabay','Luis',1)", [U]);
+    const call = (method: "GET" | "PATCH" | "POST", url: string, payload?: unknown) => app.inject({ method, url, headers: h, ...(payload ? { payload } : {}) });
+    const upload = (body: Buffer, type: string) => app.inject({ method: "POST", url: `/v1/admin/videos/${U}/uploads`, headers: { ...h, "content-type": type }, payload: body });
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("0123456789abcdef")]);
+    const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("0123456789abcdef")]);
+
+    // 1) reordenar iconos: el orden guardado es el elegido
+    const reorder = await call("PATCH", `/v1/admin/videos/${U}`, { scenes: [{ index: 0, icons: [i2, i0, i1] }] });
+    expect(reorder.json()).toMatchObject({ ok: true, changed: ["scene0.icons"] });
+    expect((await call("GET", `/v1/admin/videos/${U}`)).json().scenes[0].icons.map((i: { key: string }) => i.key)).toEqual([i2, i0, i1]);
+    // 2) validación de la subida: tipo real por bytes, tamaño y sin clave
+    expect(sniffImage(png)?.ext).toBe("png"); expect(sniffImage(Buffer.from("<svg onload=alert(1)></svg>"))).toBeUndefined();
+    expect((await app.inject({ method: "POST", url: `/v1/admin/videos/${U}/uploads`, headers: { "content-type": "image/png" }, payload: png })).statusCode).toBe(401);
+    expect((await upload(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>"), "image/png")).statusCode).toBe(415); // dice PNG, es SVG: se rechaza
+    expect((await upload(Buffer.alloc(9 * 1024 * 1024, 1), "image/jpeg")).statusCode).toBe(413);
+    expect((await app.inject({ method: "POST", url: `/v1/admin/videos/${U}/uploads`, headers: { ...h, "content-type": "image/gif" }, payload: png })).statusCode).toBe(415);
+    const up = await upload(png, "image/png"); expect(up.statusCode).toBe(200);
+    const { file, preview } = up.json(); expect(file).toMatch(/^[0-9a-f]{16}\.png$/);
+    expect((await upload(png, "image/png")).json().file).toBe(file); // mismo contenido: mismo archivo (sin duplicar)
+    expect((await app.inject(preview)).statusCode).toBe(200); expect((await app.inject(preview)).headers["content-type"]).toBe("image/png");
+    expect((await app.inject(preview.replace(/sig=[0-9a-f]+/, "sig=" + "0".repeat(64)))).statusCode).toBe(403); // firma falsa
+    expect((await app.inject(`/media/upload/${U}/${file}`)).statusCode).toBe(403); // sin firma
+    expect((await app.inject(`/media/upload/${U}/..%2F..%2Fetc%2Fpasswd?exp=9999999999&sig=x`)).statusCode).toBe(403); // no se puede salir de la carpeta
+    // 3) imagen propia como fondo + fijar los fondos del último render + reordenar
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { images: { mode: "pinned", pinned: [{ visual: 0 }, { file }, { visual: 1 }] } })).statusCode).toBe(200);
+    let d = (await call("GET", `/v1/admin/videos/${U}`)).json();
+    expect(d.imagesMode).toBe("pinned"); expect(d.pinned.map((p: { own: boolean }) => p.own)).toEqual([false, true, false]);
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { images: { mode: "pinned", pinned: [{ keep: 2 }, { keep: 0 }, { keep: 1 }] } })).statusCode).toBe(200);
+    d = (await call("GET", `/v1/admin/videos/${U}`)).json(); expect(d.pinned.map((p: { creator: string }) => p.creator)).toEqual(["Luis", "Ana", "Imagen propia"]); // el orden elegido se guarda
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { images: { mode: "pinned", pinned: [{ file: "0000000000000000.png" }] } })).statusCode).toBe(400); // archivo que no existe
+    // 4) imagen superpuesta (logotipo)
+    const ov = await call("PATCH", `/v1/admin/videos/${U}`, { overlay: { file, position: "tr", size: "m" } }); expect(ov.json().changed).toEqual(["overlay"]);
+    d = (await call("GET", `/v1/admin/videos/${U}`)).json(); expect(d.overlay).toMatchObject({ file, position: "tr", size: "m", opacity: 1 }); expect(d.overlay.preview).toMatch(/^\/media\/upload\//);
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { overlay: { file, position: "abajo", size: "m" } })).statusCode).toBe(400);
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { overlay: { file: "../x.png", position: "tr", size: "m" } })).statusCode).toBe(400);
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { overlay: { file, position: "center", size: "l" } })).statusCode).toBe(200);
+    expect((await call("GET", `/v1/admin/videos/${U}`)).json().overlay.opacity).toBe(0.4); // en el centro es semitransparente por defecto
+    // 5) limpieza: al quitar todo uso, el archivo subido se borra; un segundo archivo no usado también
+    const j2 = (await upload(jpg, "image/jpeg")).json().file;
+    expect((await call("GET", `/v1/admin/videos/${U}`)).json().uploads.map((u: { file: string }) => u.file).sort()).toEqual([file, j2].sort());
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { title: "Otro título" })).statusCode).toBe(200);
+    expect((await call("GET", `/v1/admin/videos/${U}`)).json().uploads.map((u: { file: string }) => u.file)).toEqual([file]); // j2 no lo usaba nadie: barrido
+    expect((await call("PATCH", `/v1/admin/videos/${U}`, { overlay: null, images: { mode: "none" } })).statusCode).toBe(200);
+    expect((await call("GET", `/v1/admin/videos/${U}`)).json().uploads).toEqual([]);
   });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;

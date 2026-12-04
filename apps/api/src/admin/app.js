@@ -99,7 +99,7 @@ const badge = (n) => setBadge("revision", n);
 const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
-    const W = { step: "source", mode: "catalog", q: "", feeds: [], items: null, art: null, busy: "", err: "", created: null, child: null };
+    const W = { step: "source", mode: "catalog", q: "", feeds: [], cats: [], category: "", sort: "grade", items: null, art: null, busy: "", err: "", created: null, child: null };
     root.cleanup = () => { W.child?.cleanup?.(); };
     const STEPS = [["S", "Fuente"], ["P", "Guion IA"], ["R", "Revisar"], ["E", "Renderizar"], ["A", "Aprobar"], ["D", "Publicar"]];
     const cur = () => (W.step === "source" ? 0 : W.step === "pick" ? 0 : W.step === "confirm" ? 0 : 1);
@@ -108,7 +108,10 @@ const views = {
     const go = async (fn) => { W.busy = "x"; W.err = ""; paint(); try { await fn(); } catch (e) { W.err = e.message; } W.busy = ""; paint(); };
     const MODES = [["catalog", "Catálogo de feeds"], ["mine", "Mis feeds"], ["url", "URL"], ["topic", "Tema"], ["text", "Mi propio texto"]];
 
-    const loadFeeds = async () => { const u = new URLSearchParams({ grade: "usable", size: "12", sort: "title" }); if (W.q) u.set("q", W.q); if (W.mode === "mine") { u.set("subscribed", "1"); u.set("grade", "all"); } W.feeds = (await api(`/v1/admin/feeds?${u}`)).items; };
+    const SORTS = [["grade", "Nota (mejores primero)"], ["category", "Categoría"], ["title", "Nombre (A–Z)"], ["country", "País o tema"]];
+    const CAT_ES = { economy: "Economía", politics: "Política", society: "Sociedad", local: "Local", sports: "Deportes", technology: "Tecnología", world: "Mundo", culture: "Cultura", science: "Ciencia", other: "Otros", general: "General" };
+    const catName = (c) => CAT_ES[c] || c;
+    const loadFeeds = async () => { const u = new URLSearchParams({ grade: "usable", size: "30", sort: W.sort }); if (W.q) u.set("q", W.q); if (W.category) u.set("category", W.category); if (W.mode === "mine") { u.set("subscribed", "1"); u.set("grade", "all"); } const r = await api(`/v1/admin/feeds?${u}`); W.feeds = r.items; W.cats = r.categories; };
     const openFeed = (body) => go(async () => { W.items = (await post("/v1/admin/sources/feed", body)).items; W.step = "pick"; if (!W.items.length) throw new Error("El feed no tiene entradas."); });
     const openArticle = (token) => go(async () => { W.art = await post("/v1/admin/sources/resolve", { token }); W.step = "confirm"; });
     const create = () => go(async () => { const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null; await startFollow(r.id); });
@@ -120,8 +123,13 @@ const views = {
       if (W.mode === "catalog" || W.mode === "mine") {
         const q = el("input", { type: "search", placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…", "aria-label": W.mode === "mine" ? "Filtrar tus feeds suscritos" : "Buscar feed por nombre, país o tema", value: W.q, class: "fm-search", autocomplete: "off" });
         let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { W.q = q.value.trim(); go(loadFeeds); }, 280); });
-        body = el("div", {}, el("div", { class: "fm-searchbox" }, q),
-          W.feeds.length ? el("div", { class: "nw-list" }, W.feeds.map((f) => el("button", { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) }, el("span", { class: `gb g-${f.grade || "none"}` }, f.grade || "—"), el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title), el("span", { class: "dim" }, `${f.lang || "?"} · ${f.country || f.groups[0] || ""}`)))) : el("p", { class: "dim" }, W.mode === "mine" ? "Aún no tienes feeds suscritos (pestaña Feeds)." : "Escribe para buscar o pulsa de nuevo «Catálogo de feeds»."));
+        const catSel = el("select", { "aria-label": "Filtrar por categoría" }, el("option", { value: "" }, "Todas las categorías"), W.cats.map((c) => el("option", { value: c }, catName(c)))); catSel.value = W.category; catSel.addEventListener("change", () => { W.category = catSel.value; go(loadFeeds); });
+        const sortSel = el("select", { "aria-label": "Ordenar los feeds por" }, SORTS.map(([v, l]) => el("option", { value: v }, `Ordenar: ${l}`))); sortSel.value = W.sort; sortSel.addEventListener("change", () => { W.sort = sortSel.value; go(loadFeeds); });
+        // ordenado por categoría, la lista se agrupa con un encabezado por categoría
+        const rowsOf = () => { const out = []; let last = null; for (const f of W.feeds) { if (W.sort === "category" && f.category !== last) { last = f.category; out.push(el("h3", { class: "nw-grp" }, catName(f.category))); }
+          out.push(el("button", { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) }, el("span", { class: `gb g-${f.grade || "none"}`, title: f.grade ? `Nota ${f.grade}` : "Sin validar" }, f.grade || "—"), el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title), el("span", { class: "dim nw-m" }, el("span", { class: "tag" }, catName(f.category)), ` ${f.lang || "?"} · ${f.country || f.groups[0] || ""}`))); } return out; };
+        body = el("div", {}, el("div", { class: "row" }, el("div", { class: "fm-searchbox" }, q), catSel, sortSel),
+          W.feeds.length ? el("div", { class: "nw-list", "aria-live": "polite" }, rowsOf()) : el("p", { class: "dim" }, W.mode === "mine" ? "Aún no tienes feeds suscritos (pestaña Feeds)." : "Ningún feed coincide: prueba otra categoría o búsqueda."));
       } else if (W.mode === "url") {
         const u = el("input", { type: "url", placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)", "aria-label": "URL de una noticia o de un feed", class: "fm-search", autocomplete: "off" });
         const run = () => go(async () => { const r = await post("/v1/admin/sources/url", { url: u.value.trim() }); if (r.kind === "feed") { W.items = r.items; W.step = "pick"; } else { W.art = r; W.step = "confirm"; } });
@@ -468,6 +476,30 @@ const views = {
     const STATUS = { AWAITING_VIDEO_REVIEW: "Pendiente de aprobar", RENDERED: "Listo", REJECTED: "Rechazado", RENDERING: "Renderizando…", APPROVED: "En cola", FAILED: "Fallido" };
     const svgIcon = (str) => { try { const doc = new DOMParser().parseFromString(str, "image/svg+xml"); if (doc.querySelector("parsererror")) return el("span"); const n = document.importNode(doc.documentElement, true); n.setAttribute("class", "ico"); n.setAttribute("aria-hidden", "true"); return n; } catch { return el("span"); } };
 
+    /** Reordenar arrastrando (ratón/táctil) y con botones ‹ › (teclado y lectores de pantalla). */
+    const dnd = { src: null };
+    const sortable = (node, arr, i, repaint, label) => {
+      node.setAttribute("draggable", "true");
+      node.addEventListener("dragstart", (e) => { dnd.src = { arr, i }; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch { /* sin datos */ } node.classList.add("drag"); });
+      node.addEventListener("dragend", () => node.classList.remove("drag"));
+      node.addEventListener("dragover", (e) => { if (dnd.src?.arr === arr) { e.preventDefault(); node.classList.add("over"); } });
+      node.addEventListener("dragleave", () => node.classList.remove("over"));
+      node.addEventListener("drop", (e) => { e.preventDefault(); node.classList.remove("over"); const from = dnd.src?.arr === arr ? dnd.src.i : -1; dnd.src = null; if (from < 0 || from === i) return; arr.splice(i, 0, arr.splice(from, 1)[0]); toast(`${label}: ahora en la posición ${i + 1} de ${arr.length}`); repaint(); });
+      return node;
+    };
+    const moveBtns = (arr, i, repaint, name) => ["‹", "›"].map((g, k) => el("button", { class: "ghost mv", disabled: (k === 0 ? i === 0 : i === arr.length - 1) ? "" : null, "aria-label": `Mover ${name} ${k === 0 ? "antes" : "después"} (posición ${i + 1} de ${arr.length})`,
+      onclick: () => { const j = i + (k === 0 ? -1 : 1); arr.splice(j, 0, arr.splice(i, 1)[0]); toast(`${name}: ahora en la posición ${j + 1} de ${arr.length}`); repaint(); } }, g));
+    /** Sube una imagen propia (cuerpo binario): el servidor comprueba el tipo real y el tamaño. */
+    const uploadImage = async (id, file) => {
+      if (!file) return null;
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Solo JPEG, PNG o WebP.");
+      if (file.size > 8 * 1024 * 1024) throw new Error("La imagen pesa más de 8 MB.");
+      const r = await fetch(`/v1/admin/videos/${id}/uploads`, { method: "POST", headers: { "x-api-key": key, "content-type": file.type }, body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
+      return j;
+    };
+
     async function showList() {
       clearInterval(timer);
       const { items } = await api("/v1/admin/videos");
@@ -483,7 +515,7 @@ const views = {
       clearInterval(timer);
       let d = await api(`/v1/admin/videos/${id}`);
       let D; // borrador editable
-      const fresh = () => { D = { title: d.title, script: d.script, category: d.category, scenes: d.scenes.map((s) => s.icons.map((i) => i.key)), imageQueries: [...d.imageQueries], mode: d.imagesMode, pinned: d.pinned.map((p) => ({ keep: p.index, thumb: p.thumb, provider: p.provider, creator: p.creator, license: p.license })) }; };
+      const fresh = () => { D = { title: d.title, script: d.script, category: d.category, scenes: d.scenes.map((s) => s.icons.map((i) => i.key)), imageQueries: [...d.imageQueries], mode: d.imagesMode, pinned: d.pinned.map((p) => ({ keep: p.index, own: p.own, thumb: p.thumb, provider: p.provider, creator: p.creator, license: p.license })), overlay: d.overlay ? { file: d.overlay.file, position: d.overlay.position, size: d.overlay.size, opacity: d.overlay.opacity, preview: d.overlay.preview } : null }; };
       fresh();
       const iconSvgs = new Map(d.scenes.flatMap((s) => s.icons.map((i) => [i.key, i.svg])));
       const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [] };
@@ -495,8 +527,11 @@ const views = {
         const sc = d.scenes.flatMap((s, i) => (s.editable && JSON.stringify(D.scenes[i]) !== JSON.stringify(s.icons.map((x) => x.key)) ? [{ index: i, icons: D.scenes[i] }] : []));
         if (sc.length) c.scenes = sc;
         if (JSON.stringify(D.imageQueries) !== JSON.stringify(d.imageQueries)) c.imageQueries = D.imageQueries;
-        const pinSame = JSON.stringify(D.pinned.map((p) => p.keep ?? p.token)) === JSON.stringify(d.pinned.map((p) => p.index));
-        if (D.mode !== d.imagesMode || (D.mode === "pinned" && !pinSame)) c.images = { mode: D.mode, ...(D.mode === "pinned" ? { pinned: D.pinned.map((p) => (p.token ? { token: p.token } : { keep: p.keep })) } : {}) };
+        const pk = (p) => (p.token ? `t${p.token}` : p.file ? `f${p.file}` : p.visual !== undefined ? `v${p.visual}` : `k${p.keep}`);
+        const pinSame = JSON.stringify(D.pinned.map(pk)) === JSON.stringify(d.pinned.map((p) => `k${p.index}`));
+        if (D.mode !== d.imagesMode || (D.mode === "pinned" && !pinSame)) c.images = { mode: D.mode, ...(D.mode === "pinned" ? { pinned: D.pinned.map((p) => (p.token ? { token: p.token } : p.file ? { file: p.file } : p.visual !== undefined ? { visual: p.visual } : { keep: p.keep })) } : {}) };
+        const ov = (o) => (o ? JSON.stringify([o.file, o.position, o.size, o.opacity ?? null]) : "");
+        if (ov(D.overlay) !== ov(d.overlay)) c.overlay = D.overlay ? { file: D.overlay.file, position: D.overlay.position, size: D.overlay.size, opacity: D.overlay.opacity } : null;
         return c;
       };
       const dirty = () => Object.keys(changes()).length > 0;
@@ -552,10 +587,21 @@ const views = {
             el("button", { class: "on", disabled: dis || !d.canRegenerate, title: d.canRegenerate ? "Guarda los cambios y vuelve a generar la voz y el vídeo" : d.regenerateReason, onclick: () => save(true) }, "Guardar y regenerar")));
       };
 
+      /** Imagen propia «quemada» sobre el vídeo (logotipo, marca de agua…): posición, tamaño y transparencia. */
+      const overlayCard = () => {
+        const o = D.overlay, sel = (label, key, opts) => { const sl = el("select", { "aria-label": label, disabled: d.editable ? null : "" }, opts.map(([v, t]) => el("option", { value: String(v) }, t))); sl.value = String(o[key] ?? (key === "opacity" ? (o.position === "center" ? 0.4 : 1) : "")); sl.addEventListener("change", () => { o[key] = key === "opacity" ? Number(sl.value) : sl.value; if (key === "position" && o.opacity === undefined) o.opacity = undefined; paint(); }); return field(label, sl); };
+        const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "sr", id: "up-ov", "aria-label": "Subir imagen para superponer" });
+        f.addEventListener("change", async () => { try { const r = await uploadImage(id, f.files[0]); if (!r) return; D.overlay = { file: r.file, position: "tr", size: "m", opacity: undefined, preview: r.preview }; toast("Imagen lista: ajusta posición y tamaño; se guarda con «Guardar»"); paint(); } catch (e) { toast(e.message, true); } });
+        const pickBtn = d.editable ? el("label", { class: "btn", for: "up-ov", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f.click(); } } }, o ? "Cambiar imagen" : "⬆ Subir logotipo o imagen") : null;
+        return el("div", { class: "card" }, el("h2", {}, "Imagen propia superpuesta"), el("p", { class: "dim" }, "Un logotipo o marca que se queman sobre el vídeo (PNG con transparencia recomendado). En las esquinas desplaza la etiqueta de categoría o de lugar; en el centro queda semitransparente. Solo con el motor de render nativo."),
+          f, o ? el("div", { class: "vm-ov" }, el("img", { src: o.preview, alt: "Imagen superpuesta", class: "vm-ovp" }), el("div", {}, sel("Posición", "position", [["tl", "Arriba a la izquierda"], ["tr", "Arriba a la derecha"], ["center", "Centro (semitransparente)"]]), sel("Tamaño", "size", [["s", "Pequeño"], ["m", "Mediano"], ["l", "Grande"]]), sel("Transparencia", "opacity", [[1, "Sin transparencia"], [0.7, "Ligera (70 %)"], [0.4, "Media (40 %)"]]),
+            el("div", { class: "row" }, pickBtn, d.editable ? el("button", { class: "no", onclick: () => { D.overlay = null; paint(); } }, "Quitar") : null))) : el("div", { class: "row" }, pickBtn));
+      };
+
       function paint() {
         const sceneCards = d.scenes.map((s, i) => el("div", { class: "vm-scene" },
           el("div", { class: "row" }, el("strong", {}, `Escena ${i + 1}`), el("span", { class: "tag" }, s.layout), s.keyword ? el("span", { class: "dim" }, `«${s.keyword}»`) : null),
-          s.editable ? el("div", { class: "row vm-chips" }, D.scenes[i].map((k) => el("span", { class: "vm-ic" }, iconSvgs.has(k) ? svgIcon(iconSvgs.get(k)) : null, el("span", {}, k.replace("emoji:", "")), el("button", { class: "ghost", "aria-label": `Quitar ${k}`, disabled: D.scenes[i].length <= 1 || !d.editable, onclick: () => { D.scenes[i] = D.scenes[i].filter((x) => x !== k); paint(); } }, "✕"))),
+          s.editable ? el("div", { class: "row vm-chips" }, D.scenes[i].map((k, ki) => sortable(el("span", { class: "vm-ic", title: "Arrastra para cambiar el orden" }, ...(d.editable && D.scenes[i].length > 1 ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(0, 1) : []), iconSvgs.has(k) ? svgIcon(iconSvgs.get(k)) : null, el("span", {}, k.replace("emoji:", "")), ...(d.editable && D.scenes[i].length > 1 ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(1) : []), el("button", { class: "ghost", "aria-label": `Quitar ${k}`, disabled: D.scenes[i].length <= 1 || !d.editable, onclick: () => { D.scenes[i] = D.scenes[i].filter((x) => x !== k); paint(); } }, "✕")), D.scenes[i], ki, paint, k.replace("emoji:", ""))),
             el("button", { class: "ghost", disabled: D.scenes[i].length >= 5 || !d.editable, onclick: () => { S.openPicker = S.openPicker === i ? -1 : i; paint(); } }, S.openPicker === i ? "Cerrar" : "＋ Icono")) : el("span", { class: "dim" }, "Esta escena muestra una cifra, cita o comparación: no lleva iconos."),
           S.openPicker === i ? iconPicker(i) : null));
         const used = d.backgrounds.length ? d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo usado", loading: "lazy" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · ") || "fondo"))) : [el("span", { class: "dim" }, d.imagesMode === "none" ? "Sin fotos (solo fondo animado)." : "Aún no se usaron fotos en el último render.")];
@@ -580,9 +626,14 @@ const views = {
               el("div", { class: "card" }, el("h2", {}, "Fondos"), d.imagesEnabled ? [
                 el("div", { class: "row vm-chips" }, modeBtn("auto", "Automático"), modeBtn("pinned", `Elegidos a mano (${D.pinned.length})`), modeBtn("none", "Sin fotos")),
                 D.mode === "auto" ? field("Búsqueda automática", q, "separa con comas, hasta 3") : null,
-                D.pinned.length ? el("div", { class: "vm-bgs" }, D.pinned.map((p, i) => el("figure", { class: "vm-bgf" }, el("img", { src: p.thumb, alt: "Fondo elegido" }), el("figcaption", { class: "row" }, el("span", { class: "dim" }, [p.provider, p.creator].filter(Boolean).join(" · ")), el("button", { class: "ghost", "aria-label": "Quitar fondo", onclick: () => { D.pinned.splice(i, 1); if (!D.pinned.length && D.mode === "pinned") D.mode = "auto"; paint(); } }, "✕"))))) : null,
+                D.pinned.length ? el("div", { class: "vm-bgs", role: "list", "aria-label": "Fondos elegidos, en orden de aparición" }, D.pinned.map((p, i) => sortable(el("figure", { class: "vm-bgf", role: "listitem", title: "Arrastra para cambiar el orden" }, el("img", { src: p.thumb, alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}` }), el("figcaption", { class: "row" }, el("span", { class: "dim" }, p.own ? "Imagen propia" : [p.provider, p.creator].filter(Boolean).join(" · ")),
+                  ...(d.editable ? moveBtns(D.pinned, i, paint, `fondo ${i + 1}`) : []), el("button", { class: "ghost", "aria-label": `Quitar el fondo ${i + 1}`, onclick: () => { D.pinned.splice(i, 1); if (!D.pinned.length && D.mode === "pinned") D.mode = "auto"; paint(); } }, "✕"))), D.pinned, i, paint, `Fondo ${i + 1}`))) : null,
+                d.editable ? el("div", { class: "row" },
+                  D.mode === "auto" && d.backgrounds.length ? el("button", { onclick: () => { D.mode = "pinned"; D.pinned = d.backgrounds.map((b, n) => ({ visual: n, thumb: b.url, provider: b.provider, creator: b.creator, license: b.license })); paint(); toast("Fondos fijados: ya puedes reordenarlos o quitarlos"); } }, "📌 Fijar los fondos actuales para reordenarlos") : null,
+                  (() => { const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "sr", id: "up-bg", "aria-label": "Subir mi imagen como fondo" }); f.addEventListener("change", async () => { try { const r = await uploadImage(id, f.files[0]); if (!r) return; if (D.pinned.length >= 3) throw new Error("Máximo 3 fondos: quita alguno."); D.pinned.push({ file: r.file, own: true, thumb: r.preview, provider: "own", creator: "Imagen propia", license: "propia" }); D.mode = "pinned"; toast("Imagen añadida como fondo (se guarda con «Guardar»)"); paint(); } catch (e) { toast(e.message, true); } }); return el("span", {}, f, el("label", { class: "btn", for: "up-bg", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f.click(); } } }, "⬆ Subir mi imagen como fondo")); })()) : null,
                 d.editable ? searchBox() : null,
                 el("p", { class: "dim" }, "Las imágenes vienen de los servicios activos (Openverse, y Pixabay si está activo). Se descargan al regenerar y el vídeo cita su autor y licencia.")] : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")),
+              overlayCard(),
               !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null)),
           bar].filter((x) => x != null));
         paintBar();

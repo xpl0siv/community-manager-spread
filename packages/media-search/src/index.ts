@@ -156,6 +156,7 @@ export async function fetchIllustrations(queries: string[], o: FetchIllustration
 }
 
 export function creditLine(c: ImageCandidate): string {
+  if (c.provider === "own") return "Imagen propia";
   if (c.provider === "pixabay") return ["Pixabay", c.creator].filter(Boolean).join(" · ");
   const lic = `${LICENSE_LABEL[c.license] ?? c.license.toUpperCase()}${c.licenseVersion && c.license === "by" ? ` ${c.licenseVersion}` : ""}`;
   return [c.creator, lic].filter(Boolean).join(" · ");

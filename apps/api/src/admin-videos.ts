@@ -1,11 +1,13 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
 import type { Config } from "@cms/config";
-import { Category, EditorialAnalysis, type PinnedImage } from "@cms/contracts";
+import { Category, EditorialAnalysis, UploadName, type PinnedImage } from "@cms/contracts";
+import { resolveInside } from "@cms/storage";
 import { assessScript, fixScriptWithOllama } from "@cms/ai";
 import { getArticleSource, getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, requestRegenerate, saveVideoEdits } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
@@ -31,8 +33,10 @@ const Patch = z.object({
   imageQueries: z.array(z.string().trim().min(2).max(60)).max(3).optional(),
   images: z.object({
     mode: z.enum(["auto", "none", "pinned"]),
-    pinned: z.array(z.union([z.object({ token: z.string().regex(TOKEN) }), z.object({ keep: z.number().int().min(0).max(2) })])).max(3).optional()
-  }).optional()
+    pinned: z.array(z.union([z.object({ token: z.string().regex(TOKEN) }), z.object({ keep: z.number().int().min(0).max(2) }), z.object({ file: UploadName }), z.object({ visual: z.number().int().min(0).max(2) })])).max(3).optional()
+  }).optional(),
+  /** Imagen propia superpuesta (logotipo/marca); `null` la quita. */
+  overlay: z.union([z.null(), z.object({ file: UploadName, position: z.enum(["tl", "tr", "center"]), size: z.enum(["s", "m", "l"]), opacity: z.number().min(0.2).max(1).optional() })]).optional()
 }).strict();
 
 // ---- vistas previas de candidatos (token → candidato en memoria; caducan a los 20 min) ----
@@ -75,8 +79,26 @@ export function searchIcons(q: string, category?: string, limit = 48): { key: st
   return scored.flatMap(({ i }) => { const svg = iconSvg(i.key); return svg ? [{ key: i.key, style: i.style, category: i.category, svg }] : []; });
 }
 
+/** Tipo real de una imagen por sus primeros bytes (no se confía en la cabecera ni en la extensión). SVG y demás: rechazados. */
+export function sniffImage(b: Buffer): { ext: "jpg" | "png" | "webp"; mime: string } | undefined {
+  if (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: "jpg", mime: "image/jpeg" };
+  if (b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: "png", mime: "image/png" };
+  if (b.length > 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return { ext: "webp", mime: "image/webp" };
+  return undefined;
+}
+const safeEq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+const MAX_UPLOAD = 8 * 1024 * 1024, MAX_UPLOADS_PER_ARTICLE = 12;
+
 export function registerAdminVideos(app: FastifyInstance, config: Config, pool: Pool, signUrl: (id: string, exp: number) => string) {
   const root = config.DATA_ROOT;
+  const upDir = (id: string) => resolveInside(root, "uploads", id);
+  const upUrl = (id: string, file: string) => { const exp = Math.floor(Date.now() / 1000) + 600; return `/media/upload/${id}/${file}?exp=${exp}&sig=${signUrl(`up:${id}/${file}`, exp)}`; };
+  /** Borra los archivos subidos que ya no usa ningún fondo ni la imagen superpuesta. */
+  const sweepUploads = async (id: string, a: { pinnedImages?: { file?: string }[]; overlay?: { file: string } }) => {
+    const keep = new Set([...(a.pinnedImages ?? []).map((p) => p.file), a.overlay?.file].filter(Boolean) as string[]);
+    try { for (const f of await readdir(upDir(id))) if (!keep.has(f)) await rm(path.join(upDir(id), f), { force: true }); } catch { /* aún no hay carpeta */ }
+  };
+  const uploadsOf = async (id: string) => { try { return (await readdir(upDir(id))).filter((f) => UploadName.safeParse(f).success); } catch { return []; } };
   const signed = (name: string, id: string) => { const exp = Math.floor(Date.now() / 1000) + 600; return `/media/${name}?exp=${exp}&sig=${signUrl(id, exp)}`; };
   const bg = (id: string, n: number) => (existsSync(path.join(root, "renders", `${id}-bg${n}.jpg`)) ? signed(`${id}-bg${n}.jpg`, `${id}-bg${n}`) : null);
 
@@ -92,7 +114,10 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     const a = parsed.success ? parsed.data : undefined;
     const visuals = (await getVisuals(pool, req.params.id)).filter((v: { provider?: string }) => v.provider !== "giphy");
     const backgrounds = [0, 1, 2].flatMap((n) => { const url = bg(req.params.id, n); const v = visuals[n]; return url ? [{ n, url, provider: v?.provider ?? null, creator: v?.creator ?? null, license: v?.license ?? null }] : []; });
-    const pinned = (a?.pinnedImages ?? []).map((p, index) => ({ index, provider: p.provider ?? null, creator: p.creator ?? null, license: p.license, thumb: `/media/thumb/${putThumb({ url: p.url, thumbUrl: p.thumbUrl, license: p.license, creator: p.creator, provider: p.provider })}` }));
+    const pinned = (a?.pinnedImages ?? []).map((p, index) => ({ index, own: !!p.file, provider: p.provider ?? null, creator: p.creator ?? null, license: p.license,
+      thumb: p.file ? upUrl(req.params.id, p.file) : `/media/thumb/${putThumb({ url: p.url!, thumbUrl: p.thumbUrl, license: p.license, creator: p.creator, provider: p.provider })}` }));
+    const overlay = a?.overlay && existsSync(path.join(upDir(req.params.id), a.overlay.file)) ? { ...a.overlay, preview: upUrl(req.params.id, a.overlay.file) } : null;
+    const uploads = (await uploadsOf(req.params.id)).map((file) => ({ file, preview: upUrl(req.params.id, file) }));
     const jobs = row.hasVideo ? (await pool.query("SELECT 1 FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1 AND m.kind='video' AND j.status IN ('PUBLISHED','PROCESSING','UNKNOWN') LIMIT 1", [req.params.id])).rows.length : 0;
     const regenOk = row.hasVideo && (row.status === "AWAITING_VIDEO_REVIEW" || row.status === "REJECTED") && !jobs;
     return {
@@ -103,7 +128,7 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
       canRegenerate: regenOk, regenerateReason: regenOk ? null : jobs ? "Ya hay publicaciones hechas o en curso: no se puede rehacer." : !row.hasVideo ? "Todavía no hay vídeo." : `El estado ${row.status} no permite regenerar.`,
       busy: row.status === "APPROVED" || row.status === "RENDERING",
       scenes: (a?.scenes ?? []).map((s, index) => ({ index, layout: s.layout, keyword: s.keyword ?? null, editable: ICON_LAYOUTS.has(s.layout), icons: s.icons.flatMap((key) => { const svg = iconSvg(key); return svg ? [{ key, svg }] : []; }) })),
-      imageQueries: a?.imageQueries ?? [], imagesMode: a?.imagesMode ?? "auto", pinned, backgrounds,
+      imageQueries: a?.imageQueries ?? [], imagesMode: a?.imagesMode ?? "auto", pinned, backgrounds, overlay, uploads, visualsPinnable: visuals.slice(0, 3).length,
       video: row.hasVideo ? { url: signed(`${row.id}.mp4`, row.id), durationSec: row.durationMs ? Math.round(row.durationMs / 100) / 10 : null } : null,
       categories: Category.options, imagesEnabled: config.IMAGES_ENABLED
     };
@@ -150,6 +175,14 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
             if (!t) return reply.code(410).send({ error: "preview_expired", message: "La búsqueda de fondos caducó: vuelve a buscar." });
             const c = t.cand;
             list.push({ url: c.url, provider: c.provider, landingUrl: c.landingUrl, license: c.license, licenseVersion: c.licenseVersion, creator: c.creator, title: c.title, thumbUrl: c.thumbUrl });
+          } else if ("file" in it) {
+            if (!existsSync(path.join(upDir(req.params.id), it.file))) return reply.code(400).send({ error: "unknown_upload", file: it.file });
+            list.push({ file: it.file, provider: "own", license: "propia", creator: "Imagen propia" });
+          } else if ("visual" in it) { // «fijar» un fondo usado en el último render para poder reordenarlo o quitarlo
+            const v0 = (await getVisuals(pool, req.params.id)).filter((x: { provider?: string }) => x.provider !== "giphy")[it.visual] as { sourceUrl: string; provider?: string; landingUrl?: string; license: string; licenseVersion?: string; creator?: string } | undefined;
+            if (!v0) return reply.code(400).send({ error: "unknown_visual", index: it.visual });
+            if (v0.sourceUrl.startsWith("upload://")) list.push({ file: v0.sourceUrl.slice(9), provider: "own", license: "propia", creator: "Imagen propia" });
+            else list.push({ url: v0.sourceUrl, provider: v0.provider ?? undefined, landingUrl: v0.landingUrl ?? undefined, license: v0.license, licenseVersion: v0.licenseVersion ?? undefined, creator: v0.creator ?? undefined });
           } else { const k = cur.data.pinnedImages?.[it.keep]; if (!k) return reply.code(400).send({ error: "unknown_pinned", index: it.keep }); list.push(k); }
         }
         if (!list.length) return reply.code(400).send({ error: "pinned_needs_at_least_one_image" });
@@ -157,12 +190,20 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
       } else { next.imagesMode = d.images.mode; if (d.images.mode === "none") next.pinnedImages = []; }
       changed.push("images");
     }
+    if (d.overlay !== undefined) {
+      if (d.overlay === null) { if (next.overlay) { delete next.overlay; changed.push("overlay"); } }
+      else {
+        if (!existsSync(path.join(upDir(req.params.id), d.overlay.file))) return reply.code(400).send({ error: "unknown_upload", file: d.overlay.file });
+        next.overlay = { file: d.overlay.file, position: d.overlay.position, size: d.overlay.size, opacity: d.overlay.opacity ?? (d.overlay.position === "center" ? 0.4 : 1) }; changed.push("overlay");
+      }
+    }
     if (!changed.length) return { ok: true, changed };
     const v = EditorialAnalysis.safeParse(next);
     if (!v.success) return reply.code(400).send({ error: "invalid_result", detail: v.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`) });
     const res = await saveVideoEdits(pool, req.params.id, v.data, "admin-panel", changed);
     if (res === "busy") return reply.code(409).send({ error: "render_in_progress" });
     if (res === "not_found") return reply.code(404).send({ error: "not_found" });
+    await sweepUploads(req.params.id, v.data);
     return { ok: true, changed };
   });
 
@@ -199,6 +240,36 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     } catch (e) {
       return reply.code(502).send({ error: "ollama_failed", message: (e as Error).message });
     } finally { fixing.delete(req.params.id); }
+  });
+
+  // Imagen propia: cuerpo binario (image/jpeg|png|webp), ≤ 8 MB, tipo real comprobado por sus bytes. Se guarda con el hash del contenido.
+  app.addContentTypeParser(["image/jpeg", "image/png", "image/webp"], { parseAs: "buffer", bodyLimit: MAX_UPLOAD + 1024 }, (_req, body, done) => done(null, body));
+  app.post<{ Params: { id: string } }>("/v1/admin/videos/:id/uploads", { bodyLimit: MAX_UPLOAD + 1024 }, async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const row = await getVideoEditRow(pool, req.params.id);
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    if (!["AWAITING_REVIEW", "AWAITING_VIDEO_REVIEW", "RENDERED", "REJECTED"].includes(row.status)) return reply.code(409).send({ error: "render_in_progress" });
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || !body.length) return reply.code(400).send({ error: "image_required", message: "Envía la imagen como cuerpo (image/jpeg, image/png o image/webp)." });
+    if (body.length > MAX_UPLOAD) return reply.code(413).send({ error: "image_too_large", maxBytes: MAX_UPLOAD });
+    const kind = sniffImage(body);
+    if (!kind) return reply.code(415).send({ error: "unsupported_image", message: "Solo JPEG, PNG o WebP (no SVG ni otros formatos)." });
+    const file = `${createHash("sha256").update(body).digest("hex").slice(0, 16)}.${kind.ext}`;
+    const have = await uploadsOf(req.params.id);
+    if (!have.includes(file) && have.length >= MAX_UPLOADS_PER_ARTICLE) return reply.code(409).send({ error: "too_many_uploads", limit: MAX_UPLOADS_PER_ARTICLE });
+    await mkdir(upDir(req.params.id), { recursive: true });
+    await writeFile(path.join(upDir(req.params.id), file), body);
+    return { file, bytes: body.length, type: kind.mime, preview: upUrl(req.params.id, file) };
+  });
+
+  app.get<{ Params: { id: string; file: string }; Querystring: { exp?: string; sig?: string } }>("/media/upload/:id/:file", async (req, reply) => {
+    const { id, file } = req.params; const exp = Number(req.query.exp);
+    const sig = typeof req.query.sig === "string" ? req.query.sig : "";
+    if (!UUID.test(id) || !UploadName.safeParse(file).success || !Number.isInteger(exp) || exp < Date.now() / 1000 || !safeEq(sig, signUrl(`up:${id}/${file}`, exp))) return reply.code(403).send({ error: "forbidden" });
+    let p: string, size: number;
+    try { p = path.join(upDir(id), file); size = (await stat(p)).size; } catch { return reply.code(404).send({ error: "not_found" }); }
+    const ext = file.split(".")[1]!;
+    return reply.header("content-type", ext === "jpg" ? "image/jpeg" : `image/${ext}`).header("cache-control", "private, no-store").header("x-content-type-options", "nosniff").header("content-length", size).send(createReadStream(p));
   });
 
   app.get("/v1/admin/queue", async () => listReviewQueue(pool));

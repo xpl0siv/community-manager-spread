@@ -684,6 +684,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS en lo automatizable. Se arregló en la propia prueba una condición de carrera: con clave incorrecta, el mensaje de error de la vista sobrescribía la pantalla de acceso. LÍMITES: NO se ha probado con lector de pantalla ni con usuarios reales; el contraste sobre fotos/vídeo no se evalúa; la paleta de comandos no implementa el patrón completo combobox/listbox. Las secciones «Resumen», «Guiones» y «Calendario» desaparecen (sus funciones pasan a Panorama, Revisión y Publicaciones).
 - status: PASS
 
+### V-101 Editor de vídeos: reordenar y subir una imagen propia (fondo o superpuesta)
+- requirement: durante la edición poder arrastrar el orden de imágenes e iconos y poner una imagen propia para quemar en el vídeo; en «Nueva publicación», ordenar por categoría
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL real, Chromium (Playwright), `cms-render` real
+- execution: `npx vitest run` (API: orden de iconos persistido; subida: tipo real por los primeros bytes —un SVG que dice ser PNG se rechaza—, 8 MB, sin clave, mismo contenido = mismo archivo; vista previa firmada, firma falsa y salida de carpeta → 403; fondos «propia»/«fijar los actuales»/reordenados, archivo inexistente → 400; imagen superpuesta con validación; barrido de archivos sin uso. Renderer: la imagen superpuesta cabe en el lienzo, conserva la proporción, desplaza la insignia/el lugar y es semitransparente en el centro). Navegador real: botón ‹ › y arrastrar con ratón reordenan los iconos y se guarda; subida de un logotipo, posición «centro» y guardado. Render real con `cms-render --snap`: las tres posiciones se ven bien
+- expected: —
+- observed: PASS. Se encontró y corrigió un fallo real: los fondos de un render se leían en orden aleatorio (misma marca de tiempo en la transacción) y los créditos podían asociarse a otra foto; ahora `article_visuals.position` (migración 0004). LÍMITES: la imagen superpuesta solo la dibuja el motor nativo (con HyperFrames se omite y se registra); NO probado un regenerado real con voz y fondos de Internet; el arrastrar con pantalla táctil no se probó (los botones ‹ › sí funcionan con teclado); las subidas no se envían a ningún servicio externo.
+- status: PASS
+
+### V-102 Estudio de vinculación de cuentas (OAuth) con la documentación oficial
+- requirement: estudiar cómo vincular cuentas de redes de forma sencilla («Conectar»)
+- commit: cambios de esta sesión
+- environment: sandbox con los dominios de documentación permitidos para `curl` (los agentes `web-fetch` usan otra red y no podían leerlos)
+- execution: lectura de las páginas oficiales de Google/YouTube, Meta, LinkedIn, X y TikTok (URLs en `docs/OAUTH.md`)
+- expected: —
+- observed: verificado: redirección loopback y PKCE en Google; refresh token de 7 días en «Testing»; **YouTube sin verificar NO fuerza privado** (corrige lo que se afirmó de memoria; `docs/PLATFORMS.md` actualizado); 100 subidas/día; Meta en Desarrollo solo para usuarios con rol y Live con App Review; Instagram exige URL pública para el vídeo; LinkedIn `w_member_social` autoservicio y tokens de 60 días sin refresh; X con PKCE y token de 2 h (refresh con `offline.access`); TikTok: sin auditoría todo queda privado. NO verificado: redirección a localhost en Meta/LinkedIn/X/TikTok, permisos de Páginas, precios de la API de X, tokens de TikTok. NO se ha implementado nada.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

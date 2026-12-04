@@ -1,4 +1,4 @@
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
@@ -11,7 +11,7 @@ import {
   saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, updateAccountCredentials, type VisualRecord
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
-import { buildNativePlan, buildProject, normalizeImage, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
+import { buildNativePlan, buildProject, normalizeImage, normalizeOverlay, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -91,8 +91,15 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       let found: Awaited<ReturnType<typeof d.fetchImages>> = [];
       if (imgMode === "pinned" && a?.pinnedImages?.length && d.downloadImage) {
         for (const p of a.pinnedImages) {
-          try { const dl = await d.downloadImage(p.url); found.push({ query: "elegida a mano", candidate: { url: p.url, license: p.license, licenseVersion: p.licenseVersion, creator: p.creator, title: p.title, landingUrl: p.landingUrl, provider: p.provider }, data: dl.data, contentType: dl.contentType }); }
-          catch (e) { d.log.warn({ id }, `fondo elegido no descargable (${msg(e)})`); }
+          try {
+            if (p.file) { // imagen propia subida desde el panel: se lee del disco (nombre validado por el esquema; nunca una ruta)
+              const data = await readFile(resolveInside(root, "uploads", id, p.file));
+              found.push({ query: "imagen propia", candidate: { url: `upload://${p.file}`, license: "propia", creator: "Imagen propia", provider: "own" }, data, contentType: "image/*" });
+            } else if (p.url) {
+              const dl = await d.downloadImage(p.url);
+              found.push({ query: "elegida a mano", candidate: { url: p.url, license: p.license, licenseVersion: p.licenseVersion, creator: p.creator, title: p.title, landingUrl: p.landingUrl, provider: p.provider }, data: dl.data, contentType: dl.contentType });
+            }
+          } catch (e) { d.log.warn({ id }, `fondo elegido no disponible (${msg(e)})`); }
         }
       }
       if (!found.length) {
@@ -111,6 +118,20 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       }
     }
 
+    // Imagen propia superpuesta (logotipo/marca): solo el motor nativo la dibuja
+    let overlay: BuildProjectInput["overlay"];
+    if (a?.overlay) {
+      if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.()) d.log.warn({ id }, "imagen superpuesta omitida: requiere el motor de render nativo (cms-render)");
+      else {
+        try {
+          await mkdir(imageDir, { recursive: true });
+          const out = path.join(imageDir, "overlay.png");
+          const dim = await normalizeOverlay(await readFile(resolveInside(root, "uploads", id, a.overlay.file)), out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
+          overlay = { path: out, width: dim.width, height: dim.height, position: a.overlay.position, size: a.overlay.size, opacity: a.overlay.opacity };
+        } catch (e) { d.log.warn({ id }, `imagen superpuesta omitida (${msg(e)})`); }
+      }
+    }
+
     await rm(projectDir, { recursive: true, force: true });
     // GIPHY: opcional, solo con motor nativo; cualquier fallo se ignora (el vídeo sale igual, sin sticker)
     let sticker: BuildProjectInput["sticker"]; let stickerRecord: VisualRecord | undefined;
@@ -122,7 +143,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals, sticker,
+      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay,
       viral: { hook: d.config.VIRAL_HOOK, punch: d.config.VIRAL_PUNCH, sfx: d.config.VIRAL_SFX, cta: d.config.VIRAL_CTA },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined

@@ -550,21 +550,30 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
 
   // marca de categoría, lugar, título
   const badgeText = breaking ? L.breaking! : L[cat]!;
+  // imagen propia superpuesta: en las esquinas ocupa el hueco de la insignia (arriba izq.) o de la ubicación (arriba der.), que se desplazan
+  const ov = i.overlay && i.overlay.width > 0 && i.overlay.height > 0 ? (() => {
+    const o = i.overlay!, corner = o.position !== "center";
+    const maxW = (corner ? { s: 150, m: 230, l: 330 } : { s: 360, m: 560, l: 760 })[o.size], maxH = corner ? 112 : 760;
+    const sc = Math.min(maxW / o.width, maxH / o.height), w = R(o.width * sc), h = R(o.height * sc);
+    const x = o.position === "tl" ? P.pad : o.position === "tr" ? width - P.pad - w : R((width - w) / 2);
+    const y = corner ? P.pad : R(P.stage.top + (P.stage.height - h) / 2);
+    return { node: { k: "img", x, y, w, h, st: { path: o.path } } as N, w, opacity: o.opacity ?? (corner ? 1 : 0.4), shiftBadge: o.position === "tl" ? w + 20 : 0, shiftLoc: o.position === "tr" ? w + 20 : 0 };
+  })() : undefined;
   const badgeColor = breaking ? pal.bad : pal.a;
   const bPy = 12, bPx = 26, lead = breaking ? 26 : 0;
-  const badge: N = { k: "label", x: P.pad, y: P.pad, w: 0, st: { text: badgeText, fs: P.badge, fw: 800, ls: 0.08, color: breaking ? "#ffffff" : "#04110d", py: bPy, px: bPx, rad: 6, fill: badgeColor, lead } };
+  const badge: N = { k: "label", x: P.pad + (ov?.shiftBadge ?? 0), y: P.pad, w: 0, st: { text: badgeText, fs: P.badge, fw: 800, ls: 0.08, color: breaking ? "#ffffff" : "#04110d", py: bPy, px: bPx, rad: 6, fill: badgeColor, lead } };
   anim(badge, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" }, 0);
   K.push(badge);
   if (breaking) {
     const bh = P.badge * 1.21 + 2 * bPy;
-    const dot: N = { k: "rect", x: P.pad + bPx, y: P.pad + bh / 2 - 7, w: 14, h: 14, st: { fill: "#ffffff", radp: 50 } };
+    const dot: N = { k: "rect", x: P.pad + (ov?.shiftBadge ?? 0) + bPx, y: P.pad + bh / 2 - 7, w: 14, h: 14, st: { fill: "#ffffff", radp: 50 } };
     anim(dot, { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0);
     anim(dot, { opacity: 1 }, { opacity: 0.2, duration: 0.45, ease: "none", yoyo: true, repeat: Math.max(1, Math.floor(duration / 0.45) - 1) }, 0.4);
     K.push(dot);
   }
   if (i.location) {
     const pin = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`;
-    const loc: N = { k: "label", x: width - P.pad, y: P.pad, w: 0, st: { text: i.location, fs: P.chip, fw: 700, color: "#ffffff", py: 10, px: 22, radp: 50, bw: 2, bc: pal.a, fill: "rgba(0,0,0,.45)", ha: "right", maxw: R(width * 0.46), icon: pin, iconSize: P.chip, iconColor: pal.a, gap: 10 } };
+    const loc: N = { k: "label", x: width - P.pad - (ov?.shiftLoc ?? 0), y: P.pad, w: 0, st: { text: i.location, fs: P.chip, fw: 700, color: "#ffffff", py: 10, px: 22, radp: 50, bw: 2, bc: pal.a, fill: "rgba(0,0,0,.45)", ha: "right", maxw: R(width * 0.46), icon: pin, iconSize: P.chip, iconColor: pal.a, gap: 10 } };
     anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
     K.push(loc);
   }
@@ -573,6 +582,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   anim(title, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
   K.push(title);
   if (chartN) K.push(chartN);
+  if (ov) { anim(ov.node, { opacity: 0 }, { opacity: ov.opacity, duration: 0.5, ease: "power2.out" }, 0.2); K.push(ov.node); }
   if (i.sticker) {
     // sticker animado: entra con rebote, se mece y sale; ventana de ~3,4 s hacia la mitad del vídeo
     const sh = 280, sw = Math.round((i.sticker.width / Math.max(1, i.sticker.height)) * sh);
