@@ -29,6 +29,23 @@ fn main() -> Result<()> {
         draw::draw(&prep, &mut cv, Transform::identity(), 1.0, None, t, w, h);
         cv
     };
+    if args.iter().any(|a| a == "--bench") {
+        for s in [0.5f32, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0] {
+            let f = (s * fps as f32) as u32;
+            let t1 = Instant::now();
+            for k in 0..6 { let _ = render(f + k); }
+            eprintln!("t={s:>4}s  {:.1} ms/fotograma", t1.elapsed().as_secs_f32() * 1000.0 / 6.0);
+        }
+        // desglose por nodo de primer nivel en t=8 s
+        let tt = 8.0f32;
+        let mut cv = Pixmap::new(w, h).unwrap();
+        for (i, k) in prep.kids.iter().enumerate() {
+            let t1 = Instant::now();
+            for _ in 0..5 { draw::draw(k, &mut cv, Transform::identity(), 1.0, None, tt, w, h); }
+            eprintln!("  [{i:>2}] {:<8} {:>6.1} ms  {}", k.n.k, t1.elapsed().as_secs_f32() * 200.0, k.n.st.get("text").and_then(|v| v.as_str()).unwrap_or("").chars().take(24).collect::<String>());
+        }
+        return Ok(());
+    }
     // instantáneas para depuración / comparación de paridad
     if let Some(snaps) = get("--snap") {
         let dir = get("--snap-dir").unwrap_or_else(|| ".".into());
@@ -49,7 +66,8 @@ fn main() -> Result<()> {
         _ => { cmd.args(["-c:v", "libx264", "-preset", &preset, "-crf", &crf]); }
     }
     cmd.args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
-    if audio.is_some() { cmd.args(["-c:a", "aac", "-b:a", "160k", "-shortest"]); }
+    // la locución dura 1 s menos que el vídeo: se rellena con silencio (sin -shortest, que cortaría el vídeo)
+    if audio.is_some() { cmd.args(["-af", "apad", "-c:a", "aac", "-b:a", "160k", "-t", &format!("{:.3}", plan.duration)]); }
     cmd.arg(&out);
     let mut child = cmd.stdin(Stdio::piped()).spawn().context("no se pudo ejecutar ffmpeg")?;
     let mut stdin = child.stdin.take().unwrap();

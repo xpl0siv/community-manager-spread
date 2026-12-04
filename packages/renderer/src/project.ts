@@ -22,7 +22,7 @@ export { esc };
 type Cat = "economy" | "politics" | "society" | "local" | "sports" | "technology" | "world" | "culture" | "science" | "other";
 const CATS = new Set<string>(["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"]);
 
-const LABELS: Record<string, Record<string, string>> = {
+export const LABELS: Record<string, Record<string, string>> = {
   es: { economy: "ECONOMÍA", politics: "POLÍTICA", society: "SOCIEDAD", local: "LOCAL", sports: "DEPORTES", technology: "TECNOLOGÍA", world: "MUNDO", culture: "CULTURA", science: "CIENCIA", other: "NOTICIAS", breaking: "ÚLTIMA HORA", source: "Fuente", illustrative: "Imagen ilustrativa", data: "DATOS" },
   ca: { economy: "ECONOMIA", politics: "POLÍTICA", society: "SOCIETAT", local: "LOCAL", sports: "ESPORTS", technology: "TECNOLOGIA", world: "MÓN", culture: "CULTURA", science: "CIÈNCIA", other: "NOTÍCIES", breaking: "ÚLTIMA HORA", source: "Font", illustrative: "Imatge il·lustrativa", data: "DADES" },
   en: { economy: "ECONOMY", politics: "POLITICS", society: "SOCIETY", local: "LOCAL", sports: "SPORTS", technology: "TECH", world: "WORLD", culture: "CULTURE", science: "SCIENCE", other: "NEWS", breaking: "BREAKING", source: "Source", illustrative: "Illustrative image", data: "DATA" }
@@ -55,8 +55,8 @@ export interface BuildResult {
   palette: string; mood: string; backdrop: string; transition: string; icons: number;
 }
 
-interface Layout_ { stage: { top: number; left: number; width: number; height: number }; squeeze: { scale: number; origin: string }; pad: number; badge: number; title: number; titleTop: number; caption: number; capBottom: number; capWidth: number; chart: { top: number; height: number; left: number; width: number }; footer: number; footerBottom: number; chip: number }
-const LAYOUT: Record<TemplateId, Layout_> = {
+export interface Layout_ { stage: { top: number; left: number; width: number; height: number }; squeeze: { scale: number; origin: string }; pad: number; badge: number; title: number; titleTop: number; caption: number; capBottom: number; capWidth: number; chart: { top: number; height: number; left: number; width: number }; footer: number; footerBottom: number; chip: number }
+export const LAYOUT: Record<TemplateId, Layout_> = {
   "news-vertical": { stage: { top: 470, left: 72, width: 936, height: 900 }, squeeze: { scale: 0.52, origin: "50% 0%" }, pad: 72, badge: 38, title: 72, titleTop: 190, caption: 54, capBottom: 250, capWidth: 936, chart: { top: 960, height: 520, left: 72, width: 936 }, footer: 26, footerBottom: 70, chip: 30 },
   "news-horizontal": { stage: { top: 310, left: 96, width: 1728, height: 480 }, squeeze: { scale: 0.46, origin: "100% 50%" }, pad: 96, badge: 30, title: 60, titleTop: 178, caption: 46, capBottom: 150, capWidth: 1728, chart: { top: 330, height: 420, left: 96, width: 880 }, footer: 24, footerBottom: 48, chip: 26 }
 };
