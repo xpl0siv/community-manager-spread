@@ -48,7 +48,7 @@ type Catalog = {
   extras: { name: string; count: number; license: string; fetchedAt?: string }[];
 };
 let cache: Catalog | undefined;
-const normUrl = (u: string) => {
+export const normUrl = (u: string) => {
   try {
     const x = new URL(u);
     return `${x.host.toLowerCase().replace(/^www\./, "")}${x.pathname.replace(/\/$/, "")}${x.search}`;

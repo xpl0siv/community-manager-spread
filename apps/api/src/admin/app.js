@@ -369,6 +369,370 @@ const player = ({ src, poster, label }) => {
   return el("div", { class: "vplay" }, video, btn);
 };
 
+/**
+ * Importar una lista de feeds (OPML o una URL por línea): vista previa sin red → comprobación de calidad en el SERVIDOR (de 20 en 20, con las
+ * protecciones SSRF) → guardar solo lo comprobado (por defecto notas A y B). `done()` recarga la tabla.
+ */
+function importFeeds(done) {
+  const ST_ES = { new: "Nuevo", exists: "Ya está", duplicate: "Repetido", unsafe: "No permitida" };
+  const GRADE_ES = { A: "A · texto completo", B: "B · resumen", C: "C · flojo", X: "X · no sirve" };
+  return dialog(
+    "Importar una lista de feeds",
+    (close) => {
+      const box = el("div", { class: "imp" });
+      const S = { items: [], results: new Map(), cancel: false, running: false };
+
+      const stepInput = () => {
+        const ta = el("textarea", {
+          rows: 9,
+          maxlength: 1000000,
+          placeholder:
+            "https://ejemplo.com/rss\nhttps://otro.com/feed.xml\n…o pega aquí el contenido de un archivo OPML",
+          "aria-label": "Lista de feeds (URLs o contenido OPML)"
+        });
+        const file = el("input", {
+          type: "file",
+          accept: ".opml,.xml,.txt,text/*",
+          class: "sr",
+          id: "imp-file",
+          "aria-label": "Elegir un archivo OPML o de texto"
+        });
+        file.addEventListener("change", async () => {
+          const f = file.files[0];
+          if (!f) return;
+          if (f.size > 1000000) return toast("El archivo supera 1 MB", true);
+          ta.value = await f.text();
+        });
+        const go = el(
+          "button",
+          {
+            class: "on",
+            onclick: async () => {
+              if (!ta.value.trim()) return toast("Pega una lista o elige un archivo", true);
+              go.disabled = true;
+              try {
+                const r = await post("/v1/admin/feeds/import/preview", { text: ta.value });
+                S.items = r.items;
+                S.meta = r;
+                stepPreview();
+              } catch (e) {
+                toast(e.message, true);
+                go.disabled = false;
+              }
+            }
+          },
+          "Analizar la lista"
+        );
+        box.replaceChildren(
+          el(
+            "p",
+            { class: "dim" },
+            "Acepta un archivo OPML (el formato estándar de los lectores RSS: Feedly, Inoreader, NetNewsWire…, con extensión .opml) o texto con una URL por línea. Antes de guardar nada se comprueba cada feed."
+          ),
+          ta,
+          el(
+            "div",
+            { class: "row" },
+            el(
+              "label",
+              {
+                class: "btn",
+                for: "imp-file",
+                tabindex: "0",
+                onkeydown: (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    file.click();
+                  }
+                }
+              },
+              "⬆ Elegir archivo OPML"
+            ),
+            file,
+            go
+          ),
+          el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false) }, "Cancelar"))
+        );
+        ta.focus();
+      };
+
+      const stepPreview = () => {
+        const m = S.meta,
+          fresh = S.items.filter((i) => i.status === "new");
+        const check = el("input", { type: "checkbox", id: "imp-deep" });
+        box.replaceChildren(
+          ...[
+            el(
+              "p",
+              {},
+              `Formato detectado: ${m.kind === "opml" ? "OPML" : "lista de URLs"}. `,
+              el("strong", {}, `${m.counts.new} nuevos`),
+              ` · ${m.counts.exists} ya están · ${m.counts.duplicate} repetidos · ${m.counts.unsafe} no permitidos.`
+            ),
+            m.truncated
+              ? el(
+                  "p",
+                  { class: "rv-warn" },
+                  `La lista tenía más de ${m.limit} feeds: solo se analizan los primeros ${m.limit}.`
+                )
+              : null,
+            el(
+              "div",
+              { class: "tbl-scroll", tabindex: "0", role: "region", "aria-label": "Vista previa de la lista" },
+              el(
+                "table",
+                {},
+                el(
+                  "thead",
+                  {},
+                  el(
+                    "tr",
+                    {},
+                    ["Estado", "Feed", "Carpeta"].map((h) => el("th", { scope: "col" }, h))
+                  )
+                ),
+                el(
+                  "tbody",
+                  {},
+                  S.items.map((i) =>
+                    el(
+                      "tr",
+                      { title: i.reason || "" },
+                      el(
+                        "td",
+                        {},
+                        el(
+                          "span",
+                          { class: `tag ${i.status === "new" ? "PUBLISHED" : i.status === "unsafe" ? "FAILED" : ""}` },
+                          ST_ES[i.status]
+                        )
+                      ),
+                      el(
+                        "td",
+                        { class: "imp-url" },
+                        i.title ? el("strong", {}, i.title) : null,
+                        el("div", { class: "dim" }, i.url)
+                      ),
+                      el("td", { class: "dim" }, i.folder || "—")
+                    )
+                  )
+                )
+              )
+            ),
+            m.counts.unsafe
+              ? el(
+                  "p",
+                  { class: "dim" },
+                  "Las URL no permitidas (red interna, localhost, IP, puertos raros o con usuario y clave) no se piden nunca: es una protección del servidor."
+                )
+              : null,
+            fresh.length
+              ? el(
+                  "div",
+                  { class: "row" },
+                  el(
+                    "label",
+                    { class: "row" },
+                    check,
+                    el(
+                      "span",
+                      {},
+                      "Lectura profunda (también lee la noticia más reciente para comprobar que su texto es tratable; más lenta)"
+                    )
+                  )
+                )
+              : el("p", { class: "dim" }, "No hay feeds nuevos que comprobar."),
+            el(
+              "div",
+              { class: "dlg-actions" },
+              el("button", { onclick: () => stepInput() }, "← Cambiar la lista"),
+              el(
+                "button",
+                { class: "on", disabled: fresh.length ? null : "", onclick: () => stepCheck(fresh, check.checked) },
+                `Comprobar la calidad de ${fresh.length}`
+              )
+            )
+          ].filter(Boolean)
+        );
+      };
+
+      const stepCheck = async (fresh, deep) => {
+        S.cancel = false;
+        S.running = true;
+        const status = el("p", { role: "status", "aria-live": "polite" }, "Preparando…");
+        const track = el("div", { class: "track" }, el("div", { class: "bar" }));
+        track.firstChild.style.width = "0%"; // CSSOM: la CSP del panel no admite el atributo style
+        const stop = el(
+          "button",
+          {
+            onclick: () => {
+              S.cancel = true;
+              stop.disabled = true;
+            }
+          },
+          "Parar"
+        );
+        box.replaceChildren(
+          el(
+            "p",
+            { class: "dim" },
+            "Cada feed se pide desde el servidor, de uno en uno por dominio y con tiempo máximo. Puedes parar cuando quieras: lo ya comprobado se conserva."
+          ),
+          track,
+          status,
+          el("div", { class: "dlg-actions" }, stop)
+        );
+        const bar = track.firstChild;
+        let n = 0;
+        for (let i = 0; i < fresh.length && !S.cancel; i += 20) {
+          const batch = fresh.slice(i, i + 20);
+          status.textContent = `Comprobando ${Math.min(i + batch.length, fresh.length)} de ${fresh.length}…`;
+          try {
+            const r = await post("/v1/admin/feeds/import/check", {
+              entries: batch.map((b) => ({ url: b.url, title: b.title, folder: b.folder })),
+              deep
+            });
+            for (const x of r.results) S.results.set(x.url, x);
+            n += r.results.length;
+          } catch (e) {
+            toast(e.message, true);
+            break;
+          }
+          bar.style.width = `${Math.round((n / fresh.length) * 100)}%`;
+        }
+        S.running = false;
+        stepResults(fresh);
+      };
+
+      const stepResults = (fresh) => {
+        const rows = fresh.map((f) => ({ f, r: S.results.get(f.url) })).filter((x) => x.r);
+        const by = (g) => rows.filter((x) => x.r.grade === g).length;
+        const pick = new Map(rows.map((x) => [x.f.url, x.r.grade === "A" || x.r.grade === "B"]));
+        const sub = el("input", { type: "checkbox", id: "imp-sub" });
+        const go = el(
+          "button",
+          {
+            class: "on",
+            onclick: async () => {
+              const urls = [...pick].filter(([, v]) => v).map(([u]) => u);
+              if (!urls.length) return toast("No hay ningún feed marcado", true);
+              go.disabled = true;
+              try {
+                const r = await post("/v1/admin/feeds/import/commit", {
+                  urls,
+                  includeC: rows.some((x) => pick.get(x.f.url) && x.r.grade === "C"),
+                  subscribe: sub.checked
+                });
+                toast(
+                  `Importados ${r.imported}${r.subscribed ? ` · suscritos ${r.subscribed}` : ""}${r.skipped ? ` · descartados ${r.skipped}` : ""}`
+                );
+                close(true);
+                done?.();
+              } catch (e) {
+                toast(e.message, true);
+                go.disabled = false;
+              }
+            }
+          },
+          "Importar los marcados"
+        );
+        const count = () => {
+          const n = [...pick.values()].filter(Boolean).length;
+          go.textContent = `Importar ${n} marcado${n === 1 ? "" : "s"}`;
+        };
+        count();
+        box.replaceChildren(
+          el(
+            "p",
+            {},
+            `Comprobados ${rows.length} de ${fresh.length}: `,
+            ["A", "B", "C", "X"].map((g) => el("span", { class: `gb g-${g}`, title: GRADE_ES[g] }, `${g} ${by(g)}`)),
+            S.cancel ? " (parado)" : ""
+          ),
+          el(
+            "div",
+            { class: "tbl-scroll", tabindex: "0", role: "region", "aria-label": "Resultados de la comprobación" },
+            el(
+              "table",
+              {},
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  ["", "Nota", "Feed", "Entradas", "Texto completo", "Última", "Detalle"].map((h) =>
+                    el("th", { scope: "col" }, h)
+                  )
+                )
+              ),
+              el(
+                "tbody",
+                {},
+                rows.map(({ f, r }) => {
+                  const cb = el("input", {
+                    type: "checkbox",
+                    disabled: r.grade === "X" ? "" : null,
+                    "aria-label": `Importar ${f.title || f.url}`
+                  });
+                  cb.checked = pick.get(f.url);
+                  cb.addEventListener("change", () => {
+                    pick.set(f.url, cb.checked);
+                    count();
+                  });
+                  return el(
+                    "tr",
+                    {},
+                    el("td", {}, cb),
+                    el("td", {}, el("span", { class: `gb g-${r.grade}`, title: GRADE_ES[r.grade] }, r.grade)),
+                    el(
+                      "td",
+                      { class: "imp-url" },
+                      f.title ? el("strong", {}, f.title) : null,
+                      el("div", { class: "dim" }, f.url)
+                    ),
+                    el("td", { class: "num" }, String(r.items)),
+                    el("td", { class: "num" }, String(r.fullText)),
+                    el("td", {}, r.newestDays == null ? "—" : r.newestDays === 0 ? "hoy" : `${r.newestDays} d`),
+                    el(
+                      "td",
+                      { class: "dim" },
+                      r.error ||
+                        (r.text
+                          ? {
+                              full: "texto en el feed",
+                              page: "se lee la web",
+                              summary: "solo resumen",
+                              none: "sin texto"
+                            }[r.text]
+                          : "")
+                    )
+                  );
+                })
+              )
+            )
+          ),
+          el(
+            "p",
+            { class: "dim" },
+            "Por defecto se marcan las notas A y B (utilizables sin problemas). Puedes marcar también las C (flojas); las X no responden o no son un feed y no se pueden importar."
+          ),
+          el(
+            "div",
+            { class: "row" },
+            el("label", { class: "row" }, sub, el("span", {}, "Suscribir los importados al flujo de n8n"))
+          ),
+          el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false) }, "Cerrar sin importar"), go)
+        );
+      };
+
+      stepInput();
+      return box;
+    },
+    { wide: true }
+  );
+}
+
 const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
@@ -1932,6 +2296,7 @@ const views = {
             ["0", "No suscritos"]
           ]),
           el("label", { class: "dim fm-max" }, "Noticias/feed", max),
+          el("button", { onclick: () => importFeeds(() => load()) }, "⬆ Importar lista"),
           el(
             "button",
             {
