@@ -7,6 +7,7 @@ import { nativeBinary } from "@cms/renderer";
 import { readFile } from "node:fs/promises";
 import { articleFromHit, feedGroups, feedHealth, fetchArticle, fetchFeed, httpsUrl, listFeeds, searchNews, type CatalogFeed, type NewsHit } from "@cms/media-search";
 import { DEMO_ARTICLE } from "./demo.js";
+import { features, ICON, STATE_LABEL, summary, type FeatureState, type Probes } from "./features.js";
 import { formatLog } from "./devlog.js";
 import { Screen } from "./screen.js";
 import { paint, stageOf, statusBar, table, wrap, type StageIndex } from "./tui.js";
@@ -80,6 +81,12 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const timer = setInterval(refreshStatus, 200); timer.unref();
   ui.start(); refreshStatus();
 
+  // sondas rápidas para el resumen de funciones (no bloquean el arranque más de ~4 s)
+  const probeCmd = (cmd: string, args: string[]) => new Promise<boolean>((res) => {
+    try { const c = spawn(cmd, args, { stdio: "ignore", windowsHide: true }); const t = setTimeout(() => { c.kill(); res(false); }, 4000); c.on("error", () => { clearTimeout(t); res(false); }); c.on("exit", (code) => { clearTimeout(t); res(code === 0); }); } catch { res(false); }
+  });
+  const probes: Probes = { nativeBinary: !!nativeBinary() };
+  const probing = Promise.all([probeCmd(config.FFMPEG_PATH, ["-version"]).then((r) => { probes.ffmpeg = r; }), probeCmd(config.TTS_COMMAND, ["--version"]).then((r) => { probes.tts = r; }), ping("http://127.0.0.1:5679/healthz").then((r) => { probes.n8n = r; })]);
   const steps: string[] = [];
   const loading = (extra?: string) => ui.panel(["", `  ${b("Arrancando")}  ${mode()}`, "", ...steps.map((s) => `  ${s}`), ...(extra ? [`  ${paint.cyan(st, ui.spin)} ${extra}`] : [])]);
   if (await healthy()) steps.push(`${paint.green(st, ok)} API ya en marcha (se reutiliza)`);
@@ -94,7 +101,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     ui.stop(); stopAll();
     throw new Error(`La API del puerto ${config.API_PORT} rechaza la API_KEY de tu .env (otra clave). Suele ser el stack de Docker (docker-compose.full.yml) usando el mismo puerto: páralo con «docker compose -f docker-compose.full.yml --env-file docker.env down», o cambia API_PORT en .env. Si prefieres el stack Docker, no uses dev: abre http://127.0.0.1:${config.API_PORT}/admin con la API_KEY de docker.env.`);
   }
-  items[0]!.ok = true; await ollama;
+  items[0]!.ok = true; await ollama; await probing; probes.ollama = items[2]!.ok === true;
   steps.unshift(`${paint.green(st, ok)} API lista en ${base}`);
   steps.push(`${paint.green(st, ok)} Render: ${engine}`, `${paint.green(st, ok)} Publicaciones en ${b(languageName(lang))} (${lang}); si la fuente está en otro idioma, Ollama la traduce`);
   loading();
@@ -303,6 +310,23 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     return confirmAndRun(art);
   };
 
+  // ---------- funciones activables por .env ----------
+  const featureColor = (s: FeatureState, t: string) => (s === "on" ? paint.green(st, t) : s === "off" ? dim(t) : s === "warn" ? paint.yellow(st, t) : paint.red(st, t));
+  const icon = (s: FeatureState) => (fancy ? ICON[s].fancy : ICON[s].plain);
+  const featureLine = () => { const z = summary(features(config, probes)); return `${featureColor("on", `${icon("on")} ${z.on}`)} ${featureColor("off", `${icon("off")} ${z.off}`)}${z.warn ? ` ${featureColor("warn", `${icon("warn")} ${z.warn}`)}` : ""}${z.bad ? ` ${featureColor("bad", `${icon("bad")} ${z.bad}`)}` : ""} ${dim("activas · apagadas · avisos")}`; };
+  const showEnvironment = async () => {
+    const list = features(config, probes);
+    const rows = list.map((x) => [x.group, x.name, featureColor(x.state, `${icon(x.state)} ${STATE_LABEL[x.state]}`), x.detail]);
+    const per = Math.max(4, ui.panelRows - 5); let page = 0; const pages = Math.max(1, Math.ceil(rows.length / per));
+    for (;;) {
+      const t = table([{ title: "Grupo", width: 6 }, { title: "Función", width: 20 }, { title: "Estado", width: 16 }, { title: "Detalle" }], rows.slice(page * per, page * per + per), { maxWidth: ui.width - 2, fancy, indent: " " });
+      ui.panel(["", E(`${b("Entorno")} ${dim(`· lo que activa tu .env · página ${page + 1}/${pages} · los valores secretos nunca se muestran`)}`), ...t]);
+      hint(`${pages > 1 ? "> siguiente · < anterior · " : ""}Enter = volver`);
+      const k = await ui.key(" ", "*");
+      if (k === ">" || k === ".") page = Math.min(pages - 1, page + 1); else if (k === "<" || k === ",") page = Math.max(0, page - 1); else return;
+    }
+  };
+
   // ---------- menú ----------
   const menu = () => {
     setStage(-1);
@@ -315,6 +339,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       E(`${paint.cyan(st, "[d]")} Demo               noticia de ejemplo, sin red`),
       E(`${paint.cyan(st, "[a]")} Panel /admin       se abre en el navegador`),
       E(`${paint.cyan(st, "[l]")} Pendientes         guiones y vídeos por aprobar`),
+      E(`${paint.cyan(st, "[e]")} Entorno (.env)      ${featureLine()}`),
       E(`${paint.cyan(st, "[q]")} Salir`)
     ]);
     hint("pulsa una tecla · Ctrl+C también sale y para todo");
@@ -323,7 +348,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   if (o.demo) { try { await demo(); } catch (e) { ui.log(paint.red(st, `Demo: ${(e as Error).message}`)); } }
   for (;;) {
     menu();
-    const k = await ui.key(" Opción:", "nfmtdalq");
+    const k = await ui.key(" Opción:", "nfmtedalq");
     pause = false;
     try {
       if (k === "q") break;
@@ -331,6 +356,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       else if (k === "f") await browseCatalog();
       else if (k === "m") await mySubscriptions();
       else if (k === "t") await ownText();
+      else if (k === "e") await showEnvironment();
       else if (k === "d") await demo();
       else if (k === "a") open(`${base}/admin`);
       else if (k === "l") {

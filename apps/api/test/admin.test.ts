@@ -59,12 +59,31 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect(r.body).not.toContain("SUPERSECRETO");
     expect((await app.inject({ url: "/v1/admin/analytics?days=999999", headers: h })).json().daily.length).toBeLessThanOrEqual(90);
   });
+  it("gestor de feeds: búsqueda, filtros, orden y paginación en el servidor; suscripción en bloque validada y con tope", async () => {
+    const get = async (qs: string) => (await app.inject({ url: `/v1/admin/feeds?${qs}`, headers: h })).json();
+    const base = await get("grade=all&size=100");
+    expect(base.facets.all).toBeGreaterThan(700); expect(base.items).toHaveLength(100); expect(base.pages).toBeGreaterThan(5);
+    const usable = await get("grade=usable&size=100");
+    expect(usable.items.every((r: { grade: string }) => r.grade === "A" || r.grade === "B")).toBe(true);
+    const spain = await get("q=spain&grade=all&sort=title&dir=asc");
+    expect(spain.total).toBeGreaterThan(0);
+    const titles = spain.items.map((r: { title: string }) => r.title.toLowerCase()); expect(titles).toEqual([...titles].sort((a: string, b: string) => a.localeCompare(b)));
+    const byItems = await get("grade=A&sort=items&dir=desc&size=10"); const it = byItems.items.map((r: { items: number }) => r.items); expect(it).toEqual([...it].sort((a: number, b: number) => b - a));
+    const ids = usable.items.slice(0, 3).map((r: { id: string }) => r.id);
+    const add = await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", headers: h, payload: { ids, action: "add", maxItems: 2 } });
+    expect(add.json()).toMatchObject({ subscribed: 3, maxItems: 2, limit: 200 });
+    expect((await get("subscribed=1&grade=all")).total).toBe(3);
+    expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", headers: h, payload: { ids: [ids[0]], action: "remove" } })).json().subscribed).toBe(2);
+    for (const bad of [{ ids: ["../etc"], action: "add" }, { ids, action: "borrar" }, { ids, action: "add", maxItems: 99 }, { ids: "x", action: "add" }]) expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", headers: h, payload: bad })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/check", headers: h, payload: { ids: [] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", payload: { ids, action: "add" } })).statusCode).toBe(401);
+  });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
   });
   it("los endpoints de datos exigen API key", async () => {
-    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles", "/v1/admin/analytics"]) {
+    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles", "/v1/admin/analytics", "/v1/admin/feeds"]) {
       expect((await app.inject(u)).statusCode).toBe(401);
       expect((await app.inject({ url: u, headers: h })).statusCode).toBe(200);
     }

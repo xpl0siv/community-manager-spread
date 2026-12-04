@@ -612,6 +612,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se genera y se ve bien (gancho, iconos animados, cifra 834, tarjeta final). **Mudo**: subtítulos repartidos uniformemente (sin tiempos reales de voz) y efectos sintéticos. Con `--voice` NO probado (necesita Edge TTS y Internet). Los ficheros pesan ≈ 5 MB en el repositorio.
 - status: PASS
 
+### V-093 `dev`: resumen compacto de funciones activables por `.env`
+- requirement: `dev.ps1` debe mostrar todo lo activable por `.env` y su estado de forma compacta
+- commit: cambios de esta sesión
+- environment: sandbox Linux, tmux 110×32; sin Ollama ni edge-tts instalados
+- execution: `npx vitest run apps/cli` (features: activo/apagado/revisar, falta de clave, sin cms-render, ningún secreto en la salida); sesión real de `dev`: línea resumen en el menú («● 8 ○ 4 ▲ 2 ✗ 1») y tecla `e` con tabla paginada de 17 funciones
+- expected: —
+- observed: PASS. Las sondas reales (Ollama, FFmpeg, edge-tts, n8n) marcaron correctamente lo ausente en este sandbox. NO probado en Windows.
+- status: PASS
+
+### V-094 /admin: gestor de feeds (tabla con búsqueda, filtros, orden, suscripción y validación)
+- requirement: gestión de feeds con tabla, búsqueda, ordenación…, interfaz propia de un gestor de contenido profesional
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL 16 real, Chromium (Playwright) 1360 px
+- execution: `npx vitest run apps/api/test/admin.test.ts` (8 tests; el gestor: > 700 feeds, paginación, filtro «utilizables» solo A/B, búsqueda + orden por título, orden numérico, suscribir/quitar en bloque, límites y validación de entradas, 401 sin clave); capturas de la tabla y del panel de detalle
+- expected: —
+- observed: PASS. La interfaz carga 834 feeds con nota, barra de texto completo, estrella de suscripción, panel lateral y atajos; el JS sigue sin innerHTML/eval y la CSP no cambia. NO probado: «Validar» desde el panel (necesita Internet), en móvil, modo oscuro ni con miles de feeds de Atlas.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -108,7 +108,7 @@ export function toOpml(feeds: CatalogFeed[], title = "Media Factory"): string {
 }
 
 /** Nota de cada feed según la validación real: la incluida con el catálogo y la tuya (`feeds:check` la guarda en CMS_CATALOG_DIR; la tuya manda). */
-type Health = { checkedAt?: string; grades: Map<string, FeedGrade>; userCheckedAt?: string };
+type Health = { checkedAt?: string; grades: Map<string, FeedGrade>; userCheckedAt?: string; /** id → [entradas, con texto completo, días desde la última, texto]. */ detail: Map<string, [number, number, number | null, string | null]> };
 let healthCache: { dir: string | undefined; value: Health } | undefined;
 export function feedHealth(): Health {
   // cacheado: se consulta por cada feed al filtrar el catálogo (miles de veces); `saveHealth` y `reloadCatalog` lo invalidan
@@ -118,13 +118,13 @@ export function feedHealth(): Health {
   return value;
 }
 function readHealth(): Health {
-  const read = (file: string) => { try { return JSON.parse(readFileSync(file, "utf8")) as { checkedAt?: string; feeds: Record<string, [FeedGrade]> }; } catch { return undefined; } };
+  const read = (file: string) => { try { return JSON.parse(readFileSync(file, "utf8")) as { checkedAt?: string; feeds: Record<string, [FeedGrade, number?, number?, (number | null)?, (string | null)?]> }; } catch { return undefined; } };
   const bundled = read(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds-health.json"));
   const dir = process.env.CMS_CATALOG_DIR;
   const mine = dir ? read(path.join(dir, "feeds-health.local.json")) : undefined;
-  const grades = new Map<string, FeedGrade>();
-  for (const src of [bundled, mine]) for (const [id, v] of Object.entries(src?.feeds ?? {})) grades.set(id, v[0]);
-  return { checkedAt: bundled?.checkedAt, grades, userCheckedAt: mine?.checkedAt };
+  const grades = new Map<string, FeedGrade>(), detail: Health["detail"] = new Map();
+  for (const src of [bundled, mine]) for (const [id, v] of Object.entries(src?.feeds ?? {})) { grades.set(id, v[0]); detail.set(id, [v[1] ?? 0, v[2] ?? 0, v[3] ?? null, v[4] ?? null]); }
+  return { checkedAt: bundled?.checkedAt, grades, userCheckedAt: mine?.checkedAt, detail };
 }
 /** ¿Se puede usar este feed sin problemas? A/B sí; C/X no; sin validar solo si se pide `unchecked`. */
 export function isUsable(id: string, unchecked = false): boolean {
