@@ -51,3 +51,17 @@ resultado, «FINAL · fecha», la liga y la fuente.
 - **Ajustes:** `SPORTS_DATA=true|false` y `SPORTSDB_API_KEY` (por defecto la clave de pruebas `123`, suficiente para el último partido; con tu clave premium hay más cobertura).
 - **Límites:** solo fútbol, solo el último partido de cada club y solo con el motor nativo. La clave gratuita `3` ya no funciona. Los escudos y datos son de TheSportsDB:
   respeta sus términos y cita la fuente (ya sale en pantalla).
+
+## Barras de indicadores: paro, inflación y PIB (Eurostat / Banco Mundial)
+
+En noticias de **economía** o **sociedad** que traten de **paro**, **inflación** o **PIB** de un país del catálogo
+([`packages/indicators/src/catalog.ts`](../packages/indicators/src/catalog.ts): UE, EE. UU., Reino Unido, China, Japón, México, Argentina, Brasil…) el vídeo incluye una escena de
+**barras**: la cifra del país (que cuenta hasta su valor) y barras proporcionales con la **media UE** (o el **mundo**) y dos países de referencia, con periodo y fuente.
+
+- **UE → Eurostat** (sin clave, datos mensuales o trimestrales): paro (`une_rt_m`), inflación armonizada (`prc_hicp_minr`) y PIB interanual (`namq_10_gdp`).
+  Se usa el último periodo con dato para el país y la media UE; las referencias entran si tienen dato de ese periodo.
+  `prc_hicp_manr` está **descontinuado** (sustituido por `prc_hicp_minr`).
+- **Resto → Banco Mundial** (sin clave, **anual** y con retraso de un año o más): se rotula la fuente y el periodo.
+- **Contraste:** si el texto dice «paro del 9 %» junto a la palabra clave y el dato real es 10,3 %, **no se muestra el indicador** y queda un aviso en el registro del worker.
+- Ajuste: `INDICATORS_DATA=true|false`. Prioridad entre escenas de datos: bolsa/cripto → marcador → indicador (solo una por vídeo).
+- Límites: un país y un indicador por vídeo; no se interpreta «paro juvenil», regiones ni comparaciones entre dos países.

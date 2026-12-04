@@ -4,7 +4,7 @@ import path from "node:path";
 import { iconAsset, inferScenes, resolveIcon } from "@cms/icons";
 import { buildBackdrop } from "./backgrounds.js";
 import { pickBackdrop, pickMood, pickPalette, pickTransition } from "./design.js";
-import { buildScenes, type ChartSeries, type ScoreData, type Layout, type PlannedItem, type PlannedScene } from "./scenes.js";
+import { buildScenes, type ChartSeries, type IndicatorScene, type ScoreData, type Layout, type PlannedItem, type PlannedScene } from "./scenes.js";
 import { alignCaptions, type Cue } from "./speech.js";
 import { esc } from "./util.js";
 
@@ -50,6 +50,8 @@ export interface BuildProjectInput {
   market?: ChartSeries;
   /** Marcador real de un partido (clubes inferidos de la noticia): añade una escena de marcador. Solo motor nativo. */
   score?: ScoreData;
+  /** Indicador real (paro, inflación, PIB) del país de la noticia frente a referencias: añade una escena de barras. Solo motor nativo. */
+  indicator?: IndicatorScene;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
@@ -60,7 +62,7 @@ export interface BuildProjectInput {
 
 export interface BuildResult {
   durationSec: number; width: number; height: number;
-  captions: number; images: number; chart: "bars" | "stat" | "line" | "score" | null; breaking: boolean; cuesUsed: boolean;
+  captions: number; images: number; chart: "bars" | "stat" | "line" | "score" | "indic" | null; breaking: boolean; cuesUsed: boolean;
   scenes: number; sceneLayouts: string[]; wordLevel: boolean; scenesInferred: boolean;
   palette: string; mood: string; backdrop: string; transition: string; icons: number;
 }
