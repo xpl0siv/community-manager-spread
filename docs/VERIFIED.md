@@ -340,6 +340,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el prompt está probado; **el efecto en la calidad con qwen2.5:14b NO se ha medido** (usa `ai:test`)
 - status: NOT_RUN
 
+### V-063 Velocidad del análisis de la IA (objetivo: 3× menos que ~28 s)
+- requirement: reducir el tiempo de `analyzeArticle` con qwen2.5:14b manteniendo la calidad
+- commit: cambios de esta sesión
+- environment: sandbox (Ollama simulado); referencia real: 28-30 s en el equipo del usuario (RTX 5060 Ti, ctx 8192) — USER_REPORTED
+- execution: tests de `packages/ai`; cambios: salida más corta (sin `summary`, sin `sourceUrl` por hecho, 2-3 hechos breves, descripción ≤ 200, ≤ 5 hashtags, 3-5 escenas), `keep_alive` 30 min, `num_predict` 1600, y `ai:test` imprime los tiempos reales de Ollama (carga, prompt, tokens/s)
+- expected: ≈ 2× menos solo por la salida; 3× no está garantizado
+- observed: **la mejora real NO se ha medido** (no hay Ollama en el sandbox); falta la línea «tiempos Ollama» de `ai:test` en el equipo del usuario
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
