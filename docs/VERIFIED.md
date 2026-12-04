@@ -786,10 +786,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 ### V-112 Marcador de deportes con datos reales (TheSportsDB)
 - requirement: marcador de deportes animado con el partido inferido de la noticia y datos reales
 - commit: cambios de esta sesión
-- environment: sandbox; `www.thesportsdb.com` permitido; `r2.thesportsdb.com` (escudos) NO permitido (el usuario denegó abrirlo)
+- environment: sandbox; `www.thesportsdb.com` permitido; `r2.thesportsdb.com` (escudos) permitido después
 - execution: `resolveMatch` contra la API real con el titular «El Barça gana 2-1 al Atlético…»; render de capturas con `cms-render` y escudos de prueba locales; `packages/sports/test`, `packages/renderer/test/chart.test.ts`
 - expected: partido real inferido, marcador que cuenta y contraste con el texto
-- observed: la API real devolvió Barcelona 2-1 Atlético Madrid (La Liga, 2-dic-2026, FT) y la escena se dibuja con goles contando, ganador resaltado, fecha y fuente; el contraste detecta marcador coincidente, distinto y ausente; con la clave de pruebas `eventslast` solo devuelve el último partido de cada club. NO probado: la descarga real de escudos (host bloqueado en el sandbox; los tests usan archivos locales) ni un vídeo completo renderizado por el worker con marcador; cobertura limitada a ≈ 50 clubes de fútbol
+- observed: la API real devolvió Barcelona 2-1 Atlético Madrid (La Liga, 2-dic-2026, FT) y la escena se dibuja con goles contando, ganador resaltado, fecha y fuente; el contraste detecta marcador coincidente, distinto y ausente; con la clave de pruebas `eventslast` solo devuelve el último partido de cada club. Escudos reales: con `r2.thesportsdb.com` permitido, `curl` bajó los dos PNG (512×512, `image/png`) y la escena los dibuja bien (Barcelona y Atlético). NO probado: la función `withBadges` de la propia aplicación, porque el sandbox solo sale por proxy y la protección SSRF resuelve el DNS localmente (`ENOTFOUND`); en un equipo con DNS normal debería funcionar, pero no se ha visto. Tampoco un vídeo completo renderizado por el worker con marcador; cobertura limitada a ≈ 50 clubes de fútbol
 - status: PASS
 
 ## Entorno de desarrollo (sandbox)
