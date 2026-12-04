@@ -403,6 +403,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: **versión ingenua (un hilo, degradados a resolución completa): 46 ms/fotograma, 12,0 s en total.** Con fondo a 1/4 de resolución + un escalado bilineal y fotogramas en paralelo (rayon): **27,5 ms/fotograma, 6,2 s total con x264 veryfast; 4,9 s con ultrafast** (≈ 3-4× más rápido que HyperFrames aquí). Suelo de la codificación con fotogramas estáticos: 1,6-2,2 s. El resultado visual es correcto (fondo, icono, texto nítido). Límites: el spike es UNA escena sin bordes redondeados, transiciones ni subtítulos por palabra; el ffmpeg compite por los mismos 4 núcleos; **no medido en el equipo del usuario**. ×100 es inalcanzable: el codificador de vídeo fija un suelo de ~2-5 s (con NVENC, ~1 s)
 - status: PASS
 
+### V-070 Motor de render nativo (Rust) frente a HyperFrames
+- requirement: render mucho más rápido sin perder el diseño (animaciones incluidas)
+- commit: cambios de esta sesión (`native/cms-render`, `packages/renderer/src/native.ts`)
+- environment: sandbox Linux, 4 núcleos, sin GPU, Rust 1.97, ffmpeg 6.1; HyperFrames 0.10.12 para la referencia
+- execution: 6 composiciones (A-F) que cubren los 14 layouts, los 6 fondos, las 4 transiciones, subtítulos con palabra activa, gráfico/cifra con compresión del escenario, insignia «última hora», chip de lugar; instantáneas de HyperFrames y del nativo en 5 instantes cada una, comparadas con SSIM (a 540 px) y a ojo (pares lado a lado); cronometraje con `render:test`
+- expected: —
+- observed: **paridad visual buena, no idéntica**: SSIM 0,79-0,89 (el tope lo marcan la tipografía —Inter incrustada frente a la del sistema— y el antialiasing). Diferencias vistas: subtítulos/etiquetas que saltan de línea distinto, trazo de las flechas por revelado, banner de alerta con degradado en vez de franjas, comparación con valores largos ajustada. Velocidad: coste por fotograma 23-48 ms de CPU tras optimizar (antes 60-90 ms); **`render:test` 5,5 s con el nativo frente a 19-24 s con HyperFrames (≈ 4×)** en este sandbox; el codificador x264 comparte los 4 núcleos con el dibujo. Pruebas: 7 de Rust (curvas, evaluación de tweens, colores, desenfoque, formato de cifras), e2e con motor simulado (uso, caída a HyperFrames, modo `native` sin caída). **No medido en el equipo del usuario, ni con NVENC, ni compilado en Windows** (el CI de GitHub lo compila para Windows; descarga e instalación del binario NOT_RUN)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

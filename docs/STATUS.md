@@ -13,6 +13,10 @@
 | 5 Instalador (`install/update/uninstall.ps1`) | 🟡 implementada, **sin ejecutar en Windows** | probada solo en `-DryRun` con PowerShell 7 en Linux |
 | 6 Producto: panel `/admin` (revisión, publicaciones, calendario de actividad, estadísticas, cuentas, auditoría) | 🟢 hecha | falta: programación a futuro (el calendario muestra actividad pasada), alta de cuentas desde el panel (se hace por CLI), OAuth guiado |
 
+## Render nativo (Rust)
+
+Implementado y probado en el sandbox (V-070): `docs/NATIVE.md`. Pendiente en tu equipo: `git pull`, `install.ps1` (descarga el binario del CI) o `cargo build --release` en `native/cms-render`, y `npm run cms -- render:test` / `render:bench`.
+
 ## Qué hacer mañana (en tu equipo Windows), en orden
 
 1. `git pull` y `npm install`.
