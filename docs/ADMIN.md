@@ -1,0 +1,52 @@
+# Panel `/admin`: mapa de secciones, acciones y accesibilidad
+
+`http://127.0.0.1:3100/admin` (la clave es tu `API_KEY`). Las páginas son públicas pero inertes; los datos pasan siempre por la API key.
+
+## Secciones (9, en 6 grupos)
+
+| Grupo | Sección | Para qué sirve | Acciones principales |
+|---|---|---|---|
+| **Trabajo** | **Revisión** | La cola de decisiones humanas: guiones y vídeos por aprobar, de uno en uno | Aprobar (`A`), rechazar (`R` dos veces), editor completo (`E`), saltar (`→`); editar el guion en el sitio; **corregir los avisos con Ollama**; elegir en qué redes publicar y el texto/etiquetas |
+| | **Nueva publicación** | El flujo de la terminal: feed, URL, tema o texto propio → noticia → Ollama → render → aprobación → publicar | Elegir fuente y noticia, confirmar, crear, seguir el proceso en la misma pantalla |
+| **Contenido** | **Vídeos** | Biblioteca y editor de cada vídeo | Cambiar título, texto, categoría, iconos de cada escena y fondos (búsqueda en Openverse/Pixabay); guardar y **regenerar** |
+| | **Noticias** | El pipeline completo de noticias | Filtrar por estado, buscar, abrir en Revisión o en el editor |
+| **Distribución** | **Publicaciones** | Resultado de cada envío por red (vista Lista o Calendario) | Reintentar, reconciliar, resolver a mano (publicaciones en duda); filtrar por estado y red |
+| | **Cuentas** | Redes conectadas | Activar o desactivar (con confirmación); el alta se hace con `accounts:add` |
+| **Fuentes** | **Feeds** | Catálogo de feeds validados (A/B/C/X) | Buscar, filtrar, ordenar, suscribir a n8n en bloque, validar una selección |
+| **Análisis** | **Panorama 360°** | Embudo SPREAD, rendimiento por plataforma, actividad, fuentes y errores | Solo lectura; los avisos llevan a la sección que los resuelve |
+| **Sistema** | **Auditoría** | Quién hizo qué y cuándo | Filtrar por actor, acción u objetivo |
+
+**Qué se sintetizó respecto a la fase 1:** «Resumen» se eliminó (lo cubre Panorama), «Guiones» también (era una copia de Revisión, que además permite editar y corregir) y «Calendario» pasó a ser una vista de Publicaciones. De 12 secciones a 9, agrupadas por intención. Las que requieren acción llevan un contador (Revisión: pendientes; Publicaciones: fallidas o en duda).
+
+## Teclado
+
+`Ctrl K` paleta «Ir a…» · `?` ayuda · `/` buscar (Feeds) · `A` `R` `E` `→` en Revisión · `Esc` cierra diálogos y paneles · `Tab` / `Mayús+Tab` navegan · «Saltar al contenido» con el primer `Tab`.
+Los atajos de **una sola tecla** se pueden desactivar con el botón «Atajos» de la cabecera (WCAG 2.1.4); `Ctrl K` y la navegación normal no dependen de eso.
+
+## Accesibilidad
+
+Objetivo: **WCAG 2.2 nivel AA**. Lo que se hizo:
+
+- Estructura: regiones (`banner`, `nav`, `main`), un `h1` por sección (el foco va a él al cambiar de sección y el título de la pestaña lo refleja), `aria-current` en la sección activa, enlace «Saltar al contenido».
+- Contraste: paleta calculada (texto ≥ 4,5:1, bordes de controles ≥ 3:1) en tema **claro y oscuro**; tema automático (el del sistema) o manual; soporta `forced-colors` y `prefers-reduced-motion`.
+- Teclado y foco: contorno de foco visible en todo, diálogos nativos (`<dialog>`: foco atrapado, `Esc`, el foco vuelve a quien lo abrió) en lugar de `confirm()`/`prompt()`, tablas desplazables con foco.
+- Información no solo por color: los estados llevan texto en español («Vídeo por aprobar», «En duda»…); los avisos correctos duran 6 s en una región `status` y los errores se quedan hasta cerrarlos en una región `alert`.
+- Tablas con título y cabeceras `scope`; controles con nombre accesible; objetivos táctiles ≥ 24 px (≥ 44 px en móvil); sin desbordamiento horizontal desde 320 px.
+
+### Cómo se comprueba
+
+```powershell
+npm test                                           # tests/admin-a11y.test.ts: paleta, estructura y reglas estáticas (sin navegador)
+$env:CMS_URL="http://127.0.0.1:3100"; $env:CMS_KEY="<tu API_KEY>"
+npm run a11y:audit                                 # 9 secciones: nombres, encabezados, contraste real, tamaño, foco, reflow
+npm run a11y:audit -- --theme dark --width 375     # oscuro y móvil
+npm run a11y:flows                                 # 19 flujos con teclado (saltar, paleta, diálogos, atajos, tema, clave incorrecta…)
+```
+(Las dos últimas usan Playwright, que no es dependencia del proyecto: instálalo globalmente y exporta `NODE_PATH`.)
+
+### Límites conocidos
+
+- Las comprobaciones automáticas detectan lo mecánico; **no se ha revisado con un lector de pantalla** (NVDA/JAWS/VoiceOver) ni con usuarios con discapacidad. Es lo siguiente a hacer.
+- La paleta de comandos y el panel lateral de Feeds usan roles básicos, no el patrón completo de *combobox*/*listbox* de WAI-ARIA.
+- El contraste de texto sobre fotos o sobre el reproductor de vídeo no se evalúa; los vídeos generados no llevan subtítulos incrustados accesibles aparte (los subtítulos están quemados en la imagen) ni descripción de audio.
+- Solo español; los textos no están preparados para traducirse.

@@ -9,18 +9,49 @@ const el = (tag, props, ...kids) => {
 };
 const store = { get: () => { try { return sessionStorage.getItem("cms-key") || ""; } catch { return ""; } }, set: (v) => { try { v ? sessionStorage.setItem("cms-key", v) : sessionStorage.removeItem("cms-key"); } catch { /* sin almacenamiento */ } } };
 let key = store.get();
-const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); };
+let toastTimer;
+/** Avisos: los correctos duran 6 s en una región `status`; los errores se quedan hasta cerrarlos, en una región `alert` (WCAG 2.2.1 y 4.1.3). */
+const toast = (m, isError = false) => {
+  if (isError && !key) return; // sesión caducada: ya se muestra el aviso en la pantalla de acceso
+  if (isError) { const a = $("#alert"); a.replaceChildren(el("span", {}, m), el("button", { class: "ghost", "aria-label": "Cerrar aviso", onclick: () => a.classList.remove("show") }, "✕")); a.classList.add("show"); return; }
+  const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 6000);
+};
+const prefs = (() => { const p = { keys: true, theme: "auto" }; try { Object.assign(p, JSON.parse(localStorage.getItem("cms-prefs") || "{}")); } catch { /* sin almacenamiento */ } return p; })();
+const savePrefs = () => { try { localStorage.setItem("cms-prefs", JSON.stringify(prefs)); } catch { /* sin almacenamiento */ } };
+const applyPrefs = () => {
+  if (prefs.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
+  const k = $("#btn-keys"), t = $("#btn-theme"); k.setAttribute("aria-pressed", String(prefs.keys)); k.textContent = `Atajos: ${prefs.keys ? "sí" : "no"}`;
+  t.textContent = `Tema: ${{ auto: "auto", light: "claro", dark: "oscuro" }[prefs.theme]}`;
+};
+/** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4). */
+const keysOn = () => prefs.keys;
+
+/** Diálogo modal nativo: el navegador atrapa el foco y cierra con Esc; al cerrar se devuelve el foco a quien lo abrió. */
+function dialog(title, build, { wide = false } = {}) {
+  const opener = document.activeElement;
+  const d = el("dialog", { class: "dlg", "aria-labelledby": "dlg-t" });
+  const close = (v) => { d.close(); d.dispatchEvent(new CustomEvent("result", { detail: v })); };
+  d.append(el("h2", { id: "dlg-t" }, title), build(close));
+  d.addEventListener("close", () => { d.remove(); try { opener?.focus?.(); } catch { /* ya no existe */ } });
+  document.body.append(d); d.showModal();
+  return new Promise((res) => d.addEventListener("result", (e) => res(e.detail), { once: true })).then((v) => v, () => undefined);
+}
+const confirmDialog = (title, msg, okLabel = "Confirmar") => dialog(title, (close) => el("div", {}, el("p", {}, msg), el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false), autofocus: "" }, "Cancelar"), el("button", { class: "on", onclick: () => close(true) }, okLabel)))).then((v) => v === true);
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) } });
-  if (r.status === 401) { key = ""; store.set(""); render(); throw new Error("Clave incorrecta"); }
+  if (r.status === 401) { key = ""; store.set(""); loginError = "La clave no es correcta o ya no es válida."; render(); throw new Error("Clave incorrecta"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 const when = (s) => new Date(s).toLocaleString();
-const tag = (s) => el("span", { class: `tag ${s}` }, s);
+const STATUS_ES = { RECEIVED: "Recibida", ANALYZING: "Analizando", AWAITING_REVIEW: "Guion por revisar", APPROVED: "En cola de render", REJECTED: "Rechazada", RENDERING: "Renderizando", AWAITING_VIDEO_REVIEW: "Vídeo por aprobar", RENDERED: "Lista",
+  FAILED: "Fallida", PENDING: "Pendiente", PROCESSING: "Publicando", PUBLISHED: "Publicada", UNKNOWN: "En duda", CANCELLED: "Cancelada" };
+/** Estado con texto en español (el color es un refuerzo, nunca la única señal). */
+const tag = (s) => el("span", { class: `tag ${s}`, title: s }, STATUS_ES[s] || s);
+const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
 
 
 // ---- gráficos sin librerías: SVG creado con createElementNS y barras con propiedades CSSOM (compatible con la CSP estricta) ----
@@ -52,11 +83,18 @@ function sparkbars(daily) {
 }
 const mins = (m) => (m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
 
-const TABS = [["revision", "Revisión"], ["nueva", "Nueva publicación"], ["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
+const ICONS = { revision: "M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5", nueva: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v8M8 12h8", videos: "M4 5h16v14H4zM10 9l5 3-5 3z", noticias: "M5 4h12v16H7a2 2 0 01-2-2zM17 8h3v10a2 2 0 01-2 2M8 8h6M8 12h6M8 16h4",
+  publicaciones: "M21 3L3 11l7 3 3 7zM10 14l11-11", cuentas: "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM17 11a3 3 0 100-6M21 20v-1a4 4 0 00-3-3.8", feeds: "M5 5a14 14 0 0114 14M5 11a8 8 0 018 8M6 19a1 1 0 100-2 1 1 0 000 2z",
+  panorama: "M4 20V10M10 20V4M16 20v-7M22 20H2", auditoria: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" };
+/** Secciones agrupadas por intención: lo que hay que hacer, el contenido, la distribución, las fuentes, el análisis y el sistema. */
+const NAV = [["Trabajo", [["revision", "Revisión"], ["nueva", "Nueva publicación"]]], ["Contenido", [["videos", "Vídeos"], ["noticias", "Noticias"]]], ["Distribución", [["publicaciones", "Publicaciones"], ["cuentas", "Cuentas"]]],
+  ["Fuentes", [["feeds", "Feeds"]]], ["Análisis", [["panorama", "Panorama 360°"]]], ["Sistema", [["auditoria", "Auditoría"]]]];
+const LABEL = Object.fromEntries(NAV.flatMap(([, it]) => it));
 let tab = "revision";
 const deepLink = { video: null };
-let queueBadge = 0;
-const badge = (n) => { queueBadge = n; const b = document.querySelector("#tabs .nbadge"); if (b) { b.textContent = n || ""; b.hidden = !n; } };
+const badges = { revision: 0, publicaciones: 0 };
+const setBadge = (id, n) => { badges[id] = n; const b = document.querySelector(`#side [data-tab="${id}"] .nbadge`); if (b) { b.textContent = n || ""; b.hidden = !n; b.setAttribute("aria-label", n ? `${n} pendientes` : ""); } };
+const badge = (n) => setBadge("revision", n);
 
 const views = {
   async nueva() {
@@ -80,22 +118,22 @@ const views = {
       const tabs = el("div", { class: "fm-chips" }, MODES.map(([m, l]) => el("button", { class: `chip ${W.mode === m ? "on" : ""}`, onclick: () => { W.mode = m; W.q = ""; W.err = ""; if (m === "catalog" || m === "mine") go(loadFeeds); else paint(); } }, l)));
       let body;
       if (W.mode === "catalog" || W.mode === "mine") {
-        const q = el("input", { type: "search", placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…", value: W.q, class: "fm-search", autocomplete: "off" });
+        const q = el("input", { type: "search", placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…", "aria-label": W.mode === "mine" ? "Filtrar tus feeds suscritos" : "Buscar feed por nombre, país o tema", value: W.q, class: "fm-search", autocomplete: "off" });
         let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { W.q = q.value.trim(); go(loadFeeds); }, 280); });
         body = el("div", {}, el("div", { class: "fm-searchbox" }, q),
           W.feeds.length ? el("div", { class: "nw-list" }, W.feeds.map((f) => el("button", { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) }, el("span", { class: `gb g-${f.grade || "none"}` }, f.grade || "—"), el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title), el("span", { class: "dim" }, `${f.lang || "?"} · ${f.country || f.groups[0] || ""}`)))) : el("p", { class: "dim" }, W.mode === "mine" ? "Aún no tienes feeds suscritos (pestaña Feeds)." : "Escribe para buscar o pulsa de nuevo «Catálogo de feeds»."));
       } else if (W.mode === "url") {
-        const u = el("input", { type: "url", placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)", class: "fm-search", autocomplete: "off" });
+        const u = el("input", { type: "url", placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)", "aria-label": "URL de una noticia o de un feed", class: "fm-search", autocomplete: "off" });
         const run = () => go(async () => { const r = await post("/v1/admin/sources/url", { url: u.value.trim() }); if (r.kind === "feed") { W.items = r.items; W.step = "pick"; } else { W.art = r; W.step = "confirm"; } });
         u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Cargar"));
       } else if (W.mode === "topic") {
-        const u = el("input", { type: "search", placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)", class: "fm-search", autocomplete: "off" });
+        const u = el("input", { type: "search", placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)", "aria-label": "Tema a buscar", class: "fm-search", autocomplete: "off" });
         const run = () => go(async () => { W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items; W.step = "pick"; if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras."); });
         u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Buscar noticias"));
       } else {
-        const ti = el("input", { type: "text", maxlength: 300, placeholder: "Título", class: "fm-search" }), ta = el("textarea", { rows: 9, placeholder: "Pega o escribe el texto del vídeo (mínimo 80 caracteres)…" }), lg = el("input", { type: "text", maxlength: 2, placeholder: "es", class: "fm-num", "aria-label": "Idioma ISO" });
+        const ti = el("input", { type: "text", maxlength: 300, placeholder: "Título", "aria-label": "Título", class: "fm-search" }), ta = el("textarea", { rows: 9, "aria-label": "Texto del vídeo", placeholder: "Pega o escribe el texto del vídeo (mínimo 80 caracteres)…" }), lg = el("input", { type: "text", maxlength: 2, placeholder: "es", class: "fm-num", "aria-label": "Idioma ISO" });
         body = el("div", { class: "nw-text" }, field("Título", ti), field("Texto", ta, "el vídeo usará solo esto"), field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
           el("button", { class: "on", onclick: () => go(async () => { const r = await post("/v1/admin/sources/text", { title: ti.value, content: ta.value, language: lg.value.trim() }); await startFollow(r.id); }) }, "Crear vídeo con este texto"));
       }
@@ -128,7 +166,7 @@ const views = {
   async revision(opts = {}) {
     const root = el("div", { class: "rv" });
     const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null, fix: null, hint: "", focus: opts.focus || null, fs: null };
-    const head = el("div", { class: "rv-head" }), proc = el("div"), body = el("div", { class: "rv-body" }), keys = el("div", { class: "rv-keys dim" });
+    const head = el("div", { class: "rv-head", "aria-live": "polite" }), proc = el("div"), body = el("div", { class: "rv-body", "aria-live": "polite" }), keys = el("div", { class: "rv-keys dim" });
     let timer;
     const clean = (a) => a.filter((x) => x != null && x !== false);
     const order = () => { const it = S.q.items; return [...it.filter((x) => !S.skipped.includes(x.id)), ...it.filter((x) => S.skipped.includes(x.id))]; };
@@ -148,7 +186,7 @@ const views = {
       S.draft = { title: S.d.title, script: S.d.script, description: S.d.description, hashtags: S.d.hashtags.join(" ") };
       S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId)); S.confirmReject = false; S.fix = null; S.hint = "";
     };
-    const select = async (id) => { S.cur = id; S.d = null; if (id) { try { await loadDetail(); } catch (e) { toast(e.message); } } paintBody(); paintHead(); };
+    const select = async (id) => { S.cur = id; S.d = null; if (id) { try { await loadDetail(); } catch (e) { toast(e.message, true); } } paintBody(); paintHead(); };
     const advance = async (flash) => {
       body.classList.add("out"); await new Promise((r) => setTimeout(r, 160));
       await loadQueue(); S.flash = flash || null;
@@ -173,7 +211,7 @@ const views = {
     const scriptChanges = () => { const c = {}; if (S.draft.title !== S.d.title) c.title = S.draft.title; if (S.draft.script !== S.d.script) c.script = S.draft.script; return c; };
     const videoChanges = () => { const c = {}; if (S.draft.description !== S.d.description) c.description = S.draft.description; const h = S.draft.hashtags.split(/[\s,#]+/).filter(Boolean); if (JSON.stringify(h) !== JSON.stringify(S.d.hashtags)) c.hashtags = h; return c; };
 
-    const run = async (fn, flash) => { if (S.sending) return; S.sending = true; S.flash = null; paintBody(); try { await fn(); await advance(flash); } catch (e) { toast(e.message); S.sending = false; paintBody(); return; } S.sending = false; paintBody(); };
+    const run = async (fn, flash) => { if (S.sending) return; S.sending = true; S.flash = null; paintBody(); try { await fn(); await advance(flash); } catch (e) { toast(e.message, true); S.sending = false; paintBody(); return; } S.sending = false; paintBody(); };
     const approve = () => {
       const it = S.q.items.find((x) => x.id === S.cur); if (!it || !S.d) return;
       if (it.kind === "script") return run(async () => { await patch(scriptChanges()); await post(`/v1/articles/${S.cur}/decision`, { decision: "approve", decidedBy: "admin-panel" }); }, { ok: true, text: "Guion aprobado: se está generando la voz y el vídeo." });
@@ -217,7 +255,7 @@ const views = {
     const askFix = async () => {
       S.fix = { busy: true }; paintBody();
       try { S.fix = { proposal: await post(`/v1/admin/videos/${S.cur}/fix-warnings`, { script: S.draft.script, hint: S.hint }) }; }
-      catch (e) { S.fix = null; toast(e.message); }
+      catch (e) { S.fix = null; toast(e.message, true); }
       paintBody();
     };
     const fixBox = () => {
@@ -241,7 +279,7 @@ const views = {
       const hs = el("input", { type: "text", value: S.draft.hashtags, placeholder: "noticias valencia carrilbici" }); hs.addEventListener("input", () => { S.draft.hashtags = hs.value; });
       const tg = S.d.targets.filter((t) => t.enabled && t.status === "PENDING");
       return el("div", { class: "rv-two" },
-        el("div", { class: "card rv-media" }, S.d.video ? el("video", { controls: "", preload: "metadata", src: S.d.video.url }) : el("p", { class: "dim" }, "Sin vídeo"),
+        el("div", { class: "card rv-media" }, S.d.video ? el("video", { controls: "", preload: "metadata", src: S.d.video.url, "aria-label": `Vídeo: ${S.d.title}` }) : el("p", { class: "dim" }, "Sin vídeo"),
           S.d.backgrounds.length ? el("div", { class: "vm-bgs rv-bgs" }, S.d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))))) : null),
         el("div", { class: "card rv-card" },
           el("h2", {}, S.d.title), el("div", { class: "row" }, el("span", { class: "tag" }, S.d.category), S.d.video?.durationSec ? el("span", { class: "dim" }, `${S.d.video.durationSec} s`) : null),
@@ -277,14 +315,15 @@ const views = {
       body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
         el("div", { class: "rv-kind" }, it.kind === "script" ? "Revisa el guion" : "Aprueba el vídeo final", el("span", { class: "dim" }, it.kind === "script" ? " · lo que apruebes se convierte en voz y vídeo" : " · lo que apruebes se publica en las redes que marques")),
         it.kind === "script" ? scriptCard(it) : videoCard(it), actions(it)]));
-      keys.textContent = "Atajos: A aprobar · R rechazar (dos veces) · E editor · → saltar · fuera de los campos de texto";
+      keys.textContent = keysOn() ? "Atajos: A aprobar · R rechazar (dos veces) · E editor · → saltar · (pulsa ? para la ayuda)" : "Atajos de una tecla desactivados (botón «Atajos» de la cabecera).";
     };
 
     const onKey = (e) => {
       if (e.metaKey && e.key !== "Enter") return;
+      if (document.querySelector("dialog[open]")) return;
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); approve(); return; }
-      if (typing || e.ctrlKey || e.altKey) return;
+      if (typing || e.ctrlKey || e.altKey || !keysOn()) return;
       const k = e.key.toLowerCase();
       if (k === "a") { e.preventDefault(); approve(); } else if (k === "r") { e.preventDefault(); reject(); } else if (k === "e") { e.preventDefault(); openEditor(); } else if (k === "arrowright" || k === "s") { e.preventDefault(); skip(); }
       else if (k === "escape" && S.confirmReject) { S.confirmReject = false; paintBody(); }
@@ -303,7 +342,7 @@ const views = {
     const S = { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", sort: "grade", dir: "asc", page: 1, size: 25, selected: new Set(), data: null, open: null };
     const root = el("div", { class: "fm" });
     const kpis = el("div", { class: "kpis" }), bar = el("div", { class: "fm-bar card" }), sel = el("div", { class: "fm-sel", hidden: "" }), holder = el("div", { class: "fm-table card" }), pager = el("div", { class: "fm-pager" });
-    const drawer = el("aside", { class: "fm-drawer", "aria-hidden": "true" });
+    const drawer = el("aside", { class: "fm-drawer", "aria-hidden": "true", role: "dialog", "aria-label": "Detalle del feed" });
     let timer;
     const qs = () => { const u = new URLSearchParams({ grade: S.grade, sort: S.sort, dir: S.dir, page: S.page, size: S.size }); for (const k of ["q", "group", "lang", "category", "subscribed"]) if (S[k]) u.set(k, S[k]); return u.toString(); };
     const GR = { A: "Texto completo", B: "Con resumen", C: "Flojo", X: "No responde" };
@@ -311,15 +350,16 @@ const views = {
     const days = (d) => (d == null ? "—" : d === 0 ? "hoy" : d < 60 ? `${d} d` : d < 700 ? `${Math.round(d / 30)} m` : `${(d / 365).toFixed(1)} a`);
     const input = el("input", { type: "search", class: "fm-search", placeholder: "Buscar por título, URL, país, tema…   ( / )", "aria-label": "Buscar feeds", autocomplete: "off" });
     input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.q = input.value.trim(); S.page = 1; load(); }, 250); });
-    const onKey = (e) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "SELECT") { e.preventDefault(); input.focus(); } if (e.key === "Escape") closeDrawer(); };
+    const onKey = (e) => { if (e.key === "/" && keysOn() && !document.querySelector("dialog[open]") && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) { e.preventDefault(); input.focus(); } if (e.key === "Escape") closeDrawer(); };
     document.addEventListener("keydown", onKey);
     const select = (key, label, opts) => { const sl = el("select", { "aria-label": label }, el("option", { value: "" }, label), opts.map(([v, t]) => el("option", { value: v }, t))); sl.value = S[key]; sl.addEventListener("change", () => { S[key] = sl.value; S.page = 1; load(); }); return sl; };
-    const act = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); await load(); return r; } catch (e) { toast(e.message); } };
+    const act = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); await load(); return r; } catch (e) { toast(e.message, true); } };
     const subscribe = (ids, action, max) => act(() => post("/v1/admin/feeds/subscribe", { ids, action, ...(max ? { maxItems: max } : {}) }), action === "add" ? "Suscrito" : action === "remove" ? "Suscripción quitada" : "Guardado");
     const validate = (ids) => { toast(`Validando ${ids.length} feed(s)…`); return act(() => post("/v1/admin/feeds/check", { ids, deep: true }), "Validación terminada"); };
-    const closeDrawer = () => { S.open = null; drawer.classList.remove("on"); drawer.setAttribute("aria-hidden", "true"); };
+    let drawerOpener = null;
+    const closeDrawer = () => { const was = S.open; S.open = null; drawer.classList.remove("on"); drawer.setAttribute("aria-hidden", "true"); if (was) { try { drawerOpener?.focus?.(); } catch { /* ya no existe */ } } };
     const openDrawer = (r) => {
-      S.open = r.id; drawer.setAttribute("aria-hidden", "false"); drawer.classList.add("on");
+      const first = !S.open; if (first) drawerOpener = document.activeElement; S.open = r.id; drawer.setAttribute("aria-hidden", "false"); drawer.classList.add("on");
       const kv = (k, v) => el("div", { class: "kv" }, el("span", { class: "dim" }, k), el("span", {}, v));
       drawer.replaceChildren(
         el("div", { class: "row" }, el("h2", {}, r.title), el("button", { class: "ghost", "aria-label": "Cerrar", onclick: closeDrawer }, "✕")),
@@ -329,8 +369,9 @@ const views = {
         el("div", { class: "fm-kvs" }, kv("Idioma", r.lang || "?"), kv("País", r.country || "—"), kv("Categoría", r.category), kv("Origen", r.source), kv("Entradas", r.items ?? "—"), kv("Con texto completo", r.fullText ?? "—"), kv("Última entrada", days(r.newestDays)), kv("Texto", r.text || "—")),
         el("div", { class: "dim" }, "Grupos"), el("div", { class: "row" }, r.groups.map((g) => el("span", { class: "tag" }, g))),
         el("div", { class: "row fm-actions" }, el("button", { class: r.subscribed ? "no" : "ok", onclick: () => subscribe([r.id], r.subscribed ? "remove" : "add") }, r.subscribed ? "Quitar de n8n" : "Suscribir a n8n"), el("button", { onclick: () => validate([r.id]) }, "Validar ahora")));
+      if (first) drawer.querySelector("button")?.focus();
     };
-    const th = (key, label, cls) => { const on = S.sort === key; return el("th", { class: cls || "", "aria-sort": on ? (S.dir === "asc" ? "ascending" : "descending") : "none" }, el("button", { class: "ghost thb", onclick: () => { if (S.sort === key) S.dir = S.dir === "asc" ? "desc" : "asc"; else { S.sort = key; S.dir = "asc"; } S.page = 1; load(); } }, label, el("span", { class: "arrow" }, on ? (S.dir === "asc" ? "▲" : "▼") : "↕"))); };
+    const th = (key, label, cls) => { const on = S.sort === key; return el("th", { class: cls || "", scope: "col", "aria-sort": on ? (S.dir === "asc" ? "ascending" : "descending") : "none" }, el("button", { class: "ghost thb", onclick: () => { if (S.sort === key) S.dir = S.dir === "asc" ? "desc" : "asc"; else { S.sort = key; S.dir = "asc"; } S.page = 1; load(); } }, label, el("span", { class: "arrow" }, on ? (S.dir === "asc" ? "▲" : "▼") : "↕"))); };
     const paint = () => {
       const d = S.data, f = d.facets;
       kpis.replaceChildren(
@@ -338,7 +379,7 @@ const views = {
         el("div", { class: "kpi good" }, el("span", { class: "kpi-l" }, "Utilizables"), el("span", { class: "kpi-v" }, f.usable), el("span", { class: "kpi-s dim" }, `A ${f.A} · B ${f.B}`)),
         el("div", { class: `kpi ${d.facets.subscribed >= d.limit ? "warn" : ""}` }, el("span", { class: "kpi-l" }, "Suscritos a n8n"), el("span", { class: "kpi-v" }, `${f.subscribed}`), el("span", { class: "kpi-s dim" }, `de ${d.limit} · ${d.maxItems} noticia(s) por feed y ejecución`)),
         el("div", { class: "kpi" }, el("span", { class: "kpi-l" }, "Última validación"), el("span", { class: "kpi-v small" }, d.checkedAt ? new Date(d.checkedAt).toLocaleDateString() : "—"), el("span", { class: "kpi-s dim" }, `${f.none} sin validar · ${f.C} flojos · ${f.X} caídos`)));
-      const chip = (g, label, n) => el("button", { class: `chip ${S.grade === g ? "on" : ""}`, onclick: () => { S.grade = g; S.page = 1; load(); } }, label, el("span", { class: "chip-n" }, n));
+      const chip = (g, label, n) => el("button", { class: `chip ${S.grade === g ? "on" : ""}`, "aria-pressed": String(S.grade === g), onclick: () => { S.grade = g; S.page = 1; load(); } }, label, el("span", { class: "chip-n" }, n));
       const max = el("input", { type: "number", min: 1, max: 20, value: d.maxItems, class: "fm-num", "aria-label": "Noticias por feed y ejecución" });
       max.addEventListener("change", () => subscribe([], "set_max", Number(max.value)));
       bar.replaceChildren(
@@ -356,15 +397,15 @@ const views = {
         cb.addEventListener("click", (e) => e.stopPropagation()); cb.addEventListener("change", () => { cb.checked ? S.selected.add(r.id) : S.selected.delete(r.id); paintSel(); });
         const star = el("button", { class: `star ${r.subscribed ? "on" : ""}`, title: r.subscribed ? "Quitar de n8n" : "Suscribir a n8n", "aria-pressed": String(r.subscribed), onclick: (e) => { e.stopPropagation(); subscribe([r.id], r.subscribed ? "remove" : "add"); } }, r.subscribed ? "★" : "☆");
         const pct = r.items ? Math.round(((r.fullText || 0) / r.items) * 100) : 0, meter = el("span", { class: "meter" }, el("span", { class: "meter-b" })); meter.firstChild.style.width = `${pct}%`;
-        const tr = el("tr", { class: r.id === S.open ? "sel" : "", tabindex: "0", onclick: () => openDrawer(r), onkeydown: (e) => { if (e.key === "Enter") openDrawer(r); } },
+        const tr = el("tr", { class: r.id === S.open ? "sel" : "", tabindex: "0", "aria-label": `${r.title}: abrir detalle`, onclick: () => openDrawer(r), onkeydown: (e) => { if (e.key === "Enter") openDrawer(r); } },
           el("td", { class: "c-chk" }, cb), el("td", { class: "c-star" }, star),
           el("td", { class: "c-feed" }, el("div", { class: "ft" }, r.title), el("div", { class: "fu dim" }, r.url.replace(/^https?:\/\//, ""))),
           el("td", {}, gradeBadge(r.grade)), el("td", {}, r.lang || "?"), el("td", {}, r.country || r.groups[0] || "—"), el("td", {}, el("span", { class: "tag" }, r.category)),
           el("td", { class: "num" }, r.items ?? "—"), el("td", { class: "c-text" }, r.items ? [meter, el("span", { class: "dim" }, ` ${pct}%`)] : "—"), el("td", { class: "num" }, days(r.newestDays)));
         return tr;
       });
-      holder.replaceChildren(rows.length ? el("div", { class: "fm-scroll" }, el("table", { class: "fm-t" },
-        el("thead", {}, el("tr", {}, el("th", { class: "c-chk" }, master), th("subscribed", "★", "c-star"), th("title", "Feed"), th("grade", "Nota"), th("lang", "Idioma"), th("country", "País / tema"), th("category", "Categoría"), th("items", "Entradas", "num"), th("fullText", "Texto completo"), th("newestDays", "Última", "num"))),
+      holder.replaceChildren(rows.length ? el("div", { class: "fm-scroll" }, el("table", { class: "fm-t", "aria-label": "Catálogo de feeds" },
+        el("thead", {}, el("tr", {}, el("th", { class: "c-chk", scope: "col" }, master), th("subscribed", "★", "c-star"), th("title", "Feed"), th("grade", "Nota"), th("lang", "Idioma"), th("country", "País / tema"), th("category", "Categoría"), th("items", "Entradas", "num"), th("fullText", "Texto completo"), th("newestDays", "Última", "num"))),
         el("tbody", {}, rows))) : el("div", { class: "fm-empty" }, el("strong", {}, "Ningún feed coincide"), el("p", { class: "dim" }, "Prueba con otra búsqueda o quita filtros.")));
       const from = d.total ? (d.page - 1) * d.size + 1 : 0, to = Math.min(d.total, d.page * d.size);
       const pg = (n, label, dis) => el("button", { class: n === d.page ? "on" : "", disabled: dis ? "" : null, onclick: () => { S.page = n; load(); } }, label ?? n);
@@ -415,27 +456,11 @@ const views = {
           : el("p", { class: "dim" }, "Aún no hay cuentas conectadas (npm run cms -- accounts:add).")),
       el("div", { class: "card" }, el("h2", {}, `Actividad · últimos ${a.days} días`), el("div", { class: "legend dim" }, el("span", { class: "k-rec" }, "■ recibidas"), el("span", { class: "k-pub" }, "■ publicadas"), el("span", { class: "k-bad" }, "● fallidas")), sparkbars(a.daily)),
       el("div", { class: "grid2" },
-        el("div", { class: "card" }, el("h2", {}, "Fuentes"), a.sources.length ? table(["Fuente", "Noticias", "Publicadas"], a.sources.map((s) => [s.name, s.articles, s.published])) : el("p", { class: "dim" }, "Sin datos.")),
+        el("div", { class: "card" }, el("h2", {}, "Fuentes"), a.sources.length ? table(["Fuente", "Noticias", "Publicadas"], a.sources.map((s) => [s.name, s.articles, s.published]), "Noticias por fuente") : el("p", { class: "dim" }, "Sin datos.")),
         el("div", { class: "card" }, el("h2", {}, "Contenido"), el("div", { class: "dim" }, "Categorías"), ...a.categories.map((c) => el("div", { class: "frow s" }, el("span", { class: "fn" }, c.category), bar(c.n, Math.max(1, ...a.categories.map((x) => x.n))), el("span", { class: "fv" }, c.n))),
           el("div", { class: "dim top" }, "Idiomas de origen"), el("div", { class: "row" }, a.languages.map((l) => el("span", { class: "tag" }, `${l.language} · ${l.n}`))))),
-      a.errors.length ? el("div", { class: "card" }, el("h2", {}, "Errores más frecuentes"), table(["Veces", "Error"], a.errors.map((e) => [e.n, e.error]))) : null,
+      a.errors.length ? el("div", { class: "card" }, el("h2", {}, "Errores más frecuentes"), table(["Veces", "Error"], a.errors.map((e) => [e.n, e.error]), "Errores más frecuentes")) : null,
       el("p", { class: "dim" }, "Métricas de TU pipeline. Las vistas y los me gusta de cada red social no se consultan aún (requieren su API de analítica)."));
-  },
-  async resumen() {
-    const [o, s] = await Promise.all([api("/v1/admin/overview"), api("/v1/admin/stats")]);
-    const box = (title, obj) => el("div", { class: "card" }, el("h2", {}, title), ...Object.entries(obj).map(([k, n]) => el("div", { class: "row" }, tag(k), el("span", { class: "big" }, n))));
-    return el("div", {}, el("p", { class: "dim" }, `Modo editorial: ${o.editorialMode}`),
-      el("div", { class: "grid" }, box("Noticias", o.articles), box("Publicaciones", o.publications)),
-      el("div", { class: "card" }, el("h2", {}, "Por plataforma"), table(["Plataforma", "Publicadas", "Fallidas", "Desconocidas", "Pendientes"], s.perPlatform.map((p) => [p.platform, p.published, p.failed, p.unknown, p.pending]))),
-      el("div", { class: "card dim" }, `Renders: ${s.render.n} · media ${(s.render.avg_ms / 1000).toFixed(1)} s`));
-  },
-  async guiones() {
-    const { items } = await api("/v1/review");
-    if (!items.length) return el("p", { class: "dim" }, "No hay guiones pendientes.");
-    return el("div", {}, items.map((i) => el("div", { class: "card" },
-      el("h2", {}, i.title), el("p", { class: "dim" }, i.url), i.needs_human_review ? tag("REVISIÓN OBLIGATORIA") : null,
-      el("p", {}, i.analysis?.script || ""), el("p", { class: "dim" }, "Hechos citados: " + (i.analysis?.facts || []).length),
-      decideRow(i.id, "decision"))));
   },
   async videos() {
     const root = el("div", { class: "vm" });
@@ -484,10 +509,10 @@ const views = {
           if (regen) { await post(`/v1/admin/videos/${id}/regenerate`); toast("Regenerando el vídeo…"); } else toast("Cambios guardados");
           d = await api(`/v1/admin/videos/${id}`); fresh(); S.results = null; S.openPicker = -1;
           if (d.busy) poll();
-        } catch (e) { toast(e.message); } finally { S.busy = false; paint(); }
+        } catch (e) { toast(e.message, true); } finally { S.busy = false; paint(); }
       };
       const poll = () => { clearInterval(timer); timer = setInterval(async () => { try { const n = await api(`/v1/admin/videos/${id}`); if (!n.busy) { clearInterval(timer); d = n; fresh(); toast(n.error ? "El render falló: " + n.error : "Vídeo regenerado"); paint(); } else if (!d.busy) { d = n; paint(); } } catch { /* reintenta */ } }, 2500); };
-      const decide = async (decision) => { try { await post(`/v1/articles/${id}/video-decision`, { decision, decidedBy: "admin-panel" }); d = await api(`/v1/admin/videos/${id}`); fresh(); toast(decision === "approve" ? "Vídeo aprobado" : "Vídeo rechazado"); } catch (e) { toast(e.message); } paint(); };
+      const decide = async (decision) => { try { await post(`/v1/articles/${id}/video-decision`, { decision, decidedBy: "admin-panel" }); d = await api(`/v1/admin/videos/${id}`); fresh(); toast(decision === "approve" ? "Vídeo aprobado" : "Vídeo rechazado"); } catch (e) { toast(e.message, true); } paint(); };
 
       const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
       const input = (key, max) => { const i = el("input", { type: "text", maxlength: max, value: D[key] }); i.addEventListener("input", () => { D[key] = i.value; paintBar(); }); return i; };
@@ -497,7 +522,7 @@ const views = {
         const q = el("input", { type: "search", placeholder: "Buscar icono (bici, ciudad, dinero…)", class: "vm-iq", autocomplete: "off" });
         const grid = el("div", { class: "vm-icons" });
         const show = (items) => { for (const i of items) iconSvgs.set(i.key, i.svg); grid.replaceChildren(...(items.length ? items.map((i) => el("button", { class: "vm-ib", title: i.key, onclick: () => { if (!D.scenes[si].includes(i.key) && D.scenes[si].length < 5) D.scenes[si].push(i.key); paint(); } }, svgIcon(i.svg), el("span", {}, i.key.replace("emoji:", "")))) : [el("span", { class: "dim" }, "Sin resultados")])); };
-        let t; const run = async () => { try { show((await api(`/v1/admin/icons?q=${encodeURIComponent(q.value)}`)).items); } catch (e) { toast(e.message); } };
+        let t; const run = async () => { try { show((await api(`/v1/admin/icons?q=${encodeURIComponent(q.value)}`)).items); } catch (e) { toast(e.message, true); } };
         q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 200); }); run();
         return el("div", { class: "vm-picker" }, q, grid);
       };
@@ -546,7 +571,7 @@ const views = {
           d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
           el("div", { class: "vm-cols" },
             el("div", { class: "vm-left" },
-              d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
+              d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url, "aria-label": `Vídeo: ${d.title}` }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
               d.status === "AWAITING_VIDEO_REVIEW" ? el("div", { class: "row" }, el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"), el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")) : null,
               el("div", { class: "card" }, el("h2", {}, "Fondos del último render"), el("div", { class: "vm-bgs" }, used))),
             el("div", { class: "vm-right" },
@@ -570,64 +595,157 @@ const views = {
     return root;
   },
   async noticias() {
-    const { items } = await api("/v1/admin/articles?limit=100");
-    return el("div", { class: "card" }, table(["Estado", "Título", "Recibida", "Error"], items.map((a) => [tag(a.status), a.title, when(a.received_at), a.error || ""])));
+    const { items } = await api("/v1/admin/articles?limit=200");
+    const S = { q: "", st: "" }, root = el("div", {}), holder = el("div", { class: "card", "aria-live": "polite" });
+    const groups = [["", "Todas"], ["AWAITING_REVIEW", "Guion por revisar"], ["AWAITING_VIDEO_REVIEW", "Vídeo por aprobar"], ["APPROVED", "En cola"], ["RENDERED", "Listas"], ["FAILED", "Fallidas"], ["REJECTED", "Rechazadas"]];
+    const open = (a) => { if (a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW") { tab = "revision"; render({ focus: true }); } else if (a.has_video) { deepLink.video = a.id; tab = "videos"; render({ focus: true }); } };
+    const paint = () => {
+      const q = S.q.toLowerCase(), list = items.filter((a) => (!S.st || a.status === S.st) && (!q || a.title.toLowerCase().includes(q)));
+      root.querySelector(".chips").replaceChildren(...groups.map(([v, l]) => { const n = v ? items.filter((a) => a.status === v).length : items.length; return el("button", { class: `chip ${S.st === v ? "on" : ""}`, "aria-pressed": String(S.st === v), onclick: () => { S.st = v; paint(); } }, l, el("span", { class: "chip-n" }, n)); }));
+      holder.replaceChildren(list.length ? table(["Estado", "Título", "Recibida", "Detalle", "Acción"], list.map((a) => [tag(a.status), a.title, el("span", { title: when(a.received_at) }, ago(a.received_at)), a.error || "", a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" || a.has_video ? el("button", { onclick: () => open(a), "aria-label": `${a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir"}: ${a.title}` }, a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir vídeo") : ""]), "Noticias del pipeline")
+        : el("p", { class: "dim" }, "Ninguna noticia coincide con el filtro."));
+    };
+    const qin = el("input", { type: "search", "aria-label": "Buscar noticias por título", placeholder: "Buscar por título…" }); qin.addEventListener("input", () => { S.q = qin.value.trim(); paint(); });
+    root.append(el("div", { class: "card fm-bar-static" }, el("div", { class: "row" }, qin), el("div", { class: "chips fm-chips", role: "group", "aria-label": "Filtrar por estado" })), holder); paint();
+    return root;
   },
   async publicaciones() {
-    const { items } = await api("/v1/publications");
-    return el("div", { class: "card" }, table(["Estado", "Plataforma", "Cuenta", "Intentos", "Resultado", ""], items.map((p) => [tag(p.status), p.platform, p.label, p.attempts,
-      p.remote_url ? el("span", {}, p.remote_url) : (p.last_error || ""),
-      p.status === "FAILED" ? el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado") }, "Reintentar")
-        : p.status === "UNKNOWN" ? el("span", { class: "row" }, el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/reconcile`), "Reconciliación pedida") }, "Reconciliar"),
-          el("button", { onclick: () => resolveManual(p.id) }, "Resolver a mano")) : ""])));
-  },
-  async calendario() {
-    const { items, days } = await api("/v1/admin/calendar?days=30");
-    const byDay = {};
-    for (const i of items) (byDay[i.day] ||= []).push(i);
-    return el("div", {}, el("p", { class: "dim" }, `Actividad de los últimos ${days} días (todavía no hay programación a futuro).`),
-      el("div", { class: "cal" }, Object.entries(byDay).map(([d, rows]) => el("div", { class: "card" }, el("strong", {}, d), ...rows.map((r) => el("div", {}, tag(r.status), ` ${r.platform} × ${r.n}`))))));
+    const [{ items }, cal] = await Promise.all([api("/v1/publications"), api("/v1/admin/calendar?days=30")]);
+    const S = { mode: "list", st: "", platform: "" }, root = el("div", {}), body = el("div", { "aria-live": "polite" }), bar = el("div", { class: "card" });
+    const platforms = [...new Set(items.map((p) => p.platform))].sort();
+    const link = (u) => { try { const x = new URL(u); return x.protocol === "https:" ? el("a", { href: x.href, target: "_blank", rel: "noopener noreferrer" }, "Ver publicación") : u; } catch { return u; } };
+    const calendar = () => { const byDay = {}; for (const i of cal.items) (byDay[i.day] ||= []).push(i); return el("div", {}, el("p", { class: "dim" }, `Actividad de los últimos ${cal.days} días (todavía no hay programación a futuro).`),
+      Object.keys(byDay).length ? el("ul", { class: "cal", "aria-label": "Actividad por día" }, Object.entries(byDay).map(([d, rows]) => el("li", { class: "card" }, el("strong", {}, d), ...rows.map((r) => el("div", {}, tag(r.status), ` ${r.platform} × ${r.n}`))))) : el("p", { class: "dim" }, "Sin actividad en este periodo.")); };
+    const list = () => { const rows = items.filter((p) => (!S.st || p.status === S.st) && (!S.platform || p.platform === S.platform));
+      return el("div", { class: "card" }, rows.length ? table(["Estado", "Noticia", "Red", "Intentos", "Resultado", "Actualizada", "Acciones"], rows.map((p) => [tag(p.status), p.article_title || "—", `${p.platform} · ${p.label}`, p.attempts,
+        p.remote_url ? link(p.remote_url) : (p.last_error || ""), p.updated_at ? el("span", { title: when(p.updated_at) }, ago(p.updated_at)) : "",
+        p.status === "FAILED" ? el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado"), "aria-label": `Reintentar publicación en ${p.platform}` }, "Reintentar")
+          : p.status === "UNKNOWN" ? el("span", { class: "row" }, el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/reconcile`), "Reconciliación pedida"), "aria-label": `Reconciliar publicación en ${p.platform}` }, "Reconciliar"),
+            el("button", { onclick: () => resolveManual(p.id), "aria-label": `Resolver a mano la publicación en ${p.platform}` }, "Resolver a mano")) : ""]), "Publicaciones por red")
+        : el("p", { class: "dim" }, "Ninguna publicación coincide.")); };
+    const paint = () => {
+      const counts = (v) => (v ? items.filter((p) => p.status === v).length : items.length);
+      bar.replaceChildren(el("div", { class: "row" }, ...[["list", "Lista"], ["cal", "Calendario"]].map(([m, l]) => el("button", { class: `chip ${S.mode === m ? "on" : ""}`, "aria-pressed": String(S.mode === m), onclick: () => { S.mode = m; paint(); } }, l)),
+        S.mode === "list" ? [el("span", { class: "dim" }, "·"), ...[["", "Todas"], ["PENDING", "Pendientes"], ["PUBLISHED", "Publicadas"], ["FAILED", "Fallidas"], ["UNKNOWN", "En duda"]].map(([v, l]) => el("button", { class: `chip ${S.st === v ? "on" : ""}`, "aria-pressed": String(S.st === v), onclick: () => { S.st = v; paint(); } }, l, el("span", { class: "chip-n" }, counts(v)))),
+          platforms.length > 1 ? (() => { const sl = el("select", { "aria-label": "Filtrar por red" }, el("option", { value: "" }, "Todas las redes"), platforms.map((x) => el("option", { value: x }, x))); sl.value = S.platform; sl.addEventListener("change", () => { S.platform = sl.value; paint(); }); return sl; })() : null] : null));
+      body.replaceChildren(S.mode === "list" ? list() : calendar());
+    };
+    root.append(bar, body); paint(); setBadge("publicaciones", items.filter((p) => p.status === "UNKNOWN" || p.status === "FAILED").length);
+    return root;
   },
   async cuentas() {
     const { items } = await api("/v1/admin/accounts");
     return el("div", { class: "card" }, el("p", { class: "dim" }, "Las credenciales nunca se muestran. Alta y verificación: npm run cms -- accounts:add / accounts:verify."),
-      table(["Plataforma", "Cuenta", "Activa", ""], items.map((a) => [a.platform, a.label, a.enabled ? "Sí" : "No",
-        el("button", { onclick: () => act(() => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }), a.enabled ? "Desactivada" : "Activada") }, a.enabled ? "Desactivar" : "Activar")])));
+      items.length ? table(["Red", "Cuenta", "Estado", "Acción"], items.map((a) => [a.platform, a.label, el("span", { class: `tag ${a.enabled ? "PUBLISHED" : ""}` }, a.enabled ? "Activa" : "Desactivada"),
+        el("button", { "aria-label": `${a.enabled ? "Desactivar" : "Activar"} la cuenta ${a.platform} ${a.label}`, onclick: async () => {
+          if (a.enabled && !(await confirmDialog("¿Desactivar la cuenta?", `Dejarás de publicar en ${a.platform} · ${a.label} y se cancelarán sus envíos pendientes.`, "Desactivar"))) return;
+          act(() => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }), a.enabled ? "Cuenta desactivada" : "Cuenta activada"); } }, a.enabled ? "Desactivar" : "Activar")]), "Cuentas de redes sociales")
+        : el("div", {}, el("p", {}, "Todavía no hay cuentas conectadas."), el("p", { class: "dim" }, "Añade la primera con npm run cms -- accounts:add (consulta docs/PLATFORMS.md) y vuelve aquí para activarla o desactivarla.")));
   },
   async auditoria() {
-    const { items } = await api("/v1/admin/audit?limit=100");
-    return el("div", { class: "card" }, table(["Fecha", "Actor", "Acción", "Objetivo"], items.map((a) => [when(a.at), a.actor, a.action, a.target || ""])));
+    const { items } = await api("/v1/admin/audit?limit=200");
+    const S = { q: "" }, holder = el("div", { class: "card", "aria-live": "polite" }), qin = el("input", { type: "search", "aria-label": "Filtrar la auditoría por actor, acción u objetivo", placeholder: "Filtrar por actor, acción u objetivo…" });
+    const paint = () => { const q = S.q.toLowerCase(), l = items.filter((a) => !q || `${a.actor} ${a.action} ${a.target || ""}`.toLowerCase().includes(q));
+      holder.replaceChildren(l.length ? table(["Fecha", "Actor", "Acción", "Objetivo"], l.map((a) => [el("span", { title: when(a.at) }, ago(a.at)), a.actor, a.action, a.target || ""]), "Registro de auditoría") : el("p", { class: "dim" }, "Sin resultados.")); };
+    qin.addEventListener("input", () => { S.q = qin.value.trim(); paint(); }); paint();
+    return el("div", {}, el("div", { class: "card" }, qin), holder);
   }
 };
 
-function table(head, rows) {
-  return el("table", {}, el("thead", {}, el("tr", {}, head.map((h) => el("th", {}, h)))), el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c))))));
+function table(head, rows, caption) {
+  // región con desplazamiento horizontal y foco: en pantallas estrechas la tabla se desliza sin romper la página (WCAG 1.4.10)
+  return el("div", { class: "tbl-scroll", role: "region", "aria-label": caption || "Tabla", tabindex: "0" },
+    el("table", {}, caption ? el("caption", { class: "sr" }, caption) : null, el("thead", {}, el("tr", {}, head.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c)))))));
 }
 function decideRow(id, kind) {
   const send = (decision) => act(() => post(`/v1/articles/${id}/${kind}`, { decision, decidedBy: "admin-panel" }), decision === "approve" ? "Aprobado" : "Rechazado");
   return el("div", { class: "row" }, el("button", { class: "ok", onclick: () => send("approve") }, "Aprobar"), el("button", { class: "no", onclick: () => send("reject") }, "Rechazar"));
 }
+/** Resolver a mano una publicación en duda: se indica si SE PUBLICÓ (con su ID remoto) o no, tras comprobarlo en la red. */
 async function resolveManual(id) {
-  const remote = prompt("Tras comprobarlo en la red social: ID remoto si SE PUBLICÓ (vacío = no se publicó):");
-  if (remote === null) return;
-  await act(() => post(`/v1/publications/${id}/resolve`, remote.trim() ? { outcome: "published", remoteId: remote.trim() } : { outcome: "failed" }), "Resuelto");
+  const r = await dialog("Resolver publicación en duda", (close) => {
+    const sel = el("select", { id: "rs-o", "aria-label": "Resultado" }, el("option", { value: "published" }, "Sí, se publicó"), el("option", { value: "failed" }, "No, no se publicó"));
+    const rid = el("input", { id: "rs-id", type: "text", maxlength: 200, autocomplete: "off" });
+    const idRow = el("div", { class: "vm-f" }, el("label", { for: "rs-id", class: "vm-l" }, "ID remoto de la publicación"), rid);
+    sel.addEventListener("change", () => { idRow.hidden = sel.value !== "published"; });
+    return el("form", { onsubmit: (e) => { e.preventDefault(); if (sel.value === "published" && !rid.value.trim()) { rid.setAttribute("aria-invalid", "true"); rid.focus(); return; } close({ outcome: sel.value, remoteId: rid.value.trim() }); } },
+      el("p", { class: "dim" }, "Comprueba en la red social si el vídeo está publicado. Nunca se reintenta a ciegas para no duplicar."),
+      el("div", { class: "vm-f" }, el("label", { for: "rs-o", class: "vm-l" }, "¿Se publicó?"), sel), idRow,
+      el("div", { class: "dlg-actions" }, el("button", { type: "button", onclick: () => close(null) }, "Cancelar"), el("button", { type: "submit", class: "on" }, "Guardar")));
+  });
+  if (!r) return;
+  await act(() => post(`/v1/publications/${id}/resolve`, r.outcome === "published" ? { outcome: "published", remoteId: r.remoteId } : { outcome: "failed" }), "Resuelto");
 }
-async function act(fn, ok) { try { await fn(); toast(ok); await render(); } catch (e) { toast(e.message); } }
+async function act(fn, ok) { try { await fn(); toast(ok); await render(); } catch (e) { toast(e.message, true); } }
 
-async function render() {
-  const nav = $("#tabs"), view = $("#view");
-  nav.replaceChildren(); $("#logout").hidden = !key;
+function buildNav() {
+  const nav = $("#side"); nav.replaceChildren();
+  for (const [group, items] of NAV) {
+    const id = `g-${group}`;
+    nav.append(el("div", { role: "group", "aria-labelledby": id }, el("p", { class: "side-h", id }, group), el("ul", { class: "side-g" }, items.map(([t, label]) => el("li", {},
+      el("button", { "data-tab": t, "aria-current": t === tab ? "page" : null, onclick: () => { tab = t; render({ focus: true }); } },
+        svg("svg", { viewBox: "0 0 24 24", class: "ni", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" }, svg("path", { d: ICONS[t] })),
+        el("span", {}, label), t === "revision" || t === "publicaciones" ? el("span", { class: "nbadge", hidden: badges[t] ? null : "" }, badges[t] || "") : null))))));
+  }
+}
+const go = (t) => { tab = t; render({ focus: true }); };
+
+/** Paleta «Ir a…» (Ctrl+K): salta a cualquier sección o acción escribiendo unas letras. */
+function openPalette() {
+  const cmds = [...NAV.flatMap(([g, it]) => it.map(([t, l]) => ({ label: l, hint: g, run: () => go(t) }))),
+    { label: "Ayuda y atajos", hint: "Ayuda", run: () => openHelp() }, { label: `Cambiar tema (ahora: ${prefs.theme})`, hint: "Preferencias", run: cycleTheme }, { label: `${prefs.keys ? "Desactivar" : "Activar"} atajos de una tecla`, hint: "Preferencias", run: toggleKeys }];
+  return dialog("Ir a…", (close) => {
+    const q = el("input", { type: "search", "aria-label": "Buscar sección o acción", placeholder: "Escribe para filtrar…", autocomplete: "off", autofocus: "" }), list = el("div", { class: "pal-list", role: "list" });
+    const paint = () => { const n = q.value.toLowerCase(); list.replaceChildren(...cmds.filter((c) => !n || `${c.label} ${c.hint}`.toLowerCase().includes(n)).map((c) => el("div", { role: "listitem" }, el("button", { onclick: () => { close(true); setTimeout(c.run, 0); } }, el("span", {}, c.label), el("span", { class: "dim" }, c.hint))))); };
+    q.addEventListener("input", paint); paint();
+    q.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector("button")?.focus(); } if (e.key === "Enter") { list.querySelector("button")?.click(); } });
+    list.addEventListener("keydown", (e) => { const bs = [...list.querySelectorAll("button")], i = bs.indexOf(document.activeElement); if (e.key === "ArrowDown") { e.preventDefault(); bs[Math.min(bs.length - 1, i + 1)]?.focus(); } if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 ? q : bs[i - 1]).focus(); } });
+    return el("div", {}, q, list, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false) }, "Cerrar")));
+  });
+}
+function openHelp() {
+  return dialog("Ayuda y atajos", (close) => el("div", {},
+    el("p", {}, "Los atajos de una sola tecla solo funcionan cuando el foco no está en un campo de texto. Puedes desactivarlos con el botón «Atajos» de la cabecera."),
+    el("dl", { class: "help-k" }, ...[["Ctrl K", "Ir a cualquier sección o acción"], ["?", "Esta ayuda"], ["/", "Buscar (en Feeds)"], ["A", "Aprobar (en Revisión)"], ["R", "Rechazar; hay que pulsarlo dos veces (en Revisión)"], ["E", "Abrir el editor completo (en Revisión)"], ["→", "Saltar al siguiente (en Revisión)"], ["Esc", "Cerrar diálogos y paneles"]]
+      .flatMap(([k, d]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, d)])),
+    el("p", { class: "dim" }, "Todo el panel se puede usar solo con teclado: Tab avanza, Mayús+Tab retrocede, Enter y Espacio activan. «Saltar al contenido» aparece con el primer Tab."),
+    el("div", { class: "dlg-actions" }, el("button", { class: "on", onclick: () => close(true) }, "Entendido"))));
+}
+const cycleTheme = () => { prefs.theme = { auto: "light", light: "dark", dark: "auto" }[prefs.theme]; savePrefs(); applyPrefs(); toast(`Tema: ${{ auto: "automático (el del sistema)", light: "claro", dark: "oscuro" }[prefs.theme]}`); };
+const toggleKeys = () => { prefs.keys = !prefs.keys; savePrefs(); applyPrefs(); toast(prefs.keys ? "Atajos de una tecla activados" : "Atajos de una tecla desactivados"); };
+
+let loginError = "";
+async function render({ focus = false } = {}) {
+  const view = $("#view"), h1 = $("#h1"), side = $("#side");
+  applyPrefs();
+  for (const id of ["logout", "btn-palette", "btn-keys", "btn-theme", "btn-help"]) $(`#${id}`).hidden = !key && id !== "btn-theme";
+  $("#app").classList.toggle("nokey", !key); side.hidden = !key; $("#btn-theme").hidden = false;
   if (!key) {
-    const input = el("input", { type: "password", placeholder: "API_KEY (la de tu .env)", autocomplete: "off" });
-    view.replaceChildren(el("div", { class: "card" }, el("h2", {}, "Acceso"), el("p", { class: "dim" }, "La clave solo se guarda en esta pestaña."), input,
-      el("p", {}, el("button", { class: "on", onclick: () => { key = input.value.trim(); store.set(key); render(); } }, "Entrar"))));
+    document.title = "Acceso · Community Manager Spread"; h1.textContent = "Acceso";
+    const input = el("input", { id: "key-in", type: "password", autocomplete: "current-password", "aria-describedby": "key-help", "aria-invalid": loginError ? "true" : null, required: "" });
+    const submit = () => { key = input.value.trim(); store.set(key); loginError = ""; render({ focus: true }); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    view.replaceChildren(el("div", { class: "card" }, loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
+      el("div", { class: "vm-f" }, el("label", { for: "key-in", class: "vm-l" }, "API_KEY"), input), el("p", { class: "dim", id: "key-help" }, "Es la clave de tu .env (o docker.env). Solo se guarda en esta pestaña."),
+      el("button", { class: "on", onclick: submit }, "Entrar")));
+    if (focus || loginError) input.focus();
     return;
   }
-  for (const [id, label] of TABS) nav.append(el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); } }, label, id === "revision" ? el("span", { class: "nbadge", hidden: queueBadge ? null : "" }, queueBadge || "") : null));
-  api("/v1/admin/queue").then((q) => badge(q.items.length)).catch(() => undefined);
+  buildNav();
+  document.title = `${LABEL[tab]} · Community Manager Spread`; h1.textContent = LABEL[tab];
+  api("/v1/admin/queue").then((q) => { badge(q.items.length); setBadge("publicaciones", q.publications ? q.publications.failed + q.publications.unknown : 0); }).catch(() => undefined);
   api("/v1/admin/overview").then((o) => { const b = $("#build"); if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`; }).catch(() => undefined);
-  view.firstChild?.cleanup?.(); view.classList.toggle("wide", tab === "feeds");
-  try { view.replaceChildren(await views[tab]()); } catch (e) { view.replaceChildren(el("p", { class: "FAILED" }, e.message)); }
+  view.firstChild?.cleanup?.(); $("#main").classList.toggle("wide", tab === "feeds");
+  view.setAttribute("aria-busy", "true");
+  try { view.replaceChildren(await views[tab]()); } catch (e) { if (!key) return; view.replaceChildren(el("p", { class: "FAILED", role: "alert" }, e.message)); }
+  view.removeAttribute("aria-busy");
+  if (focus) h1.focus(); // al cambiar de sección el foco va al título: el lector de pantalla anuncia dónde estás
 }
-$("#logout").addEventListener("click", () => { key = ""; store.set(""); render(); });
+$("#logout").addEventListener("click", () => { key = ""; store.set(""); loginError = ""; render({ focus: true }); });
+$("#btn-theme").addEventListener("click", cycleTheme); $("#btn-keys").addEventListener("click", toggleKeys); $("#btn-help").addEventListener("click", openHelp); $("#btn-palette").addEventListener("click", openPalette);
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && key) { e.preventDefault(); openPalette(); return; }
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.querySelector("dialog[open]");
+  if (e.key === "?" && !typing && key) { e.preventDefault(); openHelp(); }
+});
 render();

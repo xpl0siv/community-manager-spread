@@ -675,6 +675,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS con simulaciones. NO probado: la lectura real de feeds/URLs/temas desde el navegador (sin Internet), el guion con Ollama real, el render y la publicación reales desde este asistente, ni Docker/Windows. El buscador por tema y los feeds del catálogo usan hosts reales: aquí responden 502 controlado.
 - status: NOT_RUN
 
+### V-100 /admin: síntesis de menús y accesibilidad (WCAG 2.2 AA)
+- requirement: revisar cada menú y sus acciones y sintetizar para mayor UX y accesibilidad
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL real, Chromium (Playwright) en claro/oscuro y 1280/375/320 px, datos sembrados
+- execution: línea base con `tools/a11y-audit.cjs` sobre las 12 secciones antiguas (tema claro, 1280 px): **82 hallazgos** (sin «saltar al contenido», 37 objetivos < 24 px, 23 de contraste, 7 tablas sin título, sin contorno de foco, 1 control sin nombre). Tras la reestructuración (9 secciones, paleta calculada, diálogos nativos, foco, títulos, tablas con título y scroll): **0 hallazgos** en claro 1280, oscuro 1280, claro 375, oscuro 320; `tools/a11y-flows.cjs`: **19/19** flujos con teclado; `tests/admin-a11y.test.ts`: 8 tests (contraste de los tokens en ambos temas, estructura, sin alert/confirm/prompt, sin innerHTML, atajos desactivables)
+- expected: —
+- observed: PASS en lo automatizable. Se arregló en la propia prueba una condición de carrera: con clave incorrecta, el mensaje de error de la vista sobrescribía la pantalla de acceso. LÍMITES: NO se ha probado con lector de pantalla ni con usuarios reales; el contraste sobre fotos/vídeo no se evalúa; la paleta de comandos no implementa el patrón completo combobox/listbox. Las secciones «Resumen», «Guiones» y «Calendario» desaparecen (sus funciones pasan a Panorama, Revisión y Publicaciones).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
