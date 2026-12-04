@@ -51,3 +51,18 @@ El catálogo (≈ 830 feeds, CC0, más Atlas Feed si lo importas) se explora con
 ## Estado
 
 El workflow, el Docker y los endpoints están probados con simulaciones (estructura del JSON, el código de *Normalizar y limitar* ejecutado con entradas simuladas, la API con PostgreSQL real). **No se ha ejecutado contra un n8n real ni se ha levantado el contenedor** (ver V-078 en [VERIFIED.md](VERIFIED.md)); los tipos y versiones de los nodos son los de n8n 1.x y pueden requerir ajustes menores al importarlo.
+
+## Todo en 1 (un solo `docker compose`)
+
+`docker-compose.full.yml` levanta PostgreSQL, Redis, la API (`/admin`), los workers (cms-render nativo, FFmpeg, Edge TTS) y n8n con el workflow ya importado:
+
+```powershell
+copy docker.env.example docker.env      # rellena API_KEY, POSTGRES_PASSWORD, N8N_ENCRYPTION_KEY (openssl rand -hex 32)
+docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
+docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
+```
+
+- Ollama sigue en tu equipo (usa tu GPU): `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Con `--profile ollama` se añade uno en Docker.
+- Solo `127.0.0.1:3100` (panel/API) y `127.0.0.1:5679` (n8n) quedan publicados; contenedores sin privilegios (`cap_drop ALL`, `no-new-privileges`, sistema de ficheros de solo lectura).
+- El workflow se importa apuntando a `http://api:3100` (red interna). Crea en n8n la credencial «Media Factory API key» como en la opción A.
+- **Estado: NO ejecutado** (ver V-085 en [VERIFIED.md](VERIFIED.md)): este entorno no tiene Docker.

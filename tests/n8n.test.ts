@@ -79,3 +79,18 @@ describe("docker de n8n", () => {
     expect(read("n8n/.gitignore")).toContain(".env");
   });
 });
+
+describe("todo en 1 (Docker)", () => {
+  const compose = readFileSync(path.join(root, "docker-compose.full.yml"), "utf8");
+  it("solo publica API y n8n en loopback, sin privilegios y sin secretos en el repositorio", () => {
+    const ports = [...compose.matchAll(/ports:\s*\[(.*?)\]/g)].map((m) => m[1]!);
+    expect(ports.length).toBeGreaterThanOrEqual(2);
+    for (const p of ports) expect(p).toMatch(/"127\.0\.0\.1:/);
+    expect(compose).toMatch(/no-new-privileges/); expect(compose).toMatch(/cap_drop: \["ALL"\]/); expect(compose).toMatch(/read_only: true/);
+    expect(compose).not.toMatch(/(API_KEY|PASSWORD|ENCRYPTION_KEY): ["']?[A-Za-z0-9]{20,}/);
+    expect(compose).toMatch(/http:\/\/api:3100/); // el workflow importado habla con la API por su nombre interno
+    const df = readFileSync(path.join(root, "Dockerfile"), "utf8");
+    expect(df).toMatch(/USER node/); expect(df).toMatch(/cargo build --release --locked/);
+    expect(readFileSync(path.join(root, ".dockerignore"), "utf8")).toMatch(/^\.env$/m);
+  });
+});
