@@ -245,6 +245,28 @@ describe("escenas de datos reales del worker", () => {
     expect(off.person).toBeUndefined();
   });
 
+  it("cultura: la ficha del artista sale de MusicBrainz y no se pide si la categoría no es cultura", async () => {
+    let calls = 0;
+    const fetch = (async (url: string) => {
+      calls++;
+      return url.includes("/artist/")
+        ? json({ artists: [{ id: "m1", name: "Rosalía", score: 100, type: "Person", country: "ES" }] })
+        : json({ "release-groups": [{ title: "Lux", "first-release-date": "2025-11-07", "secondary-types": [] }] });
+    }) as unknown as typeof globalThis.fetch;
+    const r = await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-cul", category: "culture", title: "Nuevo disco de Rosalía" })
+    );
+    expect(r.person).toMatchObject({
+      name: "Rosalía",
+      kicker: "ÚLTIMO ÁLBUM",
+      office: { label: "Lux", sinceYear: 2025 }
+    });
+    expect(r.notes[0]).toMatch(/último álbum «Lux» \(2025\)/);
+    calls = 0;
+    const other = await resolveDataScenes(base({ fetch, category: "sports", title: "Nuevo disco de Rosalía" }));
+    expect(other.person).toBeUndefined();
+  });
+
   it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
     const days = Array.from({ length: 30 }, (_, k) => ({
       downloads: 40_000_000 + k * 10_000,

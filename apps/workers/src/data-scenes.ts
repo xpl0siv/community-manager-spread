@@ -1,4 +1,5 @@
 import { resolveIndicator } from "@cms/indicators";
+import { resolveArtist } from "@cms/culture";
 import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveTech } from "@cms/tech";
@@ -214,6 +215,30 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
           `Ficha de ${c.name} según ${c.source} (${c.qid}): ${real}${c.party ? `; partido: ${c.party}` : ""}.`
         );
       }
+    }
+  }
+
+  // 7) cultura: ficha del artista que confirma MusicBrainz (país, desde cuándo, último álbum y géneros)
+  if (config.CULTURE_DATA && i.category === "culture" && !out.person) {
+    const a = await resolveArtist(i.title, body, { cacheDir: cache("culture"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (a) {
+      const facts = [a.kind, a.country, a.beginYear ? `desde ${a.beginYear}` : undefined].filter(Boolean).join(" · ");
+      out.person = {
+        qid: "",
+        name: a.name,
+        description: facts || undefined,
+        office: a.lastAlbum ? { label: a.lastAlbum.title, sinceYear: a.lastAlbum.year, current: false } : undefined,
+        kicker: "ÚLTIMO ÁLBUM",
+        sinceLabel: "Publicado en",
+        icon: "music",
+        party: a.tags[0],
+        source: a.source
+      };
+      out.notes.push(
+        `Ficha de ${a.name} según ${a.source}${a.lastAlbum ? `: último álbum «${a.lastAlbum.title}» (${a.lastAlbum.year ?? "?"})` : ""}${a.tags.length ? `; géneros: ${a.tags.join(", ")}` : ""}.`
+      );
     }
   }
   return out;

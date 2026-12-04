@@ -121,6 +121,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Ficha de artista (MusicBrainz, sin clave) en noticias de cultura con un artista reconocido. */
+    CULTURE_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Ficha de persona (cargo y partido, Wikidata, sin clave) en noticias de política con un político reconocido. */
     POLITICS_DATA: z
       .enum(["true", "false"])
