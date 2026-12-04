@@ -430,6 +430,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: gancho cinético de 2,7 s (frase de apertura a gran tamaño, palabra a palabra, cifra resaltada), zoom punch del fondo en cada cambio de escena y cada ~2,6 s, 6 efectos de sonido sintéticos (whoosh/pop/hit; −13 dB bajo la voz; vídeo de 15 s con audio AAC correcto), tarjeta final con pregunta localizada (es/ca/en, por categoría) y «guárdalo · compártelo». Prompt: primera frase ≤ 14 palabras con lo más llamativo y verificable, remate que la resuelve. **Decisión de diseño**: NO se aplica la «indignación/opinión polarizante» de la master class (choca con la neutralidad y la veracidad). Subtítulos palabra a palabra ya existían. **No medido**: su efecto real en retención/alcance (depende del algoritmo y de la audiencia; hace falta comparar métricas reales de plataformas), series «parte 2», selección de temas por interés general y publicación a la hora pico quedan fuera
 - status: PASS
 
+### V-073 Motor nativo en el equipo del usuario (Windows, i7-9700K, RTX 5060 Ti)
+- requirement: confirmar la velocidad real del motor nativo y del instalador
+- commit: 7a0d3c1..HEAD
+- environment: Windows del usuario (salida pegada por el usuario)
+- execution: `install.ps1` (descarga del binario del CI), `render:test`, `render:bench`
+- expected: —
+- observed: la 1.ª descarga falló por un fallo mío (el `.sha256` llega como bytes y se comparaba el primer byte: «esperado 51»); corregido; la 2.ª instalación descargó y verificó `native\bin\cms-render.exe`. **`render:test` nativo: 4,1 s** (x264, 24 fps; vídeo de 9 s) frente a **24,6-26,6 s de HyperFrames (el mejor)**, ≈ 6×; nativo con NVENC 4,0 s (igual: el cuello de botella no es el codificador, es el dibujo de fotogramas en CPU). Tras ello: tubería a ffmpeg en YUV420 (1,5 B/píxel en vez de 4) y escritura en un hilo aparte solapada con el dibujo: −21 % en el sandbox (11,5 → 9,1 s en un vídeo de 15 s con todos los recursos de retención); **sin re-medir en el equipo del usuario**
+- status: USER_REPORTED
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
