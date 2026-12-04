@@ -221,43 +221,53 @@ async function completeTeamInfo(
   };
 }
 
-/** Descarga los escudos (best-effort, con protecciones SSRF de media-search). Sin ellos la escena dibuja las iniciales. */
+/** Descarga un escudo (best-effort, con protecciones SSRF de media-search) o reutiliza el ya descargado. undefined si no se pudo. */
+export async function fetchBadge(
+  url: string | undefined,
+  team: string,
+  dir: string,
+  o: { fetch?: typeof fetch; log?: (m: string) => void } = {}
+): Promise<string | undefined> {
+  await mkdir(dir, { recursive: true });
+  const slug =
+    strip(team)
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "club";
+  // un escudo ya descargado se reutiliza: así sigue saliendo aunque luego falle la red
+  for (const ext of ["png", "webp", "jpg"]) {
+    const hit = path.join(dir, `${slug}.${ext}`);
+    try {
+      if ((await stat(hit)).size > 0) return hit;
+    } catch {
+      /* no está en caché */
+    }
+  }
+  if (!url) return undefined;
+  try {
+    const { data, contentType } = await downloadImage(url, { fetch: o.fetch, maxBytes: 2 * 1024 * 1024 });
+    const file = path.join(
+      dir,
+      `${slug}.${contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg"}`
+    );
+    await writeFile(file, data);
+    return file;
+  } catch (e) {
+    o.log?.(`escudo omitido (${team}): ${(e as Error).message}`);
+    return undefined;
+  }
+}
+
+/** Descarga los escudos del partido. Sin ellos la escena dibuja las iniciales. */
 export async function withBadges(
   m: MatchResult,
   dir: string,
   o: { fetch?: typeof fetch; log?: (m: string) => void } = {}
 ): Promise<MatchResult> {
-  await mkdir(dir, { recursive: true });
-  const slug = (name: string) =>
-    strip(name)
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "club";
-  const EXTS = ["png", "webp", "jpg"];
-  const get = async (url: string | undefined, team: string) => {
-    // un escudo ya descargado se reutiliza: así sigue saliendo aunque luego falle la red
-    for (const ext of EXTS) {
-      const hit = path.join(dir, `${slug(team)}.${ext}`);
-      try {
-        if ((await stat(hit)).size > 0) return hit;
-      } catch {
-        /* no está en caché */
-      }
-    }
-    if (!url) return undefined;
-    try {
-      const { data, contentType } = await downloadImage(url, { fetch: o.fetch, maxBytes: 2 * 1024 * 1024 });
-      const file = path.join(
-        dir,
-        `${slug(team)}.${contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg"}`
-      );
-      await writeFile(file, data);
-      return file;
-    } catch (e) {
-      o.log?.(`escudo omitido (${team}): ${(e as Error).message}`);
-      return undefined;
-    }
+  return {
+    ...m,
+    homeBadgePath: await fetchBadge(m.homeBadge, m.home, dir, o),
+    awayBadgePath: await fetchBadge(m.awayBadge, m.away, dir, o)
   };
-  return { ...m, homeBadgePath: await get(m.homeBadge, m.home), awayBadgePath: await get(m.awayBadge, m.away) };
 }
 
 /** Contrasta el marcador que dice el texto con el de la API. `undefined` si el texto no da un marcador reconocible. */
@@ -290,3 +300,4 @@ export async function resolveMatch(
     return undefined;
   }
 }
+export * from "./table.js";

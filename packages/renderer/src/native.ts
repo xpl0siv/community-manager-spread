@@ -1755,6 +1755,173 @@ export function scenesToNodes(
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.9);
         break;
       }
+      case "table": {
+        // clasificación REAL: puesto, escudo, club, partidos, diferencia de goles y puntos; el club de la noticia va resaltado
+        const m = sc.table;
+        if (!m) break;
+        const px = W * 0.06,
+          fw = W * 0.88;
+        const t1 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.04,
+          w: fw,
+          st: {
+            text: `CLASIFICACIÓN · ${m.league.toUpperCase()}`,
+            fs: c.fs(0.06),
+            fw: 900,
+            lh: 1.1,
+            color: "#ffffff",
+            tw: fw,
+            tsh: { dx: 0, dy: 0, b: 30, c: alpha(pal.a, "66") }
+          }
+        });
+        c.from(t1, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.05);
+        const t2 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.04 + c.fs(0.085),
+          w: 0,
+          st: {
+            text: `Temporada ${m.season}${m.asOf ? ` · a ${m.asOf}` : ""}`,
+            fs: c.fs(0.04),
+            fw: 600,
+            lh: 1.2,
+            color: pal.a
+          }
+        });
+        c.from(t2, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.25);
+        const y0 = H * 0.23,
+          rowH = H * 0.115,
+          bh = rowH * 0.9,
+          plate = bh * 0.78,
+          cols = { pj: fw * 0.6, dg: fw * 0.76, pts: fw * 0.93 };
+        const head = (txt: string, x: number) =>
+          c.add({
+            k: "text",
+            x: px + x,
+            y: y0 - H * 0.035,
+            w: 0,
+            st: { text: txt, fs: c.fs(0.03), fw: 800, ls: 0.08, lh: 1, color: pal.dim, ha: "center" }
+          });
+        head("PJ", cols.pj);
+        head("DG", cols.dg);
+        head("PTS", cols.pts);
+        m.rows.forEach((r, k) => {
+          const y = y0 + k * rowH;
+          const kids: N[] = [
+            {
+              k: "rect",
+              x: 0,
+              y: 0,
+              w: fw,
+              h: bh,
+              st: r.main
+                ? { fill: alpha(pal.a, "33"), bw: 3, bc: pal.a, radp: 10 }
+                : { fill: "rgba(255,255,255,.08)", bw: 2, bc: "rgba(255,255,255,.16)", radp: 10 }
+            },
+            {
+              k: "text",
+              x: fw * 0.05,
+              y: bh / 2,
+              w: 0,
+              st: {
+                text: String(r.pos),
+                fs: c.fs(0.05),
+                fw: 900,
+                lh: 1,
+                color: r.main ? pal.a : pal.dim,
+                ha: "center",
+                va: "middle"
+              }
+            },
+            {
+              k: "rect",
+              x: fw * 0.1,
+              y: (bh - plate) / 2,
+              w: plate,
+              h: plate,
+              st: { fill: "rgba(255,255,255,.13)", radp: 50 }
+            },
+            r.badgePath
+              ? {
+                  k: "img",
+                  x: fw * 0.1 + plate * 0.14,
+                  y: (bh - plate) / 2 + plate * 0.14,
+                  w: plate * 0.72,
+                  h: plate * 0.72,
+                  st: { path: r.badgePath }
+                }
+              : {
+                  k: "text",
+                  x: fw * 0.1 + plate / 2,
+                  y: bh / 2,
+                  w: 0,
+                  st: {
+                    text: initials(r.team),
+                    fs: R(plate * 0.3),
+                    fw: 900,
+                    lh: 1,
+                    color: "#ffffff",
+                    ha: "center",
+                    va: "middle"
+                  }
+                },
+            {
+              k: "text",
+              x: fw * 0.1 + plate + fw * 0.03,
+              y: bh / 2,
+              w: fw * 0.3,
+              st: {
+                text: r.team,
+                fs: c.fs(0.04),
+                fw: r.main ? 900 : 700,
+                lh: 1.05,
+                color: "#ffffff",
+                va: "middle",
+                tw: fw * 0.3
+              }
+            },
+            ...(
+              [
+                [String(r.played), cols.pj, 600],
+                [r.gd > 0 ? `+${r.gd}` : String(r.gd), cols.dg, 600],
+                [String(r.pts), cols.pts, 900]
+              ] as const
+            ).map(([txt, x, w]): N => ({
+              k: "text",
+              x,
+              y: bh / 2,
+              w: 0,
+              st: {
+                text: txt,
+                fs: c.fs(w === 900 ? 0.05 : 0.04),
+                fw: w,
+                lh: 1,
+                color: w === 900 ? (r.main ? pal.a : "#ffffff") : pal.dim,
+                ha: "center",
+                va: "middle"
+              }
+            }))
+          ];
+          const row = c.add({ k: "group", x: px, y, w: fw, h: bh, kids });
+          c.from(
+            row,
+            { x: -40, opacity: 0 },
+            { x: 0, opacity: 1, duration: c.du(0.45), ease: mood.ease },
+            0.5 + k * 0.15
+          );
+        });
+        const src = c.add({
+          k: "text",
+          x: px,
+          y: y0 + m.rows.length * rowH + H * 0.005,
+          w: fw,
+          st: { text: `Datos: ${m.source}`, fs: c.fs(0.036), fw: 500, lh: 1.2, color: pal.dim, tw: fw }
+        });
+        c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.6);
+        break;
+      }
       case "rank": {
         // portada REAL de Hacker News: puesto, título, puntos y comentarios; la historia de la noticia va resaltada
         const m = sc.rank;
@@ -2748,7 +2915,19 @@ const CTA: Record<string, { q: Record<string, string>; save: string }> = {
 /** Frase de gancho: la primera frase del guion (≤ 14 palabras; si es más larga, sus 12 primeras). */
 /** Inserta la escena de gráfico con datos reales: sustituye una ilustración genérica de subida/bajada o se añade tras la primera escena. */
 /** Escenas de datos reales (una por vídeo) y cómo se informa de ellas en el resultado del render. */
-const DATA_SCENES = ["chart", "score", "indic", "quake", "local", "person", "rank"] as const;
+/** Iniciales de un club para el respaldo sin escudo: «Real Madrid» → RM, «Sevilla» → SEV. */
+const initials = (name: string) => {
+  const w = name.split(/\s+/).filter(Boolean);
+  return (
+    w.length > 1
+      ? w
+          .map((x) => x[0])
+          .join("")
+          .slice(0, 3)
+      : name.slice(0, 3)
+  ).toUpperCase();
+};
+const DATA_SCENES = ["chart", "score", "indic", "quake", "local", "person", "rank", "table"] as const;
 const DATA_SCENE_RESULT = {
   chart: "line",
   score: "score",
@@ -2756,7 +2935,8 @@ const DATA_SCENE_RESULT = {
   quake: "quake",
   local: "local",
   person: "person",
-  rank: "rank"
+  rank: "rank",
+  table: "table"
 } as const;
 
 export function withChart(specs: SceneBase[], market: ChartSeries): SceneBase[] {
@@ -2929,6 +3109,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.local) specs = withScene(specs, { layout: "local", icons: [], local: i.local });
   else if (i.person) specs = withScene(specs, { layout: "person", icons: [], person: i.person });
   else if (i.rank) specs = withScene(specs, { layout: "rank", icons: [], rank: i.rank });
+  else if (i.table) specs = withScene(specs, { layout: "table", icons: [], table: i.table });
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {

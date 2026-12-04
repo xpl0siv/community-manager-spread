@@ -52,6 +52,14 @@ resultado, «FINAL · fecha», la liga y la fuente.
 - **Límites:** solo fútbol, solo el último partido de cada club y solo con el motor nativo. La clave gratuita `3` ya no funciona. Los escudos y datos son de TheSportsDB:
   respeta sus términos y cita la fuente (ya sale en pantalla).
 
+### Clasificación de la liga
+
+Si la noticia deportiva habla de la tabla (clasificación, liderato, puntos, jornada, descenso, Champions…) y no hay marcador que mostrar, el vídeo lleva la **clasificación real** de La Liga, Premier League, Serie A, Bundesliga o Ligue 1: puesto, **escudo**, club, partidos jugados, diferencia de goles y puntos, con la temporada y la fecha de actualización. La liga sale de su nombre en el texto o, si no se dice, de los clubes mencionados (se buscan en las 5 ligas). Los clubes de la noticia van resaltados.
+
+- **Contraste:** si una frase da por líder a un club que no va primero, no se muestra la tabla y se pide revisar el vídeo.
+- **Límite de la clave gratuita (`123`):** la API devuelve solo las **5 primeras filas**; un club fuera de ellas no sale en la tabla. Con tu clave premium (`SPORTSDB_API_KEY`) la tabla es completa (se muestran 6 filas).
+- Al empezar la temporada, si la nueva está vacía se usa la anterior. Caché de 3 horas. Se activa con el mismo `SPORTS_DATA`.
+
 ## Barras de indicadores: paro, inflación y PIB (Eurostat / Banco Mundial)
 
 En noticias de **economía** o **sociedad** que traten de **paro**, **inflación** o **PIB** de un país del catálogo

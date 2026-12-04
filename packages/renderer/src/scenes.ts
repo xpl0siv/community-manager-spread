@@ -24,7 +24,8 @@ export type Layout =
   | "quake"
   | "local"
   | "person"
-  | "rank";
+  | "rank"
+  | "table";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -113,6 +114,14 @@ export interface RankScene {
   source: string;
   rows: { rank: number; title: string; points: number; comments: number; main: boolean }[];
 }
+/** Clasificación REAL de una liga (de @cms/sports) con el club de la noticia resaltado. Solo motor nativo. */
+export interface TableScene {
+  league: string;
+  season: string;
+  asOf: string;
+  source: string;
+  rows: { pos: number; team: string; played: number; gd: number; pts: number; badgePath?: string; main: boolean }[];
+}
 /** Ficha de una persona pública (cargo y partido) con datos REALES de Wikidata. Sin foto. Solo motor nativo. */
 export interface PersonScene {
   qid: string;
@@ -136,6 +145,7 @@ export interface PlannedScene {
   local?: LocalScene;
   person?: PersonScene;
   rank?: RankScene;
+  table?: TableScene;
   icons: string[];
   keyword?: string;
   text?: string;

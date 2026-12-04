@@ -11,6 +11,7 @@ import {
   type LocalScene,
   type PersonScene,
   type RankScene,
+  type TableScene,
   type QuakeScene,
   type ScoreData,
   type Layout,
@@ -160,6 +161,8 @@ export interface BuildProjectInput {
   person?: PersonScene;
   /** Portada de Hacker News con la historia de la noticia resaltada. Solo motor nativo. */
   rank?: RankScene;
+  /** Clasificación real de la liga con el club de la noticia resaltado (con escudos). Solo motor nativo. */
+  table?: TableScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
@@ -183,7 +186,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | "table" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;
