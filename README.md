@@ -27,12 +27,12 @@ Generado con el propio software (motor nativo, sin fotos ni servicios externos):
 
 ## Qué incluye
 
-- **`dev.ps1`**: una sola pantalla de terminal fija (sin scroll) con API, workers y el flujo **S·P·R·E·A·D** (Source → Plan → Review → Encode → Approve → Distribute); tablas ASCII para elegir país/tema, feed y titular; opción de **texto propio**.
+- **`dev.ps1`**: una sola pantalla de terminal fija (sin scroll) con API, workers y el flujo **S·P·R·E·A·D** (Source → Plan → Review → Encode → Approve → Distribute); tablas ASCII para elegir país/tema, feed y titular; opción de **texto propio** y un resumen compacto de todo lo que activa tu `.env` (tecla `e`).
 - **Catálogo de ≈ 830 feeds RSS** validado (notas A/B/C/X), filtrado a los utilizables, con suscripciones para n8n ([docs/FEEDS.md](docs/FEEDS.md)) e importador opcional de Atlas Feed.
 - **Idioma de publicación** (`CONTENT_LANGUAGE`): si la fuente está en otro idioma, Ollama traduce; validación editorial laxa (avisos, no bloqueos, salvo lo grave).
 - **Render nativo en Rust** (`cms-render`, ≈ 4 s por vídeo), con gancho, zoom, efectos de sonido, tarjeta final, GIPHY y fotos libres (Openverse, Pixabay) con atribución ([docs/NATIVE.md](docs/NATIVE.md)).
 - **n8n** propio en Docker y **todo en 1** (`docker-compose.full.yml`: Postgres, Redis, API, workers y n8n) ([docs/n8n.md](docs/n8n.md)).
-- **`/admin`**: Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
+- **`/admin`**: gestor de **Feeds** (tabla con búsqueda, filtros, orden, suscripción en bloque y validación), Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
 
 ## Flujo
 

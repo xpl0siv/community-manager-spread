@@ -102,3 +102,7 @@ La tabla del catálogo (`f`) solo muestra los feeds A/B validados, con los **sus
 ### Tu propio texto en `dev.ps1`
 
 La opción `t` («Mi propio texto») no consulta ninguna web: pides un título, pegas o escribes el texto (los saltos de línea se conservan; termina con una línea que sea solo un punto `.` y Enter) y eliges el idioma (Enter = el de `CONTENT_LANGUAGE`; si es otro, Ollama lo traduce). El vídeo usa solo ese texto y el pie no cita ninguna fuente web. Para textos de más de ~280 palabras, ten en cuenta que el modelo resume (el guion dura unos 55-90 palabras). El catálogo (`f`) arranca con una tabla de países y temas (nº de feeds validados y cuántos traen texto completo, columna A); elige un número o escribe una palabra para buscar.
+
+### Gestor de feeds en `/admin`
+
+La pestaña **Feeds** de `/admin` es un gestor de contenido para todo el catálogo: tabla con **búsqueda** instantánea (título, URL, país, tema; atajo `/`), **filtros** por nota (A/B/C/X/sin validar/utilizables), país o tema, idioma, categoría y suscripción, **ordenación** por cualquier columna, paginación y selección múltiple. Cada fila abre un panel con los datos de la validación (entradas, texto completo, última entrada) y acciones. En bloque puedes **suscribir o quitar** feeds para n8n (tope de 200), ajustar cuántas noticias por feed y ejecución, y **validar** una selección (hasta 25 a la vez, con lectura del texto). Todo pasa por la API key y las mismas protecciones SSRF que el resto.

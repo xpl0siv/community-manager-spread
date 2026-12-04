@@ -3,7 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const el = (tag, props, ...kids) => {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) { if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
   for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
   return n;
 };
@@ -52,10 +52,103 @@ function sparkbars(daily) {
 }
 const mins = (m) => (m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
 
-const TABS = [["panorama", "Panorama 360°"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
+const TABS = [["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
 let tab = "panorama";
 
 const views = {
+  async feeds() {
+    const S = { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", sort: "grade", dir: "asc", page: 1, size: 25, selected: new Set(), data: null, open: null };
+    const root = el("div", { class: "fm" });
+    const kpis = el("div", { class: "kpis" }), bar = el("div", { class: "fm-bar card" }), sel = el("div", { class: "fm-sel", hidden: "" }), holder = el("div", { class: "fm-table card" }), pager = el("div", { class: "fm-pager" });
+    const drawer = el("aside", { class: "fm-drawer", "aria-hidden": "true" });
+    let timer;
+    const qs = () => { const u = new URLSearchParams({ grade: S.grade, sort: S.sort, dir: S.dir, page: S.page, size: S.size }); for (const k of ["q", "group", "lang", "category", "subscribed"]) if (S[k]) u.set(k, S[k]); return u.toString(); };
+    const GR = { A: "Texto completo", B: "Con resumen", C: "Flojo", X: "No responde" };
+    const gradeBadge = (g) => el("span", { class: `gb g-${g || "none"}`, title: g ? GR[g] : "Sin validar" }, g || "—");
+    const days = (d) => (d == null ? "—" : d === 0 ? "hoy" : d < 60 ? `${d} d` : d < 700 ? `${Math.round(d / 30)} m` : `${(d / 365).toFixed(1)} a`);
+    const input = el("input", { type: "search", class: "fm-search", placeholder: "Buscar por título, URL, país, tema…   ( / )", "aria-label": "Buscar feeds", autocomplete: "off" });
+    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.q = input.value.trim(); S.page = 1; load(); }, 250); });
+    const onKey = (e) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "SELECT") { e.preventDefault(); input.focus(); } if (e.key === "Escape") closeDrawer(); };
+    document.addEventListener("keydown", onKey);
+    const select = (key, label, opts) => { const sl = el("select", { "aria-label": label }, el("option", { value: "" }, label), opts.map(([v, t]) => el("option", { value: v }, t))); sl.value = S[key]; sl.addEventListener("change", () => { S[key] = sl.value; S.page = 1; load(); }); return sl; };
+    const act = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); await load(); return r; } catch (e) { toast(e.message); } };
+    const subscribe = (ids, action, max) => act(() => post("/v1/admin/feeds/subscribe", { ids, action, ...(max ? { maxItems: max } : {}) }), action === "add" ? "Suscrito" : action === "remove" ? "Suscripción quitada" : "Guardado");
+    const validate = (ids) => { toast(`Validando ${ids.length} feed(s)…`); return act(() => post("/v1/admin/feeds/check", { ids, deep: true }), "Validación terminada"); };
+    const closeDrawer = () => { S.open = null; drawer.classList.remove("on"); drawer.setAttribute("aria-hidden", "true"); };
+    const openDrawer = (r) => {
+      S.open = r.id; drawer.setAttribute("aria-hidden", "false"); drawer.classList.add("on");
+      const kv = (k, v) => el("div", { class: "kv" }, el("span", { class: "dim" }, k), el("span", {}, v));
+      drawer.replaceChildren(
+        el("div", { class: "row" }, el("h2", {}, r.title), el("button", { class: "ghost", "aria-label": "Cerrar", onclick: closeDrawer }, "✕")),
+        el("div", { class: "row" }, gradeBadge(r.grade), el("span", { class: "dim" }, r.grade ? GR[r.grade] : "Sin validar")),
+        el("code", { class: "fm-url" }, r.url),
+        el("div", { class: "row" }, el("button", { onclick: () => { try { navigator.clipboard.writeText(r.url); toast("URL copiada"); } catch { toast("No se pudo copiar"); } } }, "Copiar URL"), el("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir")),
+        el("div", { class: "fm-kvs" }, kv("Idioma", r.lang || "?"), kv("País", r.country || "—"), kv("Categoría", r.category), kv("Origen", r.source), kv("Entradas", r.items ?? "—"), kv("Con texto completo", r.fullText ?? "—"), kv("Última entrada", days(r.newestDays)), kv("Texto", r.text || "—")),
+        el("div", { class: "dim" }, "Grupos"), el("div", { class: "row" }, r.groups.map((g) => el("span", { class: "tag" }, g))),
+        el("div", { class: "row fm-actions" }, el("button", { class: r.subscribed ? "no" : "ok", onclick: () => subscribe([r.id], r.subscribed ? "remove" : "add") }, r.subscribed ? "Quitar de n8n" : "Suscribir a n8n"), el("button", { onclick: () => validate([r.id]) }, "Validar ahora")));
+    };
+    const th = (key, label, cls) => { const on = S.sort === key; return el("th", { class: cls || "", "aria-sort": on ? (S.dir === "asc" ? "ascending" : "descending") : "none" }, el("button", { class: "ghost thb", onclick: () => { if (S.sort === key) S.dir = S.dir === "asc" ? "desc" : "asc"; else { S.sort = key; S.dir = "asc"; } S.page = 1; load(); } }, label, el("span", { class: "arrow" }, on ? (S.dir === "asc" ? "▲" : "▼") : "↕"))); };
+    const paint = () => {
+      const d = S.data, f = d.facets;
+      kpis.replaceChildren(
+        el("div", { class: "kpi" }, el("span", { class: "kpi-l" }, "Catálogo"), el("span", { class: "kpi-v" }, f.all), el("span", { class: "kpi-s dim" }, "feeds en total")),
+        el("div", { class: "kpi good" }, el("span", { class: "kpi-l" }, "Utilizables"), el("span", { class: "kpi-v" }, f.usable), el("span", { class: "kpi-s dim" }, `A ${f.A} · B ${f.B}`)),
+        el("div", { class: `kpi ${d.facets.subscribed >= d.limit ? "warn" : ""}` }, el("span", { class: "kpi-l" }, "Suscritos a n8n"), el("span", { class: "kpi-v" }, `${f.subscribed}`), el("span", { class: "kpi-s dim" }, `de ${d.limit} · ${d.maxItems} noticia(s) por feed y ejecución`)),
+        el("div", { class: "kpi" }, el("span", { class: "kpi-l" }, "Última validación"), el("span", { class: "kpi-v small" }, d.checkedAt ? new Date(d.checkedAt).toLocaleDateString() : "—"), el("span", { class: "kpi-s dim" }, `${f.none} sin validar · ${f.C} flojos · ${f.X} caídos`)));
+      const chip = (g, label, n) => el("button", { class: `chip ${S.grade === g ? "on" : ""}`, onclick: () => { S.grade = g; S.page = 1; load(); } }, label, el("span", { class: "chip-n" }, n));
+      const max = el("input", { type: "number", min: 1, max: 20, value: d.maxItems, class: "fm-num", "aria-label": "Noticias por feed y ejecución" });
+      max.addEventListener("change", () => subscribe([], "set_max", Number(max.value)));
+      bar.replaceChildren(
+        el("div", { class: "fm-row" }, el("div", { class: "fm-searchbox" }, svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, class: "fm-ico", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7, fill: "none", "stroke-width": 2, stroke: "currentColor" }), svg("path", { d: "M20 20l-4-4", fill: "none", "stroke-width": 2, stroke: "currentColor", "stroke-linecap": "round" })), input),
+          select("group", "País / tema", d.groups.map((g) => [g.name, `${g.kind === "country" ? "🌍" : "#"} ${g.name} (${g.count})`])), select("lang", "Idioma", d.langs.map((l) => [l, l])), select("category", "Categoría", d.categories.map((c) => [c, c])),
+          select("subscribed", "Suscripción", [["1", "★ Suscritos"], ["0", "No suscritos"]]),
+          el("label", { class: "dim fm-max" }, "Noticias/feed", max), el("button", { class: "ghost", onclick: () => { Object.assign(S, { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", page: 1 }); input.value = ""; load(); } }, "Limpiar")),
+        el("div", { class: "fm-chips" }, chip("usable", "Utilizables", f.usable), chip("A", "A · texto completo", f.A), chip("B", "B · resumen", f.B), chip("C", "C · flojo", f.C), chip("X", "X · caído", f.X), chip("none", "Sin validar", f.none), chip("all", "Todos", f.all)));
+      // tabla
+      const pageIds = d.items.map((r) => r.id), allSel = pageIds.length && pageIds.every((i) => S.selected.has(i));
+      const master = el("input", { type: "checkbox", "aria-label": "Seleccionar la página" }); master.checked = !!allSel;
+      master.addEventListener("change", () => { for (const i of pageIds) master.checked ? S.selected.add(i) : S.selected.delete(i); paint(); });
+      const rows = d.items.map((r) => {
+        const cb = el("input", { type: "checkbox", "aria-label": `Seleccionar ${r.title}` }); cb.checked = S.selected.has(r.id);
+        cb.addEventListener("click", (e) => e.stopPropagation()); cb.addEventListener("change", () => { cb.checked ? S.selected.add(r.id) : S.selected.delete(r.id); paintSel(); });
+        const star = el("button", { class: `star ${r.subscribed ? "on" : ""}`, title: r.subscribed ? "Quitar de n8n" : "Suscribir a n8n", "aria-pressed": String(r.subscribed), onclick: (e) => { e.stopPropagation(); subscribe([r.id], r.subscribed ? "remove" : "add"); } }, r.subscribed ? "★" : "☆");
+        const pct = r.items ? Math.round(((r.fullText || 0) / r.items) * 100) : 0, meter = el("span", { class: "meter" }, el("span", { class: "meter-b" })); meter.firstChild.style.width = `${pct}%`;
+        const tr = el("tr", { class: r.id === S.open ? "sel" : "", tabindex: "0", onclick: () => openDrawer(r), onkeydown: (e) => { if (e.key === "Enter") openDrawer(r); } },
+          el("td", { class: "c-chk" }, cb), el("td", { class: "c-star" }, star),
+          el("td", { class: "c-feed" }, el("div", { class: "ft" }, r.title), el("div", { class: "fu dim" }, r.url.replace(/^https?:\/\//, ""))),
+          el("td", {}, gradeBadge(r.grade)), el("td", {}, r.lang || "?"), el("td", {}, r.country || r.groups[0] || "—"), el("td", {}, el("span", { class: "tag" }, r.category)),
+          el("td", { class: "num" }, r.items ?? "—"), el("td", { class: "c-text" }, r.items ? [meter, el("span", { class: "dim" }, ` ${pct}%`)] : "—"), el("td", { class: "num" }, days(r.newestDays)));
+        return tr;
+      });
+      holder.replaceChildren(rows.length ? el("div", { class: "fm-scroll" }, el("table", { class: "fm-t" },
+        el("thead", {}, el("tr", {}, el("th", { class: "c-chk" }, master), th("subscribed", "★", "c-star"), th("title", "Feed"), th("grade", "Nota"), th("lang", "Idioma"), th("country", "País / tema"), th("category", "Categoría"), th("items", "Entradas", "num"), th("fullText", "Texto completo"), th("newestDays", "Última", "num"))),
+        el("tbody", {}, rows))) : el("div", { class: "fm-empty" }, el("strong", {}, "Ningún feed coincide"), el("p", { class: "dim" }, "Prueba con otra búsqueda o quita filtros.")));
+      const from = d.total ? (d.page - 1) * d.size + 1 : 0, to = Math.min(d.total, d.page * d.size);
+      const pg = (n, label, dis) => el("button", { class: n === d.page ? "on" : "", disabled: dis ? "" : null, onclick: () => { S.page = n; load(); } }, label ?? n);
+      const nums = []; for (let n = Math.max(1, d.page - 2); n <= Math.min(d.pages, d.page + 2); n++) nums.push(pg(n));
+      const sz = el("select", { "aria-label": "Filas por página" }, [10, 25, 50, 100].map((n) => el("option", { value: n }, `${n} por página`))); sz.value = String(S.size); sz.addEventListener("change", () => { S.size = Number(sz.value); S.page = 1; load(); });
+      pager.replaceChildren(el("span", { class: "dim" }, `${from}–${to} de ${d.total}`), el("div", { class: "row" }, pg(Math.max(1, d.page - 1), "‹", d.page === 1), nums, pg(Math.min(d.pages, d.page + 1), "›", d.page === d.pages), sz));
+      paintSel();
+    };
+    const paintSel = () => {
+      const n = S.selected.size; sel.hidden = !n;
+      if (!n) return;
+      const ids = [...S.selected];
+      sel.replaceChildren(el("strong", {}, `${n} seleccionado(s)`), el("button", { class: "ok", onclick: () => subscribe(ids, "add").then(() => S.selected.clear()) }, "★ Suscribir"), el("button", { class: "no", onclick: () => subscribe(ids, "remove").then(() => S.selected.clear()) }, "Quitar"),
+        el("button", { disabled: n > 25 ? "" : null, title: n > 25 ? "Máximo 25 por validación" : "Comprueba que respondan y que su texto se pueda tratar", onclick: () => validate(ids) }, "Validar" + (n > 25 ? " (máx. 25)" : "")), el("button", { class: "ghost", onclick: () => { S.selected.clear(); paint(); } }, "Limpiar selección"));
+    };
+    async function load() {
+      holder.classList.add("busy");
+      try { S.data = await api(`/v1/admin/feeds?${qs()}`); S.page = S.data.page; paint(); if (S.open) { const r = S.data.items.find((x) => x.id === S.open); if (r) openDrawer(r); } }
+      catch (e) { holder.replaceChildren(el("p", { class: "FAILED" }, e.message)); }
+      finally { holder.classList.remove("busy"); }
+    }
+    root.append(kpis, bar, sel, holder, pager, drawer);
+    holder.replaceChildren(el("div", { class: "fm-skel" }, [1, 2, 3, 4, 5, 6].map(() => el("div", { class: "skel" }))));
+    load();
+    root.cleanup = () => document.removeEventListener("keydown", onKey);
+    return root;
+  },
   async panorama() {
     const a = await api("/v1/admin/analytics?days=14");
     const f = a.funnel, att = a.attention;
@@ -169,6 +262,7 @@ async function render() {
     return;
   }
   for (const [id, label] of TABS) nav.append(el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); } }, label));
+  view.firstChild?.cleanup?.(); view.classList.toggle("wide", tab === "feeds");
   try { view.replaceChildren(await views[tab]()); } catch (e) { view.replaceChildren(el("p", { class: "FAILED" }, e.message)); }
 }
 $("#logout").addEventListener("click", () => { key = ""; store.set(""); render(); });
