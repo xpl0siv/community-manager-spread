@@ -90,7 +90,13 @@ async function bench(c: Config, dir: string, tmp: string, proj: { width: number;
   }
   const ok = rows.filter((r) => r.s !== undefined).sort((a, b) => a.s! - b.s!);
   if (!ok.length) { console.log("Ninguna configuración funcionó."); process.exitCode = 1; return; }
-  const best = ok[0]!.cfg;
-  console.log(`\nMás rápida: ${best.name} (${ok[0]!.s!.toFixed(1)} s). Pon en .env:`);
+  // Diferencias de menos del 8 % son ruido de medición: entre las equivalentes se elige la más simple (menos workers, sin GPU).
+  const complexity = (r: { cfg: Cfg }) => (r.cfg.gpu ? 2 : 0) + (r.cfg.browserGpu === true ? 2 : 0) + (r.cfg.workers === "auto" ? 1 : Number(r.cfg.workers) / 10);
+  const near = ok.filter((r) => r.s! <= ok[0]!.s! * 1.08).sort((a, b) => complexity(a) - complexity(b) || a.s! - b.s!);
+  const best = near[0]!.cfg;
+  const spread = ((ok.at(-1)!.s! - ok[0]!.s!) / ok[0]!.s!) * 100;
+  console.log(`\nMás rápida: ${ok[0]!.cfg.name} (${ok[0]!.s!.toFixed(1)} s). Recomendada (la más simple dentro del 8 %): ${best.name} (${near[0]!.s!.toFixed(1)} s). Pon en .env:`);
+  if (near.length > 1 && ok[0]!.s! > 0) console.log(`(${near.length} configuraciones quedaron empatadas dentro del ruido)`);
+  if (spread < 25) console.log(`Aviso: de la peor a la mejor solo hay un ${spread.toFixed(0)} %: el cuello de botella no son estos ajustes (CPU de Chrome, disco o antivirus).`);
   console.log(`RENDER_WORKERS=${best.workers}\nRENDER_GPU=${best.gpu ? "true" : "false"}\nRENDER_BROWSER_GPU=${best.browserGpu === undefined ? "auto" : String(best.browserGpu)}`);
 }
