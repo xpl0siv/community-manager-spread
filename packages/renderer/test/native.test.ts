@@ -53,7 +53,7 @@ describe("plan nativo", () => {
 describe("imagen propia superpuesta (logotipo/marca)", () => {
   const logo = (position: "tl" | "tr" | "center", size: "s" | "m" | "l" = "m", w = 600, h = 200) => ({ path: "/tmp/ov.png", width: w, height: h, position, size });
   const find = (plan: { root: N }) => all(plan.root).find((n) => n.k === "img" && n.st?.path === "/tmp/ov.png")!;
-  const labelX = (plan: { root: N }, pred: (t: string) => boolean) => all(plan.root).find((n) => n.k === "label" && n.y === 72 && pred(String(n.st?.text)))!.x; // la insignia y el lugar van en la fila superior (y = margen)
+  const labelX = (plan: { root: N }, pred: (t: string) => boolean) => all(plan.root).find((n) => n.k === "label" && n.y === 72 && pred(String(n.st?.text)))!.x!; // la insignia y el lugar van en la fila superior (y = margen)
   it("se dibuja dentro del lienzo, sin deformarse, y respeta el tamaño pedido", () => {
     for (const position of ["tl", "tr", "center"] as const) for (const size of ["s", "m", "l"] as const) {
       const n = find(buildNativePlan({ ...base, overlay: logo(position, size) }).plan);
