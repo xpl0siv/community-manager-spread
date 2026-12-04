@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeArticle } from "../src/index.js";
-import { buildScenes, cleanScript, extractDataPoints, extractLocation, guessCategory, missingContext } from "../src/fast.js";
+import { buildScenes, poorlyGrounded, cleanScript, extractDataPoints, extractLocation, guessCategory, missingContext } from "../src/fast.js";
 
 const article = {
   url: "https://e.com/n", title: "El Ayuntamiento de Valencia aprueba un nuevo carril bici en la avenida del Puerto", language: "es",
@@ -73,5 +73,17 @@ describe("modo rápido", () => {
     expect(guessCategory("El Banco subió los tipos y la inflación bajó. Precio del euro")).toBe("economy");
     expect(extractDataPoints("la tasa fue del 12,5 por ciento y 2.300 personas", "12,5 por ciento y 2.300 personas", "es").map((d) => d.value)).toEqual([12.5, 2300]);
     expect(missingContext("El alcalde Juan Pérez habló en Madrid", "Madrid")).toEqual([]);
+  });
+  it("una frase que el artículo no sustenta (invención del modelo) pide revisión humana; las frases fieles no", async () => {
+    const inventado = "El Ayuntamiento de Valencia aprobó la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Según Marta Ibáñez, concejala de Movilidad, la medida busca mejorar la movilidad sostenible. Luis Ferrer, portavoz de la oposición, criticó la falta de consulta a los comerciantes de la zona.";
+    const r = await analyzeArticle(article, opts(plain(inventado).f));
+    expect(r.analysis.needsHumanReview).toBe(true);
+    expect(r.analysis.reviewReasons.join(" ")).toMatch(/poco respaldada.*medida busca mejorar/);
+    // guiones reales de qwen2.5:14b (tandas del usuario) que eran fieles
+    for (const s of ["El Ayuntamiento de Valencia aprobó un nuevo carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez. El portavoz de la oposición, Luis Ferrer, cuestionó la falta de consulta a los comerciantes de la zona.",
+      "El Ayuntamiento de Valencia aprobó la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez. El portavoz de la oposición, Luis Ferrer, criticó la falta de consulta a los comerciantes de la zona."]) expect(poorlyGrounded(s, article.content)).toEqual([]);
+    expect(poorlyGrounded(SCRIPT, article.content)).toEqual([]);
+    expect(poorlyGrounded("Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez.", article.content)).toEqual([]);
+    expect(poorlyGrounded("El portavoz de la oposición, Luis Ferrer, cuestionó la falta de consulta a los comerciantes de la zona.", article.content)).toEqual([]);
   });
 });

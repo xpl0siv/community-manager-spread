@@ -364,8 +364,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - environment: sandbox (Ollama simulado); referencia real: modo `full` tras las optimizaciones = 12,7-14,2 s, 508-522 tok de salida (USER_REPORTED)
 - execution: `npx vitest run packages/ai` (fast.test.ts) — el modelo solo escribe el guion en texto plano (~110 tok, num_predict 260, sin JSON); título, descripción, hashtags, categoría, lugar, hechos, cifras, escenas, consultas de imágenes, urgencia y revisión (5W) los calcula el código y pasan por `verify()`
 - expected: ≈ 3-4 s (110 tok / ~40 tok/s + prompt corto)
-- observed: la lógica está probada; **el tiempo real y la calidad del guion en modo rápido NO se han medido**. Límites: categoría/lugar/etiquetas por heurística (puede equivocarse), citas solo con comillas en la fuente
-- status: NOT_RUN
+- observed: medido por el usuario en `ai:test`: **2,3-2,9 s** (salida 98-112 tok a ~43 tok/s, prompt 410 tok), ~10× menos que los 28 s iniciales (USER_REPORTED). Una de tres ejecuciones inventó «la medida busca mejorar la movilidad sostenible» (no está en la fuente) y NO se marcó: se añadió `poorlyGrounded` (frases con pocas palabras de contenido respaldadas por la fuente → revisión humana). Límites: categoría/lugar/etiquetas por heurística, citas solo con comillas, la detección de invenciones es aproximada (no sustituye la revisión humana)
+- status: USER_REPORTED
 
 ## Entorno de desarrollo (sandbox)
 
