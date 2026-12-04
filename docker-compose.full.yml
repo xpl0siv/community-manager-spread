@@ -40,6 +40,7 @@ x-app: &app
     WATERMARK: ${WATERMARK:-true}
     TECH_DATA: ${TECH_DATA:-true}
     LOCAL_DATA: ${LOCAL_DATA:-true}
+    POLITICS_DATA: ${POLITICS_DATA:-true}
     QUAKES_DATA: ${QUAKES_DATA:-true}
     INDICATORS_DATA: ${INDICATORS_DATA:-true}
     SPORTS_DATA: ${SPORTS_DATA:-true}

@@ -9,6 +9,7 @@ import {
   type ChartSeries,
   type IndicatorScene,
   type LocalScene,
+  type PersonScene,
   type QuakeScene,
   type ScoreData,
   type Layout,
@@ -154,6 +155,8 @@ export interface BuildProjectInput {
   quake?: QuakeScene;
   /** Tiempo o calidad del aire real de la ciudad de la noticia: añade una tarjeta. Solo motor nativo. */
   local?: LocalScene;
+  /** Persona pública de la noticia (cargo y partido, de Wikidata): añade una ficha sin foto. Solo motor nativo. */
+  person?: PersonScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
@@ -177,7 +180,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;

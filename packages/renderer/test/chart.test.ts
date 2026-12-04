@@ -247,3 +247,31 @@ describe("gráfico con cifra abreviada (descargas de npm)", () => {
     expect(nodes.find((n) => n.k === "counter" && n.st?.dec === 1)).toBeTruthy();
   });
 });
+
+describe("escena de persona (política) con datos de Wikidata", () => {
+  const person = {
+    qid: "Q57367",
+    name: "Pedro Sánchez",
+    description: "político español",
+    office: { label: "presidente del Gobierno de España", sinceYear: 2018, current: true },
+    party: "Partido Socialista Obrero Español",
+    source: "Wikidata"
+  };
+  it("muestra nombre, cargo, desde cuándo, partido y la fuente, sin foto", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "politics", person });
+    expect(result.chart).toBe("person");
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "Pedro Sánchez",
+        "CARGO ACTUAL",
+        "presidente del Gobierno de España",
+        "Desde 2018",
+        "Partido Socialista Obrero Español",
+        "Datos: Wikidata (Q57367)"
+      ])
+    );
+    expect(nodes.some((n) => n.k === "image")).toBe(false);
+  });
+});

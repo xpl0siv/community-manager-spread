@@ -11,6 +11,7 @@
     "@cms/domain": "*",
     "@cms/indicators": "*",
     "@cms/local": "*",
+    "@cms/politics": "*",
     "@cms/market": "*",
     "@cms/media-search": "*",
     "@cms/publisher-core": "*",

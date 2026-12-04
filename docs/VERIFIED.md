@@ -855,6 +855,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: OPML con carpetas, entidades, comillas simples, `feed://` y un intento de XXE se leen como texto; la vista previa no hizo peticiones; `192.168.x.x`, `localhost` y credenciales se rechazan (400 en la comprobación); notas A/B/C/X correctas contra feeds simulados; guardar una URL no comprobada da 400; se guardan `importados.local.json` y la nota, y la suscripción; en el navegador el flujo termina con «Importados 1 · suscritos 1»; a11y 0 incidencias y 19/19 flujos. NO probado: contra feeds reales de Internet (la comprobación real depende de la red del equipo) ni listas de 300 feeds
 - status: PASS
 
+### V-120 Ficha de persona (política) con Wikidata
+- requirement: ficha de persona con cargo y partido reales para noticias de política, con contraste del cargo que dice el texto
+- commit: cambios de esta sesión
+- environment: sandbox; la API de Wikidata está SIMULADA (desde la IP del sandbox respondió HTTP 429)
+- execution: `packages/politics/test/politics.test.ts` (4), `apps/workers/test/data-scenes.test.ts` (política), `packages/renderer/test/chart.test.ts` (escena de persona); render real de una instantánea con `cms-render --snap`
+- expected: solo se acepta una persona con cargos; cargo actual y partido correctos; un cargo del texto que Wikidata no recoge obliga a revisar y oculta la ficha; si la API falla no hay ficha
+- observed: los tests pasan con datos simulados; la instantánea muestra nombre, descripción, tarjeta de cargo «Desde 2018», chip de partido y fuente sin solapes. NO probado: contra la API real de Wikidata (formato de respuesta tomado de su documentación), ni un vídeo completo del worker con ficha
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
