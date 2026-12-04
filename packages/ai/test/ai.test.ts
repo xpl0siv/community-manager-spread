@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AiError, analyzeArticle, assertLocalBaseUrl, numberInterpretations } from "../src/index.js";
+import { AiError, analyzeArticle, assertLocalBaseUrl, numberInterpretations, warmUpModel } from "../src/index.js";
 
 const article = { url: "https://e.com/a", title: "Alcalde anuncia obras", content: "El alcalde anunció obras por 2,5 millones de euros en el puerto. Según el consistorio, empezarán en mayo." };
 const good = {
@@ -229,5 +229,15 @@ describe("ai", () => {
     expect(r.analysis.dataPoints.map((d) => d.label)).toEqual(["Longitud", "Presupuesto"]);
     expect(r.analysis.dataPoints[0]!.excerpt).toMatch(/^4,5 kilómetros/);
     expect(r.analysis.location?.name).toBe("Valencia");
+  });
+  it("warmUpModel precarga con keep_alive y sin generar texto; valida el endpoint local", async () => {
+    const calls: { url: string; body: any }[] = [];
+    const f = (async (u: URL, i: RequestInit) => { calls.push({ url: String(u), body: JSON.parse(String(i.body)) }); return new Response("{}"); }) as unknown as typeof fetch;
+    const ms = await warmUpModel({ baseUrl: "http://127.0.0.1:11434", model: "m", numCtx: 8192, fetch: f });
+    expect(ms).toBeGreaterThanOrEqual(0);
+    expect(calls[0]).toMatchObject({ url: "http://127.0.0.1:11434/api/generate", body: { model: "m", keep_alive: "30m", options: { num_ctx: 8192 } } });
+    expect(calls[0]!.body.prompt).toBeUndefined();
+    await expect(warmUpModel({ baseUrl: "http://ejemplo.com:11434", model: "m", fetch: f })).rejects.toThrow(/no es local/);
+    await expect(warmUpModel({ baseUrl: "http://127.0.0.1:11434", model: "", fetch: f })).rejects.toThrow(/OLLAMA_MODEL/);
   });
 });

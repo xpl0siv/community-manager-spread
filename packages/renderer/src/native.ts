@@ -497,12 +497,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   imgs.forEach((im, n) => {
     const start = r3(n * slot), dur = r3(n === imgs.length - 1 ? duration - start : slot + 0.6), dir = n % 2 === 0 ? 1 : -1;
     const ph: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [start, r3(start + dur)], st: { clip: true }, kids: [] };
-    const pic: N = { k: "img", x: 0, y: 0, w: width, h: height, st: { path: im.path } };
+    // «cristal esmerilado» a pantalla completa: foto con un desenfoque sutil (una sola vez al cargar) bajo un sombreado algo más oscuro
+    const pic: N = { k: "img", x: 0, y: 0, w: width, h: height, st: { path: im.path, blur: 6 } };
     anim(ph, { opacity: 0 }, { opacity: 1, duration: n === 0 ? 0.01 : 0.6, ease: "none" }, start);
     anim(pic, { scale: 1.02, x: -20 * dir, y: 0 }, { scale: 1.16, x: 28 * dir, y: -18, duration: dur, ease: "none" }, start);
     ph.kids!.push(pic); K.push(ph);
   });
-  K.push({ k: "darken", x: 0, y: 0, w: width, h: height, st: { stops: [[0, 0.55], [0.34, 0.1], [0.52, 0.1], [1, 0.72]] } });
+  K.push({ k: "darken", x: 0, y: 0, w: width, h: height, st: { stops: imgs.length ? [[0, 0.6], [0.34, 0.26], [0.52, 0.26], [1, 0.78]] : [[0, 0.55], [0.34, 0.1], [0.52, 0.1], [1, 0.72]] } });
 
   // subtítulos
   const { chunks, timeline } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, i.template === "news-vertical" ? 70 : 110);

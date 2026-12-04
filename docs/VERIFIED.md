@@ -439,6 +439,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la 1.ª descarga falló por un fallo mío (el `.sha256` llega como bytes y se comparaba el primer byte: «esperado 51»); corregido; la 2.ª instalación descargó y verificó `native\bin\cms-render.exe`. **`render:test` nativo: 4,1 s** (x264, 24 fps; vídeo de 9 s) frente a **24,6-26,6 s de HyperFrames (el mejor)**, ≈ 6×; nativo con NVENC 4,0 s (igual: el cuello de botella no es el codificador, es el dibujo de fotogramas en CPU). Tras ello: tubería a ffmpeg en YUV420 (1,5 B/píxel en vez de 4) y escritura en un hilo aparte solapada con el dibujo: −21 % en el sandbox (11,5 → 9,1 s en un vídeo de 15 s con todos los recursos de retención); **sin re-medir en el equipo del usuario**
 - status: USER_REPORTED
 
+### V-074 Primera prueba completa con el motor nativo (feedback del usuario) y ajustes
+- requirement: flujo noticia → guion → voz → vídeo nativo → aprobación en el equipo real
+- commit: cambios de esta sesión
+- environment: Windows del usuario (logs y salida de `dev.ps1` pegados por el usuario); ajustes verificados en el sandbox
+- execution: `dev.ps1` completo con qwen2.5:14b, Edge TTS y motor nativo
+- expected: —
+- observed: funcionó de extremo a extremo (`engine: native`, 6 escenas, render de 19 s incluidos TTS/imágenes, 6 subtítulos con tiempos por palabra, gráfico de barras, foto de Openverse). Feedback: tiempo aceptable (la IA podría ir más rápido: la 1.ª noticia paga la carga en frío del modelo, ≈ 35 s → ahora se precarga al arrancar los workers), animaciones/transiciones/sonido correctos, **legibilidad: pedido un velo de cristal esmerilado oscuro a pantalla completa sobre la foto** (hecho: foto desenfocada σ=6 una sola vez al cargar + sombreado más oscuro cuando hay foto; sin coste por fotograma), GIPHY no se vio (estaba apagado: `GIPHY_ENABLED=false` y clave vacía; es lo esperado), falsa alarma de «frase poco respaldada» con «la concejala… anunció la medida» (mínimo subido a 4 palabras de contenido), Openverse devolvía SVG (ahora se descartan antes de descargar), y `dev.ps1` con 3 terminales era incómodo → una sola terminal (`cms dev`). Pendiente de comprobar por el usuario: el nuevo velo con una foto real, `giphy:test`
+- status: USER_REPORTED
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

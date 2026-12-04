@@ -56,8 +56,8 @@ npm run cms -- setup:tts                               # instala Edge TTS (pip -
 npm run cms -- doctor                                  # diagnóstico: debe salir todo [OK]
 ```
 
-**Atajo (Windows):** `.\scripts\dev.ps1` aplica las migraciones y abre tres terminales: API, workers y un asistente
-de demostración que inserta una noticia de ejemplo, espera su análisis, te pide aprobarla y abre el vídeo al terminar.
+**Atajo (Windows):** `.\scripts\dev.ps1` aplica las migraciones y deja **todo en una sola terminal**: API y workers con logs legibles y un asistente
+de demostración que inserta una noticia de ejemplo, espera su análisis, te pide aprobarla y abre el vídeo al terminar. Teclas: `d` otra demo, `a` panel, `l` pendientes, `q` salir. (`npm run cms -- dev` hace lo mismo.)
 Si PowerShell bloquea el script: `powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1`.
 
 O a mano, en dos terminales:
