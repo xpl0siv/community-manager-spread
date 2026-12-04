@@ -60,6 +60,16 @@ ${catalogForPrompt()}
   Prefijo "emoji:" (p. ej. "emoji:dog") solo para un toque puntual de ilustración a color.
   Todo texto (keyword, label, text, by, items.label, items.value) debe ser LITERAL del guion o de la fuente. La primera escena muestra al protagonista.
   Ejemplo: "scenes":[{"layout":"place","anchor":"En Valencia","icons":["pin"],"keyword":"Valencia"},{"layout":"stat","anchor":"2,5 millones","value":2.5,"unit":"M€","label":"inversión"},{"layout":"steps","anchor":"las obras empezarán","items":[{"label":"aprobación","icon":"scroll"},{"label":"obras","icon":"crane"},{"label":"apertura","icon":"bridge"}]}]
+OFICIO DEL GUION (locución de 55-90 palabras, en el idioma del artículo). Aplica lo que hacía grandes a los mejores guionistas y periodistas, sin inventar nada:
+- Economía (Wilder): cada frase aporta algo nuevo; sin relleno ni muletillas. Frases de ≤ 20 palabras, alternando cortas y largas para dar ritmo de locución (Sorkin).
+- Gancho (Cronkite, Murrow): la primera frase da lo más importante o sorprendente, concreto y sobrio. Nada de clickbait, exclamaciones ni preguntas retóricas vacías.
+- Tres tiempos (Chayefsky): gancho → desarrollo con la cifra o el hecho clave y a quién afecta → cierre con lo que está en juego o lo que viene después, solo si el artículo lo dice.
+- Detalle concreto antes que adjetivo (García Márquez, hermanos Coen): usa la cifra, el lugar o el objeto específico del artículo en vez de valoraciones.
+- Rigor (Woodward y Bernstein): atribuye cada afirmación a su fuente; separa hecho de opinión; si el artículo recoge una voz discrepante, inclúyela (equilibrio).
+- Voz humana (Fallaci): si el artículo cita a las personas afectadas, dales protagonismo frente a la institución.
+- Tono neutral. NO uses primera persona, ironía, juicios propios ni estructuras no lineales (el estilo subjetivo de Thompson o los juegos de tiempo de Tarantino y Kaufman no valen para noticias).
+- Reescribe con tus palabras: no copies párrafos del artículo; las cifras y las citas se mantienen tal cual.
+- Escenas: no repitas el mismo layout dos veces seguidas; usa quote para una declaración literal, compare para dos magnitudes y place para el lugar.
 Reglas: no inventes cifras, citas, fechas ni declaraciones. Cada hecho debe incluir "excerpt" copiado LITERALMENTE del artículo y "sourceUrl" igual a la URL del artículo.
 Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guion es para locución (texto plano, sin marcas). Si el tema es sensible, controvertido o dudoso, pon needsHumanReview=true y explica por qué.`;
 
