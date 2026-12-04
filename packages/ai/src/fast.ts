@@ -120,6 +120,23 @@ export function extractDataPoints(source: string, script: string, lang: string):
   return out;
 }
 
+const STOP = new Set(["según", "sobre", "entre", "hacia", "desde", "donde", "cuando", "porque", "también", "además", "embargo", "ayer", "este", "esta", "estos", "estas", "cada", "tiene", "tienen", "forma", "parte", "ahora"]);
+const stem = (w: string) => strip(w).slice(0, 5);
+
+/** Frases del guion cuyas palabras de contenido apenas aparecen en la fuente: el modelo pudo añadir algo que el artículo no dice. */
+export function poorlyGrounded(script: string, sourceText: string): string[] {
+  const known = new Set((sourceText.match(/[\p{L}]{5,}/gu) ?? []).map(stem));
+  const out: string[] = [];
+  for (const s of splitSentences(script)) {
+    // solo palabras en minúscula (las que llevan la afirmación); los nombres propios se copian de la fuente y no cuentan
+    const words = [...new Set((s.match(/[\p{Ll}]{5,}/gu) ?? []).filter((w) => !STOP.has(w)))];
+    if (words.length < 3) continue;
+    const grounded = words.filter((w) => known.has(stem(w))).length;
+    if (grounded / words.length < 0.55) out.push(trimTo(s, 90));
+  }
+  return out;
+}
+
 const trimTo = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "").trim());
 
 /** Escenas a partir del guion: icono/lugar por frase (inferScenes), cifras como stat/compare ancladas donde se dicen, y cita solo si la fuente trae comillas. */
@@ -219,6 +236,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const source = norm(text);
   const points = extractDataPoints(source, script, lang);
   const reasons = missingContext(text, location).map((r) => `Falta contexto: ${r}`);
+  for (const s of poorlyGrounded(script, text)) reasons.push(`Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
   const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))].filter((k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols").slice(0, 2).map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
   const analysis: EditorialAnalysis = {
