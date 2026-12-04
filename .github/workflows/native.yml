@@ -1,0 +1,42 @@
+name: native
+# Compila y prueba el motor de render nativo (Rust) y publica los binarios como artefactos.
+on:
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/native.yml"]
+  pull_request:
+    paths: ["native/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: cms-render-win-x64.exe, bin: cms-render.exe }
+          - { os: ubuntu-latest, name: cms-render-linux-x64, bin: cms-render }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: native/cms-render }
+      - name: Pruebas
+        working-directory: native/cms-render
+        run: cargo test --release
+      - name: Compilar
+        working-directory: native/cms-render
+        run: cargo build --release
+      - name: Renombrar y calcular SHA-256
+        shell: bash
+        working-directory: native/cms-render/target/release
+        run: |
+          cp "${{ matrix.bin }}" "${{ matrix.name }}"
+          sha256sum "${{ matrix.name }}" > "${{ matrix.name }}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            native/cms-render/target/release/${{ matrix.name }}
+            native/cms-render/target/release/${{ matrix.name }}.sha256

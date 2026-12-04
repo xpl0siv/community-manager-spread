@@ -36,3 +36,18 @@ pub fn ease(name: &str, p: f32) -> f32 {
         _ => p,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn extremos_y_curvas_conocidas() {
+        for e in ["none", "power1.out", "power3.out", "power2.inOut", "sine.inOut", "expo.out", "back.out(1.4)", "bounce.out"] {
+            assert!(ease(e, 0.0).abs() < 1e-5, "{e} en 0");
+            assert!((ease(e, 1.0) - 1.0).abs() < 1e-4, "{e} en 1");
+        }
+        assert!((ease("power2.out", 0.5) - 0.875).abs() < 1e-5); // 1-(0.5)^3
+        assert!((ease("power1.in", 0.5) - 0.25).abs() < 1e-5);
+        assert!(ease("back.out(2.5)", 0.6) > 1.0); // sobrepasa el valor final
+    }
+}

@@ -40,3 +40,29 @@ pub fn eval(tws: &[Tween], t: f32) -> Props {
         val: get("val", 0.0), draw: get("draw", 1.0),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn tw(p: &str, f: Option<f32>, t: f32, at: f32, d: f32, rep: i32, yoyo: bool) -> Tween { Tween { p: p.into(), f, t, at, d, e: "none".into(), rep, yoyo } }
+    #[test]
+    fn fromto_aplica_el_inicio_antes_de_empezar() {
+        let v = [tw("op", Some(0.0), 1.0, 1.0, 1.0, 0, false)];
+        assert_eq!(eval(&v, 0.0).op, 0.0);
+        assert!((eval(&v, 1.5).op - 0.5).abs() < 1e-5);
+        assert_eq!(eval(&v, 3.0).op, 1.0);
+    }
+    #[test]
+    fn to_sin_origen_parte_del_valor_actual_y_encadena() {
+        let v = [tw("x", Some(0.0), 100.0, 0.0, 1.0, 0, false), tw("x", None, 0.0, 2.0, 1.0, 0, false)];
+        assert_eq!(eval(&v, 1.5).x, 100.0);
+        assert!((eval(&v, 2.5).x - 50.0).abs() < 1e-4);
+    }
+    #[test]
+    fn yoyo_y_repeticion() {
+        let v = [tw("y", None, -10.0, 0.0, 1.0, 3, true)];
+        assert!((eval(&v, 0.5).y + 5.0).abs() < 1e-4);
+        assert!((eval(&v, 1.5).y + 5.0).abs() < 1e-4); // vuelve
+        assert_eq!(eval(&v, 10.0).y, 0.0); // 4 ciclos: acaba donde empezó
+    }
+}
