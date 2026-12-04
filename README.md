@@ -78,6 +78,8 @@ npm run cms -- article:add https://diario.example/noticia  # añadir desde una U
 npm run cms -- article:add --title "Mi titular" --file noticia.txt   # o con tu propio texto
 ```
 
+Si la web de un diario bloquea la descarga (403) o no tiene texto extraíble, **no se intenta saltar el bloqueo**: la búsqueda por tema usa el resumen que da el RSS (fuente limitada, con revisión humana obligatoria), y puedes pegar la URL del **feed RSS/Atom** del medio (`news:feed <url>` o `n` en `dev`; muchos incluyen el texto completo) o guardar el texto en un `.txt` y darle la ruta.
+
 La noticia es siempre la **fuente**: el guion y lo que sale en pantalla solo pueden contener lo que dice el texto (nada se inventa). Usa fuentes cuyo contenido puedas reutilizar; el vídeo cita la fuente en el pie. Para automatizarlo con RSS, n8n envía las noticias a `POST /v1/articles` ([docs/n8n.md](docs/n8n.md)).
 
 Prueba sin n8n:

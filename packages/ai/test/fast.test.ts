@@ -86,4 +86,11 @@ describe("modo rápido", () => {
     expect(poorlyGrounded("Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez.", article.content)).toEqual([]);
     expect(poorlyGrounded("El portavoz de la oposición, Luis Ferrer, cuestionó la falta de consulta a los comerciantes de la zona.", article.content)).toEqual([]);
   });
+  it("una fuente muy corta (resumen de un feed) exige revisión humana", async () => {
+    const short = { ...article, content: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto." };
+    const r = await analyzeArticle(short, opts(plain("El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto, según el Ayuntamiento.").f));
+    expect(r.analysis.needsHumanReview).toBe(true);
+    expect(r.analysis.reviewReasons.join(" ")).toMatch(/Fuente limitada/);
+    expect((await analyzeArticle(article, opts(plain(SCRIPT).f))).analysis.reviewReasons.join(" ")).not.toMatch(/Fuente limitada/);
+  });
 });
