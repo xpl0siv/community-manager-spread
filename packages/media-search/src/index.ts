@@ -1,5 +1,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import net from "node:net";
+import { createHash } from "node:crypto";
+import { searchPixabay, type PixabayOptions } from "./pixabay.js";
 
 export const USER_AGENT = "community-manager-spread/0.0 (+https://github.com/xpl0siv/community-manager-spread)";
 export type LicenseCode = "cc0" | "pdm" | "by";
@@ -114,7 +116,12 @@ export interface Illustration { query: string; candidate: ImageCandidate; data: 
 
 export interface FetchIllustrationsOptions extends SearchOptions {
   maxImages?: number; minSide?: number; maxAttemptsPerQuery?: number; onWarn?: (msg: string) => void;
+  /** Segunda fuente (Pixabay): da variedad; sus resultados se mezclan con los de Openverse. */
+  pixabay?: PixabayOptions;
+  /** Semilla (p. ej. id del artículo): la elección entre candidatos varía por artículo pero es reproducible. */
+  seed?: string;
 }
+const rank = (seed: string, url: string) => createHash("sha256").update(`${seed}|${url}`).digest().readUInt32BE(0);
 
 /** Una imagen por consulta (hasta `maxImages`). Los fallos de red nunca interrumpen el render. */
 export async function fetchIllustrations(queries: string[], o: FetchIllustrationsOptions): Promise<Illustration[]> {
@@ -122,11 +129,17 @@ export async function fetchIllustrations(queries: string[], o: FetchIllustration
   const minSide = o.minSide ?? 900;
   for (const query of queries) {
     if (out.length >= (o.maxImages ?? 3)) break;
-    let candidates: ImageCandidate[];
-    try { candidates = await searchImages(query, o); } catch (e) { o.onWarn?.(`búsqueda "${query}": ${(e as Error).message}`); continue; }
+    let candidates: ImageCandidate[] = [];
+    try { candidates = await searchImages(query, o); } catch (e) { o.onWarn?.(`búsqueda "${query}": ${(e as Error).message}`); }
+    if (o.pixabay) {
+      try { const px = await searchPixabay(query, o.pixabay); candidates = [...candidates, ...px]; } catch (e) { o.onWarn?.(`pixabay "${query}": ${(e as Error).message}`); }
+    }
+    if (!candidates.length) continue;
     // los SVG no se pueden usar como foto (y gastaban los intentos): se descartan antes de descargar
-    const usable = candidates.filter((c) => o.licenses.includes(c.license as LicenseCode) && !used.has(c.url) && !/\.svg(\?|$)/i.test(c.url) &&
+    const usable = candidates.filter((c) => (c.provider === "pixabay" || o.licenses.includes(c.license as LicenseCode)) && !used.has(c.url) && !/\.svg(\?|$)/i.test(c.url) &&
       (c.width === undefined || c.height === undefined || Math.min(c.width, c.height) >= minSide));
+    // sin semilla: orden del proveedor; con semilla: orden estable pero distinto en cada artículo (evita repetir siempre la misma foto)
+    if (o.seed) usable.sort((a, b) => rank(o.seed!, a.url) - rank(o.seed!, b.url));
     for (const c of usable.slice(0, o.maxAttemptsPerQuery ?? 3)) {
       try {
         const d = await downloadImage(c.url, o);
@@ -140,10 +153,12 @@ export async function fetchIllustrations(queries: string[], o: FetchIllustration
 }
 
 export function creditLine(c: ImageCandidate): string {
+  if (c.provider === "pixabay") return ["Pixabay", c.creator].filter(Boolean).join(" · ");
   const lic = `${LICENSE_LABEL[c.license] ?? c.license.toUpperCase()}${c.licenseVersion && c.license === "by" ? ` ${c.licenseVersion}` : ""}`;
   return [c.creator, lic].filter(Boolean).join(" · ");
 }
 export * from "./giphy.js";
+export { searchPixabay, PIXABAY_CREDIT, type PixabayOptions } from "./pixabay.js";
 export * from "./article.js";
 export * from "./feeds.js";
 export * from "./atlas.js";

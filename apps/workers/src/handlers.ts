@@ -81,7 +81,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     if (d.config.IMAGES_ENABLED && a?.imageQueries.length) {
       await rm(imageDir, { recursive: true, force: true });
       await mkdir(imageDir, { recursive: true });
-      const found = await d.fetchImages(a.imageQueries, { licenses: d.config.IMAGE_LICENSES, onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`) })
+      const found = await d.fetchImages(a.imageQueries, { licenses: d.config.IMAGE_LICENSES, seed: id,
+        pixabay: d.config.PIXABAY_ENABLED && d.config.PIXABAY_API_KEY ? { apiKey: d.config.PIXABAY_API_KEY, cacheDir: path.join(root, "cache", "pixabay") } : undefined, onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`) })
         .catch((e) => { d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`); return []; });
       for (const [n, ill] of found.entries()) {
         const out = path.join(imageDir, `img${n}.jpg`);

@@ -502,6 +502,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 257 tests en verde; el campo nuevo `notes` se muestra en `dev` como «ℹ». Falta ver el comportamiento con qwen real y el modo `full`
 - status: PASS
 
+### V-081 Variedad de imágenes y proveedor Pixabay
+- requirement: la foto no debe ser siempre la misma; segunda fuente estilo Openverse (Pixabay) con atribución, caché de 24 h y límite 100/60 s
+- commit: cambios de esta sesión
+- environment: sandbox sin Internet hacia Pixabay (fetch simulado); SIN clave real
+- execution: `npx vitest run packages/media-search` (pixabay.test): conversión de hits, caché 24 h (1 petición para 2 búsquedas; expira a las 25 h), sin clave no hace nada, el error no filtra la clave, Remaining=0 bloquea nuevas peticiones, la semilla (id del artículo) reparte la elección (> 2 fotos distintas con 8 semillas); consulta por palabras del titular (`topicQuery`)
+- expected: —
+- observed: lógica PASS con mocks. **NO verificado contra la API real de Pixabay** (formato de respuesta tomado de su documentación). **Vídeo de fondo de Pixabay NO implementado**: requiere convertir el clip a secuencia de fotogramas para el nodo nativo; queda como trabajo pendiente. Crédito «Pixabay · autor» en el vídeo y en `article_visuals`.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
