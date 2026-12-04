@@ -8,6 +8,22 @@ import { probeMedia } from "./probe.js";
 const run = promisify(execFile);
 
 /**
+ * Prepara una imagen propia para superponerla (logotipo/marca): PNG con transparencia, lado máximo 900 px, sin metadatos.
+ * No se exige tamaño mínimo (un logotipo puede ser pequeño). Lanza si no decodifica.
+ */
+export async function normalizeOverlay(data: Buffer, outPath: string, o: { ffmpeg?: string; ffprobe?: string } = {}): Promise<{ width: number; height: number }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "cms-ov-"));
+  try {
+    const inp = path.join(dir, "in.bin");
+    await writeFile(inp, data);
+    await run(o.ffmpeg ?? "ffmpeg", ["-v", "error", "-y", "-i", inp, "-frames:v", "1", "-vf", "scale=900:900:force_original_aspect_ratio=decrease", "-pix_fmt", "rgba", outPath], { timeout: 60_000, windowsHide: true });
+    const info = await probeMedia(outPath, o.ffprobe ?? "ffprobe");
+    if (!info.width || !info.height) throw new Error("Imagen no válida");
+    return { width: info.width, height: info.height };
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+/**
  * Re-codifica la imagen descargada a JPEG con FFmpeg (limita tamaño, descarta metadatos y formatos raros)
  * y comprueba que decodifica y tiene resolución suficiente. Lanza si no es utilizable.
  */

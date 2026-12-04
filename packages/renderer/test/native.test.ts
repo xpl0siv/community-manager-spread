@@ -49,3 +49,33 @@ describe("plan nativo", () => {
     for (const k of kinds(plan)) expect(known.has(k), k).toBe(true);
   });
 });
+
+describe("imagen propia superpuesta (logotipo/marca)", () => {
+  const logo = (position: "tl" | "tr" | "center", size: "s" | "m" | "l" = "m", w = 600, h = 200) => ({ path: "/tmp/ov.png", width: w, height: h, position, size });
+  const find = (plan: { root: N }) => all(plan.root).find((n) => n.k === "img" && n.st?.path === "/tmp/ov.png")!;
+  const labelX = (plan: { root: N }, pred: (t: string) => boolean) => all(plan.root).find((n) => n.k === "label" && n.y === 72 && pred(String(n.st?.text)))!.x; // la insignia y el lugar van en la fila superior (y = margen)
+  it("se dibuja dentro del lienzo, sin deformarse, y respeta el tamaño pedido", () => {
+    for (const position of ["tl", "tr", "center"] as const) for (const size of ["s", "m", "l"] as const) {
+      const n = find(buildNativePlan({ ...base, overlay: logo(position, size) }).plan);
+      expect(n, `${position}/${size}`).toBeTruthy();
+      expect(n.x).toBeGreaterThanOrEqual(0); expect(n.x! + n.w!).toBeLessThanOrEqual(1080); expect(n.y! + n.h!).toBeLessThanOrEqual(1920);
+      expect(Math.abs(n.w! / n.h! - 3)).toBeLessThan(0.1); // la proporción 600×200 se conserva
+    }
+    expect(find(buildNativePlan({ ...base, overlay: logo("tr", "s") }).plan).w).toBeLessThan(find(buildNativePlan({ ...base, overlay: logo("tr", "l") }).plan).w!);
+    // un logotipo muy alto no invade el título: en las esquinas la altura se limita
+    expect(find(buildNativePlan({ ...base, overlay: logo("tl", "l", 300, 900) }).plan).h).toBeLessThanOrEqual(112);
+  });
+  it("en las esquinas desplaza la insignia (arriba izquierda) o el lugar (arriba derecha) para no taparlos", () => {
+    const none = buildNativePlan(base).plan;
+    const tl = buildNativePlan({ ...base, overlay: logo("tl") }).plan, tr = buildNativePlan({ ...base, overlay: logo("tr") }).plan;
+    const isBadge = (t: string) => t === "LOCAL" || t.length < 14 && t === t.toUpperCase();
+    const isLoc = (t: string) => t === "Valencia";
+    expect(labelX(tl, isBadge)).toBeGreaterThan(labelX(none, isBadge)); expect(labelX(tl, isLoc)).toBe(labelX(none, isLoc));
+    expect(labelX(tr, isLoc)).toBeLessThan(labelX(none, isLoc)); expect(labelX(tr, isBadge)).toBe(labelX(none, isBadge));
+  });
+  it("sin imagen superpuesta el plan no cambia; en el centro aparece semitransparente por defecto", () => {
+    expect(all(buildNativePlan(base).plan.root).some((n) => n.k === "img" && n.st?.path === "/tmp/ov.png")).toBe(false);
+    const c = JSON.stringify(find(buildNativePlan({ ...base, overlay: logo("center") }).plan));
+    expect(c).toContain("0.4");
+  });
+});

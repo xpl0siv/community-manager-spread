@@ -84,11 +84,18 @@ export const Direction = z.object({
 export type Direction = z.infer<typeof Direction>;
 
 /** Fondo elegido a mano en el panel (se descarga con las protecciones SSRF al renderizar; la licencia y el autor se conservan para el crédito). */
+/** Nombre de un archivo subido desde el panel (hash del contenido + extensión): nunca una ruta. */
+export const UploadName = z.string().regex(/^[0-9a-f]{16}\.(jpg|png|webp)$/);
 export const PinnedImage = z.object({
-  url: z.string().url().startsWith("https://").max(1000), provider: z.string().max(40).optional(), landingUrl: z.string().url().max(1000).optional(),
+  /** URL https de un servicio (se descarga al renderizar) o, si es una imagen propia, `file`. */
+  url: z.string().url().startsWith("https://").max(1000).optional(), file: UploadName.optional(), provider: z.string().max(40).optional(), landingUrl: z.string().url().max(1000).optional(),
   license: z.string().max(40), licenseVersion: z.string().max(20).optional(), creator: z.string().max(80).optional(), title: z.string().max(120).optional(), thumbUrl: z.string().url().startsWith("https://").max(1000).optional()
-});
+}).refine((v) => !!v.url !== !!v.file, { message: "url o file (uno solo)" });
 export type PinnedImage = z.infer<typeof PinnedImage>;
+
+/** Imagen propia superpuesta («quemada») en el vídeo, p. ej. un logotipo o una marca de agua. Solo motor nativo. */
+export const Overlay = z.object({ file: UploadName, position: z.enum(["tl", "tr", "center"]), size: z.enum(["s", "m", "l"]), opacity: z.number().min(0.2).max(1).default(1) });
+export type Overlay = z.infer<typeof Overlay>;
 
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
@@ -118,7 +125,8 @@ export const EditorialAnalysis = z.object({
   notes: z.array(z.string()).default([]),
   /** Fondos: automático (consultas), sin fotos, o los elegidos a mano. Los edita el panel; el modelo no los produce. */
   imagesMode: z.enum(["auto", "none", "pinned"]).optional(),
-  pinnedImages: z.array(PinnedImage).max(3).optional()
+  pinnedImages: z.array(PinnedImage).max(3).optional(),
+  overlay: Overlay.optional()
 }); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 

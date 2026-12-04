@@ -1,0 +1,37 @@
+# Vincular cuentas de redes con «Conectar» (estudio)
+
+> Estado: **estudio, sin implementar**. Leído de la documentación oficial el 4-dic-2026 (las URL están en cada fila). Lo que no pude comprobar está marcado **«no verificado»**: no se debe dar por cierto.
+> Esto corrige dos afirmaciones que hice antes de memoria: en YouTube los vídeos de proyectos sin verificar **no** quedan en privado (ver abajo), y la auditoría de TikTok **sí** hace falta para publicar en público.
+
+## Idea
+
+Un botón «Conectar con X» en `/admin → Cuentas`: se abre la pantalla de permisos de la red, vuelves al panel y la cuenta queda guardada (tokens cifrados con `CREDENTIALS_ENCRYPTION_KEY`), con renovación automática. Es el flujo OAuth 2.0 de «código de autorización» con una redirección local (`http://127.0.0.1:<puerto>/oauth/callback/<red>`).
+
+**«2 clics» solo es posible después de un paso previo, una vez por red**: crear la app de desarrollador en la consola de esa red y copiar su `client id` (y `secret`). Ninguna aplicación puede hacerlo por ti. El panel te daría la URL de redirección exacta que hay que registrar y los permisos que pedir.
+
+## Lo verificado, por red
+
+| Red | Redirección local | Permisos para publicar | Qué limita la publicación pública | Duración de los tokens |
+|---|---|---|---|---|
+| **YouTube** | **Sí**: `http://127.0.0.1:puerto` o `http://[::1]:puerto` para apps de escritorio · [native-app](https://developers.google.com/identity/protocols/oauth2/native-app). PKCE (S256) soportado; `client_secret` figura como *opcional* en el intercambio del código | `youtube.upload` · [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert) | Los vídeos de proyectos sin verificar **no** se restringen a privado y **no** hace falta auditoría para público o no listado · [uploading_a_video](https://developers.google.com/youtube/v3/guides/uploading_a_video). Cuota por defecto: **100 subidas (`videos.insert`) al día** · [cuota](https://developers.google.com/youtube/v3/determine_quota_cost) | Con la pantalla de consentimiento en **«Testing», el refresh token caduca a los 7 días**; hay que pasarla a «In production» · [oauth2](https://developers.google.com/identity/protocols/oauth2). Máx. 100 refresh tokens por cuenta y cliente |
+| **Facebook / Instagram (Meta)** | **No verificado** (las páginas leídas dicen que la URI debe figurar en «Valid OAuth redirect URIs» de la app, sin mencionar localhost) · [manual-flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow) | Instagram: `instagram_basic` + `instagram_content_publish` (+ `pages_read_engagement` con Facebook Login) · [content-publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing). Permisos de Página: no verificado | En modo **Desarrollo** solo funcionan los usuarios con rol en la app; en **Live**, solo los permisos aprobados por **App Review** · [app-modes](https://developers.facebook.com/docs/development/build-and-test/app-modes). Instagram: el vídeo debe estar en un **servidor público** (Meta lo descarga), y la subida resumible es solo para apps con Facebook Login for Business | Token de usuario de larga duración ≈ 60 días; **el de Página no tiene caducidad** si sale de uno de larga duración · [long-lived](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived) |
+| **LinkedIn** | La URI debe coincidir con una registrada; localhost: **no verificado** · [authorization-code-flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow). PKCE: no mencionado | `w_member_social` mediante el producto **«Share on LinkedIn»** (autoservicio) · [share-on-linkedin](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin). El vídeo se registra, se sube y luego se crea la publicación | No consta aprobación adicional en esa página | Access token **60 días**; los refresh tokens solo existen para un conjunto limitado de socios: **hay que volver a conectar cada ~60 días** |
+| **X** | PKCE; la URL de callback debe coincidir exactamente; localhost: **no verificado** · [authorization-code](https://docs.x.com/resources/fundamentals/authentication/oauth-2-0/authorization-code) | Permiso `media.write` (subir medios) más el de publicar posts · [media](https://docs.x.com/x-api/media/introduction). Los vídeos van siempre por subida en trozos (hasta 20 min / 8 GB sin Premium) | Precios y plan de acceso a la API: **no verificado** | Access token **2 h**; con `offline.access` hay refresh token |
+| **TikTok** | **No verificado** (la página de gestión de tokens no se pudo leer en detalle) | `video.publish` y configuración «Direct Post»; la app debe estar aprobada para ese permiso · [get-started](https://developers.tiktok.com/doc/content-posting-api-get-started) | Todo lo publicado por clientes **sin auditar queda en modo privado** hasta superar una auditoría de TikTok (misma página) | No verificado |
+| **Telegram** | No usa OAuth: token de bot (@BotFather) + id del chat | — | — | No caduca |
+
+## Qué implica para el diseño
+
+1. **YouTube es el candidato ideal para empezar**: redirección local oficial, PKCE, subida pública sin auditoría. Único requisito práctico: dejar la pantalla de consentimiento «In production» para que el refresh token no caduque a los 7 días (y aceptar la advertencia de «app no verificada» al conectar).
+2. **Meta**: Página con token que no caduca es cómodo; Instagram exige que el vídeo esté en una URL pública (ya tenemos subida a S3/R2 con URL firmada temporal). Publicar en cuentas de terceros requiere App Review.
+3. **LinkedIn**: reconexión cada ~60 días (el panel debe avisar antes de que caduque).
+4. **X**: depende del plan de la API (no verificado): comprobarlo antes de construir nada.
+5. **TikTok**: solo privado hasta pasar la auditoría; no merece la pena hasta tener la app aprobada.
+
+## Seguridad que habría que cumplir
+
+`state` aleatorio de un solo uso y con caducidad; PKCE donde exista; redirección solo a `127.0.0.1` con puerto fijo configurado; el callback no lleva API key (se valida por `state`); tokens y `client secret` cifrados en reposo y nunca devueltos por la API ni escritos en los registros; botón «Desconectar» que además revoque el token en la red; caducidad visible en la lista de cuentas.
+
+## Siguiente paso propuesto
+
+Construir un marco OAuth genérico (PKCE, `state`, callback, almacenamiento cifrado, renovación) y empezar **solo con YouTube**, probado con un servidor OAuth simulado (sin tus claves no se puede probar de verdad). Después LinkedIn y Meta; X cuando se confirme el plan de la API. **Pendiente de tu decisión.**

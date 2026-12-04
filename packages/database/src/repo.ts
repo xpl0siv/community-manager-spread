@@ -150,10 +150,10 @@ export async function saveRender(pool: Pool, article: ArticleRow, assets: AssetI
     await c.query("INSERT INTO render_jobs (script_id, status, render_ms) SELECT id,'DONE',$2 FROM scripts WHERE article_id=$1", [article.id, renderMs]);
     await c.query("UPDATE scripts SET template=$2, template_version=$3 WHERE article_id=$1", [article.id, meta.template, meta.templateVersion]);
     await c.query("DELETE FROM article_visuals WHERE article_id=$1", [article.id]);
-    for (const v of meta.visuals) {
+    for (const [pos, v] of meta.visuals.entries()) {
       await c.query(
-        `INSERT INTO article_visuals (article_id, query, provider, source_url, landing_url, license, license_version, creator) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [article.id, v.query, v.provider ?? null, v.sourceUrl, v.landingUrl ?? null, v.license, v.licenseVersion ?? null, v.creator ?? null]);
+        `INSERT INTO article_visuals (article_id, query, provider, source_url, landing_url, license, license_version, creator, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [article.id, v.query, v.provider ?? null, v.sourceUrl, v.landingUrl ?? null, v.license, v.licenseVersion ?? null, v.creator ?? null, pos]);
     }
     await c.query("UPDATE articles SET status=$2, error=NULL WHERE id=$1", [article.id, meta.requireVideoApproval ? "AWAITING_VIDEO_REVIEW" : "RENDERED"]);
     const accounts = await c.query<{ id: string; platform: Platform }>("SELECT id, platform FROM social_accounts WHERE enabled");
@@ -411,7 +411,7 @@ export async function listVideos(pool: Pool, limit = 60) {
 }
 
 export async function getVisuals(pool: Pool, articleId: string) {
-  return (await pool.query("SELECT query, provider, source_url AS \"sourceUrl\", landing_url AS \"landingUrl\", license, license_version AS \"licenseVersion\", creator FROM article_visuals WHERE article_id=$1 ORDER BY created_at, id", [articleId])).rows;
+  return (await pool.query("SELECT query, provider, source_url AS \"sourceUrl\", landing_url AS \"landingUrl\", license, license_version AS \"licenseVersion\", creator FROM article_visuals WHERE article_id=$1 ORDER BY position, created_at, id", [articleId])).rows;
 }
 
 

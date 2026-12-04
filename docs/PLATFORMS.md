@@ -14,7 +14,7 @@ npm run cms -- accounts:enable <id>
 
 | Plataforma | Config (pública) | Secretos (cifrados) | Notas |
 |---|---|---|---|
-| youtube | — | clientId, clientSecret, refreshToken | Subida reanudable. Por defecto **privado**. Los proyectos de API sin auditar fuerzan privado. |
+| youtube | — | clientId, clientSecret, refreshToken | Subida reanudable. Por defecto **privado** (decisión de seguridad del proyecto). Según la documentación de YouTube (leída el 4-dic-2026) los vídeos de proyectos sin verificar **no** se fuerzan a privado ni exigen auditoría; la cuota por defecto es de 100 subidas al día. |
 | facebook | pageId | pageAccessToken | Vídeo a una Página; token de página, no de usuario. |
 | instagram | igUserId | accessToken | Reels. **Exige URL pública**: configura `S3_*` (S3/R2); el vídeo se sube con URL prefirmada y se borra al terminar. |
 | tiktok | — | clientKey, clientSecret, refreshToken | Por defecto `SELF_ONLY`. Las apps sin auditar solo pueden publicar en privado. El refresh token rota y se guarda solo. |
