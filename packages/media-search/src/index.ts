@@ -145,3 +145,4 @@ export function creditLine(c: ImageCandidate): string {
 }
 export * from "./giphy.js";
 export * from "./article.js";
+export * from "./feeds.js";

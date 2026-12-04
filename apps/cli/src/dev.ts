@@ -3,7 +3,7 @@ import path from "node:path";
 import readline from "node:readline";
 import type { Config } from "@cms/config";
 import { readFile } from "node:fs/promises";
-import { articleFromHit, fetchArticle, fetchFeed, searchNews, type NewsHit } from "@cms/media-search";
+import { articleFromHit, feedGroups, fetchArticle, fetchFeed, httpsUrl, listFeeds, searchNews, type CatalogFeed, type NewsHit } from "@cms/media-search";
 import { BANNER_NARROW, BANNER_WIDE } from "./banner.js";
 import { DEMO_ARTICLE } from "./demo.js";
 import { formatLog } from "./devlog.js";
@@ -139,12 +139,36 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     if (!(await yes("  ¿Crear el vídeo con esta noticia?"))) return;
     await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }));
   };
+  /** Navegador del catálogo de ≈ 830 feeds: elige un país/tema (o escribe texto para buscar), un feed y luego una noticia. */
+  const browseCatalog = async () => {
+    const groups = feedGroups();
+    out("\n  PAÍSES: " + groups.filter((g) => g.kind === "country").map((g, i) => `${g.name} (${g.count})`).join(" · "));
+    out("  TEMAS : " + groups.filter((g) => g.kind === "topic").map((g) => `${g.name} (${g.count})`).join(" · "));
+    const q = (await ask("  Escribe un país o tema (o una palabra a buscar, p. ej. «economía»; vacío = cancelar): ")).trim();
+    if (!q) return;
+    let feeds: CatalogFeed[] = listFeeds({ group: q });
+    if (!feeds.length) feeds = listFeeds({ q });
+    if (!feeds.length) { out("  Sin feeds para esa búsqueda."); return; }
+    const shown = feeds.slice(0, 40);
+    shown.forEach((f, i) => out(`  ${String(i + 1).padStart(2)}. ${f.title}${f.lang ? `  \x1b[2m[${f.lang}]\x1b[0m` : ""}`));
+    if (feeds.length > shown.length) out(`  … y ${feeds.length - shown.length} más (afina la búsqueda)`);
+    const n = Number((await ask("  Número del feed (vacío = cancelar): ")).trim());
+    if (!Number.isInteger(n) || n < 1 || n > shown.length) return;
+    spinStart("Leyendo el feed…");
+    const hits = await fetchFeed(httpsUrl(shown[n - 1]!.url), { limit: 15 }).finally(() => spinStop());
+    if (!hits.length) { out("  El feed no tiene entradas (puede haber cambiado: prueba otro)."); return; }
+    const h = await pickHit(hits); if (!h) return;
+    spinStart("Leyendo la noticia…");
+    const art = await articleFromHit(h).finally(() => spinStop());
+    return confirmAndRun(art);
+  };
   /** Noticia real: un tema, la URL de una noticia, la URL de un feed RSS/Atom, o un archivo de texto. */
   const real = async () => {
     say("\n▶ Noticia real");
-    out("  Escribe un TEMA (busca titulares), la URL de una NOTICIA, la URL de un FEED RSS/Atom, o la ruta de un archivo .txt.");
+    out("  Escribe un TEMA (busca titulares), la URL de una NOTICIA o de un FEED RSS/Atom, la ruta de un .txt, o «f» para navegar el catálogo de feeds por país/tema.");
     const q = (await ask("  > ")).trim().replace(/^["']|["']$/g, "");
     if (!q) return;
+    if (q.toLowerCase() === "f" || q.toLowerCase() === "feeds") return browseCatalog();
     if (!/^https?:\/\//i.test(q) && /\.(txt|md)$/i.test(q)) {
       const content = await readFile(q, "utf8");
       const title = (await ask("  Titular de la noticia: ")).trim();
