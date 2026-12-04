@@ -1,0 +1,102 @@
+# TODO EN 1: PostgreSQL + Redis + API + workers (cms-render, FFmpeg, Edge TTS) + n8n con el workflow de feeds ya importado.
+# Ollama corre en tu equipo (recomendado: usa tu GPU y los modelos que ya tienes); con `--profile ollama` se levanta uno en Docker.
+#
+#   cp docker.env.example docker.env      # rellena las claves (ver comentarios)
+#   docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
+#   docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
+#
+# Solo se publican en 127.0.0.1 el panel/API (3100) y n8n (5679). La red interna no tiene otros puertos abiertos.
+name: media-engine-full
+x-app: &app
+  build: .
+  image: community-manager-spread:local
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  read_only: true
+  tmpfs: ["/tmp:size=1g"]
+  volumes: ["cms_data:/data"]
+  environment: &env
+    APP_ENV: production
+    API_HOST: 0.0.0.0                       # dentro del contenedor; hacia fuera solo 127.0.0.1 (ver ports)
+    API_PORT: "3100"
+    API_KEY: ${API_KEY:?define API_KEY (>= 32 caracteres) en docker.env}
+    DATABASE_URL: postgresql://media:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/media
+    REDIS_URL: redis://redis:6379
+    DATA_ROOT: /data
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
+    AI_MODE: ${AI_MODE:-fast}
+    CONTENT_LANGUAGE: ${CONTENT_LANGUAGE:-es}
+    EDITORIAL_MODE: ${EDITORIAL_MODE:-review_all}
+    RENDER_ENGINE: native
+    PIXABAY_ENABLED: ${PIXABAY_ENABLED:-false}
+    PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
+    GIPHY_ENABLED: ${GIPHY_ENABLED:-false}
+    GIPHY_API_KEY: ${GIPHY_API_KEY:-}
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: media, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}", POSTGRES_DB: media }
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U media"], interval: 5s, timeout: 3s, retries: 20 }
+    security_opt: ["no-new-privileges:true"]
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+    security_opt: ["no-new-privileges:true"]
+  migrate:
+    <<: *app
+    restart: "no"
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+    command: ["node", "--import", "tsx", "apps/cli/src/main.ts", "migrate"]
+  api:
+    <<: *app
+    ports: ["127.0.0.1:3100:3100"]          # panel /admin y API, solo en loopback
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, retries: 10 }
+  workers:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/workers/src/main.ts"]
+    depends_on: { api: { condition: service_healthy } }
+  n8n:
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}   # fija una versión cuando hayas validado el workflow
+    restart: unless-stopped
+    ports: ["127.0.0.1:${N8N_PORT:-5679}:5678"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?define N8N_ENCRYPTION_KEY en docker.env}
+      N8N_HOST: 127.0.0.1
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.readWriteFile","n8n-nodes-base.localFileTrigger"]'
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      TZ: Europe/Madrid
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["n8n_data:/home/node/.n8n"]
+    depends_on: { api: { condition: service_healthy } }
+  # Importa el workflow apuntando a la API por su nombre interno (http://api:3100). Se ejecuta una vez (perfil «import»).
+  n8n-import:
+    image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
+    profiles: ["import"]
+    entrypoint: ["/bin/sh", "-c", "sed 's#http://host.docker.internal:3100#http://api:3100#g' /import/media-factory-feeds.json > /tmp/wf.json && n8n import:workflow --input=/tmp/wf.json"]
+    environment: { N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?define N8N_ENCRYPTION_KEY en docker.env}" }
+    volumes: ["n8n_data:/home/node/.n8n", "./n8n/workflows:/import:ro"]
+    depends_on: [n8n]
+  # Opcional: Ollama en Docker (sin GPU salvo que configures el runtime). Si lo usas: OLLAMA_BASE_URL=http://ollama:11434
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+    security_opt: ["no-new-privileges:true"]
+volumes: { pg: {}, redis: {}, cms_data: {}, n8n_data: {}, ollama: {} }

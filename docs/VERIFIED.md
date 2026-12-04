@@ -538,6 +538,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS en Linux/tmux. Se corrigió un fallo real: «texto + Enter» llegando en un solo bloque no enviaba la línea (ahora se procesa tecla a tecla). NO probado: flujo completo guion→vídeo→aprobación en la pantalla nueva (necesita Ollama), ni la aparición de los iconos Unicode en la consola clásica de Windows (cae a ASCII si no hay Windows Terminal).
 - status: NOT_RUN
 
+### V-085 Todo en 1: Dockerfile + docker-compose.full.yml
+- requirement: un solo `docker compose` con PostgreSQL, Redis, API, workers (cms-render, FFmpeg, Edge TTS) y n8n con el workflow importado, sin fugas
+- commit: cambios de esta sesión
+- environment: sandbox SIN Docker, SIN n8n
+- execution: `tests/n8n.test.ts` (solo loopback en los puertos, no-new-privileges, cap_drop ALL, read_only, sin secretos, workflow hacia http://api:3100, `USER node`, `.dockerignore` excluye `.env`); el YAML se parsea con PyYAML
+- expected: —
+- observed: **la imagen NO se construyó y el compose NO se levantó**: es configuración revisada, no probada. Riesgos conocidos: imagen `node:26-bookworm-slim` y `n8n:latest` sin fijar; `read_only` puede requerir más `tmpfs` (caché de tsx); `host.docker.internal` en Linux depende de `host-gateway`; la credencial de n8n hay que crearla a mano.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

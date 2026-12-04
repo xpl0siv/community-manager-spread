@@ -1,0 +1,9 @@
+node_modules
+.git
+.env
+n8n/.env
+dump.rdb
+native/cms-render/target
+**/*.log
+docs
+tests
