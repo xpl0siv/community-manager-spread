@@ -557,6 +557,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: KPIs, embudo SPREAD (S-P-R-E-D), «Requiere tu atención», tarjeta por plataforma (anillo de éxito, estados, tiempo noticia→publicación, última), actividad de 14 días, fuentes, categorías/idiomas y errores frecuentes renderizan sin errores de consola. Limitación: son métricas de NUESTRO pipeline; vistas/me gusta por red social NO se consultan (haría falta la API de analítica de cada plataforma). No se revisó en móvil ni en modo oscuro (hay CSS responsive y variables de tema, sin comprobar).
 - status: PASS
 
+### V-087 `dev` detecta una API ajena con otra API_KEY
+- requirement: si el puerto lo ocupa otra API (p. ej. el stack Docker), `dev` no debe fallar con «unauthorized» a cada paso
+- commit: cambios de esta sesión
+- environment: sandbox, API real en el puerto 3918 con una clave y `dev` con otra
+- execution: `dev` con claves distintas
+- expected: parada inmediata con explicación
+- observed: sale con código 1 y el mensaje (parar el stack Docker, cambiar `API_PORT`, o usar `/admin` con la clave de `docker.env`). Origen del problema: informe del usuario con el stack Docker en el mismo puerto 3100 (síntoma `/v1/articles: unauthorized`).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

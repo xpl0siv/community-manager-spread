@@ -88,6 +88,12 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const ollama = ping(`${config.OLLAMA_BASE_URL}/api/tags`).then((r) => { items[2]!.ok = r; steps.push(r ? `${paint.green(st, ok)} Ollama ${config.OLLAMA_BASE_URL} · ${config.OLLAMA_MODEL}` : `${paint.yellow(st, "⚠")} Ollama no responde en ${config.OLLAMA_BASE_URL} (abre la app de Ollama)`); });
   for (let i = 0; i < 90 && !(await healthy()); i++) { loading("Arrancando la API…"); await sleep(500); }
   if (!(await healthy())) { ui.stop(); stopAll(); throw new Error("La API no respondió en 45 s: mira el error de los registros (ejecuta con --verbose)."); }
+  // Una API ya en marcha (p. ej. el contenedor de docker-compose.full.yml en el mismo puerto) puede usar OTRA API_KEY: se avisa antes de fallar en cada paso
+  const authOk = await fetch(`${base}/v1/review`, { headers: { "x-api-key": config.API_KEY }, signal: AbortSignal.timeout(5000) }).then((r) => r.status !== 401, () => true);
+  if (!authOk) {
+    ui.stop(); stopAll();
+    throw new Error(`La API del puerto ${config.API_PORT} rechaza la API_KEY de tu .env (otra clave). Suele ser el stack de Docker (docker-compose.full.yml) usando el mismo puerto: páralo con «docker compose -f docker-compose.full.yml --env-file docker.env down», o cambia API_PORT en .env. Si prefieres el stack Docker, no uses dev: abre http://127.0.0.1:${config.API_PORT}/admin con la API_KEY de docker.env.`);
+  }
   items[0]!.ok = true; await ollama;
   steps.unshift(`${paint.green(st, ok)} API lista en ${base}`);
   steps.push(`${paint.green(st, ok)} Render: ${engine}`, `${paint.green(st, ok)} Publicaciones en ${b(languageName(lang))} (${lang}); si la fuente está en otro idioma, Ollama la traduce`);
