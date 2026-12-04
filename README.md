@@ -32,7 +32,7 @@ Generado con el propio software (motor nativo, sin fotos ni servicios externos):
 - **Idioma de publicación** (`CONTENT_LANGUAGE`): si la fuente está en otro idioma, Ollama traduce; validación editorial laxa (avisos, no bloqueos, salvo lo grave).
 - **Render nativo en Rust** (`cms-render`, ≈ 4 s por vídeo), con gancho, zoom, efectos de sonido, tarjeta final, GIPHY y fotos libres (Openverse, Pixabay) con atribución ([docs/NATIVE.md](docs/NATIVE.md)).
 - **n8n** propio en Docker y **todo en 1** (`docker-compose.full.yml`: Postgres, Redis, API, workers y n8n) ([docs/n8n.md](docs/n8n.md)).
-- **`/admin`**: **Revisión inmersiva** (cola de guiones y vídeos por aprobar, elige en qué redes publicar, atajos de teclado), **editor de vídeos** (ver y cambiar título, texto, categoría, iconos de cada escena y fondos —con búsqueda en Openverse/Pixabay— y mandar a regenerar), gestor de **Feeds** (tabla con búsqueda, filtros, orden, suscripción en bloque y validación), Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
+- **`/admin`**: **Revisión inmersiva** (cola de guiones y vídeos por aprobar, **«Corregir con Ollama»** los avisos, elige en qué redes publicar, atajos de teclado), **editor de vídeos** (ver y cambiar título, texto, categoría, iconos de cada escena y fondos —con búsqueda en Openverse/Pixabay— y mandar a regenerar), gestor de **Feeds** (tabla con búsqueda, filtros, orden, suscripción en bloque y validación), Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
 
 ## Flujo
 

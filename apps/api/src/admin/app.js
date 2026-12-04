@@ -61,7 +61,7 @@ const badge = (n) => { queueBadge = n; const b = document.querySelector("#tabs .
 const views = {
   async revision() {
     const root = el("div", { class: "rv" });
-    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null };
+    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null, fix: null, hint: "" };
     const head = el("div", { class: "rv-head" }), proc = el("div"), body = el("div", { class: "rv-body" }), keys = el("div", { class: "rv-keys dim" });
     let timer;
     const clean = (a) => a.filter((x) => x != null && x !== false);
@@ -73,7 +73,7 @@ const views = {
     const loadDetail = async () => {
       S.d = await api(`/v1/admin/videos/${S.cur}`);
       S.draft = { title: S.d.title, script: S.d.script, description: S.d.description, hashtags: S.d.hashtags.join(" ") };
-      S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId)); S.confirmReject = false;
+      S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId)); S.confirmReject = false; S.fix = null; S.hint = "";
     };
     const select = async (id) => { S.cur = id; S.d = null; if (id) { try { await loadDetail(); } catch (e) { toast(e.message); } } paintBody(); paintHead(); };
     const advance = async (flash) => {
@@ -137,7 +137,31 @@ const views = {
         field("Título", ti), field("Guion de locución", ta, "puedes editarlo antes de aprobar"), cnt,
         S.d.reasons.length ? el("div", { class: "rv-warn" }, S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))) : null,
         S.d.notes.length ? el("div", { class: "dim" }, S.d.notes.map((n) => el("div", {}, `ℹ ${n}`))) : null,
+        S.d.reasons.length || S.d.notes.length ? fixBox() : null,
         el("p", { class: "dim" }, "Al aprobar se genera la voz y el vídeo; después aparecerá aquí para su aprobación final."));
+    };
+    /** Corregir los avisos con Ollama: devuelve una propuesta que se acepta o se descarta (nunca se aplica sola). */
+    const askFix = async () => {
+      S.fix = { busy: true }; paintBody();
+      try { S.fix = { proposal: await post(`/v1/admin/videos/${S.cur}/fix-warnings`, { script: S.draft.script, hint: S.hint }) }; }
+      catch (e) { S.fix = null; toast(e.message); }
+      paintBody();
+    };
+    const fixBox = () => {
+      const f = S.fix;
+      if (f?.proposal) {
+        const r = f.proposal, left = [...r.after.reasons.map((x) => `⚠ ${x}`), ...r.after.notes.map((x) => `ℹ ${x}`)];
+        return el("div", { class: "rv-fix" },
+          el("div", { class: "row" }, el("strong", {}, "✨ Propuesta de Ollama"), el("span", { class: "tag" }, `resuelve ${r.resolved}`), el("span", { class: "tag" }, `quedan ${r.remaining}`), el("span", { class: "dim" }, `${(r.ms / 1000).toFixed(1)} s`)),
+          el("p", { class: "rv-prop" }, r.script),
+          left.length ? el("div", { class: "dim" }, left.map((x) => el("div", {}, x))) : el("div", { class: "rv-ok" }, "✔ Sin avisos con esta versión"),
+          el("div", { class: "row" }, el("button", { class: "on", onclick: () => { S.draft.script = r.script; S.d.reasons = r.after.reasons; S.d.notes = r.after.notes; S.fix = null; paintBody(); toast("Propuesta aplicada al guion (se guarda al aprobar)"); } }, "Usar propuesta"),
+            el("button", { class: "ghost", onclick: () => { S.fix = null; paintBody(); } }, "Descartar"), el("button", { class: "ghost", onclick: askFix }, "Volver a intentarlo")));
+      }
+      const hi = el("input", { type: "text", maxlength: 300, value: S.hint, placeholder: "Indicaciones opcionales (p. ej. «más corto», «cita la fuente»)", class: "rv-hint", disabled: f?.busy ? "" : null });
+      hi.addEventListener("input", () => { S.hint = hi.value; });
+      return el("div", { class: "rv-fix" }, el("div", { class: "row" }, el("button", { disabled: f?.busy ? "" : null, onclick: askFix }, f?.busy ? "Ollama está corrigiendo…" : "✨ Corregir con Ollama"), f?.busy ? el("span", { class: "vm-spin" }) : null, hi),
+        el("p", { class: "dim" }, "Ollama (en tu equipo) reescribe el guion para resolver los avisos usando solo lo que dice la fuente. Te enseña una propuesta: tú decides."));
     };
     const videoCard = (it) => {
       const des = el("textarea", { rows: 3, maxlength: 500 }); des.value = S.draft.description; des.addEventListener("input", () => { S.draft.description = des.value; });
