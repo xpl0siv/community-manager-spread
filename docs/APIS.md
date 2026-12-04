@@ -48,4 +48,4 @@ Leyenda: ✅ respondió con datos reales · ⚠️ responde pero con límite o c
 | 3 | **política** ✅ hecho ([MARKET.md](MARKET.md#ficha-de-persona-política-wikidata)) | Tarjeta de persona y cargo (nombre, cargo, partido, desde cuándo) | Wikidata ⚠️ (en el sandbox dio 429; la API existe) | Contrasta quién ocupa qué cargo, un error muy frecuente |
 | 4 | **cultura** ✅ hecho ([MARKET.md](MARKET.md#ficha-de-artista-cultura-musicbrainz)) | Ficha de artista o disco (año, tipo, país) | MusicBrainz ⚠️ (en el sandbox responde «busy»; 1 petición/s); portadas con licencia a revisar | Catálogo cerrado de artistas y álbumes |
 | 5 | **ciencia** | Distancia de un asteroide a la Tierra / imagen NASA con crédito | USGS ✅; NASA ⚠️ (clave propia gratuita) | Depende de que el usuario saque una clave |
-| 6 | **otras** | Tarjeta «dato contrastado» con la fuente | Wikipedia ✅ / Wikidata ✅ | Genérica: la última, cuando las demás estén |
+| 6 | **otras** ✅ hecho ([MARKET.md](MARKET.md#dato-contrastado-otras-wikipedia)) | Tarjeta «dato contrastado» con la fuente | Wikipedia ✅ / Wikidata ✅ | Genérica: la última, cuando las demás estén |

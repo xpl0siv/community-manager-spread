@@ -323,6 +323,28 @@ describe("escenas de datos reales del worker", () => {
     expect(bad.reasons[0]).toMatch(/da por líder a Real Madrid .* puesto 2 de La Liga/);
   });
 
+  it("otras: dato contrastado de Wikipedia solo en la categoría «otras» y si el flag está activo", async () => {
+    const fetch = (async () =>
+      json({
+        type: "standard",
+        title: "Banco Central Europeo",
+        description: "banco central de la eurozona",
+        extract:
+          "El Banco Central Europeo es la institución que gestiona el euro y la política monetaria de la eurozona.",
+        content_urls: { desktop: { page: "https://es.wikipedia.org/wiki/Banco_Central_Europeo" } }
+      })) as unknown as typeof globalThis.fetch;
+    const title = "Lagarde habla en el Banco Central Europeo";
+    const r = await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-fact", category: "other", title }));
+    expect(r.fact).toMatchObject({ title: "Banco Central Europeo", source: "Wikipedia" });
+    expect(r.notes[0]).toMatch(/Dato contrastado de Wikipedia sobre «Banco Central Europeo»/);
+    expect(
+      (await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-fact2", category: "sports", title }))).fact
+    ).toBeUndefined();
+    expect(
+      (await resolveDataScenes(base({ fetch, config: config({ FACTS_DATA: "false" }), category: "other", title }))).fact
+    ).toBeUndefined();
+  });
+
   it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
     const days = Array.from({ length: 30 }, (_, k) => ({
       downloads: 40_000_000 + k * 10_000,

@@ -25,7 +25,8 @@ export type Layout =
   | "local"
   | "person"
   | "rank"
-  | "table";
+  | "table"
+  | "fact";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -122,6 +123,15 @@ export interface TableScene {
   source: string;
   rows: { pos: number; team: string; played: number; gd: number; pts: number; badgePath?: string; main: boolean }[];
 }
+/** Tarjeta «dato contrastado» con el resumen literal de Wikipedia (de @cms/facts). Solo motor nativo. */
+export interface FactScene {
+  title: string;
+  description?: string;
+  summary: string;
+  /** Dirección de la página (se muestra sin «https://»). */
+  url: string;
+  source: string;
+}
 /** Ficha de una persona pública (cargo y partido) con datos REALES de Wikidata. Sin foto. Solo motor nativo. */
 export interface PersonScene {
   qid: string;
@@ -146,6 +156,7 @@ export interface PlannedScene {
   person?: PersonScene;
   rank?: RankScene;
   table?: TableScene;
+  fact?: FactScene;
   icons: string[];
   keyword?: string;
   text?: string;

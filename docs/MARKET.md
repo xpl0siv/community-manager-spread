@@ -146,6 +146,15 @@ Si la API falla, el vídeo sale igual sin ficha. Caché de un día. Ajuste: `POL
 En noticias de **cultura** el vídeo puede llevar la misma ficha que política, pero para un **artista**: nombre, tipo (artista/grupo), país, «desde AÑO», **último álbum de estudio** (sin directos ni recopilatorios) con su año y el género principal, de **MusicBrainz** (sin clave, 1 petición por segundo).
 El nombre sale del titular o del guion y solo se acepta si MusicBrainz tiene **una única** coincidencia exacta (≥ 95 puntos): con homónimos no se adivina y el vídeo sale sin ficha. Sin portadas de disco (licencias). Ajuste: `CULTURE_DATA=true|false`.
 
+## Dato contrastado (otras, Wikipedia)
+
+En noticias de categoría **otras** que nombran una entidad conocida (una organización, un lugar, un concepto: «Banco Central Europeo», una sigla como «BCE») el vídeo puede llevar una tarjeta «**dato contrastado**»: el nombre de la página y **una o dos frases literales** del resumen de Wikipedia (REST, sin clave), con la **fuente, la licencia (CC BY-SA 4.0) y el enlace** a la vista.
+
+- Solo se usan nombres de **varias palabras** o **siglas de 3–6 letras** (las palabras sueltas darían páginas de conceptos que nada tienen que ver); las más largas, primero; máximo 3 intentos.
+- Se descartan las **páginas de desambiguación**, las frases que no caben (más de 230 caracteres en la primera) y **las personas** (el proyecto nunca retrata ni «fichas» a personas fuera de política): se reconocen por «nacido/a», fechas de nacimiento y la descripción («futbolista», «actor»…).
+- **No hay contraste automático** (lo que dice Wikipedia no contradice a nadie): la nota de revisión recuerda **comprobar que es de lo que habla la noticia**, porque un homónimo puede colarse.
+- Caché de 7 días. Ajuste: `FACTS_DATA=true|false`.
+
 ## Marca de propiedad (logotipo en pequeño)
 
 El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`

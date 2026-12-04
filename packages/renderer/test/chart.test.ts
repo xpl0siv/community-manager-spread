@@ -343,3 +343,28 @@ describe("escena de clasificación (deportes)", () => {
     expect(nodes.some((n) => n.k === "img" && n.st?.path === "/tmp/sevilla.png")).toBe(true);
   });
 });
+
+describe("escena de dato contrastado (otras)", () => {
+  const fact = {
+    title: "Banco Central Europeo",
+    description: "banco central de la eurozona",
+    summary: "El Banco Central Europeo gestiona el euro.",
+    url: "https://es.wikipedia.org/wiki/Banco_Central_Europeo",
+    source: "Wikipedia"
+  };
+  it("muestra el título, el resumen literal y la fuente con su licencia y enlace", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "other", fact });
+    expect(result.chart).toBe("fact");
+    const texts = flat(plan.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "Banco Central Europeo",
+        "DATO CONTRASTADO",
+        "El Banco Central Europeo gestiona el euro.",
+        "Fuente: Wikipedia (CC BY-SA 4.0) · es.wikipedia.org/wiki/Banco_Central_Europeo"
+      ])
+    );
+  });
+});

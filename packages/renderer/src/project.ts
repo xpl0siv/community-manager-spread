@@ -12,6 +12,7 @@ import {
   type PersonScene,
   type RankScene,
   type TableScene,
+  type FactScene,
   type QuakeScene,
   type ScoreData,
   type Layout,
@@ -163,6 +164,8 @@ export interface BuildProjectInput {
   rank?: RankScene;
   /** Clasificación real de la liga con el club de la noticia resaltado (con escudos). Solo motor nativo. */
   table?: TableScene;
+  /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
+  fact?: FactScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
@@ -186,7 +189,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | "table" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | "table" | "fact" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;

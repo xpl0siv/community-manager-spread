@@ -1,5 +1,6 @@
 import { resolveIndicator } from "@cms/indicators";
 import { resolveArtist } from "@cms/culture";
+import { resolveFact } from "@cms/facts";
 import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveHackerNews, resolveTech } from "@cms/tech";
@@ -22,6 +23,7 @@ export interface DataScenes {
   person?: BuildProjectInput["person"];
   rank?: BuildProjectInput["rank"];
   table?: BuildProjectInput["table"];
+  fact?: BuildProjectInput["fact"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -289,6 +291,19 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       };
       out.notes.push(
         `Ficha de ${a.name} según ${a.source}${a.lastAlbum ? `: último álbum «${a.lastAlbum.title}» (${a.lastAlbum.year ?? "?"})` : ""}${a.tags.length ? `; géneros: ${a.tags.join(", ")}` : ""}.`
+      );
+    }
+  }
+
+  // 8) otras: dato contrastado de lo que se nombra (resumen literal de Wikipedia con su fuente); nunca de personas
+  if (config.FACTS_DATA && (i.category === "other" || !i.category) && !out.person) {
+    const fct = await resolveFact(i.title, body, { cacheDir: cache("facts"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (fct) {
+      out.fact = fct;
+      out.notes.push(
+        `Dato contrastado de ${fct.source} sobre «${fct.title}» (${fct.url}); comprueba que es de lo que habla la noticia.`
       );
     }
   }
