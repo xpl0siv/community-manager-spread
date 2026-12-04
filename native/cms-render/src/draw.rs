@@ -1,0 +1,364 @@
+use crate::anim::*;
+use crate::gfx::*;
+use crate::ir::*;
+use crate::text::*;
+use resvg::{tiny_skia::*, usvg};
+use std::collections::HashMap;
+
+pub struct Sprite { pub pm: Pixmap, pub ox: f32, pub oy: f32, pub sc: f32 }
+
+pub struct WordPrep { pub white: Sprite, pub acc: Sprite, pub x: f32, pub y: f32, pub s: f32, pub e: f32 }
+
+pub enum Extra {
+    None,
+    Words(Vec<WordPrep>),
+    Counter(HashMap<String, Sprite>),
+    Pattern { pm: Pixmap, tile: f32, mask: Option<Mask> },
+    Wedges { mask: Option<Mask> },
+}
+
+pub struct Prep { pub n: Node, pub bx: f32, pub by: f32, pub bw: f32, pub bh: f32, pub sprite: Option<Sprite>, pub extra: Extra, pub kids: Vec<Prep> }
+
+fn pm(w: f32, h: f32) -> Pixmap { Pixmap::new(w.ceil().max(1.0) as u32, h.ceil().max(1.0) as u32).expect("pixmap") }
+
+fn shadows(n: &Node, key: &str) -> Vec<(f32, f32, f32, String)> {
+    let one = |v: &serde_json::Value| (v.get("dx").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32, v.get("dy").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        v.get("b").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32, v.get("c").and_then(|x| x.as_str()).unwrap_or("#000000").to_string());
+    match n.v(key) { Some(serde_json::Value::Array(a)) => a.iter().map(one).collect(), Some(v @ serde_json::Value::Object(_)) => vec![one(v)], _ => vec![] }
+}
+
+fn tstyle(n: &Node) -> TStyle {
+    let sh = shadows(n, "tsh").into_iter().next();
+    TStyle { fs: n.f("fs", 32.0), fw: n.f("fw", 700.0) as u32, color: n.s("color").unwrap_or("#ffffff").to_string(), ls: n.f("ls", 0.0), lh: n.f("lh", 1.2),
+        width: n.f("tw", n.w), align: n.s("align").unwrap_or("left").to_string(), upper: n.b("upper"), balance: n.b("balance"), shadow: sh }
+}
+
+fn rect_sprite(n: &Node, w: f32, h: f32) -> Sprite {
+    let r = n.f("rad", 0.0).max(n.f("radp", 0.0) / 100.0 * w.min(h));
+    let mut shape = pm(w, h);
+    if let Some(fill) = n.v("fill") {
+        if let (Some(path), Some(shader)) = (rrect_path(0.0, 0.0, w, h, r), fill_shader(fill, 0.0, 0.0, w, h)) {
+            let mut p = Paint::default(); p.shader = shader; p.anti_alias = true;
+            shape.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
+        }
+    }
+    let sw = n.f("bw", 0.0);
+    if sw > 0.0 {
+        if let (Some(path), Some(c)) = (rrect_path(sw / 2.0, sw / 2.0, w - sw, h - sw, (r - sw / 2.0).max(0.0)), n.s("bc")) {
+            let mut p = Paint::default(); p.set_color(parse_color(c)); p.anti_alias = true;
+            shape.stroke_path(&path, &p, &Stroke { width: sw, ..Default::default() }, Transform::identity(), None);
+        }
+    }
+    if let Some(hl) = n.s("hl") { // sombra interior superior de 2 px (inset 0 2px 0)
+        let mut a = pm(w, h);
+        if let Some(path) = rrect_path(0.0, 0.0, w, h, r) { let mut p = Paint::default(); p.set_color(parse_color(hl)); p.anti_alias = true; a.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
+        if let Some(path) = rrect_path(0.0, 2.0, w, h, r) { let mut p = Paint::default(); p.set_color_rgba8(0, 0, 0, 255); p.blend_mode = BlendMode::DestinationOut; p.anti_alias = true; a.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
+        shape.draw_pixmap(0, 0, a.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    let sh = shadows(n, "sh");
+    if sh.is_empty() { return Sprite { pm: shape, ox: 0.0, oy: 0.0, sc: 1.0 }; }
+    let pad = sh.iter().map(|(dx, dy, b, _)| (b / 2.0 * 3.0 + dx.abs().max(dy.abs())).ceil() as u32).max().unwrap_or(0) + 2;
+    let mut out = Pixmap::new(shape.width() + 2 * pad, shape.height() + 2 * pad).unwrap();
+    for (dx, dy, b, c) in &sh {
+        let mut s = shadow_of(&shape, pad, *dx, *dy, b / 2.0, parse_color(c));
+        // el box-shadow exterior no se ve bajo la propia caja
+        let mut cut = Paint::default(); cut.blend_mode = BlendMode::DestinationOut;
+        s.draw_pixmap(pad as i32, pad as i32, shape.as_ref(), &PixmapPaint { blend_mode: BlendMode::DestinationOut, ..Default::default() }, Transform::identity(), None);
+        out.draw_pixmap(0, 0, s.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    out.draw_pixmap(pad as i32, pad as i32, shape.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    Sprite { pm: out, ox: -(pad as f32), oy: -(pad as f32), sc: 1.0 }
+}
+
+fn radial_sprite(n: &Node, w: f32, h: f32) -> Sprite {
+    let sigma = n.f("blur", 0.0);
+    let sc = if sigma > 16.0 { 0.25 } else if sigma > 6.0 { 0.5 } else { 1.0 };
+    let pad = (sigma * 3.0 * sc).ceil();
+    let (sw, sh) = (w * sc, h * sc);
+    let mut out = pm(sw + 2.0 * pad, sh + 2.0 * pad);
+    if let Some(fill) = n.v("fill") {
+        if let Some(shader) = fill_shader(fill, pad, pad, sw, sh) {
+            let mut p = Paint::default(); p.shader = shader; p.anti_alias = true;
+            if fill.get("rad").is_some() { out.fill_rect(Rect::from_xywh(pad, pad, sw, sh).unwrap(), &p, Transform::identity(), None); }
+            else if let Some(path) = ellipse_path(pad, pad, sw, sh) { out.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
+        }
+    }
+    if sigma > 0.0 { blur(&mut out, sigma * sc); }
+    Sprite { pm: out, ox: -pad / sc, oy: -pad / sc, sc }
+}
+
+/// Bloque de texto (varias líneas) en un único sprite.
+fn text_sprite(f: &Fonts, n: &Node, text: &str, st: &TStyle) -> (Sprite, f32, f32) {
+    let lay = f.layout(text, st);
+    let lh = st.lh * st.fs;
+    let pad = st.shadow.as_ref().map(|(dx, dy, b, _)| (b / 2.0 * 3.0 + dx.abs().max(dy.abs()) + 4.0).ceil()).unwrap_or(0.0);
+    let (bw, bh) = (lay.w.max(1.0), lay.h.max(lh));
+    let mut out = pm(bw + 2.0 * pad, bh + 2.0 * pad);
+    let mut lines: Vec<(f32, Vec<&str>)> = vec![];
+    for wb in &lay.words { while lines.len() <= wb.line { lines.push((wb.x, vec![])); } lines[wb.line].1.push(&wb.text); }
+    for (i, (x0, ws)) in lines.iter().enumerate() {
+        let (r, rx, ry) = f.render_run(&ws.join(" "), st, &st.color);
+        out.draw_pixmap((pad + x0 + rx).round() as i32, (pad + i as f32 * lh + ry).round() as i32, r.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    let _ = n;
+    (Sprite { pm: out, ox: -pad, oy: -pad, sc: 1.0 }, bw, bh)
+}
+
+fn svg_sprite(f: &Fonts, n: &Node, w: f32, h: f32) -> Option<Sprite> {
+    let src = n.s("svg")?;
+    let color = n.s("color").unwrap_or("#ffffff");
+    let src = src.replace("currentColor", color);
+    let tree = usvg::Tree::from_str(&src, &f.opt).ok()?;
+    let sh = shadows(n, "sh");
+    let pad = sh.iter().map(|(dx, dy, b, _)| (b / 2.0 * 3.0 + dx.abs().max(dy.abs())).ceil() as u32).max().unwrap_or(0) + 1;
+    let mut shape = pm(w, h);
+    let s = tree.size();
+    let sc = (w / s.width()).min(h / s.height());
+    let tf = Transform::from_translate((w - s.width() * sc) / 2.0, (h - s.height() * sc) / 2.0).pre_scale(sc, sc);
+    resvg::render(&tree, tf, &mut shape.as_mut());
+    let mut out = Pixmap::new(shape.width() + 2 * pad, shape.height() + 2 * pad).unwrap();
+    for (dx, dy, b, c) in &sh {
+        let s = shadow_of(&shape, pad, *dx, *dy, b / 2.0, parse_color(c));
+        out.draw_pixmap(0, 0, s.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    out.draw_pixmap(pad as i32, pad as i32, shape.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    Some(Sprite { pm: out, ox: -(pad as f32), oy: -(pad as f32), sc: 1.0 })
+}
+
+fn img_sprite(n: &Node, w: f32, h: f32) -> Option<Sprite> {
+    let path = n.s("path")?;
+    let im = image::open(path).ok()?.to_rgba8();
+    let (iw, ih) = (im.width() as f32, im.height() as f32);
+    let sc = (w / iw).max(h / ih);
+    let mut src = Pixmap::new(im.width(), im.height())?;
+    for (s, d) in im.pixels().zip(src.data_mut().chunks_exact_mut(4)) { let a = s.0[3] as u32; d[0] = (s.0[0] as u32 * a / 255) as u8; d[1] = (s.0[1] as u32 * a / 255) as u8; d[2] = (s.0[2] as u32 * a / 255) as u8; d[3] = s.0[3]; }
+    let mut out = pm(w, h);
+    out.draw_pixmap(0, 0, src.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_translate((w - iw * sc) / 2.0, (h - ih * sc) / 2.0).pre_scale(sc, sc), None);
+    Some(Sprite { pm: out, ox: 0.0, oy: 0.0, sc: 1.0 })
+}
+
+/// Máscara radial CSS: alfa = 1 - d/stop, con d la distancia normalizada a la elipse (cx, cy, rx, ry en píxeles).
+fn radial_mask(w: u32, h: u32, m: &serde_json::Value) -> Option<Mask> {
+    let g = |k: &str| m.get(k).and_then(|v| v.as_f64()).map(|v| v as f32);
+    let (cx, cy, rx, ry, stop) = (g("cx")?, g("cy")?, g("rx")?, g("ry")?, g("stop").unwrap_or(1.0));
+    let mut mask = Mask::new(w, h)?;
+    let data = mask.data_mut();
+    for y in 0..h as usize {
+        let dy = (y as f32 - cy) / ry;
+        for x in 0..w as usize {
+            let dx = (x as f32 - cx) / rx;
+            let d = (dx * dx + dy * dy).sqrt() / stop;
+            data[y * w as usize + x] = ((1.0 - d).clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    Some(mask)
+}
+
+pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep {
+    let (mut bx, mut by, mut bw, mut bh) = (n.x, n.y, n.w, n.h);
+    let mut sprite = None;
+    let mut extra = Extra::None;
+    match n.k.as_str() {
+        "rect" => sprite = Some(rect_sprite(n, n.w, n.h)),
+        "radial" => sprite = Some(radial_sprite(n, n.w, n.h)),
+        "svg" => sprite = svg_sprite(f, n, n.w, n.h),
+        "img" => sprite = img_sprite(n, n.w, n.h),
+        "text" => {
+            let st = tstyle(n);
+            let (sp, tw, th) = text_sprite(f, n, n.s("text").unwrap_or(""), &st);
+            bw = tw; bh = th;
+            bx = match n.s("ha") { Some("center") => n.x - bw / 2.0, Some("right") => n.x - bw, _ => n.x };
+            by = match n.s("va") { Some("bottom") => n.y - bh, Some("middle") => n.y - bh / 2.0, _ => n.y };
+            sprite = Some(sp);
+        }
+        "words" => {
+            // línea de subtítulos con palabra activa resaltada: cada palabra tiene su sprite blanco (con sombra) y su sprite de acento
+            let st = tstyle(n);
+            let words: Vec<(String, f32, f32)> = n.v("words").and_then(|v| v.as_array()).map(|a| a.iter().map(|e| (
+                e.get("t").and_then(|x| x.as_str()).unwrap_or("").to_string(), e.get("s").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32, e.get("e").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32)).collect()).unwrap_or_default();
+            let text = words.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ");
+            let lay = f.layout(&text, &st);
+            let lh = st.lh * st.fs;
+            bw = n.w; bh = lay.h;
+            bx = n.x; by = match n.s("va") { Some("bottom") => n.y - bh, _ => n.y };
+            let accent = n.s("accent").unwrap_or("#ffffff").to_string();
+            let mut acc_st = st.clone(); acc_st.shadow = None;
+            let mut out = vec![];
+            for (i, wb) in lay.words.iter().enumerate() {
+                let (wp, wx, wy) = f.render_run(&wb.text, &st, "#ffffff");
+                let (ap, ax, ay) = f.render_run(&wb.text, &acc_st, &accent);
+                let (s, e) = words.get(i).map(|w| (w.1, w.2)).unwrap_or((0.0, 0.0));
+                out.push(WordPrep { white: Sprite { pm: wp, ox: wx, oy: wy, sc: 1.0 }, acc: Sprite { pm: ap, ox: ax, oy: ay, sc: 1.0 }, x: wb.x, y: wb.line as f32 * lh, s, e });
+            }
+            extra = Extra::Words(out);
+        }
+        "pattern" => {
+            let tile = n.f("tile", 64.0);
+            let (pw, ph) = (n.w + tile, n.h + tile);
+            let mut p = pm(pw, ph);
+            let color = parse_color(n.s("color").unwrap_or("#ffffff"));
+            let mut paint = Paint::default(); paint.set_color(color); paint.anti_alias = true;
+            if n.s("kind") == Some("dots") {
+                let r = n.f("r", 3.0);
+                let mut y = 0.0;
+                while y < ph { let mut x = 0.0; while x < pw { if let Some(path) = ellipse_path(x + tile / 2.0 - r, y + tile / 2.0 - r, 2.0 * r, 2.0 * r) { p.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None); } x += tile; } y += tile; }
+            } else {
+                let lw = n.f("lw", 2.0);
+                let mut y = 0.0; while y < ph { p.fill_rect(Rect::from_xywh(0.0, y, pw, lw).unwrap(), &paint, Transform::identity(), None); y += tile; }
+                let mut x = 0.0; while x < pw { p.fill_rect(Rect::from_xywh(x, 0.0, lw, ph).unwrap(), &paint, Transform::identity(), None); x += tile; }
+            }
+            let mask = n.v("mask").and_then(|m| radial_mask(w, h, m));
+            extra = Extra::Pattern { pm: p, tile, mask };
+        }
+        "wedges" => { extra = Extra::Wedges { mask: n.v("mask").and_then(|m| radial_mask(w, h, m)) }; }
+        "counter" => {
+            let st = tstyle(n);
+            let dec = n.f("dec", 0.0) as usize;
+            let (dsep, gsep) = (n.s("dsep").unwrap_or(".").to_string(), n.s("gsep").unwrap_or("").to_string());
+            let mut cache = HashMap::new();
+            let frames = (dur * fps as f32).ceil() as u32 + 1;
+            for fr in 0..frames {
+                let pr = eval(&n.tw, fr as f32 / fps as f32);
+                let s = fmt_number(pr.val, dec, &dsep, &gsep);
+                cache.entry(s.clone()).or_insert_with(|| {
+                    // cifras tabulares: cada dígito ocupa el ancho del «0»
+                    let cell = f.advance('0', &st);
+                    let mut xs = vec![]; let mut cx = 0.0;
+                    for ch in s.chars() { let a = if ch.is_ascii_digit() { cell } else { f.advance(ch, &st) }; xs.push((ch, cx, a)); cx += a; }
+                    let pad = st.shadow.as_ref().map(|(dx, dy, b, _)| (b / 2.0 * 3.0 + dx.abs().max(dy.abs()) + 4.0).ceil()).unwrap_or(0.0);
+                    let mut out = pm(cx + 2.0 * pad, st.lh * st.fs + 2.0 * pad);
+                    for (ch, x, a) in xs {
+                        let (r, rx, ry) = f.render_run(&ch.to_string(), &st, &st.color);
+                        let ox = if ch.is_ascii_digit() { (a - f.text_w(&ch.to_string(), &st)) / 2.0 } else { 0.0 };
+                        out.draw_pixmap((pad + x + ox + rx).round() as i32, (pad + ry).round() as i32, r.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                    }
+                    Sprite { pm: out, ox: -pad, oy: -pad, sc: 1.0 }
+                });
+            }
+            // la caja se ajusta al valor final (centrado por el emisor mediante ha/x)
+            let last = fmt_number(eval(&n.tw, dur).val, dec, &dsep, &gsep);
+            let sp = cache.get(&last);
+            let (cw, ch) = sp.map(|s| (s.pm.width() as f32 + 2.0 * s.ox, s.pm.height() as f32 + 2.0 * s.oy)).unwrap_or((n.w, n.h));
+            bw = cw; bh = ch;
+            bx = match n.s("ha") { Some("center") => n.x - bw / 2.0, Some("right") => n.x - bw, _ => n.x };
+            by = match n.s("va") { Some("bottom") => n.y - bh, Some("middle") => n.y - bh / 2.0, _ => n.y };
+            extra = Extra::Counter(cache);
+        }
+        _ => {}
+    }
+    let kids = n.kids.iter().map(|k| prepare(k, f, fps, dur, w, h)).collect();
+    Prep { n: n.clone(), bx, by, bw, bh, sprite, extra, kids }
+}
+
+pub fn fmt_number(v: f32, dec: usize, dsep: &str, gsep: &str) -> String {
+    let s = format!("{:.*}", dec, v);
+    let (int, frac) = s.split_once('.').map(|(a, b)| (a.to_string(), Some(b.to_string()))).unwrap_or((s.clone(), None));
+    let mut grouped = String::new();
+    for (i, c) in int.chars().enumerate() { if i > 0 && (int.len() - i) % 3 == 0 && !gsep.is_empty() && int.len() > 4 { grouped.push_str(gsep); } grouped.push(c); }
+    match frac { Some(f) => format!("{grouped}{dsep}{f}"), None => grouped }
+}
+
+pub struct Ctx<'a> { pub w: u32, pub h: u32, pub _p: std::marker::PhantomData<&'a ()> }
+
+fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>) {
+    if alpha <= 0.002 { return; }
+    let t = tf.pre_translate(x + sp.ox, y + sp.oy).pre_scale(1.0 / sp.sc, 1.0 / sp.sc);
+    let q = if t.is_translate() && sp.sc == 1.0 { FilterQuality::Nearest } else { FilterQuality::Bilinear };
+    cv.draw_pixmap(0, 0, sp.pm.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), quality: q, ..Default::default() }, t, mask);
+}
+
+pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Option<&Mask>, t: f32, w: u32, h: u32) {
+    let n = &p.n;
+    if let Some([a, b]) = n.vis { if t < a || t > b { return; } }
+    let pr = eval(&n.tw, t);
+    let op = n.f("op", 1.0) * pr.op;
+    let a = alpha * op;
+    if a <= 0.002 { return; }
+    let (ox, oy) = (p.bx + p.bw * n.ox.unwrap_or(0.5), p.by + p.bh * n.oy.unwrap_or(0.5));
+    let tf = parent.pre_translate(pr.x + pr.xp * p.bw / 100.0, pr.y + pr.yp * p.bh / 100.0).pre_translate(ox, oy).pre_rotate(pr.rot).pre_scale(pr.sx, pr.sy).pre_translate(-ox, -oy);
+    let layer = n.b("layer") && a < 0.999;
+    // recorte propio (overflow hidden / clipPath): se aplica a los hijos y al propio contenido
+    let mut own_mask: Option<Mask> = None;
+    let want_clip = n.b("clip") || pr.clip_r > 0.01;
+    if want_clip {
+        let r = n.f("rad", 0.0).max(n.f("radp", 0.0) / 100.0 * p.bw.min(p.bh));
+        let cw = p.bw * (1.0 - pr.clip_r / 100.0);
+        if let Some(path) = rrect_path(p.bx, p.by, cw.max(0.1), p.bh, if n.b("clip") { r } else { 0.0 }) {
+            let mut m = match mask { Some(m) => m.clone(), None => { let mut m = Mask::new(w, h).unwrap(); m.fill_path(&PathBuilder::from_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap()), FillRule::Winding, false, Transform::identity()); m } };
+            m.intersect_path(&path, FillRule::Winding, true, tf);
+            own_mask = Some(m);
+        }
+    }
+    let eff_mask: Option<&Mask> = own_mask.as_ref().or(mask);
+    // los hijos usan coordenadas relativas a la esquina superior izquierda del padre (como en CSS)
+    let ktf = tf.pre_translate(p.bx, p.by);
+    let mut tmp: Option<Pixmap> = if layer { Some(Pixmap::new(w, h).unwrap()) } else { None };
+    match tmp.as_mut() {
+        Some(l) => {
+            draw_self(p, l, tf, 1.0, None, &pr, t, w, h);
+            for k in &p.kids { draw(k, l, ktf, 1.0, eff_mask, t, w, h); }
+        }
+        None => {
+            draw_self(p, cv, tf, a, mask, &pr, t, w, h);
+            for k in &p.kids { draw(k, cv, ktf, a, eff_mask, t, w, h); }
+        }
+    }
+    if let Some(l) = tmp { cv.draw_pixmap(0, 0, l.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask); }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mask>, pr: &Props, t: f32, w: u32, h: u32) {
+    let n = &p.n;
+    match &p.extra {
+        Extra::Words(ws) => {
+            for wd in ws {
+                let (s, e) = (wd.s, wd.e.max(wd.s + 0.08));
+                let (white_a, acc_a) = if t < s { (0.72, 0.0) } else if t < s + 0.07 { let k = (t - s) / 0.07; (0.72 + 0.28 * k, k) } else if t < e { (1.0, 1.0) } else if t < e + 0.2 { (1.0, 1.0 - (t - e) / 0.2) } else { (1.0, 0.0) };
+                draw_sprite(cv, &wd.white, tf, p.bx + wd.x, p.by + wd.y, a * white_a, mask);
+                if acc_a > 0.0 { draw_sprite(cv, &wd.acc, tf, p.bx + wd.x, p.by + wd.y, a * acc_a, mask); }
+            }
+            return;
+        }
+        Extra::Counter(map) => {
+            let dec = n.f("dec", 0.0) as usize;
+            let s = fmt_number(pr.val, dec, n.s("dsep").unwrap_or("."), n.s("gsep").unwrap_or(""));
+            if let Some(sp) = map.get(&s) { draw_sprite(cv, sp, tf, p.bx, p.by, a, mask); }
+            return;
+        }
+        Extra::Pattern { pm, tile, mask: pmask } => {
+            let (sx, sy) = (pr.scx.rem_euclid(*tile), pr.scy.rem_euclid(*tile));
+            let mut layer = Pixmap::new(w, h).unwrap();
+            let tt = tf.pre_translate(p.bx - sx, p.by - sy);
+            layer.draw_pixmap(0, 0, pm.as_ref(), &PixmapPaint::default(), tt, None);
+            if let Some(m) = pmask { layer.apply_mask(m); }
+            cv.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
+            return;
+        }
+        Extra::Wedges { mask: wmask } => {
+            let color = parse_color(n.s("color").unwrap_or("#ffffff"));
+            let (from, on, period, r) = (n.f("from", 0.0), n.f("on", 7.0), n.f("period", 22.0), n.f("r", 2000.0));
+            let (cx, cy) = (p.bx + p.bw / 2.0, p.by + p.bh / 2.0);
+            let mut layer = Pixmap::new(w, h).unwrap();
+            let mut paint = Paint::default(); paint.set_color(color); paint.anti_alias = true;
+            let k = (360.0 / period).round() as i32;
+            for i in 0..k {
+                let a0 = (from + i as f32 * period - 90.0).to_radians();
+                let steps = 3;
+                let mut pb = PathBuilder::new();
+                pb.move_to(cx, cy);
+                for s in 0..=steps { let a1 = a0 + (on.to_radians()) * s as f32 / steps as f32; pb.line_to(cx + r * a1.cos(), cy + r * a1.sin()); }
+                pb.close();
+                if let Some(path) = pb.finish() { layer.fill_path(&path, &paint, FillRule::Winding, tf, None); }
+            }
+            if let Some(m) = wmask { layer.apply_mask(m); }
+            cv.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
+            return;
+        }
+        Extra::None => {}
+    }
+    if let Some(sp) = &p.sprite {
+        // `wp`: anchura animada (barras de progreso): se escala el sprite desde el borde izquierdo
+        let tf2 = if (pr.wp - 100.0).abs() > 0.01 { tf.pre_translate(p.bx, 0.0).pre_scale((pr.wp / 100.0).max(0.0001), 1.0).pre_translate(-p.bx, 0.0) } else { tf };
+        draw_sprite(cv, sp, tf2, p.bx, p.by, a, mask);
+    }
+}
