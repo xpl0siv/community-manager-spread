@@ -79,13 +79,14 @@ export const GUIDES: Record<string, Guide> = {
     steps: [
       { text: "Regístrate como desarrollador y crea una app.", link: { label: "TikTok for Developers", url: "https://developers.tiktok.com/apps/" } },
       { text: "Añade los productos «Login Kit» y «Content Posting API» y activa «Direct Post»." },
-      { text: "Registra la URL de redirección que se muestra más abajo (si TikTok exige https o un dominio, esta conexión local no funcionará: ver avisos)." },
+      { text: "TikTok Web exige una redirección https (comprobado: rechaza http://127.0.0.1). Solución: publica la página docs/oauth.html del proyecto en GitHub Pages, verifica su prefijo URL en TikTok (App details → URL properties), pon su dirección en OAUTH_RELAY_URL (docker.env o .env), reinicia y registra esa misma dirección como Redirect URI (pestaña Web). La página solo reenvía el navegador a tu 127.0.0.1." },
+      { text: "Si tu app usa la pestaña «Desktop» y TikTok acepta ahí http://127.0.0.1 (no comprobado), no hace falta el relé: registra la URL que se muestra más abajo." },
       { text: "Copia la Client key y el Client secret y pégalos aquí abajo; pulsa «Conectar» y acepta." },
       { text: "Para publicar en abierto tu app debe pasar la auditoría de TikTok: solicítala cuando hayas probado en privado." }
     ],
     warnings: [{ level: "warn", text: "Sin auditoría, todo el contenido queda en modo privado (verificado en la documentación). No tiene sentido empezar por esta red." }],
-    verified: ["El permiso video.publish debe estar aprobado para tu app", "El contenido de clientes sin auditar queda restringido a modo privado"],
-    unverified: ["Si TikTok acepta http://127.0.0.1 (o exige https y dominio)", "Los parámetros exactos del intercambio de tokens", "Duración y renovación de los tokens"]
+    verified: ["TikTok Web rechaza redirecciones que no sean https válidas (probado en la consola, 4-dic-2026)", "El permiso video.publish debe estar aprobado para tu app", "El contenido de clientes sin auditar queda restringido a modo privado"],
+    unverified: ["Si la pestaña Desktop de TikTok acepta http://127.0.0.1", "Los parámetros exactos del intercambio de tokens", "Duración y renovación de los tokens"]
   },
   telegram: {
     id: "telegram", name: "Telegram", minutes: 3, summary: "Publica en un canal o grupo. No usa OAuth: es un bot que tú creas en 1 minuto.",

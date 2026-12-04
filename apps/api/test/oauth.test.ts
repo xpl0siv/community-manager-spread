@@ -197,6 +197,21 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     expect((await app.inject({ url: `/oauth/callback/linkedin?code=good&state=${s}` })).statusCode).toBe(400);
   });
 
+  it("con relé https (TikTok Web): la redirección es la página https y la state lleva red y puerto; el flujo termina igual", async () => {
+    const relay = "https://xpl0siv.github.io/community-manager-spread/oauth.html";
+    const app3 = buildServer(loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: "x", REDIS_URL: "y", DATA_ROOT: "/tmp/cms-oauth", CREDENTIALS_ENCRYPTION_KEY: encKey, OAUTH_RELAY_URL: relay }), pool);
+    try {
+      expect((await app3.inject({ method: "PUT", url: "/v1/admin/oauth/apps/tiktok", headers: h, payload: { clientId: "tt-client-key", clientSecret: "tt-secret-1" } })).statusCode).toBe(200);
+      const prov = (await app3.inject({ url: "/v1/admin/oauth/providers", headers: h })).json().providers;
+      expect(prov.find((p: { id: string }) => p.id === "tiktok").redirectUri).toBe(relay);
+      expect(prov.find((p: { id: string }) => p.id === "youtube").redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback\/youtube$/); // solo TikTok usa el relé
+      const s = (await app3.inject({ method: "POST", url: "/v1/admin/oauth/start", headers: h, payload: { platform: "tiktok" } })).json();
+      expect(s.state).toMatch(/^tiktok~\d+~[\w-]{43}$/); expect(new URL(s.url).searchParams.get("redirect_uri")).toBe(relay);
+      expect((await app3.inject({ url: `/oauth/callback/tiktok?code=good-code&state=${encodeURIComponent(s.state)}` })).statusCode).toBe(200);
+      expect((await app3.inject({ url: `/v1/admin/oauth/status/${encodeURIComponent(s.state)}`, headers: h })).json().status).toBe("done");
+    } finally { await app3.close(); }
+  });
+
   it("sin CREDENTIALS_ENCRYPTION_KEY no se guarda nada y se explica cómo arreglarlo", async () => {
     const app2 = buildServer(loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: "x", REDIS_URL: "y", DATA_ROOT: "/tmp/cms-oauth" }), pool);
     try {

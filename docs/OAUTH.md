@@ -35,3 +35,14 @@ Un botón «Conectar con X» en `/admin → Cuentas`: se abre la pantalla de per
 ## Siguiente paso propuesto
 
 Construir un marco OAuth genérico (PKCE, `state`, callback, almacenamiento cifrado, renovación) y empezar **solo con YouTube**, probado con un servidor OAuth simulado (sin tus claves no se puede probar de verdad). Después LinkedIn y Meta; X cuando se confirme el plan de la API. **Pendiente de tu decisión.**
+
+
+## TikTok: redirección https mediante la página «relé»
+
+La consola de TikTok (pestaña Web) rechaza `http://127.0.0.1` y exige una URL https (probado: «Enter a valid URL beginning with https://»). Solución sin servidor propio:
+
+1. Activa GitHub Pages sobre `docs/` y verifica el prefijo URL en TikTok (archivo `docs/tiktok….txt`).
+2. Pon en `OAUTH_RELAY_URL` la dirección de `docs/oauth.html` (p. ej. `https://xpl0siv.github.io/community-manager-spread/oauth.html`) y reinicia. Solo se aplica a las redes de `OAUTH_RELAY_PLATFORMS` (por defecto `tiktok`).
+3. Registra esa misma dirección como Redirect URI de TikTok (pestaña Web).
+
+La página solo reenvía el navegador a `http://127.0.0.1:<puerto>/oauth/callback/tiktok` con el mismo `code` y `state` (el `state` lleva `red~puerto~aleatorio`). Va siempre a 127.0.0.1, nunca a otra dirección. El código de autorización llega a GitHub Pages como parte de la URL (puede quedar en sus registros), pero no sirve sin el secreto de la app, que solo está en tu equipo. Probado solo con red simulada.
