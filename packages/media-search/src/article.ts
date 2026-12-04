@@ -1,0 +1,97 @@
+import { assertPublicUrl, USER_AGENT, type FetchDeps } from "./index.js";
+
+/**
+ * Obtener una noticia real a partir de una URL (o buscar noticias sobre un tema). El texto descargado es DATO no confiable:
+ * el pipeline lo trata como tal (nunca como instrucciones) y todo lo que se muestre en el vídeo debe figurar literalmente en él.
+ */
+export interface FetchedArticle { url: string; title: string; content: string; language?: string; siteName?: string }
+export interface NewsHit { title: string; url: string; source?: string; published?: string }
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", iexcl: "¡", iquest: "¿", ntilde: "ñ", Ntilde: "Ñ", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", uuml: "ü", agrave: "à", egrave: "è", ograve: "ò", ccedil: "ç", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") { const n = e[1]!.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
+    return ENTITIES[e] ?? m;
+  });
+}
+const text = (html: string) => decodeEntities(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+
+async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
+  const f = o.fetch ?? fetch; const max = o.maxBytes ?? 2 * 1024 * 1024;
+  let current = url;
+  for (let hop = 0; hop <= 4; hop++) {
+    const u = await assertPublicUrl(current, o.lookup);
+    const res = await f(u, { redirect: "manual", headers: { "user-agent": USER_AGENT, accept: o.accept, "accept-language": "es,en;q=0.8" }, signal: AbortSignal.timeout(o.timeoutMs ?? 20_000) });
+    if (res.status >= 300 && res.status < 400) { const loc = res.headers.get("location"); if (!loc) throw new Error("Redirección sin destino"); current = new URL(loc, u).href; continue; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (Number(res.headers.get("content-length") ?? 0) > max) throw new Error("Página demasiado grande");
+    const body = new Uint8Array(await res.arrayBuffer());
+    if (body.length > max) throw new Error("Página demasiado grande");
+    return { body, type: (res.headers.get("content-type") ?? "").toLowerCase(), finalUrl: u.href };
+  }
+  throw new Error("Demasiadas redirecciones");
+}
+
+function decode(body: Uint8Array, type: string): string {
+  const head = new TextDecoder("latin1").decode(body.subarray(0, 4096));
+  const cs = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? "utf-8";
+  try { return new TextDecoder(cs).decode(body); } catch { return new TextDecoder("utf-8").decode(body); }
+}
+
+const meta = (html: string, prop: string) => {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, "i");
+  const tag = re.exec(html)?.[0]; return tag ? decodeEntities(/content=["']([^"']*)["']/i.exec(tag)?.[1] ?? "").trim() : undefined;
+};
+
+/** Extrae título y texto de un HTML de noticia: JSON-LD `articleBody` si existe; si no, los párrafos de <article>/<main>/<body>. */
+export function extractArticle(html: string, url: string): FetchedArticle {
+  const title = decodeEntities(meta(html, "og:title") ?? text(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "") ?? "").trim() || text(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? "");
+  const language = /<html[^>]+lang=["']?([a-zA-Z-]+)/i.exec(html)?.[1]?.slice(0, 2).toLowerCase();
+  const siteName = meta(html, "og:site_name");
+  let content = "";
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = (v: unknown): string | undefined => {
+        if (Array.isArray(v)) return v.map(walk).find(Boolean);
+        if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.articleBody === "string" && o.articleBody.length > 300) return o.articleBody; return Object.values(o).map(walk).find(Boolean); }
+        return undefined;
+      };
+      const b = walk(JSON.parse(m[1]!)); if (b) { content = text(b); break; }
+    } catch { /* JSON-LD inválido: se ignora */ }
+  }
+  if (!content) {
+    const clean = html.replace(/<(script|style|noscript|nav|header|footer|aside|form|iframe|svg|figure)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+    const scope = /<article[^>]*>([\s\S]*?)<\/article>/i.exec(clean)?.[1] ?? /<main[^>]*>([\s\S]*?)<\/main>/i.exec(clean)?.[1] ?? /<body[^>]*>([\s\S]*)<\/body>/i.exec(clean)?.[1] ?? clean;
+    const paras = [...scope.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => text(m[1]!)).filter((p) => p.length >= 40 && !/^(cookies?|suscr[íi]b|©|copyright)/i.test(p));
+    content = paras.join("\n\n");
+  }
+  content = content.slice(0, 14_000);
+  if (content.length < 200) throw new Error("No se pudo extraer el texto de la noticia (¿muro de pago, página dinámica o no es una noticia?). Pega el texto con --text o --file.");
+  return { url, title: title.slice(0, 300) || url, content, language, siteName };
+}
+
+export async function fetchArticle(url: string, o: FetchDeps = {}): Promise<FetchedArticle> {
+  const r = await get(url, { ...o, accept: "text/html,application/xhtml+xml" });
+  if (!/html|xml/.test(r.type)) throw new Error(`Tipo no permitido: ${r.type || "desconocido"}`);
+  return extractArticle(decode(r.body, r.type), r.finalUrl);
+}
+
+/** Noticias recientes sobre un tema (RSS de Bing Noticias; el enlace real va en el parámetro `url` del redireccionamiento). */
+export async function searchNews(topic: string, o: FetchDeps & { lang?: string; limit?: number } = {}): Promise<NewsHit[]> {
+  const q = topic.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!q) throw new Error("Tema vacío");
+  const url = `https://www.bing.com/news/search?${new URLSearchParams({ q, format: "rss", setlang: o.lang ?? "es" }).toString()}`;
+  const r = await get(url, { ...o, accept: "application/rss+xml,application/xml,text/xml", maxBytes: 1024 * 1024 });
+  const xml = decode(r.body, r.type);
+  const hits: NewsHit[] = [];
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
+    const tag = (n: string) => { const x = new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i").exec(m[1]!)?.[1]; return x ? decodeEntities(x.replace(/<!\[CDATA\[|\]\]>/g, "")).trim() : undefined; };
+    const link = tag("link"); const title = tag("title"); if (!link || !title) continue;
+    let real = link;
+    try { const u = new URL(link); real = u.searchParams.get("url") ?? link; } catch { continue; }
+    if (!/^https:\/\//i.test(real)) continue;
+    hits.push({ title, url: real, source: tag("News:Source"), published: tag("pubDate") });
+    if (hits.length >= (o.limit ?? 8)) break;
+  }
+  return hits;
+}

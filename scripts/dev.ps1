@@ -4,15 +4,15 @@
 .DESCRIPTION
   1) Comprueba .env y aplica migraciones (necesita PostgreSQL: docker compose up -d).
   2) Lanza `npm run cms -- dev`: API y workers como procesos hijos, sus logs formateados en esta misma ventana y
-     el asistente (noticia de ejemplo → guion → aprobar → vídeo → abrir). Teclas: d demo, a panel, l pendientes, q salir.
+     un asistente (noticia real o demo → guion → aprobar → vídeo → abrir). Letras: n noticia real, d demo, a panel, l pendientes, q salir.
   Ctrl+C o `q` paran todo.
-.PARAMETER NoDemo   No ejecuta la demo al arrancar (solo API y workers).
+.PARAMETER Demo     Ejecuta la demo (noticia de ejemplo) nada más arrancar. Sin él, un menú te deja elegir: n = noticia real (URL o tema), d = demo.
 .PARAMETER Verbose  Muestra también cada petición HTTP.
 .EXAMPLE
   .\scripts\dev.ps1
 #>
 [CmdletBinding()]
-param([switch]$NoDemo, [switch]$VerboseLogs)
+param([switch]$Demo, [switch]$VerboseLogs)
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding } catch { }
@@ -35,7 +35,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $flags = @('dev')
-if ($NoDemo) { $flags += '--no-demo' }
+if ($Demo) { $flags += '--demo' }
 if ($VerboseLogs) { $flags += '--verbose' }
 & node $tsxCli $main @flags
 exit $LASTEXITCODE

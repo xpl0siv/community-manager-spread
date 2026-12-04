@@ -67,6 +67,19 @@ npm run start:api        # http://127.0.0.1:3100
 npm run start:workers    # editorial + render + publicación
 ```
 
+**Con una noticia real (sin el ejemplo):**
+
+```powershell
+.\scripts\dev.ps1                 # abre el menú; escribe  n  y pulsa Enter
+#   · pega la URL de una noticia  →  descarga el texto, lo lee y sigue el flujo guiado
+#   · o escribe un tema (p. ej. «carril bici Valencia») → lista las noticias recientes y eliges una
+npm run cms -- news:search "carril bici Valencia"          # solo buscar: muestra titulares con su URL
+npm run cms -- article:add https://diario.example/noticia  # añadir desde una URL
+npm run cms -- article:add --title "Mi titular" --file noticia.txt   # o con tu propio texto
+```
+
+La noticia es siempre la **fuente**: el guion y lo que sale en pantalla solo pueden contener lo que dice el texto (nada se inventa). Usa fuentes cuyo contenido puedas reutilizar; el vídeo cita la fuente en el pie. Para automatizarlo con RSS, n8n envía las noticias a `POST /v1/articles` ([docs/n8n.md](docs/n8n.md)).
+
 Prueba sin n8n:
 
 ```powershell

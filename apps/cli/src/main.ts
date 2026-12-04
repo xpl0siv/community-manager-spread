@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, fetchArticle, fetchIllustrations, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -54,7 +54,10 @@ const HELP = `cms <comando>
   video:list                         Vídeos generados pendientes de aprobación (antes de publicar)
   video:approve <id> | video:reject <id>   Aprobar el VÍDEO (encola la publicación) o rechazarlo
   render:bench                       Prueba varias configuraciones de render en este equipo y recomienda la más rápida
-  dev [--no-demo] [--verbose]        Todo en UNA terminal: API + workers con logs legibles y asistente de demo (guion → vídeo → aprobar)
+  dev [--demo] [--verbose]           Todo en UNA terminal: API + workers con logs legibles y asistente (n = noticia real, d = demo)
+  article:add <url> | --title T --text "..." [--url U] | --file ruta.txt [--title T]
+                                     Añade una noticia real (descarga y lee la URL, o usa tu texto)
+  news:search "tema"                  Lista noticias recientes sobre un tema (con su URL) para elegir una
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
@@ -214,7 +217,7 @@ async function main() {
   if (cmd === "setup:tts") return setupTts(flags);
   if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
-  if (cmd === "dev") return devSession(config, { root: ROOT, noDemo: "no-demo" in flags, verbose: "verbose" in flags });
+  if (cmd === "dev") return devSession(config, { root: ROOT, demo: "demo" in flags, verbose: "verbose" in flags });
   if (cmd === "ai:test" || cmd === "tts:test" || cmd === "render:test" || cmd === "render:bench") return selfTest(cmd, config, flags);
   const pool = createPool(config.DATABASE_URL);
   try {
@@ -276,6 +279,26 @@ async function main() {
         break;
       }
       case "accounts:list": console.table(await listAccounts(pool)); break;
+      case "article:add": {
+        let art: { url: string; title: string; content: string; language?: string };
+        if (pos[0] && /^https?:\/\//i.test(pos[0])) { art = await fetchArticle(pos[0]); console.log(`Leída «${art.title}» (${art.content.length} caracteres)`); }
+        else {
+          const body = flags.file ? await readFile(flags.file, "utf8") : flags.text;
+          if (!body || !flags.title) throw new Error("Uso: article:add <url>  |  article:add --title T --text \"...\" [--url U]  |  article:add --file ruta.txt --title T");
+          art = { url: flags.url ?? "https://manual.local/noticia", title: flags.title, content: body, language: flags.lang ?? "es" };
+        }
+        const r = await receiveArticle(pool, { sourceId: "manual", externalId: art.url.slice(0, 500) + (flags.url || /^https?:/i.test(pos[0] ?? "") ? "" : `#${Date.now()}`), url: art.url, language: art.language ?? "es", title: art.title.slice(0, 500), content: art.content });
+        console.log(`Artículo ${r.created ? "creado" : "duplicado"}: ${r.id}\nSigue el flujo con review:list / review:approve ${r.id}, o usa 'npm run cms -- dev' para hacerlo todo guiado.`);
+        break;
+      }
+      case "news:search": {
+        const q = pos.join(" ").trim(); if (!q) throw new Error('Uso: news:search "tema"');
+        const hits = await searchNews(q, { lang: flags.lang ?? "es", limit: 10 });
+        if (!hits.length) { console.log("Sin resultados."); process.exitCode = 1; break; }
+        hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.source ? ` — ${h.source}` : ""}\n   ${h.url}`));
+        console.log("\nElige una y ejecuta: npm run cms -- article:add <url>");
+        break;
+      }
       case "demo:article": {
         const r = await receiveArticle(pool, { sourceId: "demo", externalId: `demo-${Date.now()}`, url: DEMO_ARTICLE.url, language: DEMO_ARTICLE.language, title: DEMO_ARTICLE.title, content: DEMO_ARTICLE.content });
         console.log(`Artículo ${r.created ? "creado" : "duplicado"}: ${r.id}`);

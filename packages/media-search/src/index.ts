@@ -144,3 +144,4 @@ export function creditLine(c: ImageCandidate): string {
   return [c.creator, lic].filter(Boolean).join(" · ");
 }
 export * from "./giphy.js";
+export * from "./article.js";
