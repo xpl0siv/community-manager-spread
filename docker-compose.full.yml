@@ -1,7 +1,7 @@
 # TODO EN 1: PostgreSQL + Redis + API + workers (cms-render, FFmpeg, Edge TTS) + n8n con el workflow de feeds ya importado.
 # Ollama corre en tu equipo (recomendado: usa tu GPU y los modelos que ya tienes); con `--profile ollama` se levanta uno en Docker.
 #
-#   cp docker.env.example docker.env      # rellena las claves (ver comentarios)
+#   Crea docker.env con las claves generadas: ver el comando de PowerShell en docs/n8n.md («Todo en 1»)
 #   docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
 #   docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
 #
