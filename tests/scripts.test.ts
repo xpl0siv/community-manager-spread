@@ -30,4 +30,7 @@ describe("scripts .ps1 (Windows PowerShell 5.1)", () => {
     expect(t).toMatch(/if \(\$InstallMissing/);
     expect(t).toMatch(/Read-Host "  ¿Instalar/);
   });
+  it("la comprobación SHA-256 del motor nativo decodifica el .sha256 aunque llegue como bytes", () => {
+    for (const f of ["install.ps1", "update.ps1"]) expect(readFileSync(path.join(dir, f), "utf8")).toMatch(/-is \[byte\[\]\]/);
+  });
 });

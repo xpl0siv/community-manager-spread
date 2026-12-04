@@ -48,6 +48,8 @@ function Install-NativeRenderer {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) $name
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $tmp
     $shaLine = (Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256").Content
+    # GitHub lo sirve como application/octet-stream: PowerShell devuelve bytes, no texto
+    if ($shaLine -is [byte[]]) { $shaLine = [Text.Encoding]::UTF8.GetString($shaLine) }
     $want = ($shaLine -split '\s+')[0].Trim().ToLower()
     $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLower()
     if ($want -ne $got) { Remove-Item -LiteralPath $tmp -Force; throw "SHA-256 no coincide (esperado $want, obtenido $got)" }
