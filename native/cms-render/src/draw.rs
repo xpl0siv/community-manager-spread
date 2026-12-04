@@ -16,6 +16,7 @@ pub enum Extra {
     Pattern { pm: Pixmap, tile: f32, mask: Option<Mask> },
     Wedges { mask: Option<Mask> },
     Darken(Vec<f32>),
+    Gif { frames: Vec<(Pixmap, f32)>, total: f32 },
 }
 
 pub struct Prep { pub n: Node, pub bx: f32, pub by: f32, pub bw: f32, pub bh: f32, pub base: f32, pub sprite: Option<Sprite>, pub extra: Extra, pub kids: Vec<Prep> }
@@ -316,6 +317,27 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             } else { mask = n.v("mask").and_then(|m| radial_mask(w, h, m)); }
             extra = Extra::Pattern { pm: p, tile, mask };
         }
+        "gif" => {
+            // GIF animado: se decodifican todos los fotogramas (con sus retardos) y se reproducen en bucle desde el inicio de la ventana de visibilidad
+            use image::AnimationDecoder;
+            let mut frames = vec![]; let mut total = 0.0f32;
+            if let Some(path) = n.s("path") {
+                if let Ok(file) = std::fs::File::open(path) {
+                    if let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)) {
+                        for fr in dec.into_frames().flatten().take(200) {
+                            let (num, den) = fr.delay().numer_denom_ms();
+                            let delay = ((num as f32 / den.max(1) as f32) / 1000.0).max(0.02);
+                            let im = fr.into_buffer();
+                            if let Some(mut pmx) = Pixmap::new(im.width(), im.height()) {
+                                for (s, d) in im.pixels().zip(pmx.data_mut().chunks_exact_mut(4)) { let a = s.0[3] as u32; d[0] = (s.0[0] as u32 * a / 255) as u8; d[1] = (s.0[1] as u32 * a / 255) as u8; d[2] = (s.0[2] as u32 * a / 255) as u8; d[3] = s.0[3]; }
+                                total += delay; frames.push((pmx, delay));
+                            }
+                        }
+                    }
+                }
+            }
+            extra = Extra::Gif { frames, total };
+        }
         "darken" => {
             // alfa por fila a partir de paradas [[pos, alfa]] (negro); h = alto del lienzo
             let stops: Vec<(f32, f32)> = n.v("stops").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|e| Some((e.get(0)?.as_f64()? as f32, e.get(1)?.as_f64()? as f32))).collect()).unwrap_or_default();
@@ -520,6 +542,18 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
                 pb.close();
             }
             if let Some(path) = pb.finish() { cv.fill_path(&path, &paint, FillRule::Winding, tf, mask); }
+            return;
+        }
+        Extra::Gif { frames, total } => {
+            if frames.is_empty() || *total <= 0.0 { return; }
+            let start = n.vis.map(|v| v[0]).unwrap_or(0.0);
+            let mut local = (t - start).max(0.0) % *total;
+            let mut idx = frames.len() - 1;
+            for (i, (_, d)) in frames.iter().enumerate() { if local < *d { idx = i; break; } local -= d; }
+            let (pmx, _) = &frames[idx];
+            let (sx, sy) = (p.bw / pmx.width() as f32, p.bh / pmx.height() as f32);
+            let tt = tf.pre_translate(p.bx, p.by).pre_scale(sx, sy);
+            cv.draw_pixmap(0, 0, pmx.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tt, mask);
             return;
         }
         Extra::Darken(rows) => {

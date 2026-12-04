@@ -24,3 +24,7 @@ guion + escenas ─▶ buildNativePlan (TypeScript: diseño, tiempos, animacione
 ## Cómo comprobar la paridad
 
 `par.mts`-style: se construye el mismo `BuildProjectInput`, se hacen instantáneas de HyperFrames (`hyperframes snapshot --at`) y del nativo (`cms-render plan.json --snap 1.5,3 --snap-dir dir`) y se compara con SSIM. Resultado en V-070.
+
+## GIPHY (opcional)
+
+`GIPHY_ENABLED=true` + `GIPHY_API_KEY` en el `.env` añaden un sticker animado por vídeo (solo con el motor nativo). Por defecto: stickers, clasificación `g`, búsqueda con palabras genéricas según la categoría (nunca texto de la noticia), atribución «GIF vía GIPHY» en el pie, ficha de licencia en `article_visuals` y aprobación humana del vídeo. Presupuesto en memoria de 90 llamadas/hora. Comprobar la clave: `npm run cms -- giphy:test`.

@@ -1,7 +1,9 @@
 import { Worker, type Job } from "bullmq";
 import pino from "pino";
 import { analyzeArticle } from "@cms/ai";
-import { fetchIllustrations } from "@cms/media-search";
+import { downloadGif, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
+import { writeFile, mkdir } from "node:fs/promises";
+import path from "node:path";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
@@ -28,6 +30,18 @@ const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, lint: lintProject,
   renderNative, nativeAvailable: () => !!nativeBinary(),
+  fetchGif: config.GIPHY_ENABLED && config.GIPHY_API_KEY ? async ({ category, urgency, seed, dir }) => {
+    const pick = [...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const query = reactionQuery(category, urgency, pick);
+    const found = await searchGiphy(query, { apiKey: config.GIPHY_API_KEY, kind: config.GIPHY_KIND, rating: config.GIPHY_RATING });
+    const g = found[pick % Math.max(1, found.length)];
+    if (!g) return undefined;
+    const data = await downloadGif(g);
+    await mkdir(dir, { recursive: true });
+    const file = path.join(dir, "giphy.gif");
+    await writeFile(file, data);
+    return { path: file, width: g.width, height: g.height, record: { query, provider: "giphy", sourceUrl: g.gifUrl, landingUrl: g.pageUrl, license: "giphy", creator: g.username } };
+  } : undefined,
   publisherFor: (platform, cfg, creds, onRotate) => createPublisher(platform, cfg, creds, onRotate),
   uploadPublic: config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
     ? (file, key) => uploadForPublicUrl({ endpoint: config.S3_ENDPOINT, region: config.S3_REGION, bucket: config.S3_BUCKET, accessKeyId: config.S3_ACCESS_KEY_ID,

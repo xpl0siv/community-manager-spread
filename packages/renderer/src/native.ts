@@ -541,6 +541,16 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   anim(title, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
   K.push(title);
   if (chartN) K.push(chartN);
+  if (i.sticker) {
+    // sticker animado: entra con rebote, se mece y sale; ventana de ~3,4 s hacia la mitad del vídeo
+    const sh = 280, sw = Math.round((i.sticker.width / Math.max(1, i.sticker.height)) * sh);
+    const tA = r3(Math.max(2.5, Math.min(duration - 4, duration * 0.45)));
+    const st: N = { k: "gif", x: width - P.pad - sw, y: 440, w: sw, h: sh, vis: [tA, r3(tA + 3.4)], st: { path: i.sticker.path } };
+    anim(st, { scale: 0.2, rotation: -14, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.45, ease: "back.out(2.2)" }, tA);
+    anim(st, undefined, { rotation: 4, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 4 }, r3(tA + 0.5));
+    anim(st, undefined, { scale: 0.8, opacity: 0, duration: 0.3, ease: "power2.in" }, r3(tA + 3.1));
+    K.push(st);
+  }
 
   // subtítulos por trozos
   chunks.forEach((ch) => {
@@ -551,7 +561,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
 
   // pie
   const credits = [...new Set(imgs.map((x) => x.credit).filter(Boolean))].slice(0, 3).join(" / ");
-  const footer = [i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "", imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : ""].filter(Boolean).join("      ");
+  const footer = [i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "", imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : "", i.sticker?.credit ?? ""].filter(Boolean).join("      ");
   if (footer) K.push({ k: "text", x: P.pad, y: height - P.footerBottom, w: width - 2 * P.pad, st: { text: footer, fs: P.footer, fw: 400, lh: 1.21, color: pal.ink, va: "bottom", op: 0.8, tw: width - 2 * P.pad, tsh: { dx: 0, dy: 2, b: 8, c: "rgba(0,0,0,.8)" } } });
 
   const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, root };

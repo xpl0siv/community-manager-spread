@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, fetchIllustrations } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { selfTest } from "./selftest.js";
@@ -53,6 +53,7 @@ const HELP = `cms <comando>
   video:approve <id> | video:reject <id>   Aprobar el VÍDEO (encola la publicación) o rechazarlo
   render:bench                       Prueba varias configuraciones de render en este equipo y recomienda la más rápida
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
+  giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
 
 export async function init(flags: Record<string, string>) {
@@ -292,6 +293,17 @@ async function main() {
         if (!pos[0]) throw new Error("Falta el id");
         const ok = await decideVideo(pool, pos[0], cmd === "video:approve" ? "approve" : "reject", "cli");
         console.log(ok ? (cmd === "video:approve" ? "Vídeo aprobado: publicación encolada." : "Vídeo rechazado: publicaciones canceladas.") : "El artículo no está pendiente de aprobación de vídeo.");
+        break;
+      }
+      case "giphy:test": {
+        if (!config.GIPHY_API_KEY) throw new Error("GIPHY_API_KEY está vacía en .env");
+        const q = pos.join(" ").trim() || reactionQuery("local", 0.1, 0);
+        console.log(`GIPHY_ENABLED=${config.GIPHY_ENABLED} · tipo ${config.GIPHY_KIND} · clasificación ${config.GIPHY_RATING} · búsqueda «${q}»`);
+        const found = await searchGiphy(q, { apiKey: config.GIPHY_API_KEY, kind: config.GIPHY_KIND, rating: config.GIPHY_RATING });
+        if (!found.length) { console.log("Sin resultados."); process.exitCode = 1; break; }
+        const g = found[0]!;
+        const data = await downloadGif(g);
+        console.log(`OK  ${found.length} resultados. Primero: ${g.width}x${g.height}, ${(data.length / 1024).toFixed(0)} KB${g.username ? `, autor ${g.username}` : ""}\n    página: ${g.pageUrl}\n    llamadas restantes esta hora (este proceso): ${defaultBudget.left}\n    Recuerda: atribución «GIF vía GIPHY» y revisa sus condiciones de uso antes de publicar.`);
         break;
       }
       case "images:test": {

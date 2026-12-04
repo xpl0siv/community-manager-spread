@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -290,6 +290,30 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await drain("editorial", (_d, p) => editorialHandler(only, p)); await decideReview(pool, c, "approve", "t");
     await drain("render", (_d, p) => renderHandler(only, p).catch(() => undefined));
     expect(hf).toBe(1); // en modo «native» no hay caída a HyperFrames
+  });
+  it("GIPHY: opcional y solo con motor nativo; el sticker lleva atribución y queda registrado con su licencia", async () => {
+    let gifCalls = 0; let seen: any;
+    const fakeVideo = (output: string) => ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
+    const gifFile = path.join(os.tmpdir(), `cms-e2e-${process.pid}.gif`); writeFileSync(gifFile, Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(10)]));
+    const mk = (over: object = {}): Deps => ({ ...deps, nativeAvailable: () => true, config: { ...deps.config, GIPHY_ENABLED: true, ...over } as Deps["config"],
+      renderNative: async (o) => { seen = o.plan; fakeVideo(o.output); return { stdout: "", stderr: "" }; },
+      fetchGif: async ({ category, dir }) => { gifCalls++; expect(["local", "other"]).toContain(category); expect(dir).toContain("cms"); return { path: gifFile, width: 200, height: 200, record: { query: "bicycle", provider: "giphy", sourceUrl: "https://media0.giphy.com/media/x/200.gif", landingUrl: "https://giphy.com/gifs/x", license: "giphy", creator: "autor" } }; } });
+    const a = await toPublish("g-giphy1", mk());
+    expect((await status(a)).status).toBe("RENDERED");
+    expect(gifCalls).toBe(1);
+    const gifNode = JSON.stringify(seen).includes('"k":"gif"');
+    expect(gifNode).toBe(true);
+    expect(JSON.stringify(seen)).toContain("GIF vía GIPHY");
+    expect((await pool.query("SELECT provider, license, creator FROM article_visuals WHERE article_id=$1 AND provider='giphy'", [a])).rows).toEqual([{ provider: "giphy", license: "giphy", creator: "autor" }]);
+    // apagado => ninguna llamada; con HyperFrames forzado => ninguna llamada
+    await toPublish("g-giphy2", mk({ GIPHY_ENABLED: false }));
+    await toPublish("g-giphy3", mk({ RENDER_ENGINE: "hyperframes" }));
+    expect(gifCalls).toBe(1);
+    // si GIPHY falla, el vídeo se genera igualmente sin sticker
+    const broken: Deps = { ...mk(), fetchGif: async () => { throw new Error("sin red"); } };
+    const b = await toPublish("g-giphy4", broken);
+    expect((await status(b)).status).toBe("RENDERED");
+    expect(JSON.stringify(seen)).not.toContain('"k":"gif"');
   });
   it("las credenciales nunca aparecen en los logs", () => { expect(JSON.stringify(logs)).not.toContain('"botToken"'); });
 });
