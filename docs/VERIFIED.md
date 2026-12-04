@@ -738,6 +738,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: TikTok Web rechaza esa URL («Enter a valid URL beginning with https://»); con el relé, 14 tests OK en simulado. NO probado: despliegue real de la página, aceptación de TikTok del relé ni de la pestaña Desktop con http://127.0.0.1
 - status: PASS
 
+### V-107 Guion de Playwright para el vídeo de demostración de TikTok
+- requirement: vídeo mp4 del flujo completo (conectar cuenta, aprobar y publicar) para la revisión de TikTok
+- commit: cambios de esta sesión
+- environment: sandbox, Chromium sin ventana, API local con datos de prueba; pantalla de TikTok sustituida por un stub SOLO para probar el guion
+- execution: `HEADLESS=1 DEMO_STUB=1 node tools/record-tiktok-demo.cjs`
+- expected: recorre Cuentas, TikTok, activar cuenta, vídeo, publicar y publicaciones con rótulos
+- observed: grabó 49 s en mp4 (0,9 MB); los rótulos se ven y el envío a TikTok quedó PENDING en la base de datos. NO probado: autorización y publicación reales en TikTok (las hace la persona usuaria con su cuenta Sandbox); el vídeo de prueba con stub NO sirve como demo
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
