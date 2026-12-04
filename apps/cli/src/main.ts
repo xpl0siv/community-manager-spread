@@ -268,8 +268,8 @@ async function main() {
       case "demo:article": {
         const r = await receiveArticle(pool, {
           sourceId: "demo", externalId: `demo-${Date.now()}`, url: "https://example.com/noticia-demo", language: "es",
-          title: "El ayuntamiento aprueba un nuevo carril bici en la avenida principal",
-          content: "El pleno del ayuntamiento aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida principal. Según el concejal de Movilidad, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. La oposición criticó que no se haya consultado a los comerciantes de la zona."
+          title: "El Ayuntamiento de Valencia aprueba un nuevo carril bici en la avenida del Puerto",
+          content: "El pleno del Ayuntamiento de Valencia aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Según la concejala de Movilidad, Marta Ibáñez, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. El portavoz de la oposición, Luis Ferrer, criticó que no se haya consultado a los comerciantes de la zona."
         });
         console.log(`Artículo ${r.created ? "creado" : "duplicado"}: ${r.id}`);
         break;
