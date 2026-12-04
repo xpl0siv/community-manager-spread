@@ -50,3 +50,11 @@ npm run a11y:flows                                 # 19 flujos con teclado (salt
 - La paleta de comandos y el panel lateral de Feeds usan roles básicos, no el patrón completo de *combobox*/*listbox* de WAI-ARIA.
 - El contraste de texto sobre fotos o sobre el reproductor de vídeo no se evalúa; los vídeos generados no llevan subtítulos incrustados accesibles aparte (los subtítulos están quemados en la imagen) ni descripción de audio.
 - Solo español; los textos no están preparados para traducirse.
+
+
+## Diseño y navegación (v3)
+
+- **Estilo:** colores del logotipo (cian → magenta sobre negro), esquinas rectas, sombras duras y tipografía monoespaciada del sistema (sin fuentes externas: la CSP no las permite). Tema oscuro por defecto; el botón «Tema» cicla oscuro → auto → claro.
+- **Botones:** todos con la misma altura (34 px), relleno y tipografía; solo cambian de color según su función (acento, correcto, peligro).
+- **Movimiento:** entrada de cada página con pasos (`steps()`), pulsación de botones y cursor parpadeante en el título. Se desactiva con «reducir movimiento» del sistema.
+- **Rutas:** cada sección tiene URL (`/admin#/videos`, `#/cuentas`…) y el editor de un vídeo también (`#/videos/<id>`): Atrás/Adelante funcionan y se puede guardar o compartir el enlace (siempre pide la clave).

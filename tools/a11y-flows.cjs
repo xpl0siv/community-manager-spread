@@ -74,7 +74,7 @@ const ok = (name, cond, detail = "") => results.push([cond ? "PASS" : "FAIL", na
   const t1 = await p.evaluate(() => document.documentElement.dataset.theme);
   await p.click("#btn-theme");
   const t2 = await p.evaluate(() => document.documentElement.dataset.theme);
-  ok("el botón de tema cicla auto → claro → oscuro", t1 === "light" && t2 === "dark", `${t1},${t2}`);
+  ok("el botón de tema cicla oscuro (por defecto) → auto → claro", t1 === undefined && t2 === "light", `${t1},${t2}`);
   await p.click("#btn-theme");
 
   // 7) confirmación accesible

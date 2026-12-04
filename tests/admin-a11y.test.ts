@@ -37,6 +37,19 @@ describe("paleta del panel (WCAG 2.2 AA)", () => {
   });
 });
 
+describe("enrutamiento por hash", () => {
+  it("las secciones y el editor de vídeos tienen URL propia y responden a Atrás/Adelante", () => {
+    expect(js).toMatch(/const routeOf = /);
+    expect(js).toMatch(/history\[replace \? "replaceState" : "pushState"\]/);
+    expect(js).toMatch(/addEventListener\("hashchange"/);
+    expect(js).toMatch(/setRoute\("videos", id\)/);
+  });
+  it("el diseño pixel respeta movimiento reducido y no anima el contenedor del cajón (fill-mode backwards)", () => {
+    expect(css).toMatch(/#view\.enter>\*\{animation:px-in [^}]*backwards\}/);
+    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important/);
+  });
+});
+
 describe("estructura y semántica", () => {
   it("la página declara idioma, regiones, salto al contenido, un único h1 y regiones vivas", () => {
     expect(html).toMatch(/<html lang="es"/);
