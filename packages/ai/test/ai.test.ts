@@ -86,7 +86,14 @@ describe("ai", () => {
     expect(r.analysis.location).toBeUndefined();
     expect(r.analysis.dataPoints.map((d) => d.label)).toEqual(["Bien"]);
     expect(r.analysis.needsHumanReview).toBe(true);
-    expect(r.analysis.reviewReasons.join(" ")).toMatch(/Lugar "Madrid"/);
+    // un lugar no verificable que el guion NO menciona se descarta sin exigir revisión por sí solo
+    expect(r.analysis.reviewReasons.join(" ")).not.toMatch(/Lugar "Madrid"/);
+    const solo = await analyzeArticle(eco, opts(mock({ ...base, location: { name: "ciudad no especificada", excerpt: "ciudad no especificada" } }).f));
+    expect(solo.analysis.location).toBeUndefined();
+    expect(solo.analysis.needsHumanReview).toBe(false);
+    // si el guion afirma ese lugar, sí se pide revisión
+    const dice = await analyzeArticle(eco, opts(mock({ ...base, script: base.script + " Todo ocurre en Madrid.", location: { name: "Madrid", excerpt: "en Madrid" } }).f));
+    expect(dice.analysis.reviewReasons.join(" ")).toMatch(/Lugar "Madrid"/);
   });
   it("los campos nuevos son opcionales (compatibilidad con análisis antiguos)", async () => {
     const r = await analyzeArticle(article, opts(mock(good).f));
