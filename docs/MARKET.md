@@ -119,6 +119,18 @@ En noticias de **tecnología** sobre un paquete del catálogo (React, Vue, Angul
 Lodash, Electron, Playwright, Prisma, Zod, Astro) el vídeo usa la **escena de gráfico** con las **descargas diarias** del último mes (media de 7 días, para quitar el efecto del fin de semana),
 la cifra en millones o miles, la variación y la **última versión** del registro de npm. Datos de la API pública de npm, sin clave. Ajuste: `TECH_DATA=true|false`.
 
+## Ficha de persona (política, Wikidata)
+
+En noticias de **política** el vídeo puede llevar una **ficha** con el nombre, el **cargo actual** (o el último, con «desde AÑO») y el **partido**, leídos de **Wikidata** (sin clave) y con su identificador visible («Datos: Wikidata (Q…)»).
+Cómo se decide, sin que ningún modelo escriba nada:
+
+1. Se sacan hasta 3 nombres propios del titular y del guion (2–4 palabras con mayúscula).
+2. Solo vale una **persona** (P31=Q5) con **cargos públicos** (P39) cuyo nombre coincida exactamente; entre varias, la de más páginas en Wikipedia.
+3. **Contraste:** si el texto llama «ministro/alcalde/presidente/diputado/senador/consejero» a la persona y Wikidata no recoge ese cargo, **no se muestra la ficha** y la revisión del vídeo queda obligada con el motivo.
+4. **Sin foto:** el proyecto nunca retrata a personas reales; la ficha lleva un icono.
+
+Si la API falla, el vídeo sale igual sin ficha. Caché de un día. Ajuste: `POLITICS_DATA=true|false`.
+
 ## Marca de propiedad (logotipo en pequeño)
 
 El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`

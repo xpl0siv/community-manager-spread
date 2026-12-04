@@ -1,5 +1,6 @@
 import { resolveIndicator } from "@cms/indicators";
 import { resolveLocal } from "@cms/local";
+import { resolvePerson } from "@cms/politics";
 import { resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
@@ -17,6 +18,7 @@ export interface DataScenes {
   indicator?: BuildProjectInput["indicator"];
   quake?: BuildProjectInput["quake"];
   local?: BuildProjectInput["local"];
+  person?: BuildProjectInput["person"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -179,6 +181,37 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
           d.kind === "air"
             ? `Calidad del aire de ${d.place} según ${d.source}: índice ${d.air?.aqi} (${d.air?.level.label.toLowerCase()}).`
             : `Tiempo de ${d.place} según ${d.source}: ${d.weather ? es(Math.round(d.weather.temp)) : ""} °C, ${d.weather?.label.toLowerCase()}.`
+        );
+      }
+    }
+  }
+
+  // 6) política: ficha de la persona que confirma Wikidata (cargo y partido reales; sin foto)
+  if (config.POLITICS_DATA && i.category === "politics") {
+    const r = await resolvePerson(i.title, body, { cacheDir: cache("politics"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (r) {
+      const c = r.card;
+      const real = c.office
+        ? `${c.office.label}${c.office.sinceYear ? ` desde ${c.office.sinceYear}` : ""}`
+        : "sin cargo registrado";
+      if (r.contrast && !r.contrast.ok) {
+        out.reasons.push(
+          `Contraste: el texto llama «${r.contrast.said}» a ${c.name} pero ${c.source} no recoge ese cargo (consta: ${real}); no se muestra la ficha.`
+        );
+        warn(`contraste: el texto llama ${r.contrast.said} a ${c.name} pero ${c.source} no recoge ese cargo`);
+      } else {
+        out.person = {
+          qid: c.qid,
+          name: c.name,
+          description: c.description,
+          office: c.office,
+          party: c.party,
+          source: c.source
+        };
+        out.notes.push(
+          `Ficha de ${c.name} según ${c.source} (${c.qid}): ${real}${c.party ? `; partido: ${c.party}` : ""}.`
         );
       }
     }

@@ -192,6 +192,59 @@ describe("escenas de datos reales del worker", () => {
     expect(off.local).toBeUndefined();
   });
 
+  it("política: la ficha sale de Wikidata; un cargo que no consta pide revisión", async () => {
+    const item = (id: string) => ({ mainsnak: { datavalue: { value: { id } } } });
+    const ent = {
+      entities: {
+        Q57367: {
+          id: "Q57367",
+          labels: { es: { value: "Pedro Sánchez" } },
+          sitelinks: { eswiki: {} },
+          claims: { P31: [item("Q5")], P39: [item("Q1")] }
+        }
+      }
+    };
+    const fetch = (async (url: string) =>
+      url.includes("wbsearchentities")
+        ? json({ search: [{ id: "Q57367" }] })
+        : url.includes("props=claims")
+          ? json(ent)
+          : json({
+              entities: { Q1: { labels: { es: { value: "presidente del Gobierno de España" } } } }
+            })) as unknown as typeof globalThis.fetch;
+    const ok = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-pol",
+        category: "politics",
+        title: "Pedro Sánchez anuncia medidas",
+        script: "El presidente Pedro Sánchez habló."
+      })
+    );
+    expect(ok.person?.qid).toBe("Q57367");
+    expect(ok.notes[0]).toMatch(/Ficha de Pedro Sánchez según Wikidata/);
+    const bad = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-pol2",
+        category: "politics",
+        title: "Pedro Sánchez anuncia medidas",
+        script: "El alcalde Pedro Sánchez habló."
+      })
+    );
+    expect(bad.person).toBeUndefined();
+    expect(bad.reasons[0]).toMatch(/llama «alcalde» a Pedro Sánchez/);
+    const off = await resolveDataScenes(
+      base({
+        fetch,
+        config: config({ POLITICS_DATA: "false" }),
+        category: "politics",
+        title: "Pedro Sánchez anuncia medidas"
+      })
+    );
+    expect(off.person).toBeUndefined();
+  });
+
   it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
     const days = Array.from({ length: 30 }, (_, k) => ({
       downloads: 40_000_000 + k * 10_000,

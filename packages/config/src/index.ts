@@ -121,6 +121,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Ficha de persona (cargo y partido, Wikidata, sin clave) en noticias de política con un político reconocido. */
+    POLITICS_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Gráfico de descargas reales (npm, sin clave) en noticias de tecnología sobre un paquete conocido. */
     TECH_DATA: z
       .enum(["true", "false"])

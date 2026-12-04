@@ -22,7 +22,8 @@ export type Layout =
   | "score"
   | "indic"
   | "quake"
-  | "local";
+  | "local"
+  | "person";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -105,6 +106,15 @@ export interface LocalScene {
   };
   air?: { aqi: number; pm25?: number; pm10?: number; level: { key: string; label: string } };
 }
+/** Ficha de una persona pública (cargo y partido) con datos REALES de Wikidata. Sin foto. Solo motor nativo. */
+export interface PersonScene {
+  qid: string;
+  name: string;
+  description?: string;
+  office?: { label: string; sinceYear?: number; current: boolean };
+  party?: string;
+  source: string;
+}
 export interface PlannedScene {
   layout: Layout;
   chart?: ChartSeries;
@@ -112,6 +122,7 @@ export interface PlannedScene {
   indicator?: IndicatorScene;
   quake?: QuakeScene;
   local?: LocalScene;
+  person?: PersonScene;
   icons: string[];
   keyword?: string;
   text?: string;
