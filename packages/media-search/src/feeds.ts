@@ -56,7 +56,7 @@ export function loadCatalog(): Catalog {
   cache = out;
   return out;
 }
-export function reloadCatalog(): Catalog { cache = undefined; return loadCatalog(); }
+export function reloadCatalog(): Catalog { cache = undefined; healthCache = undefined; return loadCatalog(); }
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -108,7 +108,16 @@ export function toOpml(feeds: CatalogFeed[], title = "Media Factory"): string {
 }
 
 /** Nota de cada feed según la validación real: la incluida con el catálogo y la tuya (`feeds:check` la guarda en CMS_CATALOG_DIR; la tuya manda). */
-export function feedHealth(): { checkedAt?: string; grades: Map<string, FeedGrade>; userCheckedAt?: string } {
+type Health = { checkedAt?: string; grades: Map<string, FeedGrade>; userCheckedAt?: string };
+let healthCache: { dir: string | undefined; value: Health } | undefined;
+export function feedHealth(): Health {
+  // cacheado: se consulta por cada feed al filtrar el catálogo (miles de veces); `saveHealth` y `reloadCatalog` lo invalidan
+  if (healthCache && healthCache.dir === process.env.CMS_CATALOG_DIR) return healthCache.value;
+  const value = readHealth();
+  healthCache = { dir: process.env.CMS_CATALOG_DIR, value };
+  return value;
+}
+function readHealth(): Health {
   const read = (file: string) => { try { return JSON.parse(readFileSync(file, "utf8")) as { checkedAt?: string; feeds: Record<string, [FeedGrade]> }; } catch { return undefined; } };
   const bundled = read(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds-health.json"));
   const dir = process.env.CMS_CATALOG_DIR;
@@ -131,6 +140,7 @@ export function saveHealth(results: FeedCheck[], dir = process.env.CMS_CATALOG_D
   try { prev = JSON.parse(readFileSync(file, "utf8")); } catch { /* primera vez */ }
   for (const r of results) prev.feeds[r.id] = [r.grade ?? "X", r.items ?? 0, r.fullText ?? 0, r.newestDays ?? null, r.text ?? null];
   writeFileSync(file, JSON.stringify({ checkedAt: new Date().toISOString(), feeds: prev.feeds }));
+  healthCache = undefined;
   return file;
 }
 

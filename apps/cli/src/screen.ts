@@ -92,6 +92,37 @@ export class Screen {
     });
   }
 
+  /**
+   * Texto de varias líneas (pegado o escrito): los saltos de línea se conservan; termina con una línea que sea solo «.» (y Enter);
+   * Esc cancela (→ ""). `label` se muestra en la fila de entrada junto al nº de caracteres y el final de lo escrito.
+   */
+  async multiline(label: string, max = 100_000): Promise<string> {
+    if (!this.interactive) {
+      const out: string[] = [];
+      for (;;) { const l = await new Promise<string>((r) => this.rl!.question(out.length ? "" : `${label} `, r)); if (l.trim() === "." ) break; out.push(l); if (out.length > 5000) break; }
+      return out.join("\n").trim();
+    }
+    let buf = "";
+    const show = () => { const tail = [...buf.slice(-38)].map((c) => (c === "\n" ? "¶" : c)).join(""); this.s.prompt = `${label} (${buf.length} car.) …`; this.s.input = tail; this.draw(); };
+    show();
+    return new Promise((resolve) => {
+      const done = (v: string) => { this.waiter = undefined; this.s.prompt = ""; this.s.input = ""; this.draw(); resolve(v); };
+      this.waiter = (d) => {
+        if (d === "\x1b") return done("");
+        if (d.startsWith("\x1b")) return;
+        for (const ch of d.replace(/\r\n?/g, "\n")) {
+          if (ch === "\n") {
+            const nl = buf.lastIndexOf("\n"), last = buf.slice(nl + 1);
+            if (last.trim() === ".") return done(buf.slice(0, nl < 0 ? 0 : nl).trim());
+            if (buf.length < max) buf += "\n";
+          } else if (ch === "\x7f" || ch === "\b") buf = buf.slice(0, -1);
+          else if (ch >= " " || ch === "\t") { if (buf.length < max) buf += ch; }
+        }
+        show();
+      };
+    });
+  }
+
   draw() {
     if (!this.interactive) return;
     const rows = this.height, cols = this.width;

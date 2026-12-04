@@ -594,6 +594,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS. No probado en Windows ni el paso siguiente (leer titulares del feed y crear el vídeo, que necesita red y Ollama).
 - status: PASS
 
+### V-091 `dev`: tabla catalogada de países/temas y «Mi propio texto»
+- requirement: el catálogo se elige en una tabla ASCII catalogada; poder poner texto propio para el vídeo
+- commit: cambios de esta sesión
+- environment: sandbox Linux, tmux 100×30, API y PostgreSQL reales; SIN Ollama
+- execution: sesión real de `dev`: `f` → tabla de 57 grupos (Tipo, País/tema, Feeds, A) con paginación 1/8; `t` → título, pegado de 3 líneas con una vacía (bracketed por tmux), «.» + Enter, idioma → pantalla de confirmación con 176 caracteres; `npx vitest run` (test de rendimiento: filtrar los 57 grupos < 1,5 s)
+- expected: —
+- observed: PASS. Un bug propio detectado y corregido en esta prueba: la validación se releía del disco por cada feed y grupo (la tabla se quedaba procesando); ahora está cacheada. NO probado: el guion y el vídeo desde un texto propio (necesita Ollama), ni en Windows; el pegado con «.» como terminador no se ha comprobado con textos que contengan una línea que sea solo un punto.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

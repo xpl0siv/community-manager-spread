@@ -98,3 +98,7 @@ Con `--deep`, un feed cuyo texto no se puede tratar (la web bloquea la lectura y
 ### En `dev.ps1`
 
 La tabla del catálogo (`f`) solo muestra los feeds A/B validados, con los **suscritos primero y marcados con ★**; la opción `m` («Mis feeds») lista solo los que tienes suscritos para n8n y permite elegir un titular y crear el vídeo desde ahí. Si acabas de suscribir feeds, aparecen sin reiniciar `dev`.
+
+### Tu propio texto en `dev.ps1`
+
+La opción `t` («Mi propio texto») no consulta ninguna web: pides un título, pegas o escribes el texto (los saltos de línea se conservan; termina con una línea que sea solo un punto `.` y Enter) y eliges el idioma (Enter = el de `CONTENT_LANGUAGE`; si es otro, Ollama lo traduce). El vídeo usa solo ese texto y el pie no cita ninguna fuente web. Para textos de más de ~280 palabras, ten en cuenta que el modelo resume (el guion dura unos 55-90 palabras). El catálogo (`f`) arranca con una tabla de países y temas (nº de feeds validados y cuántos traen texto completo, columna A); elige un número o escribe una palabra para buscar.
