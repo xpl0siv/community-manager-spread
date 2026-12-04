@@ -51,7 +51,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
       fetchImages: async (queries) => { imageQueries.push(...queries); return [{ query: queries[0]!, data: jpeg(), contentType: "image/jpeg", candidate: { url: "https://img.example/a.jpg", license: "cc0", creator: "Ana", provider: "flickr", landingUrl: "https://flickr.example/a" } }]; },
       render: REAL_RENDER ? renderProject : async ({ output }) => {
         ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
-        return { stdout: "" };
+        return { stdout: "", stderr: "" };
       },
       probe: probeMedia, lint: lintProject,
       publisherFor: () => fakePublisher

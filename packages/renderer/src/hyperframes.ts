@@ -22,7 +22,8 @@ function command(cli: string, args: string[]): { file: string; args: string[] } 
   return { file: cli, args }; // ejecutable explícito elegido por el administrador (nunca derivado de datos externos)
 }
 
-const env = () => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" });
+/** `ffmpeg` solo se pasa a HyperFrames si es una ruta explícita: un FFmpeg viejo en el PATH (p. ej. el de ImageMagick) le desactiva la captura rápida. */
+const env = (ffmpeg?: string) => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", ...(ffmpeg && /[\\/]/.test(ffmpeg) ? { HYPERFRAMES_FFMPEG_PATH: ffmpeg } : {}) });
 
 export interface RenderOptions {
   projectDir: string; output: string; cli?: string; timeoutMs?: number;
@@ -35,17 +36,21 @@ export interface RenderOptions {
   gpu?: boolean;
   /** Aceleración por GPU del propio Chrome: true fuerza, false desactiva, "auto" (por defecto) la detecta. */
   browserGpu?: boolean | "auto";
+  /** Ruta del FFmpeg a usar (FFMPEG_PATH). */
+  ffmpeg?: string;
+  /** Sin --quiet: devuelve también los mensajes del motor (útil para ver si la captura rápida se desactiva). */
+  verbose?: boolean;
 }
 
-export async function renderProject(o: RenderOptions): Promise<{ stdout: string }> {
-  const args = ["render", o.projectDir, "-o", o.output, "--quiet", "-w", String(o.workers ?? "auto")];
+export async function renderProject(o: RenderOptions): Promise<{ stdout: string; stderr: string }> {
+  const args = ["render", o.projectDir, "-o", o.output, ...(o.verbose ? [] : ["--quiet"]), "-w", String(!o.workers || o.workers === "auto" ? Math.min(4, os.cpus().length) : o.workers)];
   if (o.quality) args.push("-q", o.quality);
   if (o.fps) args.push("-f", String(o.fps));
   if (o.gpu) args.push("--gpu");
   if (o.browserGpu === true) args.push("--browser-gpu"); else if (o.browserGpu === false) args.push("--no-browser-gpu");
   const c = command(o.cli ?? "local", args);
-  const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(), maxBuffer: 20_000_000 });
-  return { stdout: r.stdout };
+  const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(o.ffmpeg), maxBuffer: 20_000_000 });
+  return { stdout: r.stdout, stderr: r.stderr ?? "" };
 }
 
 export async function hyperframesDoctor(cli = "local"): Promise<{ ok: boolean; output: string }> {

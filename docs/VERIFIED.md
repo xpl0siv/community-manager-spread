@@ -376,6 +376,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: en el equipo del usuario (i7-9700K, Windows): `render:test` 67 → **35,9-39,5 s** de render (1,8×; el total 37,5-45,9 s incluía ~6 s de linter, ahora omitido en modo rápido) (USER_REPORTED). En el sandbox `render:bench`: 1 worker 40,0 s · 2 → 23,9 · 4 → 19,5 · 6 → 20,7 · **auto de HyperFrames 26,9 (peor que 4)** → por eso `auto` ahora es min(4, hilos); GPU de Chrome/NVENC sin ganancia aquí (sin GPU). ≈ 2,3× en el sandbox; **el efecto en el equipo del usuario (8 núcleos, RTX 5060 Ti) NO se ha medido**; `--gpu` (NVENC) y `--browser-gpu` NO se han probado. 50× es inalcanzable con este motor (captura por fotograma en Chrome)
 - status: PASS
 
+### V-067 FFmpeg viejo en el PATH del equipo del usuario
+- requirement: entender por qué el render va a ~30 s en un i7-9700K frente a ~19 s en un sandbox de 4 núcleos
+- commit: cambios de esta sesión
+- environment: Windows del usuario (salida de `hyperframes doctor` pegada por el usuario)
+- execution: lectura del diagnóstico + del código de HyperFrames 0.10.10
+- expected: —
+- observed: HyperFrames usa **ffmpeg 4.2.3 de ImageMagick** (`C:\Software\ImageMagick-…\ffmpeg.exe`, primero en el PATH) mientras ffprobe es 9.0.2 (winget). HyperFrames documenta que sin un ffmpeg con filtro `psnr` desactiva su «captura rápida» y recurre a capturas por pantallazo. Causa probable, NO confirmada; en el equipo del usuario también: GPU 4-10 % en el render (no es el límite), 2-6 workers sin mejora, Node v26.0.0 (versión no probada), chrome-headless-shell. Cambios: `HYPERFRAMES_FFMPEG_PATH` se fija desde `FFMPEG_PATH` si es una ruta completa, `cms doctor` avisa de FFmpeg < 5, `render:test --verbose` muestra los mensajes del motor. Corregido también un fallo mío: el «auto = min(4, hilos)» no se había aplicado de verdad (HyperFrames usaba su propio auto)
+- status: USER_REPORTED
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

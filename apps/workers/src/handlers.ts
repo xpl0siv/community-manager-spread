@@ -110,7 +110,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       proj = await build(false);
       lintFallback = true;
     }
-    await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU, browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true" });
+    await d.render({ ffmpeg: d.config.FFMPEG_PATH, projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU, browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true" });
     const info = await d.probe(video, d.config.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
