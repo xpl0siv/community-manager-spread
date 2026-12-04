@@ -545,7 +545,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: `tests/n8n.test.ts` (solo loopback en los puertos, no-new-privileges, cap_drop ALL, read_only, sin secretos, workflow hacia http://api:3100, `USER node`, `.dockerignore` excluye `.env`); el YAML se parsea con PyYAML
 - expected: —
 - observed: **la imagen NO se construyó y el compose NO se levantó**: es configuración revisada, no probada. Riesgos conocidos: imagen `node:26-bookworm-slim` y `n8n:latest` sin fijar; `read_only` puede requerir más `tmpfs` (caché de tsx); `host.docker.internal` en Linux depende de `host-gateway`; la credencial de n8n hay que crearla a mano.
-- status: NOT_RUN
+- observed (usuario, Windows + Docker Desktop, `up -d --build`): la imagen SE CONSTRUYE y el stack arranca: api/postgres/redis `healthy`, migrate `Exited (0)`, n8n y workers `Up`, puertos solo en 127.0.0.1. Resultado comunicado por el usuario, no reproducido aquí. SIN comprobar todavía: logs de workers, importación del workflow, credencial de n8n y un render real dentro del contenedor.
+- status: USER_REPORTED
 
 ### V-086 /admin: Panorama 360° con analítica por plataforma
 - requirement: panel de gestión 360° con analítica de canales y rendimiento por plataforma, en estilo propio
