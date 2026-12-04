@@ -125,7 +125,8 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
   // Lugar: el nombre y su fragmento deben figurar literalmente en la fuente.
   let location = a.location ?? undefined;
   if (location && !(source.includes(norm(location.excerpt)) && source.includes(norm(location.name)))) {
-    reasons.push(`Lugar "${location.name}" descartado: no figura literalmente en la fuente`);
+    // Descartar un lugar no verificable es inocuo (simplemente no se muestra): solo exige revisión si el guion lo afirma.
+    if (norm(a.script).includes(norm(location.name))) reasons.push(`Lugar "${location.name}" descartado: no figura literalmente en la fuente`);
     location = undefined;
   }
 
