@@ -918,6 +918,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: todo lo anterior se cumple en los tests (un `CONNECT` a `93.184.216.34:443`, cabecera `Proxy-Authorization` correcta, `Host` original conservado, el origen solo recibió la petición hecha por el túnel). Corregí dos fallos míos durante la prueba (la pausa impedía el reintento de cortesía tras un primer 429; `agent:false` ignoraba la conexión por el túnel). NO probado: gluetun ni ninguna VPN real (`docker-compose.vpn.example.yml` es un ejemplo sin ejecutar), ningún proxy comercial, n8n por proxy, ni el efecto del UA neutro en servidores reales que bloqueen UA genéricos
 - status: PASS
 
+### V-127 `scripts/sync-env.ps1` (añadir variables nuevas a .env y docker.env)
+- requirement: copiar las variables nuevas de los `.example` a los ficheros reales sin romper los existentes
+- commit: cambios de esta sesión
+- environment: sandbox Linux SIN PowerShell
+- execution: ninguna; solo se comprobó la codificación (UTF-8 con BOM, CRLF) y la revisión del código
+- expected: solo añade lo que falta, con su comentario; copia `.bak`; `-WhatIf` no escribe; no toca valores existentes
+- observed: NO ejecutado (no hay `pwsh` ni Windows PowerShell 5.1 aquí); la lógica está escrita con construcciones de 5.1 pero no está probada
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
