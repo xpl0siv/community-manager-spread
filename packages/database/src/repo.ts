@@ -428,7 +428,8 @@ export async function listReviewQueue(pool: Pool) {
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      WHERE a.status IN ('RECEIVED','ANALYZING','APPROVED','RENDERING') ORDER BY a.received_at LIMIT 30`)).rows;
   const accounts = (await pool.query("SELECT id, platform, label FROM social_accounts WHERE enabled ORDER BY platform, label")).rows;
-  return { items, processing, accounts };
+  const pubs = (await pool.query("SELECT count(*) FILTER (WHERE status='FAILED')::int AS failed, count(*) FILTER (WHERE status='UNKNOWN')::int AS unknown FROM publication_jobs")).rows[0];
+  return { items, processing, accounts, publications: pubs };
 }
 
 /** Envíos que se harían al aprobar este vídeo (uno por cuenta activa). */

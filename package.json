@@ -19,7 +19,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "cms": "tsx apps/cli/src/main.ts",
-    "start:workers": "tsx apps/workers/src/main.ts"
+    "start:workers": "tsx apps/workers/src/main.ts",
+    "a11y:audit": "node tools/a11y-audit.cjs",
+    "a11y:flows": "node tools/a11y-flows.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
