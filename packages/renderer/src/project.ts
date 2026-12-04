@@ -10,6 +10,7 @@ import {
   type IndicatorScene,
   type LocalScene,
   type PersonScene,
+  type RankScene,
   type QuakeScene,
   type ScoreData,
   type Layout,
@@ -157,6 +158,8 @@ export interface BuildProjectInput {
   local?: LocalScene;
   /** Persona pública de la noticia (cargo y partido, de Wikidata): añade una ficha sin foto. Solo motor nativo. */
   person?: PersonScene;
+  /** Portada de Hacker News con la historia de la noticia resaltada. Solo motor nativo. */
+  rank?: RankScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
@@ -180,7 +183,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;

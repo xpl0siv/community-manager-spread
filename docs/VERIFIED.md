@@ -873,6 +873,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: los tests pasan con datos simulados. La instantánea del render con icono de música, país, último álbum y género se ve sin solapes. NO probado: contra la API real de MusicBrainz ni un vídeo completo del worker
 - status: PASS
 
+### V-122 Portada de Hacker News (tecnología)
+- requirement: escena de ranking con datos reales de Hacker News para noticias de tecnología que traten de una historia de la portada
+- commit: cambios de esta sesión
+- environment: sandbox; la lista `topstories` de Firebase respondió desde el sandbox, la API de Algolia usada por la escena no devolvió nada desde el sandbox (datos SIMULADOS en los tests)
+- execution: `packages/tech/test/hn.test.ts` (3), `apps/workers/test/data-scenes.test.ts`, `packages/renderer/test/chart.test.ts`; instantánea con `cms-render --snap`
+- expected: ranking por puntos con la historia resaltada solo si hay coincidencia de dos palabras; sin coincidencia o con la API caída no hay escena
+- observed: los tests pasan y la instantánea muestra 5 filas (la principal resaltada, títulos recortados a una línea) sin solapes; NO probado contra Algolia real (formato `hits` con `title`, `points`, `num_comments` tomado de su documentación) ni un vídeo completo
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

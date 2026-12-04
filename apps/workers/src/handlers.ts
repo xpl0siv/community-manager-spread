@@ -301,7 +301,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       description: a?.description,
       place: a?.location?.name
     });
-    const { market, score, indicator, quake, local, person } = data;
+    const { market, score, indicator, quake, local, person, rank } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
       title: input.title,
@@ -325,6 +325,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       quake,
       local,
       person,
+      rank,
       viral: {
         hook: d.config.VIRAL_HOOK,
         punch: d.config.VIRAL_PUNCH,

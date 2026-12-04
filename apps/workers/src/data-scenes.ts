@@ -2,7 +2,7 @@ import { resolveIndicator } from "@cms/indicators";
 import { resolveArtist } from "@cms/culture";
 import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
-import { resolveTech } from "@cms/tech";
+import { resolveHackerNews, resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
@@ -20,6 +20,7 @@ export interface DataScenes {
   quake?: BuildProjectInput["quake"];
   local?: BuildProjectInput["local"];
   person?: BuildProjectInput["person"];
+  rank?: BuildProjectInput["rank"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -83,6 +84,21 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       out.market = t;
       out.notes.push(
         `Gráfico de ${t.name} (datos de npm): ${es(t.changePct)} % en el periodo${t.version ? ` (última versión ${t.version})` : ""}.`
+      );
+      return out;
+    }
+  }
+
+  // 1c) tecnología: la historia de la noticia en la portada real de Hacker News (puesto, puntos y comentarios)
+  if (config.TECH_DATA && i.category === "technology") {
+    const h = await resolveHackerNews(i.title, body, { cacheDir: cache("hn"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (h) {
+      out.rank = h;
+      const m = h.rows.find((r) => r.main)!;
+      out.notes.push(
+        `Portada de ${h.source} (${h.asOf}): «${m.title}» en el puesto ${m.rank} con ${m.points} puntos y ${m.comments} comentarios.`
       );
       return out;
     }

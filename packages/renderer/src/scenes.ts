@@ -23,7 +23,8 @@ export type Layout =
   | "indic"
   | "quake"
   | "local"
-  | "person";
+  | "person"
+  | "rank";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -106,6 +107,12 @@ export interface LocalScene {
   };
   air?: { aqi: number; pm25?: number; pm10?: number; level: { key: string; label: string } };
 }
+/** Portada REAL de Hacker News (de @cms/tech) con la historia de la noticia resaltada. Solo motor nativo. */
+export interface RankScene {
+  asOf: string;
+  source: string;
+  rows: { rank: number; title: string; points: number; comments: number; main: boolean }[];
+}
 /** Ficha de una persona pública (cargo y partido) con datos REALES de Wikidata. Sin foto. Solo motor nativo. */
 export interface PersonScene {
   qid: string;
@@ -128,6 +135,7 @@ export interface PlannedScene {
   quake?: QuakeScene;
   local?: LocalScene;
   person?: PersonScene;
+  rank?: RankScene;
   icons: string[];
   keyword?: string;
   text?: string;
