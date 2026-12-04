@@ -106,7 +106,9 @@ export const EditorialAnalysis = z.object({
     attribution: z.string().optional()
   }))).min(1),
   summary: z.string().default(""), script: z.string(),
-  needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([])
+  needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([]),
+  /** Avisos NO bloqueantes (contexto que la fuente no da, una frase dudosa…): se muestran, pero no frenan la publicación. */
+  notes: z.array(z.string()).default([])
 }); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 
