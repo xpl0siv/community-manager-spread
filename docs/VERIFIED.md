@@ -412,6 +412,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: **paridad visual buena, no idéntica**: SSIM 0,79-0,89 (el tope lo marcan la tipografía —Inter incrustada frente a la del sistema— y el antialiasing). Diferencias vistas: subtítulos/etiquetas que saltan de línea distinto, trazo de las flechas por revelado, banner de alerta con degradado en vez de franjas, comparación con valores largos ajustada. Velocidad: coste por fotograma 23-48 ms de CPU tras optimizar (antes 60-90 ms); **`render:test` 5,5 s con el nativo frente a 19-24 s con HyperFrames (≈ 4×)** en este sandbox; el codificador x264 comparte los 4 núcleos con el dibujo. Pruebas: 7 de Rust (curvas, evaluación de tweens, colores, desenfoque, formato de cifras), e2e con motor simulado (uso, caída a HyperFrames, modo `native` sin caída). **No medido en el equipo del usuario, ni con NVENC, ni compilado en Windows** (el CI de GitHub lo compila para Windows; descarga e instalación del binario NOT_RUN)
 - status: PASS
 
+### V-071 GIPHY (sticker animado opcional)
+- requirement: insertar un sticker/meme animado en el vídeo como «guinda», dentro de los límites de la API (100 llamadas/hora) y de las reglas del proyecto
+- commit: cambios de esta sesión
+- environment: sandbox (sin `GIPHY_API_KEY` ni salida a api.giphy.com)
+- execution: tests con respuestas simuladas (`packages/media-search/test/giphy.test.ts`: búsqueda, clasificación, clave nunca en errores, 429/403, presupuesto, descarga solo de giphy.com con firma GIF/tamaño/SSRF; palabras de búsqueda genéricas), e2e del worker (opcional, solo con motor nativo, atribución, ficha en `article_visuals`, fallo ignorado) y reproducción real de un GIF animado en el motor nativo (captura)
+- expected: —
+- observed: la lógica y el dibujo del GIF están probados; **ninguna llamada real a GIPHY** (la clave está en el equipo del usuario) y el contenido real puede incluir personas o marcas (mitigación: apagado por defecto, rating g, stickers, palabras genéricas, atribución, aprobación humana del vídeo). Comprobación en el equipo del usuario: `npm run cms -- giphy:test`
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

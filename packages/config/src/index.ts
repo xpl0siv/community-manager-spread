@@ -48,6 +48,11 @@ const Schema = z.object({
   RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
   /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
   RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
+  /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
+  GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  GIPHY_API_KEY: z.string().default(""),
+  GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),
+  GIPHY_RATING: z.enum(["g", "pg"]).default("g"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),

@@ -3,7 +3,7 @@ import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, type analyzeArticle } from "@cms/ai";
-import { creditLine, type fetchIllustrations } from "@cms/media-search";
+import { creditLine, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
 import { EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
@@ -22,6 +22,8 @@ export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
   analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
   renderNative?: typeof renderNative; nativeAvailable?: () => boolean;
+  /** Busca y descarga un sticker de GIPHY (opcional). Devuelve el archivo local y su ficha de licencia. */
+  fetchGif?: (o: { category: string; urgency: number; seed: string; dir: string }) => Promise<{ path: string; width: number; height: number; record: VisualRecord } | undefined>;
   publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>, onRotate?: (patch: Record<string, string>) => Promise<void>): Publisher | undefined;
   /** Sube el vídeo y devuelve una URL pública temporal (solo si hay S3/R2 configurado). */
   uploadPublic?(file: string, key: string): Promise<{ url: string; remove: () => Promise<void> }>;
@@ -92,11 +94,17 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     }
 
     await rm(projectDir, { recursive: true, force: true });
+    // GIPHY: opcional, solo con motor nativo; cualquier fallo se ignora (el vídeo sale igual, sin sticker)
+    let sticker: BuildProjectInput["sticker"]; let stickerRecord: VisualRecord | undefined;
+    if (d.config.GIPHY_ENABLED && d.fetchGif && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+      const g = await d.fetchGif({ category: a?.category ?? "other", urgency: a?.urgency ?? 0, seed: id, dir: imageDir }).catch((e) => { d.log.warn({ id }, `giphy: omitido (${msg(e)})`); return undefined; });
+      if (g) { sticker = { path: g.path, width: g.width, height: g.height, credit: GIPHY_CREDIT }; stickerRecord = g.record; }
+    }
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals,
+      sourceLabel: sourceLabel(input.url), images: visuals, sticker,
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
     });
@@ -112,6 +120,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         await mkdir(projectDir, { recursive: true });
         await d.renderNative({ plan: { ...nb.plan, fps: d.config.RENDER_FPS }, output: video, planPath: path.join(projectDir, "plan.json"), ffmpeg: d.config.FFMPEG_PATH, encoder: d.config.RENDER_NATIVE_ENCODER });
         proj = nb.result; engine = "native";
+        if (stickerRecord) records.push(stickerRecord);
       } catch (e) {
         if (d.config.RENDER_ENGINE === "native") throw e;
         d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);

@@ -46,6 +46,8 @@ export interface BuildProjectInput {
   dataPoints?: ChartPoint[]; sourceLabel?: string; images?: VisualInput[];
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */
   scenes?: SceneInput[]; direction?: DirectionInput;
+  /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
+  sticker?: { path: string; width: number; height: number; credit?: string };
 }
 
 export interface BuildResult {

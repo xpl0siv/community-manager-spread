@@ -142,3 +142,4 @@ export function creditLine(c: ImageCandidate): string {
   const lic = `${LICENSE_LABEL[c.license] ?? c.license.toUpperCase()}${c.licenseVersion && c.license === "by" ? ` ${c.licenseVersion}` : ""}`;
   return [c.creator, lic].filter(Boolean).join(" · ");
 }
+export * from "./giphy.js";
