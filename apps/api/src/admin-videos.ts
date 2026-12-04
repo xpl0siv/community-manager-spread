@@ -6,7 +6,7 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import type { Config } from "@cms/config";
 import { Category, EditorialAnalysis, type PinnedImage } from "@cms/contracts";
-import { getVideoEditRow, getVisuals, listVideos, requestRegenerate, saveVideoEdits } from "@cms/database";
+import { getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, requestRegenerate, saveVideoEdits } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
 import { downloadImage, searchImages, searchPixabay, type ImageCandidate } from "@cms/media-search";
 
@@ -24,6 +24,8 @@ const Patch = z.object({
   title: z.string().trim().min(1).max(100).optional(),
   script: z.string().trim().min(20).max(2500).optional(),
   category: Category.optional(),
+  description: z.string().trim().min(1).max(500).optional(),
+  hashtags: z.array(z.string().trim().regex(/^[\p{L}\p{N}_]{1,40}$/u)).max(10).optional(),
   scenes: z.array(z.object({ index: z.number().int().min(0).max(7), icons: z.array(z.string().max(40)).max(5) })).max(8).optional(),
   imageQueries: z.array(z.string().trim().min(2).max(60)).max(3).optional(),
   images: z.object({
@@ -92,6 +94,8 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     const regenOk = row.hasVideo && (row.status === "AWAITING_VIDEO_REVIEW" || row.status === "REJECTED") && !jobs;
     return {
       id: row.id, status: row.status, error: row.error, title: row.title, script: row.script, language: row.language, category: a?.category ?? "other",
+      description: a?.description ?? "", hashtags: a?.hashtags ?? [], reasons: a?.reviewReasons ?? [], notes: a?.notes ?? [], sourceUrl: row.sourceUrl ?? null, needsReview: a?.needsHumanReview ?? false,
+      targets: row.hasVideo ? await listVideoTargets(pool, req.params.id) : [],
       editable: !!a && ["AWAITING_REVIEW", "AWAITING_VIDEO_REVIEW", "RENDERED", "REJECTED"].includes(row.status),
       canRegenerate: regenOk, regenerateReason: regenOk ? null : jobs ? "Ya hay publicaciones hechas o en curso: no se puede rehacer." : !row.hasVideo ? "Todavía no hay vídeo." : `El estado ${row.status} no permite regenerar.`,
       busy: row.status === "APPROVED" || row.status === "RENDERING",
@@ -115,6 +119,8 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     if (d.title !== undefined && d.title !== next.title) { next.title = d.title; changed.push("title"); }
     if (d.script !== undefined && d.script !== next.script) { next.script = d.script; changed.push("script"); }
     if (d.category !== undefined && d.category !== next.category) { next.category = d.category; changed.push("category"); }
+    if (d.description !== undefined && d.description !== next.description) { next.description = d.description; changed.push("description"); }
+    if (d.hashtags && JSON.stringify(d.hashtags) !== JSON.stringify(next.hashtags)) { next.hashtags = d.hashtags; changed.push("hashtags"); }
     if (d.imageQueries) { next.imageQueries = d.imageQueries; changed.push("imageQueries"); }
     if (d.scenes) {
       for (const s of d.scenes) {
@@ -157,6 +163,8 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     const r = await requestRegenerate(pool, req.params.id, "admin-panel");
     return r.ok ? { ok: true } : reply.code(r.reason === "not_found" ? 404 : 409).send({ error: r.reason });
   });
+
+  app.get("/v1/admin/queue", async () => listReviewQueue(pool));
 
   app.get<{ Querystring: { q?: string; category?: string } }>("/v1/admin/icons", async (req) => ({ items: searchIcons((req.query.q ?? "").slice(0, 40), req.query.category) }));
 
