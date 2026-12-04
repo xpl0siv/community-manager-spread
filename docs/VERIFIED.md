@@ -603,6 +603,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS. Un bug propio detectado y corregido en esta prueba: la validación se releía del disco por cada feed y grupo (la tabla se quedaba procesando); ahora está cacheada. NO probado: el guion y el vídeo desde un texto propio (necesita Ollama), ni en Windows; el pegado con «.» como terminador no se ha comprobado con textos que contengan una línea que sea solo un punto.
 - status: PASS
 
+### V-092 Vídeo de ejemplo «Cómo funciona SPREAD» generado con el propio software
+- requirement: incluir en el README un vídeo de ejemplo generado con nuestro software explicando cómo funciona
+- commit: cambios de esta sesión
+- environment: sandbox Linux, `cms-render` compilado, FFmpeg 6.1; SIN Edge TTS (sin Internet)
+- execution: `node --import tsx tools/make-demo-video.ts --lang es|en` → MP4 1080×1920, 24 fps, H.264+AAC, 39-40 s, 6 escenas; revisión visual de 5 fotogramas; GIF de vista previa y póster con FFmpeg
+- expected: —
+- observed: se genera y se ve bien (gancho, iconos animados, cifra 834, tarjeta final). **Mudo**: subtítulos repartidos uniformemente (sin tiempos reales de voz) y efectos sintéticos. Con `--voice` NO probado (necesita Edge TTS y Internet). Los ficheros pesan ≈ 5 MB en el repositorio.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

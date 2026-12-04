@@ -5,13 +5,34 @@
 # community-manager-spread
 
 **Local AI Media Distribution Engine** — Plataforma local-first que convierte noticias (RSS u otras fuentes) en vídeos verticales y los
-distribuye a redes sociales, usando IA local (Ollama), Edge TTS, HyperFrames y FFmpeg.
+distribuye a redes sociales, usando IA local (Ollama), Edge TTS, un motor de render nativo en Rust (con HyperFrames como respaldo) y FFmpeg.
 n8n orquesta; **Media Factory** (este repo) gestiona el ciclo de vida de los contenidos.
 
 > **Estado: pre-alpha (v0.0.x).** El flujo noticia → guion → voz → vídeo → aprobación → publicación está implementado
 > para Telegram, YouTube, Facebook, Instagram, TikTok, LinkedIn y X, pero **solo se ha probado con APIs simuladas**; nada se
 > ha ejecutado aún contra las redes reales ni en Windows. No hay versión estable hasta cumplir los criterios de aceptación
 > (ver [Estado y límites](#estado-y-límites) y [docs/STATUS.md](docs/STATUS.md)).
+
+## Vídeo de ejemplo
+
+Generado con el propio software (motor nativo, sin fotos ni servicios externos): explica el flujo en 39 s. Pulsa la imagen para verlo
+(también en inglés: [`como-funciona-en.mp4`](docs/media/como-funciona-en.mp4)).
+
+<p align="center">
+  <a href="docs/media/como-funciona-es.mp4"><img src="docs/media/como-funciona-es-preview.gif" width="270" alt="Vídeo «Cómo funciona SPREAD»: subtítulos, iconos animados, cifra y tarjeta final"></a>
+</p>
+
+> Este ejemplo es **mudo** (subtítulos y efectos de sonido sintéticos): el sandbox donde se generó no tiene acceso a Edge TTS. Con voz y en tu equipo:
+> `node --import tsx tools/make-demo-video.ts --voice` (`--lang en` para inglés; necesita `cms-render` y `edge-tts`). Más detalle: [docs/NATIVE.md](docs/NATIVE.md).
+
+## Qué incluye
+
+- **`dev.ps1`**: una sola pantalla de terminal fija (sin scroll) con API, workers y el flujo **S·P·R·E·A·D** (Source → Plan → Review → Encode → Approve → Distribute); tablas ASCII para elegir país/tema, feed y titular; opción de **texto propio**.
+- **Catálogo de ≈ 830 feeds RSS** validado (notas A/B/C/X), filtrado a los utilizables, con suscripciones para n8n ([docs/FEEDS.md](docs/FEEDS.md)) e importador opcional de Atlas Feed.
+- **Idioma de publicación** (`CONTENT_LANGUAGE`): si la fuente está en otro idioma, Ollama traduce; validación editorial laxa (avisos, no bloqueos, salvo lo grave).
+- **Render nativo en Rust** (`cms-render`, ≈ 4 s por vídeo), con gancho, zoom, efectos de sonido, tarjeta final, GIPHY y fotos libres (Openverse, Pixabay) con atribución ([docs/NATIVE.md](docs/NATIVE.md)).
+- **n8n** propio en Docker y **todo en 1** (`docker-compose.full.yml`: Postgres, Redis, API, workers y n8n) ([docs/n8n.md](docs/n8n.md)).
+- **`/admin`**: Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
 
 ## Flujo
 
@@ -20,7 +41,7 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
                                             │ BullMQ/Redis
         editorial worker: Ollama → JSON validado + verificación de hechos
                   │  (review_all: espera aprobación humana)
-        render worker:    Edge TTS (voz + tiempos por palabra) → escenas dirigidas por la IA + imágenes → lint → HyperFrames → FFprobe (valida) → data/renders/<id>.mp4
+        render worker:    Edge TTS (voz + tiempos por palabra) → escenas dirigidas por la IA + imágenes → cms-render nativo (o HyperFrames) → FFprobe (valida) → data/renders/<id>.mp4
                   │  (review_all: aprobación del VÍDEO antes de publicar)
         publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN (+ reconciliación)
 ```
@@ -163,7 +184,10 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 |---|---|
 | Noticia → Ollama → guion con fuentes | ✅ probado con Ollama **simulado**; falta probar con un modelo real |
 | Edge TTS | ⚠️ adaptador probado con ejecutable simulado; falta probar el servicio real |
-| Render HyperFrames + validación FFprobe | ✅ probado con el render real |
+| Render nativo (Rust) y HyperFrames + validación FFprobe | ✅ probados con el render real (nativo ≈ 4 s en Windows) |
+| Catálogo de feeds, validación y filtrado | ✅ validado por el mantenedor (722 feeds: A 109 · B 309 · C 80 · X 224); ⚠️ `--deep` y Atlas sin ejecutar |
+| `dev.ps1` (pantalla fija), traducción por idioma, texto propio | ✅ probado en Linux (tmux) y por el usuario en Windows en lo básico; ⚠️ traducción y vídeo desde texto propio sin probar con Ollama real |
+| Docker todo en 1 | 🟡 la imagen se construye y el stack arranca (informe del usuario); ⚠️ sin probar un render real dentro del contenedor |
 | Plantillas con fotos, lugar, gráficos y fuente | ✅ renderizadas y revisadas visualmente ([docs/templates.md](docs/templates.md)); ⚠️ la descarga de fotos reales de Openverse **no se ha podido probar aún** (usa `images:test`) |
 | 740 iconos profesionales (Phosphor + Material Design) y 217 emoji como toque opcional | ✅ catálogo generado, verificado y con licencias ([packages/icons](packages/icons/README.md)); ⚠️ los iconos de Material Design pueden llevar licencia propia por icono (no auditados uno a uno; ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
 | Subtítulos sincronizados, con la palabra activa resaltada | ✅ lógica y render verificados; ⚠️ los tiempos **por palabra** de Edge TTS real no se han podido probar aquí (se probó con una biblioteca simulada que imita su formato; sin ellos se usan tiempos por frase) |
@@ -173,7 +197,7 @@ RUN_RENDER_TESTS=1 npm test   # integración completa con PostgreSQL, Redis y re
 | Recuperación sin duplicados | ✅ probado (UNKNOWN, redelivery, caída a mitad) |
 | Migraciones, outbox, BullMQ | ✅ probado con PostgreSQL y Redis reales |
 | Instalador `install.ps1`, `update.ps1`, `uninstall.ps1` | ⚠️ escritos y probados en `-DryRun` (PowerShell 7 en Linux); **no ejecutados en Windows** |
-| Panel de administración `/admin` | ✅ probado con PostgreSQL real y captura en navegador |
+| Panel de administración `/admin` (con Panorama 360°) | ✅ probado con PostgreSQL real y captura en navegador; las métricas son del pipeline (no vistas/likes de cada red) |
 | Probado en Windows 11 | ❌ desarrollado y probado en Linux; **pendiente de validar en Windows** |
 
 Otros límites conocidos: formatos vertical y horizontal (sin «resumen diario» ni «explicativo» aún; sin mapas, como el de España, todavía), detección de

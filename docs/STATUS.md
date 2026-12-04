@@ -13,27 +13,23 @@
 | 5 Instalador (`install/update/uninstall.ps1`) | 🟡 implementada, **sin ejecutar en Windows** | probada solo en `-DryRun` con PowerShell 7 en Linux |
 | 6 Producto: panel `/admin` (revisión, publicaciones, calendario de actividad, estadísticas, cuentas, auditoría) | 🟢 hecha | falta: programación a futuro (el calendario muestra actividad pasada), alta de cuentas desde el panel (se hace por CLI), OAuth guiado |
 
-## Render nativo (Rust)
+## Hecho desde la sesión nocturna (ver [VERIFIED.md](VERIFIED.md), V-079…V-091)
 
-Implementado y probado en el sandbox (V-070): `docs/NATIVE.md`. Pendiente en tu equipo: `git pull`, `install.ps1` (descarga el binario del CI) o `cargo build --release` en `native/cms-render`, y `npm run cms -- render:test` / `render:bench`.
+Seguridad (análisis lineal de HTML/RSS/Atlas, límites de imagen/GIF), validación editorial laxa, traducción por `CONTENT_LANGUAGE`, variedad de imágenes y Pixabay,
+contraste del render, `dev` en pantalla fija con tablas y pista SPREAD, texto propio, catálogo validado y filtrado (A/B/C/X), Docker todo en 1, Panorama 360° en `/admin`,
+vídeo de ejemplo (`docs/media`, `tools/make-demo-video.ts`).
 
-## Qué hacer mañana (en tu equipo Windows), en orden
+## Qué nos queda (en orden de prioridad)
 
-1. `git pull` y `npm install`.
-2. `npm run cms -- render:test` (aísla HyperFrames/FFmpeg/Chrome) → `tts:test` (Edge TTS real y tiempos por palabra) →
-   `ai:test` (tu modelo de Ollama: ¿elige bien escenas y dirección?) → `images:test "city street"` (Openverse).
-3. `.\scripts\dev.ps1` y el flujo completo con la demo. Abre `http://127.0.0.1:3100/admin` (la clave es tu `API_KEY`).
-4. Redes: empieza por **una** cuenta de prueba (ver PLATFORMS.md), `accounts:verify`, y publica en privado.
-   Las respuestas reales pueden diferir de lo simulado: eso es lo que hay que descubrir.
-5. `install.ps1 -DryRun` antes de usar el instalador de verdad; no lo hemos ejecutado nunca en Windows.
-6. En GitHub: cambia la rama por defecto a `main` (Settings → Branches).
-
-## Límites conocidos y siguientes pasos (no abordados)
-
-- Programación a futuro de publicaciones (cola con fecha) y formatos «resumen diario» / «explicativo».
-- Mapas (p. ej. España) y detección semántica de duplicados.
-- OAuth guiado desde el panel (hoy los tokens se obtienen fuera y se pegan con `accounts:add`).
-- Las APIs de TikTok, Instagram y YouTube exigen auditoría/permisos antes de publicar en público; mientras tanto solo privado.
+1. **Probar con Ollama real en tu Windows** el flujo completo de `dev.ps1`: guion → vídeo → aprobación, la **traducción** (fuente en otro idioma), el **texto propio** y la validación laxa. Es lo que más valor aporta y lo único que no se ha podido ejercitar.
+2. **Feeds**: ejecutar `feeds:check --limit all --deep` (valida también que el texto se pueda tratar) y, si quieres más variedad, `feeds:import-atlas` + `feeds:check` (≈ 8 900 feeds; tarda).
+3. **n8n**: importar el workflow, crear la credencial «Media Factory API key» y probar «Disparo manual»; en Docker, comprobar un **render real dentro del contenedor** (el stack ya arranca).
+4. **Redes reales**: una cuenta de prueba por plataforma en privado (`accounts:verify`); todas están implementadas pero ninguna probada de verdad.
+5. **Pixabay/GIPHY**: poner las claves y probar; el **vídeo de fondo de Pixabay no está implementado** (haría falta convertir el clip a fotogramas para el motor nativo).
+6. **Vídeo de ejemplo con voz** (`tools/make-demo-video.ts --voice`) en tu equipo, para sustituir el mudo.
+7. **Instalador en Windows** (`install.ps1 -DryRun` y real) y cambiar la rama por defecto de GitHub a `main`.
+8. **Producto**: programación a futuro, formatos «resumen diario»/«explicativo», mapas, duplicados semánticos, OAuth guiado desde el panel, métricas por red social (vistas, me gusta) vía sus APIs de analítica.
+9. **Seguridad residual**: DNS rebinding en la comprobación anti-SSRF (se resuelve el DNS antes de conectar), bloqueo por cuenta en refresh tokens de un solo uso, objetos temporales S3/R2 tras un UNKNOWN, y ejecutar en Actions la atestación de procedencia de los binarios.
 
 ## Revisión de seguridad (independiente, sobre el código nuevo)
 
