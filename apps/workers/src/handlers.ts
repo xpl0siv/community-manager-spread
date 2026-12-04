@@ -101,7 +101,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     });
     let proj = await build(true);
     // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
-    const lint = await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => { d.log.warn({ id }, `lint no disponible (${msg(e)})`); return undefined; });
+    // En modo rápido las escenas las compone el código (plantillas probadas): el linter (~6 s) solo se ejecuta cuando las propone el modelo.
+    const lint = d.config.AI_MODE !== "full" ? undefined : await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => { d.log.warn({ id }, `lint no disponible (${msg(e)})`); return undefined; });
     let lintFallback = false;
     if (lint && lint.errors > 0) {
       d.log.warn({ id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) }, "lint: la composición del modelo tiene errores; se usa el respaldo");
@@ -109,7 +110,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       proj = await build(false);
       lintFallback = true;
     }
-    await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU });
+    await d.render({ projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU, browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true" });
     const info = await d.probe(video, d.config.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);

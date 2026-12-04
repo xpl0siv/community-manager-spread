@@ -1,3 +1,4 @@
+import os from "node:os";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,13 +26,15 @@ const env = () => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK
 
 export interface RenderOptions {
   projectDir: string; output: string; cli?: string; timeoutMs?: number;
-  /** Procesos de Chrome en paralelo: número o "auto" (por defecto, según los núcleos). */
+  /** Procesos de Chrome en paralelo: número o "auto" = min(4, hilos). El «auto» de HyperFrames usó demasiados y fue más lento (26,9 s frente a 19,5 s con 4). */
   workers?: number | "auto";
   /** draft (la más rápida; SSIM 0,99 frente a looks en nuestras pruebas), looks (CRF 16) o delivery. */
   quality?: "draft" | "looks" | "delivery";
   fps?: number;
   /** Codificación por GPU (NVENC). Experimental: solo si el equipo la soporta. */
   gpu?: boolean;
+  /** Aceleración por GPU del propio Chrome: true fuerza, false desactiva, "auto" (por defecto) la detecta. */
+  browserGpu?: boolean | "auto";
 }
 
 export async function renderProject(o: RenderOptions): Promise<{ stdout: string }> {
@@ -39,6 +42,7 @@ export async function renderProject(o: RenderOptions): Promise<{ stdout: string 
   if (o.quality) args.push("-q", o.quality);
   if (o.fps) args.push("-f", String(o.fps));
   if (o.gpu) args.push("--gpu");
+  if (o.browserGpu === true) args.push("--browser-gpu"); else if (o.browserGpu === false) args.push("--no-browser-gpu");
   const c = command(o.cli ?? "local", args);
   const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(), maxBuffer: 20_000_000 });
   return { stdout: r.stdout };

@@ -16,7 +16,7 @@ const DEMO = {
 const SCRIPT = "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras empezarán en septiembre y costarán 1,2 millones de euros.";
 
 /** Pruebas de extremo a extremo de cada pieza, sin base de datos. Salen con código 1 si algo falla. */
-export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test", c: Config): Promise<void> {
+export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "render:bench", c: Config): Promise<void> {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "cms-selftest-"));
   const t0 = Date.now();
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
@@ -51,15 +51,46 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test", c: C
       cues: [{ start: 0.2, end: 3.8, text: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto." }, { start: 4.2, end: 7.8, text: "Las obras empezarán en septiembre y costarán 1,2 millones de euros." }],
       language: "es", category: "local", urgency: 0.2, location: "Valencia", sourceLabel: "example.com", images: []
     });
+    if (cmd === "render:bench") { await bench(c, dir, tmp, proj); return; }
     const lint = await lintProject(dir, c.HYPERFRAMES_CLI);
     console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
     const out = path.join(tmp, "prueba.mp4");
     const tr = Date.now();
-    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU });
-    console.log(`Render: ${((Date.now() - tr) / 1000).toFixed(1)} s (workers ${c.RENDER_WORKERS}, calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps${c.RENDER_GPU ? ", GPU" : ""})`);
+    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU, browserGpu: c.RENDER_BROWSER_GPU === "auto" ? "auto" : c.RENDER_BROWSER_GPU === "true" });
+    console.log(`Render: ${((Date.now() - tr) / 1000).toFixed(1)} s (workers ${c.RENDER_WORKERS}, calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps${c.RENDER_GPU ? ", GPU" : ""}, GPU Chrome ${c.RENDER_BROWSER_GPU})`);
     const info = await probeMedia(out, c.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
     console.log(`OK en ${secs()}: ${info.width}x${info.height} ${info.durationSec.toFixed(1)} s ${((await stat(out)).size / 1024).toFixed(0)} KB (se borra al terminar)`);
   } finally { await rm(tmp, { recursive: true, force: true }); }
+}
+
+/** Prueba varias configuraciones de render en ESTE equipo y recomienda la más rápida. Tarda unos minutos. */
+async function bench(c: Config, dir: string, tmp: string, proj: { width: number; height: number }): Promise<void> {
+  type Cfg = { name: string; workers: number | "auto"; browserGpu?: boolean | "auto"; gpu?: boolean };
+  const cfgs: Cfg[] = [
+    { name: "1 worker", workers: 1 }, { name: "2 workers", workers: 2 }, { name: "4 workers", workers: 4 }, { name: "6 workers", workers: 6 }, { name: "auto", workers: "auto" },
+    { name: "4 workers + GPU de Chrome", workers: 4, browserGpu: true }, { name: "4 workers + sin GPU de Chrome", workers: 4, browserGpu: false },
+    { name: "4 workers + codificación GPU (NVENC)", workers: 4, gpu: true }, { name: "4 workers + ambas GPU", workers: 4, browserGpu: true, gpu: true }
+  ];
+  console.log(`Equipo: ${os.cpus().length} hilos, ${(os.totalmem() / 2 ** 30).toFixed(0)} GB RAM · calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps · vídeo de 9 s. Cada prueba tarda de 20 a 60 s...`);
+  const rows: { cfg: Cfg; s?: number; err?: string }[] = [];
+  for (const [i, cfg] of cfgs.entries()) {
+    const out = path.join(tmp, `b${i}.mp4`);
+    const t0 = Date.now();
+    try {
+      await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: cfg.workers, quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: cfg.gpu, browserGpu: cfg.browserGpu, timeoutMs: 300_000 });
+      const info = await probeMedia(out, c.FFPROBE_PATH);
+      const bad = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
+      if (bad.length) throw new Error(bad.join("; "));
+      rows.push({ cfg, s: (Date.now() - t0) / 1000 });
+    } catch (e) { rows.push({ cfg, err: (e as Error).message.split("\n")[0]!.slice(0, 80) }); }
+    const r = rows.at(-1)!;
+    console.log(`  ${cfg.name.padEnd(40)} ${r.s !== undefined ? `${r.s.toFixed(1)} s` : `falló: ${r.err}`}`);
+  }
+  const ok = rows.filter((r) => r.s !== undefined).sort((a, b) => a.s! - b.s!);
+  if (!ok.length) { console.log("Ninguna configuración funcionó."); process.exitCode = 1; return; }
+  const best = ok[0]!.cfg;
+  console.log(`\nMás rápida: ${best.name} (${ok[0]!.s!.toFixed(1)} s). Pon en .env:`);
+  console.log(`RENDER_WORKERS=${best.workers}\nRENDER_GPU=${best.gpu ? "true" : "false"}\nRENDER_BROWSER_GPU=${best.browserGpu === undefined ? "auto" : String(best.browserGpu)}`);
 }
