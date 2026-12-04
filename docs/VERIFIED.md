@@ -585,6 +585,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: lógica PASS con mocks. NO ejecutado el `--deep` real ni con Atlas: el coste de red (una lectura extra por feed) y qué porcentaje de feeds B sobrevive es desconocido hasta que lo ejecutes. Efecto lateral a tener en cuenta: tras un check, `dev` solo mostrará feeds A/B validados.
 - status: NOT_RUN
 
+### V-090 `dev`: feeds suscritos marcados (★) y vista «Mis feeds»
+- requirement: que los feeds suscritos aparezcan en `dev.ps1`
+- commit: cambios de esta sesión
+- environment: sandbox Linux, tmux 100×28, API y PostgreSQL reales; 1 feed suscrito por PUT a `/v1/feeds/subscriptions`
+- execution: sesión real de `dev`: tecla `m` (tabla con 1 feed ★) y tecla `f` + «Spain» (7 feeds A/B, el suscrito primero con ★)
+- expected: —
+- observed: PASS. No probado en Windows ni el paso siguiente (leer titulares del feed y crear el vídeo, que necesita red y Ollama).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
