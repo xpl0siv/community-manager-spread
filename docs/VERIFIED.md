@@ -349,6 +349,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: medido por el usuario tras la 1.ª tanda: carga en frío 35 s (la 1.ª llamada), luego prompt 2257 tok en 63 ms (caché), **salida 905-916 tok a 37-39 tok/s = 23-25 s**; el tiempo es casi todo generación de salida (USER_REPORTED). 2.ª tanda (JSON minificado, hechos como strings, sin topic/language/relevance, descripción ≤ 120): tests OK, efecto real: salida 711-847 tok a ~40 tok/s = 17,9-21,4 s por llamada (-20 % de tokens), PERO `ai:test` tardó 35,8 y 38,8 s en total: **hubo un reintento** (2 llamadas) por fallo de formato; causa por confirmar (USER_REPORTED). Además un guion salió con «empezarún/tendrún» (glitch de tildes; sospecha de KV cache q8_0 o JSON minificado, sin confirmar)
 - status: NOT_RUN
 
+### V-064 Configuración de Ollama en el equipo del usuario (log)
+- requirement: saber si el modelo corre bien en la GPU
+- commit: n/a
+- environment: Windows del usuario, `server.log` de Ollama (extracto pegado por el usuario)
+- execution: lectura del extracto del log
+- expected: —
+- observed: 49/49 capas en GPU (CUDA0, 8148 MiB), contexto 8192, flash attention activo, KV cache f16 (tras quitar q8_0), caché de prompt funcionando (prompts de ~3000 tok reutilizan ~2900 en caché). La causa de los reintentos (2.ª llamada = tiempo doble) NO era Ollama: `dataPoints.excerpt` ausente y claves extra en `items` (p. ej. `unit`) rechazadas por validación estricta
+- status: USER_REPORTED
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

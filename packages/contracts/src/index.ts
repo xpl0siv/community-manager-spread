@@ -25,15 +25,18 @@ export const Category = z.enum(["economy", "politics", "society", "local", "spor
 export type Category = z.infer<typeof Category>;
 
 /** Lugar donde ocurre la noticia. Debe figurar literalmente en la fuente. */
-export const NewsLocation = z.object({ name: z.string().min(1).max(120), excerpt: z.string().min(1) }).strict();
+/** Lugar: el modelo solo da `name`; el fragmento de verificación es el propio nombre (debe figurar literalmente en la fuente). */
+export const NewsLocation = z.preprocess((v) => (v && typeof v === "object" && !("excerpt" in v) && "name" in v ? { ...v, excerpt: (v as { name: string }).name } : v),
+  z.object({ name: z.string().min(1).max(120), excerpt: z.string().min(1) }));
 /** Dato numérico para gráficos. Solo se acepta si su fragmento figura en la fuente y contiene la cifra. */
 export const DataPoint = z.object({
   label: z.string().min(1).max(60),
   value: z.number().finite(),
   unit: z.string().max(40).default(""),
   period: z.string().max(30).optional(),
-  excerpt: z.string().min(1)
-}).strict();
+  /** El modelo no lo escribe (ahorra tokens): el verificador lo extrae de la fuente. Vacío = por derivar. */
+  excerpt: z.string().default("")
+});
 export type DataPoint = z.infer<typeof DataPoint>;
 
 export const SceneLayout = z.enum([
@@ -46,7 +49,7 @@ export const SceneItem = z.object({
   label: z.string().min(1).max(40),
   icon: z.string().max(40).nullish(),
   value: z.string().max(24).nullish()
-}).strict();
+});
 export type SceneItem = z.infer<typeof SceneItem>;
 
 /**
@@ -64,7 +67,7 @@ export const SceneSpec = z.object({
   unit: z.string().max(24).nullish(),
   label: z.string().max(60).nullish(),
   items: z.array(SceneItem).max(4).nullish()
-}).strict();
+});
 export type SceneSpec = z.infer<typeof SceneSpec>;
 
 /** Dirección de arte del vídeo. «auto» deja que decida la plantilla según la categoría y la urgencia. */
@@ -77,7 +80,7 @@ export const Direction = z.object({
   mood: Mood.default("auto"),
   background: Backdrop.default("auto"),
   transition: Transition.default("auto")
-}).strict();
+});
 export type Direction = z.infer<typeof Direction>;
 
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
