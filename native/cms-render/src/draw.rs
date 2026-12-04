@@ -182,9 +182,18 @@ fn svg_sprite(f: &Fonts, n: &Node, w: f32, h: f32) -> Option<Sprite> {
     Some(Sprite { pm: out, ox: -(pad as f32), oy: -(pad as f32), sc: 1.0, soft: false })
 }
 
+/// Límites contra imágenes hostiles (bombas de descompresión): lado máximo 8192 px y 256 MiB de memoria de decodificación.
+fn open_limited(path: &str) -> Option<image::RgbaImage> {
+    let mut r = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let mut lim = image::Limits::default();
+    lim.max_image_width = Some(8192); lim.max_image_height = Some(8192); lim.max_alloc = Some(256 * 1024 * 1024);
+    r.limits(lim);
+    Some(r.decode().ok()?.to_rgba8())
+}
+
 fn img_sprite(n: &Node, w: f32, h: f32) -> Option<Sprite> {
     let path = n.s("path")?;
-    let im = image::open(path).ok()?.to_rgba8();
+    let im = open_limited(path)?;
     let (iw, ih) = (im.width() as f32, im.height() as f32);
     let sc = (w / iw).max(h / ih);
     let mut src = Pixmap::new(im.width(), im.height())?;
@@ -327,7 +336,10 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             if let Some(path) = n.s("path") {
                 if let Ok(file) = std::fs::File::open(path) {
                     if let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)) {
-                        for fr in dec.into_frames().flatten().take(200) {
+                        // GIF: lado ≤ 2048 px y ≤ 192 MiB de fotogramas decodificados en total
+                        let (gw, gh) = image::ImageDecoder::dimensions(&dec);
+                        let max_frames = if gw == 0 || gh == 0 || gw > 2048 || gh > 2048 { 0 } else { (192usize * 1024 * 1024 / (gw as usize * gh as usize * 4)).min(200) };
+                        for fr in dec.into_frames().flatten().take(max_frames) {
                             let (num, den) = fr.delay().numer_denom_ms();
                             let delay = ((num as f32 / den.max(1) as f32) / 1000.0).max(0.02);
                             let im = fr.into_buffer();

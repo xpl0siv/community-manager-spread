@@ -2,6 +2,7 @@ import { decode, decodeEntities, get } from "./article.js";
 import { isSafeFeedUrl, type CatalogFeed } from "./feeds.js";
 import { createHash } from "node:crypto";
 import type { FetchDeps } from "./index.js";
+import { blocks, firstBlock } from "./scan.js";
 
 /**
  * Atlas Feed (https://atlasfeed.saynete.com, Saynète): directorio de feeds RSS por tema y región, publicado como XML.
@@ -15,8 +16,8 @@ export interface AtlasRecord { nom?: string; adr?: string; sit?: string; cat?: s
 
 export function parseAtlasXml(xml: string): AtlasRecord[] {
   const out: AtlasRecord[] = [];
-  for (const m of xml.matchAll(/<flux>([\s\S]*?)<\/flux>/g)) {
-    const g = (t: string) => { const v = new RegExp(`<${t}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${t}>`).exec(m[1]!)?.[1]; return v ? decodeEntities(v).trim() : undefined; };
+  for (const m of blocks(xml, "flux")) {
+    const g = (t: string) => { const v = firstBlock(m.inner, t)?.inner.replace(/^\s*<!\[CDATA\[/, "").replace(/\]\]>\s*$/, ""); return v ? decodeEntities(v).trim() || undefined : undefined; };
     out.push({ nom: g("nom"), adr: g("adr"), sit: g("sit"), cat: g("cat"), cas: g("cas"), pay: g("pay"), con: g("con"), reg: g("reg"), tag: g("tag") });
   }
   return out;

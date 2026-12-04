@@ -484,6 +484,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la lógica propia está probada; **el JSON del workflow y el compose NO se han importado/levantado en un n8n real** (tipos/versiones de nodos de n8n 1.x pueden pedir ajustes; la imagen `latest` no está fijada; el arranque y `import:workflow` están sin probar); acceso del contenedor a la API en Windows (`API_HOST`, firewall) sin probar
 - status: NOT_RUN
 
+### V-079 Análisis lineal de entradas hostiles y límites de decodificación
+- requirement: ningún HTML/RSS/XML hostil puede agotar la CPU; imágenes y GIF hostiles no pueden agotar la memoria del renderizador
+- commit: cambios de esta sesión
+- environment: sandbox Linux, Node 26, Rust estable
+- execution: `/tmp/redos.mts` antes (agotó 300 s: O(n²)) y después del escáner lineal `packages/media-search/src/scan.ts`; `npx vitest run packages/media-search`; `cargo test --release` en native/cms-render
+- expected: entradas de 2-8 MB sin cerrar en < 1,5 s; tests existentes intactos
+- observed: HTML 74-135 ms, RSS 11 ms, Atlas 21 ms; 41 tests de media-search en verde (6 de ellos con límite de tiempo); 7 tests de Rust en verde con los límites (imagen ≤ 8192 px y 256 MiB; GIF ≤ 2048 px y 192 MiB). La atestación de procedencia (`attest-build-provenance`) está en el workflow pero NO se ha ejecutado (solo corre en GitHub Actions). Limitación conocida: la validación anti-SSRF resuelve el DNS antes de conectar (riesgo residual de DNS rebinding).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
