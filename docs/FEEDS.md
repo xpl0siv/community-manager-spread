@@ -106,3 +106,19 @@ La opción `t` («Mi propio texto») no consulta ninguna web: pides un título, 
 ### Gestor de feeds en `/admin`
 
 La pestaña **Feeds** de `/admin` es un gestor de contenido para todo el catálogo: tabla con **búsqueda** instantánea (título, URL, país, tema; atajo `/`), **filtros** por nota (A/B/C/X/sin validar/utilizables), país o tema, idioma, categoría y suscripción, **ordenación** por cualquier columna, paginación y selección múltiple. Cada fila abre un panel con los datos de la validación (entradas, texto completo, última entrada) y acciones. En bloque puedes **suscribir o quitar** feeds para n8n (tope de 200), ajustar cuántas noticias por feed y ejecución, y **validar** una selección (hasta 25 a la vez, con lectura del texto). Todo pasa por la API key y las mismas protecciones SSRF que el resto.
+
+
+## Importar tu propia lista (OPML o URLs)
+
+En `/admin → Feeds → ⬆ Importar lista` puedes traer los feeds que ya usas en otro lector (un archivo **OPML**, el formato estándar de Feedly, Inoreader, NetNewsWire…; extensión `.opml`) o pegar **una URL por línea**.
+Nada se guarda hasta que se comprueba la calidad:
+
+1. **Vista previa (sin ninguna petición):** qué es nuevo, qué ya está en el catálogo, qué está repetido y qué URL **no se acepta** (red interna, `localhost`, IP literales, puertos raros o con usuario y clave).
+   Las carpetas del OPML se convierten en categorías (Economía → `economy`, Tecnología → `technology`…).
+2. **Comprobación en el servidor**, de 20 en 20, con las mismas protecciones que la lectura de feeds: DNS que debe resolver a una dirección pública, redirecciones revisadas una a una, tamaño y tiempo
+   máximos, un solo acceso a la vez por dominio y `https` primero. Cada feed recibe nota **A** (texto completo y activo), **B** (resumen, activo), **C** (flojo o desactualizado) o **X** (no responde o no es un feed).
+   «Lectura profunda» además lee la noticia más reciente para ver si su texto se puede extraer. Puedes parar cuando quieras.
+3. **Guardar:** por defecto se marcan las notas A y B; puedes añadir las C; las X no se pueden importar. La nota **la decide el servidor** (el navegador no puede inventarla) y la comprobación caduca a los 30 minutos.
+   Opcionalmente se **suscriben a n8n** (máx. 200). Se guardan en `CMS_CATALOG_DIR/importados.local.json` (grupo «Importados») y la nota en `feeds-health.local.json`.
+
+Límites: 1 MB y 300 feeds por importación; solo `http`/`https`. El OPML se lee como texto: no se resuelven entidades externas (XXE) ni se ejecuta nada.

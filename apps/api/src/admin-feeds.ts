@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { getFeedSubscriptions, saveFeedSubscriptions } from "@cms/database";
+import { registerFeedImport } from "./admin-feeds-import.js";
 import {
   checkFeeds,
   feedGroups,
@@ -38,6 +39,7 @@ export interface FeedRow {
 }
 
 export function registerAdminFeeds(app: FastifyInstance, pool: Pool) {
+  registerFeedImport(app, pool);
   let checking = false;
   const rows = async (): Promise<{ all: FeedRow[]; maxItems: number; checkedAt?: string }> => {
     const subs = await getFeedSubscriptions(pool);

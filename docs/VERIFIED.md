@@ -846,6 +846,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: calidad del aire de Valencia con datos reales (índice 50, PM2,5 11, PM10 16,2, «moderada»); React con 38,8 M descargas/día, +7,18 % y versión 19.3.1 (datos reales de npm); la tarjeta del tiempo se dibuja bien con datos de ejemplo con el formato documentado de Open-Meteo, pero la previsión real NO se pudo obtener aquí (429), así que ese formato solo está comprobado contra los datos simulados de los tests; el logotipo aparece abajo a la derecha en el vídeo y las portadas y los títulos le dejan sitio. NO probado: un vídeo completo con estas escenas dentro del worker ni la geocodificación de ciudades homónimas fuera de España
 - status: PASS
 
+### V-119 Importar listas de feeds (OPML / URLs) con comprobación segura
+- requirement: importar una lista de feeds desde /admin con comprobación segura y de calidad antes de guardar
+- commit: cambios de esta sesión
+- environment: sandbox, API local, PostgreSQL de test y Chromium (Playwright); los servidores de feeds son SIMULADOS (el sandbox no sale a Internet)
+- execution: `packages/media-search/test/import.test.ts`, `apps/api/test/feeds-import.test.ts` (6 tests); flujo completo en el navegador (pegar OPML → vista previa → comprobar → importar y suscribir); `a11y:audit` y `a11y:flows`
+- expected: la vista previa no usa la red; las URL internas se rechazan también en el servidor; las notas las decide el servidor; solo se guarda lo comprobado
+- observed: OPML con carpetas, entidades, comillas simples, `feed://` y un intento de XXE se leen como texto; la vista previa no hizo peticiones; `192.168.x.x`, `localhost` y credenciales se rechazan (400 en la comprobación); notas A/B/C/X correctas contra feeds simulados; guardar una URL no comprobada da 400; se guardan `importados.local.json` y la nota, y la suscripción; en el navegador el flujo termina con «Importados 1 · suscritos 1»; a11y 0 incidencias y 19/19 flujos. NO probado: contra feeds reales de Internet (la comprobación real depende de la red del equipo) ni listas de 300 feeds
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
