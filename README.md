@@ -35,6 +35,8 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
 | Python 3 (marca «Add python.exe to PATH») | Para instalar Edge TTS (locución) | `python --version` |
 | Ollama + un modelo descargado | IA editorial | `ollama list` |
 
+Motor de render nativo (Rust, opcional pero ≈ 4× más rápido; ver [docs/NATIVE.md](docs/NATIVE.md)): lo descarga `scripts\install.ps1`. Sin él se usa HyperFrames.
+
 HyperFrames **no** hace falta instalarlo aparte: va fijado (v0.10.12) en `package.json`. En el primer render
 puede descargar su Chrome headless.
 
