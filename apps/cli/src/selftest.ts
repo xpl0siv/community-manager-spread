@@ -54,7 +54,9 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test", c: C
     const lint = await lintProject(dir, c.HYPERFRAMES_CLI);
     console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
     const out = path.join(tmp, "prueba.mp4");
-    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: 1 });
+    const tr = Date.now();
+    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU });
+    console.log(`Render: ${((Date.now() - tr) / 1000).toFixed(1)} s (workers ${c.RENDER_WORKERS}, calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps${c.RENDER_GPU ? ", GPU" : ""})`);
     const info = await probeMedia(out, c.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);

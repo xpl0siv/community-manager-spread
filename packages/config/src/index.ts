@@ -33,6 +33,13 @@ const Schema = z.object({
   HYPERFRAMES_CLI: z.string().default("local"),
   FFMPEG_PATH: z.string().default("ffmpeg"),
   FFPROBE_PATH: z.string().default("ffprobe"),
+  /** Chrome en paralelo dentro de un render ("auto" = según núcleos). */
+  RENDER_WORKERS: z.string().regex(/^(auto|[1-9]\d?)$/, "auto o un número").default("auto"),
+  /** draft = la más rápida (visualmente casi idéntica: SSIM 0,99); looks = más pesada; delivery = máxima. */
+  RENDER_QUALITY: z.enum(["draft", "looks", "delivery"]).default("draft"),
+  RENDER_FPS: z.coerce.number().int().min(12).max(60).default(24),
+  /** Codificación por GPU (NVENC). Experimental. */
+  RENDER_GPU: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),

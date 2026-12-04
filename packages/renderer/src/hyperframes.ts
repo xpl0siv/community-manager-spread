@@ -23,10 +23,23 @@ function command(cli: string, args: string[]): { file: string; args: string[] } 
 
 const env = () => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" });
 
-export interface RenderOptions { projectDir: string; output: string; cli?: string; workers?: number; timeoutMs?: number }
+export interface RenderOptions {
+  projectDir: string; output: string; cli?: string; timeoutMs?: number;
+  /** Procesos de Chrome en paralelo: número o "auto" (por defecto, según los núcleos). */
+  workers?: number | "auto";
+  /** draft (la más rápida; SSIM 0,99 frente a looks en nuestras pruebas), looks (CRF 16) o delivery. */
+  quality?: "draft" | "looks" | "delivery";
+  fps?: number;
+  /** Codificación por GPU (NVENC). Experimental: solo si el equipo la soporta. */
+  gpu?: boolean;
+}
 
 export async function renderProject(o: RenderOptions): Promise<{ stdout: string }> {
-  const c = command(o.cli ?? "local", ["render", o.projectDir, "-o", o.output, "--quiet", "-w", String(o.workers ?? 1)]);
+  const args = ["render", o.projectDir, "-o", o.output, "--quiet", "-w", String(o.workers ?? "auto")];
+  if (o.quality) args.push("-q", o.quality);
+  if (o.fps) args.push("-f", String(o.fps));
+  if (o.gpu) args.push("--gpu");
+  const c = command(o.cli ?? "local", args);
   const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(), maxBuffer: 20_000_000 });
   return { stdout: r.stdout };
 }
