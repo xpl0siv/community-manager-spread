@@ -48,8 +48,8 @@ Devuelve SOLO un objeto JSON MINIFICADO (una sola línea, sin sangrías, saltos 
 title (máx. 100 caracteres), description (máx. 120 caracteres), hashtags (array, máx. 5), category, location, dataPoints, imageQueries, direction, scenes, urgency (0-1),
 facts (array de 2-3 fragmentos LITERALES del artículo, como strings, que respalden el guion), script, needsHumanReview (boolean), reviewReasons (array de strings).
 - category: una de economy, politics, society, local, sports, technology, world, culture, science, other.
-- location: {name, excerpt} con el lugar donde OCURRE la noticia (ciudad, región o país) tal y como aparece en el artículo, y un fragmento LITERAL que lo contenga; null si el artículo no indica un lugar. Menciona ese lugar también en el guion.
-- dataPoints: cifras económicas o estadísticas que se puedan comparar, {label, value (número tal cual figura, p. ej. 4.5 para "4,5"), unit (p. ej. "millones de euros", "%"), period (opcional), excerpt (fragmento LITERAL con la cifra)}. Solo datos explícitos del artículo; [] si no hay. NUNCA calcules ni estimes cifras.
+- location: {name} con el lugar donde OCURRE la noticia (ciudad, región o país) escrito EXACTAMENTE como aparece en el artículo; null si el artículo no indica un lugar. Menciona ese lugar también en el guion.
+- dataPoints: cifras económicas o estadísticas que se puedan comparar, {label, value (número tal cual figura, p. ej. 4.5 para "4,5"), unit (p. ej. "millones de euros", "%"), period (opcional)}. Solo datos explícitos del artículo; [] si no hay. NUNCA calcules ni estimes cifras.
 - imageQueries: hasta 3 palabras clave GENÉRICAS en inglés para ilustrar la noticia con fotos de archivo (p. ej. "city street", "bicycle lane"). Nunca nombres de personas, marcas ni acusaciones.
 - direction: dirección de arte {palette, mood, background, transition}. palette: auto|teal|amber|crimson|azure|violet|emerald|slate. mood: auto|serious|urgent|calm|energetic|positive|somber. background: auto|aurora|grid|rays|dots|waves|spotlight. transition: auto|fade|push|zoom|wipe. Usa "auto" si dudas; ajusta el tono a la noticia (tragedia o luto → somber; deporte o éxito → energetic o positive).
 - scenes: de 3 a 5 escenas, EN EL ORDEN del guion, que recrean lo que se cuenta como un montaje de vídeo moderno. Cada una: {layout, anchor, icons, keyword y los campos de su layout}. anchor = frase corta LITERAL del guion (3-6 palabras) donde empieza la escena. Elige el layout que mejor cuente cada frase y no repitas el mismo dos veces seguidas.
@@ -125,6 +125,17 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
   throw new AiError(`Salida de la IA inválida tras reintento: ${lastError}`, false);
 }
 
+/** Busca en la fuente (ya normalizada) un fragmento literal que contenga la cifra; "" si no aparece. El modelo ya no escribe los fragmentos. */
+export function deriveExcerpt(source: string, value: number): string {
+  for (const m of source.matchAll(/\d[\d.,]*\d|\d/g)) {
+    const tok = m[0].replace(/[.,]+$/, "");
+    if (!numberInterpretations(tok).some((n) => Math.abs(n - value) < 1e-9)) continue;
+    const start = m.index!;
+    return source.slice(start, start + tok.length + 28).replace(/\s+\S*$/, "").trim();
+  }
+  return "";
+}
+
 /** Verificaciones deterministas: la IA no es fuente de verdad. */
 export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisResult {
   const source = norm(`${article.title}\n${article.content}`);
@@ -147,7 +158,7 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
 
   // Datos de gráficos: fragmento literal en la fuente y que contenga la cifra indicada.
   const seen = new Set<string>();
-  const dataPoints = a.dataPoints.filter((d) => {
+  const dataPoints = a.dataPoints.map((d) => (d.excerpt ? d : { ...d, excerpt: deriveExcerpt(source, d.value) })).filter((d) => {
     const ok = source.includes(norm(d.excerpt)) && numbers(d.excerpt).some((t) => numberInterpretations(t).some((n) => Math.abs(n - d.value) < 1e-9));
     const key = `${norm(d.label)}|${d.value}|${norm(d.unit)}`;
     if (!ok || seen.has(key)) return false;

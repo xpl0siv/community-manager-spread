@@ -218,4 +218,16 @@ describe("ai", () => {
     expect(b.attempts).toBe(2);
     expect(b.retryErrors?.[0]).toMatch(/urgency/);
   });
+  it("sin excerpt en dataPoints/lugar y con claves extra en items: el verificador lo deriva y no hay reintento", async () => {
+    const eco = { url: "https://e.com/n", title: "T", content: "El Ayuntamiento de Valencia aprobó un carril bici de 4,5 kilómetros con un presupuesto de 1,2 millones de euros." };
+    const base = { ...good, script: "El Ayuntamiento de Valencia aprobó un carril bici de 4,5 kilómetros y 1,2 millones de euros.", facts: ["carril bici de 4,5 kilómetros"],
+      location: { name: "Valencia" },
+      dataPoints: [{ label: "Longitud", value: 4.5, unit: "km" }, { label: "Presupuesto", value: 1.2, unit: "millones de euros" }, { label: "Inventado", value: 99, unit: "%" }],
+      scenes: [{ layout: "compare", anchor: "carril bici de 4,5", items: [{ label: "Longitud", value: "4,5", unit: "km" }, { label: "Presupuesto", value: "1,2", unit: "M€" }] }] };
+    const r = await analyzeArticle(eco, opts(mock(base).f));
+    expect(r.attempts).toBe(1);
+    expect(r.analysis.dataPoints.map((d) => d.label)).toEqual(["Longitud", "Presupuesto"]);
+    expect(r.analysis.dataPoints[0]!.excerpt).toMatch(/^4,5 kilómetros/);
+    expect(r.analysis.location?.name).toBe("Valencia");
+  });
 });
