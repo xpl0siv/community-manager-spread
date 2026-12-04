@@ -286,6 +286,43 @@ describe("escenas de datos reales del worker", () => {
     expect(none.rank).toBeUndefined();
   });
 
+  it("deportes: la clasificación real aparece cuando el texto habla de la tabla; dar por líder a quien no lo es pide revisión", async () => {
+    const r = (pos: number, team: string, pts: number) => ({
+      intRank: String(pos),
+      strTeam: team,
+      intPlayed: "15",
+      intGoalDifference: "10",
+      intPoints: String(pts),
+      dateUpdated: "2026-12-04 20:00:00"
+    });
+    const fetch = (async (url: string) =>
+      /l=4335/.test(url)
+        ? json({ table: [r(1, "Barcelona", 42), r(2, "Real Madrid", 36), r(3, "Villarreal", 30)] })
+        : json({ table: [] })) as unknown as typeof globalThis.fetch;
+    const ok = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-tab",
+        category: "sports",
+        title: "El Barcelona lidera la clasificación",
+        script: "El Barcelona suma 42 puntos."
+      })
+    );
+    expect(ok.table?.rows[0]).toMatchObject({ team: "Barcelona", pts: 42, main: true });
+    expect(ok.notes[0]).toMatch(/Clasificación de La Liga 2026-2027 según TheSportsDB: líder Barcelona con 42 puntos/);
+    const bad = await resolveDataScenes(
+      base({
+        fetch,
+        root: "/tmp/cms-ds-tab2",
+        category: "sports",
+        title: "El Real Madrid lidera la clasificación",
+        script: "El Real Madrid manda."
+      })
+    );
+    expect(bad.table).toBeUndefined();
+    expect(bad.reasons[0]).toMatch(/da por líder a Real Madrid .* puesto 2 de La Liga/);
+  });
+
   it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
     const days = Array.from({ length: 30 }, (_, k) => ({
       downloads: 40_000_000 + k * 10_000,

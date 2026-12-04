@@ -7,7 +7,7 @@ import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
-import { contrastScore, resolveMatch, withBadges } from "@cms/sports";
+import { contrastLeader, contrastScore, fetchBadge, resolveMatch, resolveStandings, withBadges } from "@cms/sports";
 import type { Config } from "@cms/config";
 
 type Log = { warn: (obj: object, msg?: string) => void };
@@ -21,6 +21,7 @@ export interface DataScenes {
   local?: BuildProjectInput["local"];
   person?: BuildProjectInput["person"];
   rank?: BuildProjectInput["rank"];
+  table?: BuildProjectInput["table"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -130,6 +131,40 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         ] as const) {
           if (!path) out.notes.push(`Sin escudo de ${team}: no se pudo descargar; se dibuja con su color e iniciales.`);
         }
+        return out;
+      }
+    }
+  }
+
+  // 2b) clasificación de la liga: noticias que hablan de la tabla, del liderato o de los puntos
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const st = await resolveStandings(i.title, body, {
+      apiKey: config.SPORTSDB_API_KEY,
+      cacheDir: cache("standings"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (st) {
+      const said = contrastLeader(`${i.title}. ${i.script}`, st);
+      if (said && !said.ok) {
+        out.reasons.push(
+          `Contraste: el texto da por líder a ${said.club} pero ${st.source} lo sitúa en el puesto ${said.real} de ${st.league}; no se muestra la clasificación.`
+        );
+        warn(`contraste: el texto da por líder a ${said.club} pero ${st.source} lo sitúa ${said.real}º; no se muestra`);
+      } else {
+        const rows = await Promise.all(
+          st.rows.map(async (r) => ({
+            ...r,
+            badgePath: await fetchBadge(r.badge, r.team, cache("badges"), { fetch: i.fetch, log: warn })
+          }))
+        );
+        out.table = { ...st, rows };
+        const lead = rows[0]!;
+        out.notes.push(
+          `Clasificación de ${st.league} ${st.season} según ${st.source}: líder ${lead.team} con ${lead.pts} puntos${st.rows.length < 6 ? " (la clave gratuita solo da las primeras filas)" : ""}.`
+        );
+        if (rows.some((r) => !r.badgePath))
+          out.notes.push("Algún escudo no se pudo descargar; se dibuja con iniciales.");
         return out;
       }
     }

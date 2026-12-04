@@ -310,3 +310,36 @@ describe("escena de ranking de Hacker News", () => {
     expect(texts.some((t) => /▲ 900 puntos · 410 comentarios/.test(t))).toBe(true);
   });
 });
+
+describe("escena de clasificación (deportes)", () => {
+  const table = {
+    league: "La Liga",
+    season: "2026-2027",
+    asOf: "2026-12-04",
+    source: "TheSportsDB",
+    rows: [
+      { pos: 1, team: "Barcelona", played: 15, gd: 41, pts: 42, main: true },
+      { pos: 2, team: "Real Madrid", played: 15, gd: 25, pts: 36, main: false },
+      { pos: 3, team: "Sevilla", played: 14, gd: -2, pts: 20, badgePath: "/tmp/sevilla.png", main: false }
+    ]
+  };
+  it("dibuja cabecera, filas con puntos, diferencia con signo, iniciales sin escudo y escudo con él", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "sports", table });
+    expect(result.chart).toBe("table");
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "CLASIFICACIÓN · LA LIGA",
+        "Temporada 2026-2027 · a 2026-12-04",
+        "+41",
+        "-2",
+        "42",
+        "BAR",
+        "RM",
+        "Datos: TheSportsDB"
+      ])
+    );
+    expect(nodes.some((n) => n.k === "img" && n.st?.path === "/tmp/sevilla.png")).toBe(true);
+  });
+});

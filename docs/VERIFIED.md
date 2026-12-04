@@ -882,6 +882,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: los tests pasan y la instantánea muestra 5 filas (la principal resaltada, títulos recortados a una línea) sin solapes; NO probado contra Algolia real (formato `hits` con `title`, `points`, `num_comments` tomado de su documentación) ni un vídeo completo
 - status: PASS
 
+### V-123 Clasificación de la liga (deportes) con TheSportsDB
+- requirement: escena de clasificación con datos reales y escudos para noticias deportivas que hablan de la tabla
+- commit: cambios de esta sesión
+- environment: sandbox con red hacia TheSportsDB (clave de pruebas `123`)
+- execution: `curl` real a `lookuptable.php` de las 5 ligas (temporadas 2026-2027 y 2025-2026); `packages/sports/test/table.test.ts` (7), `apps/workers/test/data-scenes.test.ts`, `packages/renderer/test/chart.test.ts`; instantánea con `cms-render --snap`
+- expected: tabla con puesto, club, PJ, DG y puntos enteros; liga por nombre o por club; contraste del líder; respaldo con iniciales si no hay escudo
+- observed: la API real devuelve 5 filas por liga con la clave gratuita (La Liga 2026-2027: Barcelona 42, Real Madrid 36, Atlético 34, Betis 27, Sevilla 22, actualizada el 2026-12-04); los tests (con datos simulados con ese formato) y la instantánea (5 filas, club resaltado, iniciales RM/AM/RB sin escudo) pasan. NO probado: la descarga real de los escudos de la tabla desde la app (DNS del sandbox) ni un vídeo completo del worker
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
