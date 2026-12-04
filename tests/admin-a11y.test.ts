@@ -7,15 +7,27 @@ import { describe, expect, it } from "vitest";
  * objetivos, reflow) se comprueba con `npm run a11y:audit` y `npm run a11y:flows` (ver docs/ADMIN.md).
  */
 const dir = path.resolve(import.meta.dirname, "../apps/api/src/admin");
-const css = readFileSync(path.join(dir, "app.css"), "utf8");
+// El CSS está formateado (con sangría); las comprobaciones de abajo trabajan sobre su forma compacta: sin comentarios ni espacios sobrantes.
+const compact = (text: string) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{}:;,>])\s*/g, "$1")
+    .replace(/;}/g, "}");
+const css = compact(readFileSync(path.join(dir, "app.css"), "utf8"));
 const html = readFileSync(path.join(dir, "index.html"), "utf8");
 const js = readFileSync(path.join(dir, "app.js"), "utf8");
 
 const lum = (hex: string) => {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const c = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 };
-const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
+const ratio = (a: string, b: string) => {
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x! + 0.05) / (y! + 0.05);
+};
 const tokens = (selector: string): Record<string, string> => {
   const m = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`));
   expect(m, `no se encuentra ${selector}`).toBeTruthy();
@@ -23,17 +35,25 @@ const tokens = (selector: string): Record<string, string> => {
 };
 
 describe("paleta del panel (WCAG 2.2 AA)", () => {
-  for (const [name, sel] of [["claro", ':root[data-theme="light"]'], ["oscuro", ':root[data-theme="dark"]']] as const) {
+  for (const [name, sel] of [
+    ["claro", ':root[data-theme="light"]'],
+    ["oscuro", ':root[data-theme="dark"]']
+  ] as const) {
     it(`tema ${name}: texto ≥ 4,5:1 y bordes de controles ≥ 3:1`, () => {
       const t = tokens(sel);
-      for (const bg of ["card", "bg"]) for (const fg of ["ink", "dim", "atext", "ok", "warn", "bad"]) expect(ratio(t[fg]!, t[bg]!), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
+      for (const bg of ["card", "bg"])
+        for (const fg of ["ink", "dim", "atext", "ok", "warn", "bad"])
+          expect(ratio(t[fg]!, t[bg]!), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
       expect(ratio(t.aink!, t.a!), "texto sobre botón de acento").toBeGreaterThanOrEqual(4.5);
       expect(ratio(t.okink!, t.ok!), "texto sobre botón verde").toBeGreaterThanOrEqual(4.5);
-      for (const bg of ["card", "bg"]) expect(ratio(t.ls!, t[bg]!), `borde de controles sobre ${bg}`).toBeGreaterThanOrEqual(3);
+      for (const bg of ["card", "bg"])
+        expect(ratio(t.ls!, t[bg]!), `borde de controles sobre ${bg}`).toBeGreaterThanOrEqual(3);
     });
   }
   it("el modo automático (prefers-color-scheme) usa la misma paleta clara que el tema claro manual", () => {
-    expect(tokens(":root:not([data-theme=\"dark\"])")).toEqual(expect.objectContaining(tokens(':root[data-theme="light"]')));
+    expect(tokens(':root:not([data-theme="dark"])')).toEqual(
+      expect.objectContaining(tokens(':root[data-theme="light"]'))
+    );
   });
 });
 
@@ -46,7 +66,7 @@ describe("enrutamiento por hash", () => {
   });
   it("el diseño pixel respeta movimiento reducido y no anima el contenedor del cajón (fill-mode backwards)", () => {
     expect(css).toMatch(/#view\.enter>\*\{animation:px-in [^}]*backwards\}/);
-    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important/);
+    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none\s*!important/);
   });
 });
 

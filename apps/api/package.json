@@ -12,7 +12,9 @@
     "@cms/icons": "*",
     "@cms/market": "*",
     "@cms/media-search": "*",
+    "@cms/quakes": "*",
     "@cms/renderer": "*",
+    "@cms/sports": "*",
     "@cms/storage": "*",
     "fastify": "^5.2.0",
     "zod": "^4.6.7"

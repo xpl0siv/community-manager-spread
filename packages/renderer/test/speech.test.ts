@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { alignCaptions, SpeechTimeline } from "../src/speech.js";
 
-const SCRIPT = "El pleno aprobó el carril bici. Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros. La oposición criticó la falta de consulta.";
+const SCRIPT =
+  "El pleno aprobó el carril bici. Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros. La oposición criticó la falta de consulta.";
 // cues por frase con una pausa de 0,4 s entre frases
 const CUES = [
   { start: 0.1, end: 2.1, text: "El pleno aprobó el carril bici." },
-  { start: 2.5, end: 8.5, text: "Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros." },
+  {
+    start: 2.5,
+    end: 8.5,
+    text: "Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros."
+  },
   { start: 8.9, end: 11.5, text: "La oposición criticó la falta de consulta." }
 ];
 
@@ -20,7 +25,11 @@ describe("alineación de subtítulos con el audio", () => {
   it("con locución irregular (pausas largas) el reparto por longitud se desfasa y los cues no", () => {
     const slow = [
       { start: 0.1, end: 2.1, text: "El pleno aprobó el carril bici." },
-      { start: 3.4, end: 9.9, text: "Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros." },
+      {
+        start: 3.4,
+        end: 9.9,
+        text: "Según el concejal, las obras empezarán en septiembre y costarán 1,2 millones de euros."
+      },
       { start: 11.2, end: 13.6, text: "La oposición criticó la falta de consulta." }
     ];
     const prop = alignCaptions(SCRIPT, [], 14, 80).chunks.find((c) => c.text.startsWith("La oposición"))!.start;
@@ -59,19 +68,45 @@ describe("alineación de subtítulos con el audio", () => {
   });
 
   it("parte las frases largas en trozos equilibrados y no deja palabras sueltas", () => {
-    const { chunks } = alignCaptions("La oposición criticó la falta de consulta a los comerciantes de la zona.", [], 6, 70);
+    const { chunks } = alignCaptions(
+      "La oposición criticó la falta de consulta a los comerciantes de la zona.",
+      [],
+      6,
+      70
+    );
     expect(chunks).toHaveLength(2);
-    expect(chunks.map((c) => c.text).join(" ")).toBe("La oposición criticó la falta de consulta a los comerciantes de la zona.");
+    expect(chunks.map((c) => c.text).join(" ")).toBe(
+      "La oposición criticó la falta de consulta a los comerciantes de la zona."
+    );
     expect(Math.abs(chunks[0]!.text.length - chunks[1]!.text.length)).toBeLessThan(12);
-    const long = alignCaptions("Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete.", [], 9, 40).chunks;
+    const long = alignCaptions(
+      "Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete.",
+      [],
+      9,
+      40
+    ).chunks;
     expect(long.every((c) => c.text.length <= 40)).toBe(true);
-    expect(long.map((c) => c.text).join(" ")).toBe("Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete.");
+    expect(long.map((c) => c.text).join(" ")).toBe(
+      "Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete."
+    );
     const lens = long.map((c) => c.text.length);
     expect(Math.max(...lens) - Math.min(...lens)).toBeLessThan(16);
   });
   it("prefiere cortar tras una coma cercana", () => {
-    const { chunks } = alignCaptions("El ministro anunció ayer por la tarde, tras la reunión del consejo, nuevas medidas urgentes.", [], 8, 60).chunks.length > 1
-      ? alignCaptions("El ministro anunció ayer por la tarde, tras la reunión del consejo, nuevas medidas urgentes.", [], 8, 60) : { chunks: [] };
+    const { chunks } =
+      alignCaptions(
+        "El ministro anunció ayer por la tarde, tras la reunión del consejo, nuevas medidas urgentes.",
+        [],
+        8,
+        60
+      ).chunks.length > 1
+        ? alignCaptions(
+            "El ministro anunció ayer por la tarde, tras la reunión del consejo, nuevas medidas urgentes.",
+            [],
+            8,
+            60
+          )
+        : { chunks: [] };
     expect(chunks[0]!.text.endsWith(",")).toBe(true);
   });
 
@@ -79,7 +114,11 @@ describe("alineación de subtítulos con el audio", () => {
     const words = SCRIPT.split(" ");
     // cues por palabra SIN puntuación y con una pausa tras cada frase
     let t = 0.2;
-    const cues = words.map((w) => { const c = { start: t, end: t + 0.4, text: w.replace(/[.,]/g, "") }; t += 0.45 + (/[.]$/.test(w) ? 0.4 : 0); return c; });
+    const cues = words.map((w) => {
+      const c = { start: t, end: t + 0.4, text: w.replace(/[.,]/g, "") };
+      t += 0.45 + (/[.]$/.test(w) ? 0.4 : 0);
+      return c;
+    });
     it("cada palabra recibe el tiempo exacto de su cue, aunque falte la puntuación", () => {
       const { chunks, timeline } = alignCaptions(SCRIPT, cues, t + 0.5, 60);
       expect(timeline.wordLevel).toBe(true);
@@ -121,4 +160,3 @@ describe("alineación de subtítulos con el audio", () => {
     });
   });
 });
-

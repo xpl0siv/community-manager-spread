@@ -3,24 +3,74 @@
 const $ = (s) => document.querySelector(s);
 const el = (tag, props, ...kids) => {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
   for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
   return n;
 };
-const store = { get: () => { try { return sessionStorage.getItem("cms-key") || ""; } catch { return ""; } }, set: (v) => { try { v ? sessionStorage.setItem("cms-key", v) : sessionStorage.removeItem("cms-key"); } catch { /* sin almacenamiento */ } } };
+const store = {
+  get: () => {
+    try {
+      return sessionStorage.getItem("cms-key") || "";
+    } catch {
+      return "";
+    }
+  },
+  set: (v) => {
+    try {
+      v ? sessionStorage.setItem("cms-key", v) : sessionStorage.removeItem("cms-key");
+    } catch {
+      /* sin almacenamiento */
+    }
+  }
+};
 let key = store.get();
 let toastTimer;
 /** Avisos: los correctos duran 6 s en una región `status`; los errores se quedan hasta cerrarlos, en una región `alert` (WCAG 2.2.1 y 4.1.3). */
 const toast = (m, isError = false) => {
   if (isError && !key) return; // sesión caducada: ya se muestra el aviso en la pantalla de acceso
-  if (isError) { const a = $("#alert"); a.replaceChildren(el("span", {}, m), el("button", { class: "ghost", "aria-label": "Cerrar aviso", onclick: () => a.classList.remove("show") }, "✕")); a.classList.add("show"); return; }
-  const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 6000);
+  if (isError) {
+    const a = $("#alert");
+    a.replaceChildren(
+      el("span", {}, m),
+      el("button", { class: "ghost", "aria-label": "Cerrar aviso", onclick: () => a.classList.remove("show") }, "✕")
+    );
+    a.classList.add("show");
+    return;
+  }
+  const t = $("#toast");
+  t.textContent = m;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 6000);
 };
-const prefs = (() => { const p = { keys: true, theme: "dark" }; try { Object.assign(p, JSON.parse(localStorage.getItem("cms-prefs") || "{}")); } catch { /* sin almacenamiento */ } return p; })();
-const savePrefs = () => { try { localStorage.setItem("cms-prefs", JSON.stringify(prefs)); } catch { /* sin almacenamiento */ } };
+const prefs = (() => {
+  const p = { keys: true, theme: "dark" };
+  try {
+    Object.assign(p, JSON.parse(localStorage.getItem("cms-prefs") || "{}"));
+  } catch {
+    /* sin almacenamiento */
+  }
+  return p;
+})();
+const savePrefs = () => {
+  try {
+    localStorage.setItem("cms-prefs", JSON.stringify(prefs));
+  } catch {
+    /* sin almacenamiento */
+  }
+};
 const applyPrefs = () => {
-  if (prefs.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
-  const k = $("#btn-keys"), t = $("#btn-theme"); k.setAttribute("aria-pressed", String(prefs.keys)); k.textContent = `Atajos: ${prefs.keys ? "sí" : "no"}`;
+  if (prefs.theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = prefs.theme;
+  const k = $("#btn-keys"),
+    t = $("#btn-theme");
+  k.setAttribute("aria-pressed", String(prefs.keys));
+  k.textContent = `Atajos: ${prefs.keys ? "sí" : "no"}`;
   t.textContent = `Tema: ${{ auto: "auto", light: "claro", dark: "oscuro" }[prefs.theme]}`;
 };
 /** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4). */
@@ -30,481 +80,2347 @@ const keysOn = () => prefs.keys;
 function dialog(title, build, { wide = false } = {}) {
   const opener = document.activeElement;
   const d = el("dialog", { class: `dlg${wide ? " dlg-wide" : ""}`, "aria-labelledby": "dlg-t" });
-  const close = (v) => { d.close(); d.dispatchEvent(new CustomEvent("result", { detail: v })); };
+  const close = (v) => {
+    d.close();
+    d.dispatchEvent(new CustomEvent("result", { detail: v }));
+  };
   d.append(el("h2", { id: "dlg-t" }, title), build(close));
-  d.addEventListener("close", () => { d.remove(); try { opener?.focus?.(); } catch { /* ya no existe */ } });
-  document.body.append(d); d.showModal();
-  return new Promise((res) => d.addEventListener("result", (e) => res(e.detail), { once: true })).then((v) => v, () => undefined);
+  d.addEventListener("close", () => {
+    d.remove();
+    try {
+      opener?.focus?.();
+    } catch {
+      /* ya no existe */
+    }
+  });
+  document.body.append(d);
+  d.showModal();
+  return new Promise((res) => d.addEventListener("result", (e) => res(e.detail), { once: true })).then(
+    (v) => v,
+    () => undefined
+  );
 }
-const confirmDialog = (title, msg, okLabel = "Confirmar") => dialog(title, (close) => el("div", {}, el("p", {}, msg), el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false), autofocus: "" }, "Cancelar"), el("button", { class: "on", onclick: () => close(true) }, okLabel)))).then((v) => v === true);
+const confirmDialog = (title, msg, okLabel = "Confirmar") =>
+  dialog(title, (close) =>
+    el(
+      "div",
+      {},
+      el("p", {}, msg),
+      el(
+        "div",
+        { class: "dlg-actions" },
+        el("button", { onclick: () => close(false), autofocus: "" }, "Cancelar"),
+        el("button", { class: "on", onclick: () => close(true) }, okLabel)
+      )
+    )
+  ).then((v) => v === true);
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) } });
-  if (r.status === 401) { key = ""; store.set(""); loginError = "La clave no es correcta o ya no es válida."; render(); throw new Error("Clave incorrecta"); }
+  const r = await fetch(path, {
+    ...opts,
+    headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) }
+  });
+  if (r.status === 401) {
+    key = "";
+    store.set("");
+    loginError = "La clave no es correcta o ya no es válida.";
+    render();
+    throw new Error("Clave incorrecta");
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
   return j;
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 const when = (s) => new Date(s).toLocaleString();
-const STATUS_ES = { RECEIVED: "Recibida", ANALYZING: "Analizando", AWAITING_REVIEW: "Guion por revisar", APPROVED: "En cola de render", REJECTED: "Rechazada", RENDERING: "Renderizando", AWAITING_VIDEO_REVIEW: "Vídeo por aprobar", RENDERED: "Lista",
-  FAILED: "Fallida", PENDING: "Pendiente", PROCESSING: "Publicando", PUBLISHED: "Publicada", UNKNOWN: "En duda", CANCELLED: "Cancelada" };
+const STATUS_ES = {
+  RECEIVED: "Recibida",
+  ANALYZING: "Analizando",
+  AWAITING_REVIEW: "Guion por revisar",
+  APPROVED: "En cola de render",
+  REJECTED: "Rechazada",
+  RENDERING: "Renderizando",
+  AWAITING_VIDEO_REVIEW: "Vídeo por aprobar",
+  RENDERED: "Lista",
+  FAILED: "Fallida",
+  PENDING: "Pendiente",
+  PROCESSING: "Publicando",
+  PUBLISHED: "Publicada",
+  UNKNOWN: "En duda",
+  CANCELLED: "Cancelada"
+};
 /** Estado con texto en español (el color es un refuerzo, nunca la única señal). */
 const tag = (s) => el("span", { class: `tag ${s}`, title: s }, STATUS_ES[s] || s);
-const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
-
+const ago = (iso) => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1
+    ? "ahora"
+    : m < 60
+      ? `hace ${m} min`
+      : m < 1440
+        ? `hace ${Math.round(m / 60)} h`
+        : `hace ${Math.round(m / 1440)} d`;
+};
 
 // ---- gráficos sin librerías: SVG creado con createElementNS y barras con propiedades CSSOM (compatible con la CSP estricta) ----
 const NS = "http://www.w3.org/2000/svg";
-const svg = (tag, attrs, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v)); for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c))); return n; };
+const svg = (tag, attrs, ...kids) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
+  for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+};
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
-const SPREAD = [["S", "Source", "Recibidas"], ["P", "Plan", "Con guion"], ["R", "Review", "Aprobadas"], ["E", "Encode", "Con vídeo"], ["D", "Distribute", "Publicadas"]];
+const SPREAD = [
+  ["S", "Source", "Recibidas"],
+  ["P", "Plan", "Con guion"],
+  ["R", "Review", "Aprobadas"],
+  ["E", "Encode", "Con vídeo"],
+  ["D", "Distribute", "Publicadas"]
+];
 const FUNNEL_KEYS = ["received", "planned", "approved", "rendered", "published"];
 
-function bar(value, max, cls) { const b = el("div", { class: `bar ${cls || ""}` }); b.style.width = `${Math.max(max ? (value / max) * 100 : 0, value ? 2 : 0)}%`; return el("div", { class: "track" }, b); }
+function bar(value, max, cls) {
+  const b = el("div", { class: `bar ${cls || ""}` });
+  b.style.width = `${Math.max(max ? (value / max) * 100 : 0, value ? 2 : 0)}%`;
+  return el("div", { class: "track" }, b);
+}
 function ring(p, label) {
-  const r = 26, c = 2 * Math.PI * r;
-  return svg("svg", { viewBox: "0 0 64 64", width: 64, height: 64, role: "img", "aria-label": `${label}: ${p}%` },
+  const r = 26,
+    c = 2 * Math.PI * r;
+  return svg(
+    "svg",
+    { viewBox: "0 0 64 64", width: 64, height: 64, role: "img", "aria-label": `${label}: ${p}%` },
     svg("circle", { cx: 32, cy: 32, r, fill: "none", "stroke-width": 7, class: "ring-bg" }),
-    svg("circle", { cx: 32, cy: 32, r, fill: "none", "stroke-width": 7, class: "ring-fg", "stroke-linecap": "round", "stroke-dasharray": `${(c * p) / 100} ${c}`, transform: "rotate(-90 32 32)" }),
-    svg("text", { x: 32, y: 36, "text-anchor": "middle", class: "ring-t" }, `${p}%`));
+    svg("circle", {
+      cx: 32,
+      cy: 32,
+      r,
+      fill: "none",
+      "stroke-width": 7,
+      class: "ring-fg",
+      "stroke-linecap": "round",
+      "stroke-dasharray": `${(c * p) / 100} ${c}`,
+      transform: "rotate(-90 32 32)"
+    }),
+    svg("text", { x: 32, y: 36, "text-anchor": "middle", class: "ring-t" }, `${p}%`)
+  );
 }
 function sparkbars(daily) {
-  const W = 560, H = 120, n = daily.length, bw = W / n, max = Math.max(1, ...daily.map((d) => Math.max(d.received, d.published, d.failed)));
+  const W = 560,
+    H = 120,
+    n = daily.length,
+    bw = W / n,
+    max = Math.max(1, ...daily.map((d) => Math.max(d.received, d.published, d.failed)));
   const kids = [svg("line", { x1: 0, y1: H - 18, x2: W, y2: H - 18, class: "axis" })];
   daily.forEach((d, i) => {
-    const x = i * bw, h = (v) => (v / max) * (H - 36);
-    kids.push(svg("rect", { x: x + 3, y: H - 18 - h(d.received), width: bw * 0.38, height: h(d.received), rx: 2, class: "b-rec" }, svg("title", {}, `${d.day} · recibidas ${d.received}`)));
-    kids.push(svg("rect", { x: x + 3 + bw * 0.4, y: H - 18 - h(d.published), width: bw * 0.38, height: h(d.published), rx: 2, class: "b-pub" }, svg("title", {}, `${d.day} · publicadas ${d.published}`)));
-    if (d.failed) kids.push(svg("circle", { cx: x + bw * 0.5, cy: H - 8, r: 3, class: "b-bad" }, svg("title", {}, `${d.day} · fallidas ${d.failed}`)));
-    if (i % Math.ceil(n / 7) === 0) kids.push(svg("text", { x: x + bw / 2, y: H - 2, "text-anchor": "middle", class: "tick" }, d.day.slice(5)));
+    const x = i * bw,
+      h = (v) => (v / max) * (H - 36);
+    kids.push(
+      svg(
+        "rect",
+        { x: x + 3, y: H - 18 - h(d.received), width: bw * 0.38, height: h(d.received), rx: 2, class: "b-rec" },
+        svg("title", {}, `${d.day} · recibidas ${d.received}`)
+      )
+    );
+    kids.push(
+      svg(
+        "rect",
+        {
+          x: x + 3 + bw * 0.4,
+          y: H - 18 - h(d.published),
+          width: bw * 0.38,
+          height: h(d.published),
+          rx: 2,
+          class: "b-pub"
+        },
+        svg("title", {}, `${d.day} · publicadas ${d.published}`)
+      )
+    );
+    if (d.failed)
+      kids.push(
+        svg(
+          "circle",
+          { cx: x + bw * 0.5, cy: H - 8, r: 3, class: "b-bad" },
+          svg("title", {}, `${d.day} · fallidas ${d.failed}`)
+        )
+      );
+    if (i % Math.ceil(n / 7) === 0)
+      kids.push(svg("text", { x: x + bw / 2, y: H - 2, "text-anchor": "middle", class: "tick" }, d.day.slice(5)));
   });
-  return svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "spark", role: "img", "aria-label": "Recibidas y publicadas por día" }, kids);
+  return svg(
+    "svg",
+    { viewBox: `0 0 ${W} ${H}`, class: "spark", role: "img", "aria-label": "Recibidas y publicadas por día" },
+    kids
+  );
 }
-const mins = (m) => (m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
+const mins = (m) =>
+  m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
 
-const ICONS = { revision: "M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5", nueva: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v8M8 12h8", videos: "M4 5h16v14H4zM10 9l5 3-5 3z", noticias: "M5 4h12v16H7a2 2 0 01-2-2zM17 8h3v10a2 2 0 01-2 2M8 8h6M8 12h6M8 16h4",
-  publicaciones: "M21 3L3 11l7 3 3 7zM10 14l11-11", cuentas: "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM17 11a3 3 0 100-6M21 20v-1a4 4 0 00-3-3.8", feeds: "M5 5a14 14 0 0114 14M5 11a8 8 0 018 8M6 19a1 1 0 100-2 1 1 0 000 2z",
-  panorama: "M4 20V10M10 20V4M16 20v-7M22 20H2", auditoria: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" };
+const ICONS = {
+  revision: "M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5",
+  nueva: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v8M8 12h8",
+  videos: "M4 5h16v14H4zM10 9l5 3-5 3z",
+  noticias: "M5 4h12v16H7a2 2 0 01-2-2zM17 8h3v10a2 2 0 01-2 2M8 8h6M8 12h6M8 16h4",
+  publicaciones: "M21 3L3 11l7 3 3 7zM10 14l11-11",
+  cuentas:
+    "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM17 11a3 3 0 100-6M21 20v-1a4 4 0 00-3-3.8",
+  feeds: "M5 5a14 14 0 0114 14M5 11a8 8 0 018 8M6 19a1 1 0 100-2 1 1 0 000 2z",
+  panorama: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  auditoria: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"
+};
 /** Secciones agrupadas por intención: lo que hay que hacer, el contenido, la distribución, las fuentes, el análisis y el sistema. */
-const NAV = [["Trabajo", [["revision", "Revisión"], ["nueva", "Nueva publicación"]]], ["Contenido", [["videos", "Vídeos"], ["noticias", "Noticias"]]], ["Distribución", [["publicaciones", "Publicaciones"], ["cuentas", "Cuentas"]]],
-  ["Fuentes", [["feeds", "Feeds"]]], ["Análisis", [["panorama", "Panorama 360°"]]], ["Sistema", [["auditoria", "Auditoría"]]]];
+const NAV = [
+  [
+    "Trabajo",
+    [
+      ["revision", "Revisión"],
+      ["nueva", "Nueva publicación"]
+    ]
+  ],
+  [
+    "Contenido",
+    [
+      ["videos", "Vídeos"],
+      ["noticias", "Noticias"]
+    ]
+  ],
+  [
+    "Distribución",
+    [
+      ["publicaciones", "Publicaciones"],
+      ["cuentas", "Cuentas"]
+    ]
+  ],
+  ["Fuentes", [["feeds", "Feeds"]]],
+  ["Análisis", [["panorama", "Panorama 360°"]]],
+  ["Sistema", [["auditoria", "Auditoría"]]]
+];
 const LABEL = Object.fromEntries(NAV.flatMap(([, it]) => it));
 let tab = "revision";
 const deepLink = { video: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const routeOf = (h) => { const m = String(h).match(new RegExp(`^#/([a-z]+)(?:/(${UUID_RE}))?$`, "i")); return m && Object.hasOwn(LABEL, m[1]) ? { t: m[1], id: m[2] || null } : null; };
+const routeOf = (h) => {
+  const m = String(h).match(new RegExp(`^#/([a-z]+)(?:/(${UUID_RE}))?$`, "i"));
+  return m && Object.hasOwn(LABEL, m[1]) ? { t: m[1], id: m[2] || null } : null;
+};
 let curHash = "";
 function setRoute(t, id, replace = false) {
-  const h = `#/${t}${id ? `/${id}` : ""}`; if (location.hash === h) { curHash = h; return; }
-  curHash = h; try { history[replace ? "replaceState" : "pushState"](null, "", h); } catch { /* sin historial */ }
+  const h = `#/${t}${id ? `/${id}` : ""}`;
+  if (location.hash === h) {
+    curHash = h;
+    return;
+  }
+  curHash = h;
+  try {
+    history[replace ? "replaceState" : "pushState"](null, "", h);
+  } catch {
+    /* sin historial */
+  }
 }
-{ const r = routeOf(location.hash); if (r) { tab = r.t; deepLink.video = r.id; } }
+{
+  const r = routeOf(location.hash);
+  if (r) {
+    tab = r.t;
+    deepLink.video = r.id;
+  }
+}
 const badges = { revision: 0, publicaciones: 0 };
-const setBadge = (id, n) => { badges[id] = n; const b = document.querySelector(`#side [data-tab="${id}"] .nbadge`); if (b) { b.textContent = n || ""; b.hidden = !n; b.setAttribute("aria-label", n ? `${n} pendientes` : ""); } };
+const setBadge = (id, n) => {
+  badges[id] = n;
+  const b = document.querySelector(`#side [data-tab="${id}"] .nbadge`);
+  if (b) {
+    b.textContent = n || "";
+    b.hidden = !n;
+    b.setAttribute("aria-label", n ? `${n} pendientes` : "");
+  }
+};
 const badge = (n) => setBadge("revision", n);
 
 const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
-    const W = { step: "source", mode: "catalog", q: "", feeds: [], cats: [], category: "", sort: "grade", items: null, art: null, busy: "", err: "", created: null, child: null };
-    root.cleanup = () => { W.child?.cleanup?.(); };
-    const STEPS = [["S", "Fuente"], ["P", "Guion IA"], ["R", "Revisar"], ["E", "Renderizar"], ["A", "Aprobar"], ["D", "Publicar"]];
+    const W = {
+      step: "source",
+      mode: "catalog",
+      q: "",
+      feeds: [],
+      cats: [],
+      category: "",
+      sort: "grade",
+      items: null,
+      art: null,
+      busy: "",
+      err: "",
+      created: null,
+      child: null
+    };
+    root.cleanup = () => {
+      W.child?.cleanup?.();
+    };
+    const STEPS = [
+      ["S", "Fuente"],
+      ["P", "Guion IA"],
+      ["R", "Revisar"],
+      ["E", "Renderizar"],
+      ["A", "Aprobar"],
+      ["D", "Publicar"]
+    ];
     const cur = () => (W.step === "source" ? 0 : W.step === "pick" ? 0 : W.step === "confirm" ? 0 : 1);
     const clean = (a) => a.filter((x) => x != null && x !== false);
-    const track = () => el("div", { class: "rv-track" }, STEPS.map(([k, n], i) => el("div", { class: `rv-step ${i === cur() && !W.created ? "on" : ""} ${W.created ? "done" : i < cur() ? "done" : ""}` }, el("span", { class: "rv-k" }, W.created ? "✓" : k), el("span", { class: "rv-n" }, n))));
-    const go = async (fn) => { W.busy = "x"; W.err = ""; paint(); try { await fn(); } catch (e) { W.err = e.message; } W.busy = ""; paint(); };
-    const MODES = [["catalog", "Catálogo de feeds"], ["mine", "Mis feeds"], ["url", "URL"], ["topic", "Tema"], ["text", "Mi propio texto"]];
+    const track = () =>
+      el(
+        "div",
+        { class: "rv-track" },
+        STEPS.map(([k, n], i) =>
+          el(
+            "div",
+            {
+              class: `rv-step ${i === cur() && !W.created ? "on" : ""} ${W.created ? "done" : i < cur() ? "done" : ""}`
+            },
+            el("span", { class: "rv-k" }, W.created ? "✓" : k),
+            el("span", { class: "rv-n" }, n)
+          )
+        )
+      );
+    const go = async (fn) => {
+      W.busy = "x";
+      W.err = "";
+      paint();
+      try {
+        await fn();
+      } catch (e) {
+        W.err = e.message;
+      }
+      W.busy = "";
+      paint();
+    };
+    const MODES = [
+      ["catalog", "Catálogo de feeds"],
+      ["mine", "Mis feeds"],
+      ["url", "URL"],
+      ["topic", "Tema"],
+      ["text", "Mi propio texto"]
+    ];
 
-    const SORTS = [["grade", "Nota (mejores primero)"], ["category", "Categoría"], ["title", "Nombre (A–Z)"], ["country", "País o tema"]];
-    const CAT_ES = { economy: "Economía", politics: "Política", society: "Sociedad", local: "Local", sports: "Deportes", technology: "Tecnología", world: "Mundo", culture: "Cultura", science: "Ciencia", other: "Otros", general: "General" };
+    const SORTS = [
+      ["grade", "Nota (mejores primero)"],
+      ["category", "Categoría"],
+      ["title", "Nombre (A–Z)"],
+      ["country", "País o tema"]
+    ];
+    const CAT_ES = {
+      economy: "Economía",
+      politics: "Política",
+      society: "Sociedad",
+      local: "Local",
+      sports: "Deportes",
+      technology: "Tecnología",
+      world: "Mundo",
+      culture: "Cultura",
+      science: "Ciencia",
+      other: "Otros",
+      general: "General"
+    };
     const catName = (c) => CAT_ES[c] || c;
-    const loadFeeds = async () => { const u = new URLSearchParams({ grade: "usable", size: "30", sort: W.sort }); if (W.q) u.set("q", W.q); if (W.category) u.set("category", W.category); if (W.mode === "mine") { u.set("subscribed", "1"); u.set("grade", "all"); } const r = await api(`/v1/admin/feeds?${u}`); W.feeds = r.items; W.cats = r.categories; };
-    const openFeed = (body) => go(async () => { W.items = (await post("/v1/admin/sources/feed", body)).items; W.step = "pick"; if (!W.items.length) throw new Error("El feed no tiene entradas."); });
-    const openArticle = (token) => go(async () => { W.art = await post("/v1/admin/sources/resolve", { token }); W.step = "confirm"; });
-    const create = () => go(async () => { const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null; await startFollow(r.id); });
-    const startFollow = async (id) => { W.created = id; W.step = "follow"; W.child = await views.revision({ focus: id }); };
+    const loadFeeds = async () => {
+      const u = new URLSearchParams({ grade: "usable", size: "30", sort: W.sort });
+      if (W.q) u.set("q", W.q);
+      if (W.category) u.set("category", W.category);
+      if (W.mode === "mine") {
+        u.set("subscribed", "1");
+        u.set("grade", "all");
+      }
+      const r = await api(`/v1/admin/feeds?${u}`);
+      W.feeds = r.items;
+      W.cats = r.categories;
+    };
+    const openFeed = (body) =>
+      go(async () => {
+        W.items = (await post("/v1/admin/sources/feed", body)).items;
+        W.step = "pick";
+        if (!W.items.length) throw new Error("El feed no tiene entradas.");
+      });
+    const openArticle = (token) =>
+      go(async () => {
+        W.art = await post("/v1/admin/sources/resolve", { token });
+        W.step = "confirm";
+      });
+    const create = () =>
+      go(async () => {
+        const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null;
+        await startFollow(r.id);
+      });
+    const startFollow = async (id) => {
+      W.created = id;
+      W.step = "follow";
+      W.child = await views.revision({ focus: id });
+    };
 
     const sourceStep = () => {
-      const tabs = el("div", { class: "fm-chips" }, MODES.map(([m, l]) => el("button", { class: `chip ${W.mode === m ? "on" : ""}`, onclick: () => { W.mode = m; W.q = ""; W.err = ""; if (m === "catalog" || m === "mine") go(loadFeeds); else paint(); } }, l)));
+      const tabs = el(
+        "div",
+        { class: "fm-chips" },
+        MODES.map(([m, l]) =>
+          el(
+            "button",
+            {
+              class: `chip ${W.mode === m ? "on" : ""}`,
+              onclick: () => {
+                W.mode = m;
+                W.q = "";
+                W.err = "";
+                if (m === "catalog" || m === "mine") go(loadFeeds);
+                else paint();
+              }
+            },
+            l
+          )
+        )
+      );
       let body;
       if (W.mode === "catalog" || W.mode === "mine") {
-        const q = el("input", { type: "search", placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…", "aria-label": W.mode === "mine" ? "Filtrar tus feeds suscritos" : "Buscar feed por nombre, país o tema", value: W.q, class: "fm-search", autocomplete: "off" });
-        let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { W.q = q.value.trim(); go(loadFeeds); }, 280); });
-        const catSel = el("select", { "aria-label": "Filtrar por categoría" }, el("option", { value: "" }, "Todas las categorías"), W.cats.map((c) => el("option", { value: c }, catName(c)))); catSel.value = W.category; catSel.addEventListener("change", () => { W.category = catSel.value; go(loadFeeds); });
-        const sortSel = el("select", { "aria-label": "Ordenar los feeds por" }, SORTS.map(([v, l]) => el("option", { value: v }, `Ordenar: ${l}`))); sortSel.value = W.sort; sortSel.addEventListener("change", () => { W.sort = sortSel.value; go(loadFeeds); });
+        const q = el("input", {
+          type: "search",
+          placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…",
+          "aria-label": W.mode === "mine" ? "Filtrar tus feeds suscritos" : "Buscar feed por nombre, país o tema",
+          value: W.q,
+          class: "fm-search",
+          autocomplete: "off"
+        });
+        let t;
+        q.addEventListener("input", () => {
+          clearTimeout(t);
+          t = setTimeout(() => {
+            W.q = q.value.trim();
+            go(loadFeeds);
+          }, 280);
+        });
+        const catSel = el(
+          "select",
+          { "aria-label": "Filtrar por categoría" },
+          el("option", { value: "" }, "Todas las categorías"),
+          W.cats.map((c) => el("option", { value: c }, catName(c)))
+        );
+        catSel.value = W.category;
+        catSel.addEventListener("change", () => {
+          W.category = catSel.value;
+          go(loadFeeds);
+        });
+        const sortSel = el(
+          "select",
+          { "aria-label": "Ordenar los feeds por" },
+          SORTS.map(([v, l]) => el("option", { value: v }, `Ordenar: ${l}`))
+        );
+        sortSel.value = W.sort;
+        sortSel.addEventListener("change", () => {
+          W.sort = sortSel.value;
+          go(loadFeeds);
+        });
         // ordenado por categoría, la lista se agrupa con un encabezado por categoría
-        const rowsOf = () => { const out = []; let last = null; for (const f of W.feeds) { if (W.sort === "category" && f.category !== last) { last = f.category; out.push(el("h3", { class: "nw-grp" }, catName(f.category))); }
-          out.push(el("button", { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) }, el("span", { class: `gb g-${f.grade || "none"}`, title: f.grade ? `Nota ${f.grade}` : "Sin validar" }, f.grade || "—"), el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title), el("span", { class: "dim nw-m" }, el("span", { class: "tag" }, catName(f.category)), ` ${f.lang || "?"} · ${f.country || f.groups[0] || ""}`))); } return out; };
-        body = el("div", {}, el("div", { class: "row" }, el("div", { class: "fm-searchbox" }, q), catSel, sortSel),
-          W.feeds.length ? el("div", { class: "nw-list", "aria-live": "polite" }, rowsOf()) : el("p", { class: "dim" }, W.mode === "mine" ? "Aún no tienes feeds suscritos (pestaña Feeds)." : "Ningún feed coincide: prueba otra categoría o búsqueda."));
+        const rowsOf = () => {
+          const out = [];
+          let last = null;
+          for (const f of W.feeds) {
+            if (W.sort === "category" && f.category !== last) {
+              last = f.category;
+              out.push(el("h3", { class: "nw-grp" }, catName(f.category)));
+            }
+            out.push(
+              el(
+                "button",
+                { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) },
+                el(
+                  "span",
+                  { class: `gb g-${f.grade || "none"}`, title: f.grade ? `Nota ${f.grade}` : "Sin validar" },
+                  f.grade || "—"
+                ),
+                el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title),
+                el(
+                  "span",
+                  { class: "dim nw-m" },
+                  el("span", { class: "tag" }, catName(f.category)),
+                  ` ${f.lang || "?"} · ${f.country || f.groups[0] || ""}`
+                )
+              )
+            );
+          }
+          return out;
+        };
+        body = el(
+          "div",
+          {},
+          el("div", { class: "row" }, el("div", { class: "fm-searchbox" }, q), catSel, sortSel),
+          W.feeds.length
+            ? el("div", { class: "nw-list", "aria-live": "polite" }, rowsOf())
+            : el(
+                "p",
+                { class: "dim" },
+                W.mode === "mine"
+                  ? "Aún no tienes feeds suscritos (pestaña Feeds)."
+                  : "Ningún feed coincide: prueba otra categoría o búsqueda."
+              )
+        );
       } else if (W.mode === "url") {
-        const u = el("input", { type: "url", placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)", "aria-label": "URL de una noticia o de un feed", class: "fm-search", autocomplete: "off" });
-        const run = () => go(async () => { const r = await post("/v1/admin/sources/url", { url: u.value.trim() }); if (r.kind === "feed") { W.items = r.items; W.step = "pick"; } else { W.art = r; W.step = "confirm"; } });
-        u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+        const u = el("input", {
+          type: "url",
+          placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)",
+          "aria-label": "URL de una noticia o de un feed",
+          class: "fm-search",
+          autocomplete: "off"
+        });
+        const run = () =>
+          go(async () => {
+            const r = await post("/v1/admin/sources/url", { url: u.value.trim() });
+            if (r.kind === "feed") {
+              W.items = r.items;
+              W.step = "pick";
+            } else {
+              W.art = r;
+              W.step = "confirm";
+            }
+          });
+        u.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") run();
+        });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Cargar"));
       } else if (W.mode === "topic") {
-        const u = el("input", { type: "search", placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)", "aria-label": "Tema a buscar", class: "fm-search", autocomplete: "off" });
-        const run = () => go(async () => { W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items; W.step = "pick"; if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras."); });
-        u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+        const u = el("input", {
+          type: "search",
+          placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)",
+          "aria-label": "Tema a buscar",
+          class: "fm-search",
+          autocomplete: "off"
+        });
+        const run = () =>
+          go(async () => {
+            W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items;
+            W.step = "pick";
+            if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras.");
+          });
+        u.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") run();
+        });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Buscar noticias"));
       } else {
-        const ti = el("input", { type: "text", maxlength: 300, placeholder: "Título", "aria-label": "Título", class: "fm-search" }), ta = el("textarea", { rows: 9, "aria-label": "Texto del vídeo", placeholder: "Pega o escribe el texto del vídeo (mínimo 80 caracteres)…" }), lg = el("input", { type: "text", maxlength: 2, placeholder: "es", class: "fm-num", "aria-label": "Idioma ISO" });
-        body = el("div", { class: "nw-text" }, field("Título", ti), field("Texto", ta, "el vídeo usará solo esto"), field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
-          el("button", { class: "on", onclick: () => go(async () => { const r = await post("/v1/admin/sources/text", { title: ti.value, content: ta.value, language: lg.value.trim() }); await startFollow(r.id); }) }, "Crear vídeo con este texto"));
+        const ti = el("input", {
+            type: "text",
+            maxlength: 300,
+            placeholder: "Título",
+            "aria-label": "Título",
+            class: "fm-search"
+          }),
+          ta = el("textarea", {
+            rows: 9,
+            "aria-label": "Texto del vídeo",
+            placeholder: "Pega o escribe el texto del vídeo (mínimo 80 caracteres)…"
+          }),
+          lg = el("input", {
+            type: "text",
+            maxlength: 2,
+            placeholder: "es",
+            class: "fm-num",
+            "aria-label": "Idioma ISO"
+          });
+        body = el(
+          "div",
+          { class: "nw-text" },
+          field("Título", ti),
+          field("Texto", ta, "el vídeo usará solo esto"),
+          field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
+          el(
+            "button",
+            {
+              class: "on",
+              onclick: () =>
+                go(async () => {
+                  const r = await post("/v1/admin/sources/text", {
+                    title: ti.value,
+                    content: ta.value,
+                    language: lg.value.trim()
+                  });
+                  await startFollow(r.id);
+                })
+            },
+            "Crear vídeo con este texto"
+          )
+        );
       }
-      return el("div", { class: "card" }, el("h2", {}, "1 · Elige la fuente"), tabs, el("div", { class: "nw-body" }, body));
+      return el(
+        "div",
+        { class: "card" },
+        el("h2", {}, "1 · Elige la fuente"),
+        tabs,
+        el("div", { class: "nw-body" }, body)
+      );
     };
-    const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
+    const field = (label, node, hint) =>
+      el(
+        "label",
+        { class: "vm-f" },
+        el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null),
+        node
+      );
 
-    const pickStep = () => el("div", { class: "card" }, el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.step = "source"; paint(); } }, "← Fuente"), el("h2", {}, "2 · Elige la noticia")),
-      el("div", { class: "nw-list" }, W.items.map((h) => el("button", { class: "nw-item", onclick: () => openArticle(h.token) }, el("span", { class: `tag ${h.text === "completo" ? "PUBLISHED" : ""}` }, h.text), el("span", { class: "nw-t" }, h.title), el("span", { class: "dim" }, [h.source, h.published ? new Date(h.published).toLocaleDateString() : ""].filter(Boolean).join(" · "))))));
+    const pickStep = () =>
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            {
+              class: "ghost",
+              onclick: () => {
+                W.step = "source";
+                paint();
+              }
+            },
+            "← Fuente"
+          ),
+          el("h2", {}, "2 · Elige la noticia")
+        ),
+        el(
+          "div",
+          { class: "nw-list" },
+          W.items.map((h) =>
+            el(
+              "button",
+              { class: "nw-item", onclick: () => openArticle(h.token) },
+              el("span", { class: `tag ${h.text === "completo" ? "PUBLISHED" : ""}` }, h.text),
+              el("span", { class: "nw-t" }, h.title),
+              el(
+                "span",
+                { class: "dim" },
+                [h.source, h.published ? new Date(h.published).toLocaleDateString() : ""].filter(Boolean).join(" · ")
+              )
+            )
+          )
+        )
+      );
 
-    const confirmStep = () => { const a = W.art; return el("div", { class: "card" }, el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.step = W.items ? "pick" : "source"; paint(); } }, "← Noticias"), el("h2", {}, "3 · Confirma")),
-      el("h3", { class: "nw-h" }, a.title), el("div", { class: "row" }, a.siteName ? el("span", { class: "tag" }, a.siteName) : null, el("span", { class: "dim" }, `${a.chars} caracteres · idioma ${a.language || "?"}`), el("a", { class: "btn", href: a.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir fuente")),
-      el("p", { class: "nw-ex" }, a.excerpt + (a.chars > 700 ? "…" : "")),
-      a.translate ? el("div", { class: "rv-fix" }, `Traducción: ${a.language || "?"} → ${a.target} (${a.targetName}) con Ollama.`) : el("p", { class: "dim" }, `Sin traducción (la fuente ya está en ${a.target}).`),
-      a.limited ? el("div", { class: "rv-warn" }, `⚠ Fuente limitada: la web no se pudo leer (${a.reason}); solo hay el resumen del RSS.`) : null,
-      el("p", { class: "dim" }, "Usa solo fuentes que permitan reutilizar su contenido; el vídeo cita la fuente en el pie."),
-      el("div", { class: "row" }, el("button", { class: "rv-go", onclick: create }, "Crear vídeo con esta noticia"), el("button", { class: "ghost", onclick: () => { W.step = W.items ? "pick" : "source"; paint(); } }, "Elegir otra"))); };
+    const confirmStep = () => {
+      const a = W.art;
+      return el(
+        "div",
+        { class: "card" },
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            {
+              class: "ghost",
+              onclick: () => {
+                W.step = W.items ? "pick" : "source";
+                paint();
+              }
+            },
+            "← Noticias"
+          ),
+          el("h2", {}, "3 · Confirma")
+        ),
+        el("h3", { class: "nw-h" }, a.title),
+        el(
+          "div",
+          { class: "row" },
+          a.siteName ? el("span", { class: "tag" }, a.siteName) : null,
+          el("span", { class: "dim" }, `${a.chars} caracteres · idioma ${a.language || "?"}`),
+          el("a", { class: "btn", href: a.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir fuente")
+        ),
+        el("p", { class: "nw-ex" }, a.excerpt + (a.chars > 700 ? "…" : "")),
+        a.translate
+          ? el(
+              "div",
+              { class: "rv-fix" },
+              `Traducción: ${a.language || "?"} → ${a.target} (${a.targetName}) con Ollama.`
+            )
+          : el("p", { class: "dim" }, `Sin traducción (la fuente ya está en ${a.target}).`),
+        a.limited
+          ? el(
+              "div",
+              { class: "rv-warn" },
+              `⚠ Fuente limitada: la web no se pudo leer (${a.reason}); solo hay el resumen del RSS.`
+            )
+          : null,
+        el(
+          "p",
+          { class: "dim" },
+          "Usa solo fuentes que permitan reutilizar su contenido; el vídeo cita la fuente en el pie."
+        ),
+        el(
+          "div",
+          { class: "row" },
+          el("button", { class: "rv-go", onclick: create }, "Crear vídeo con esta noticia"),
+          el(
+            "button",
+            {
+              class: "ghost",
+              onclick: () => {
+                W.step = W.items ? "pick" : "source";
+                paint();
+              }
+            },
+            "Elegir otra"
+          )
+        )
+      );
+    };
 
-    const stage = el("div"), head = el("div", { class: "rv-head" });
+    const stage = el("div"),
+      head = el("div", { class: "rv-head" });
     function paint() {
       head.replaceChildren(...(W.step === "follow" ? [] : [track()]));
-      if (W.step === "follow") { stage.replaceChildren(el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.child?.cleanup?.(); W.created = null; W.child = null; W.step = "source"; W.items = null; paint(); } }, "＋ Nueva publicación")), W.child); return; }
-      stage.replaceChildren(...clean([W.busy ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, "Trabajando…")) : null, W.err ? el("div", { class: "rv-warn" }, `⚠ ${W.err}`) : null,
-        W.step === "source" ? sourceStep() : W.step === "pick" ? pickStep() : confirmStep()]));
+      if (W.step === "follow") {
+        stage.replaceChildren(
+          el(
+            "div",
+            { class: "row" },
+            el(
+              "button",
+              {
+                class: "ghost",
+                onclick: () => {
+                  W.child?.cleanup?.();
+                  W.created = null;
+                  W.child = null;
+                  W.step = "source";
+                  W.items = null;
+                  paint();
+                }
+              },
+              "＋ Nueva publicación"
+            )
+          ),
+          W.child
+        );
+        return;
+      }
+      stage.replaceChildren(
+        ...clean([
+          W.busy
+            ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, "Trabajando…"))
+            : null,
+          W.err ? el("div", { class: "rv-warn" }, `⚠ ${W.err}`) : null,
+          W.step === "source" ? sourceStep() : W.step === "pick" ? pickStep() : confirmStep()
+        ])
+      );
     }
-    paint(); if (W.mode === "catalog") go(loadFeeds);
+    paint();
+    if (W.mode === "catalog") go(loadFeeds);
     root.append(head, stage);
     return root;
   },
   async revision(opts = {}) {
     const root = el("div", { class: "rv" });
-    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null, fix: null, hint: "", focus: opts.focus || null, fs: null };
-    const head = el("div", { class: "rv-head", "aria-live": "polite" }), proc = el("div"), body = el("div", { class: "rv-body", "aria-live": "polite" }), keys = el("div", { class: "rv-keys dim" });
+    const S = {
+      q: null,
+      cur: null,
+      d: null,
+      draft: null,
+      skipped: [],
+      sending: false,
+      confirmReject: false,
+      targets: new Set(),
+      flash: null,
+      fix: null,
+      hint: "",
+      focus: opts.focus || null,
+      fs: null
+    };
+    const head = el("div", { class: "rv-head", "aria-live": "polite" }),
+      proc = el("div"),
+      body = el("div", { class: "rv-body", "aria-live": "polite" }),
+      keys = el("div", { class: "rv-keys dim" });
     let timer;
     const clean = (a) => a.filter((x) => x != null && x !== false);
-    const order = () => { const it = S.q.items; return [...it.filter((x) => !S.skipped.includes(x.id)), ...it.filter((x) => S.skipped.includes(x.id))]; };
-    const idxOf = () => Math.max(0, order().findIndex((x) => x.id === S.cur));
-    const FOCUS_STAGE = { RECEIVED: 1, ANALYZING: 1, APPROVED: 3, RENDERING: 3, RENDERED: 5, PUBLISHING: 5, PUBLISHED: 5 };
-    const stageOf = (it) => (it ? (it.kind === "script" ? 2 : 4) : S.focus && S.fs ? (FOCUS_STAGE[S.fs.status] ?? -1) : -1);
+    const order = () => {
+      const it = S.q.items;
+      return [...it.filter((x) => !S.skipped.includes(x.id)), ...it.filter((x) => S.skipped.includes(x.id))];
+    };
+    const idxOf = () =>
+      Math.max(
+        0,
+        order().findIndex((x) => x.id === S.cur)
+      );
+    const FOCUS_STAGE = {
+      RECEIVED: 1,
+      ANALYZING: 1,
+      APPROVED: 3,
+      RENDERING: 3,
+      RENDERED: 5,
+      PUBLISHING: 5,
+      PUBLISHED: 5
+    };
+    const stageOf = (it) =>
+      it ? (it.kind === "script" ? 2 : 4) : S.focus && S.fs ? (FOCUS_STAGE[S.fs.status] ?? -1) : -1;
 
     const loadQueue = async () => {
-      S.q = await api("/v1/admin/queue"); badge(S.q.items.length);
-      if (S.focus) { // modo «publicación individual»: solo se sigue UNA noticia
+      S.q = await api("/v1/admin/queue");
+      badge(S.q.items.length);
+      if (S.focus) {
+        // modo «publicación individual»: solo se sigue UNA noticia
         S.fs = await api(`/v1/articles/${S.focus}`).catch(() => null);
-        S.q = { ...S.q, items: S.q.items.filter((x) => x.id === S.focus), processing: S.q.processing.filter((x) => x.id === S.focus) };
+        S.q = {
+          ...S.q,
+          items: S.q.items.filter((x) => x.id === S.focus),
+          processing: S.q.processing.filter((x) => x.id === S.focus)
+        };
       }
     };
     const loadDetail = async () => {
       S.d = await api(`/v1/admin/videos/${S.cur}`);
-      S.draft = { title: S.d.title, script: S.d.script, description: S.d.description, hashtags: S.d.hashtags.join(" ") };
-      S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId)); S.confirmReject = false; S.fix = null; S.hint = "";
+      S.draft = {
+        title: S.d.title,
+        script: S.d.script,
+        description: S.d.description,
+        hashtags: S.d.hashtags.join(" ")
+      };
+      S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId));
+      S.confirmReject = false;
+      S.fix = null;
+      S.hint = "";
     };
-    const select = async (id) => { S.cur = id; S.d = null; if (id) { try { await loadDetail(); } catch (e) { toast(e.message, true); } } paintBody(); paintHead(); };
+    const select = async (id) => {
+      S.cur = id;
+      S.d = null;
+      if (id) {
+        try {
+          await loadDetail();
+        } catch (e) {
+          toast(e.message, true);
+        }
+      }
+      paintBody();
+      paintHead();
+    };
     const advance = async (flash) => {
-      body.classList.add("out"); await new Promise((r) => setTimeout(r, 160));
-      await loadQueue(); S.flash = flash || null;
-      const o = order(); await select(o[0]?.id || null); body.classList.remove("out");
+      body.classList.add("out");
+      await new Promise((r) => setTimeout(r, 160));
+      await loadQueue();
+      S.flash = flash || null;
+      const o = order();
+      await select(o[0]?.id || null);
+      body.classList.remove("out");
     };
 
     const track = () => {
-      const cur = stageOf(S.q.items.find((x) => x.id === S.cur)), busy = S.q.processing.length;
-      const steps = [["S", "Fuente"], ["P", "Guion IA"], ["R", "Revisar guion"], ["E", "Renderizar"], ["A", "Aprobar vídeo"], ["D", "Publicar"]];
-      return el("div", { class: "rv-track", role: "list" }, steps.map(([k, name], i) => el("div", { class: `rv-step ${i === cur ? "on" : i < cur ? "done" : ""} ${i === 3 && busy ? "work" : ""}`, role: "listitem" }, el("span", { class: "rv-k" }, i < cur ? "✓" : k), el("span", { class: "rv-n" }, name), i === 3 && busy ? el("span", { class: "rv-bd" }, busy) : null)));
+      const cur = stageOf(S.q.items.find((x) => x.id === S.cur)),
+        busy = S.q.processing.length;
+      const steps = [
+        ["S", "Fuente"],
+        ["P", "Guion IA"],
+        ["R", "Revisar guion"],
+        ["E", "Renderizar"],
+        ["A", "Aprobar vídeo"],
+        ["D", "Publicar"]
+      ];
+      return el(
+        "div",
+        { class: "rv-track", role: "list" },
+        steps.map(([k, name], i) =>
+          el(
+            "div",
+            {
+              class: `rv-step ${i === cur ? "on" : i < cur ? "done" : ""} ${i === 3 && busy ? "work" : ""}`,
+              role: "listitem"
+            },
+            el("span", { class: "rv-k" }, i < cur ? "✓" : k),
+            el("span", { class: "rv-n" }, name),
+            i === 3 && busy ? el("span", { class: "rv-bd" }, busy) : null
+          )
+        )
+      );
     };
     const paintHead = () => {
-      const q = S.q, n = q.items.length, sc = q.items.filter((x) => x.kind === "script").length, vd = n - sc, pos = idxOf() + 1;
-      head.replaceChildren(...clean([track(),
-        el("div", { class: "row rv-counts" }, el("span", { class: "chip" }, "Guiones", el("span", { class: "chip-n" }, sc)), el("span", { class: "chip" }, "Vídeos", el("span", { class: "chip-n" }, vd)), el("span", { class: "chip" }, "En proceso", el("span", { class: "chip-n" }, q.processing.length)),
-          n ? el("span", { class: "dim" }, `Pendiente ${Math.min(pos, n)} de ${n}`) : null)]));
-      proc.replaceChildren(...clean([q.processing.length && !S.focus ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, `En proceso: ${q.processing.slice(0, 3).map((x) => x.title).join(" · ")}${q.processing.length > 3 ? ` y ${q.processing.length - 3} más` : ""}`), el("span", { class: "dim" }, "Cuando terminen aparecerán aquí para aprobar.")) : null]));
+      const q = S.q,
+        n = q.items.length,
+        sc = q.items.filter((x) => x.kind === "script").length,
+        vd = n - sc,
+        pos = idxOf() + 1;
+      head.replaceChildren(
+        ...clean([
+          track(),
+          el(
+            "div",
+            { class: "row rv-counts" },
+            el("span", { class: "chip" }, "Guiones", el("span", { class: "chip-n" }, sc)),
+            el("span", { class: "chip" }, "Vídeos", el("span", { class: "chip-n" }, vd)),
+            el("span", { class: "chip" }, "En proceso", el("span", { class: "chip-n" }, q.processing.length)),
+            n ? el("span", { class: "dim" }, `Pendiente ${Math.min(pos, n)} de ${n}`) : null
+          )
+        ])
+      );
+      proc.replaceChildren(
+        ...clean([
+          q.processing.length && !S.focus
+            ? el(
+                "div",
+                { class: "card rv-proc" },
+                el("span", { class: "vm-spin" }),
+                el(
+                  "span",
+                  {},
+                  `En proceso: ${q.processing
+                    .slice(0, 3)
+                    .map((x) => x.title)
+                    .join(" · ")}${q.processing.length > 3 ? ` y ${q.processing.length - 3} más` : ""}`
+                ),
+                el("span", { class: "dim" }, "Cuando terminen aparecerán aquí para aprobar.")
+              )
+            : null
+        ])
+      );
     };
-    const platforms = (set) => [...new Set(S.d.targets.filter((t) => set.has(t.accountId)).map((t) => t.platform))].join(", ");
+    const platforms = (set) =>
+      [...new Set(S.d.targets.filter((t) => set.has(t.accountId)).map((t) => t.platform))].join(", ");
 
-    const patch = async (c) => { if (Object.keys(c).length) await api(`/v1/admin/videos/${S.cur}`, { method: "PATCH", body: JSON.stringify(c) }); };
-    const scriptChanges = () => { const c = {}; if (S.draft.title !== S.d.title) c.title = S.draft.title; if (S.draft.script !== S.d.script) c.script = S.draft.script; return c; };
-    const videoChanges = () => { const c = {}; if (S.draft.description !== S.d.description) c.description = S.draft.description; const h = S.draft.hashtags.split(/[\s,#]+/).filter(Boolean); if (JSON.stringify(h) !== JSON.stringify(S.d.hashtags)) c.hashtags = h; return c; };
+    const patch = async (c) => {
+      if (Object.keys(c).length) await api(`/v1/admin/videos/${S.cur}`, { method: "PATCH", body: JSON.stringify(c) });
+    };
+    const scriptChanges = () => {
+      const c = {};
+      if (S.draft.title !== S.d.title) c.title = S.draft.title;
+      if (S.draft.script !== S.d.script) c.script = S.draft.script;
+      return c;
+    };
+    const videoChanges = () => {
+      const c = {};
+      if (S.draft.description !== S.d.description) c.description = S.draft.description;
+      const h = S.draft.hashtags.split(/[\s,#]+/).filter(Boolean);
+      if (JSON.stringify(h) !== JSON.stringify(S.d.hashtags)) c.hashtags = h;
+      return c;
+    };
 
-    const run = async (fn, flash) => { if (S.sending) return; S.sending = true; S.flash = null; paintBody(); try { await fn(); await advance(flash); } catch (e) { toast(e.message, true); S.sending = false; paintBody(); return; } S.sending = false; paintBody(); };
+    const run = async (fn, flash) => {
+      if (S.sending) return;
+      S.sending = true;
+      S.flash = null;
+      paintBody();
+      try {
+        await fn();
+        await advance(flash);
+      } catch (e) {
+        toast(e.message, true);
+        S.sending = false;
+        paintBody();
+        return;
+      }
+      S.sending = false;
+      paintBody();
+    };
     const approve = () => {
-      const it = S.q.items.find((x) => x.id === S.cur); if (!it || !S.d) return;
-      if (it.kind === "script") return run(async () => { await patch(scriptChanges()); await post(`/v1/articles/${S.cur}/decision`, { decision: "approve", decidedBy: "admin-panel" }); }, { ok: true, text: "Guion aprobado: se está generando la voz y el vídeo." });
-      const sel = S.targets, where = platforms(sel);
-      return run(async () => { await patch(videoChanges()); await post(`/v1/articles/${S.cur}/video-decision`, { decision: "approve", decidedBy: "admin-panel", accountIds: [...sel] }); }, { ok: true, text: sel.size ? `Aprobado: se publica en ${where}.` : "Aprobado sin publicar." });
+      const it = S.q.items.find((x) => x.id === S.cur);
+      if (!it || !S.d) return;
+      if (it.kind === "script")
+        return run(
+          async () => {
+            await patch(scriptChanges());
+            await post(`/v1/articles/${S.cur}/decision`, { decision: "approve", decidedBy: "admin-panel" });
+          },
+          { ok: true, text: "Guion aprobado: se está generando la voz y el vídeo." }
+        );
+      const sel = S.targets,
+        where = platforms(sel);
+      return run(
+        async () => {
+          await patch(videoChanges());
+          await post(`/v1/articles/${S.cur}/video-decision`, {
+            decision: "approve",
+            decidedBy: "admin-panel",
+            accountIds: [...sel]
+          });
+        },
+        { ok: true, text: sel.size ? `Aprobado: se publica en ${where}.` : "Aprobado sin publicar." }
+      );
     };
     const reject = () => {
       if (!S.d) return;
-      if (!S.confirmReject) { S.confirmReject = true; paintBody(); return; }
+      if (!S.confirmReject) {
+        S.confirmReject = true;
+        paintBody();
+        return;
+      }
       const it = S.q.items.find((x) => x.id === S.cur);
-      return run(() => post(`/v1/articles/${S.cur}/${it.kind === "script" ? "decision" : "video-decision"}`, { decision: "reject", decidedBy: "admin-panel" }), { ok: false, text: "Rechazado." });
+      return run(
+        () =>
+          post(`/v1/articles/${S.cur}/${it.kind === "script" ? "decision" : "video-decision"}`, {
+            decision: "reject",
+            decidedBy: "admin-panel"
+          }),
+        { ok: false, text: "Rechazado." }
+      );
     };
-    const skip = async () => { if (S.q.items.length < 2) return; S.skipped = [...S.skipped.filter((x) => x !== S.cur), S.cur]; S.flash = null; body.classList.add("out"); await new Promise((r) => setTimeout(r, 140)); await select(order()[0].id); body.classList.remove("out"); };
-    const openEditor = () => { deepLink.video = S.cur; tab = "videos"; render(); };
+    const skip = async () => {
+      if (S.q.items.length < 2) return;
+      S.skipped = [...S.skipped.filter((x) => x !== S.cur), S.cur];
+      S.flash = null;
+      body.classList.add("out");
+      await new Promise((r) => setTimeout(r, 140));
+      await select(order()[0].id);
+      body.classList.remove("out");
+    };
+    const openEditor = () => {
+      deepLink.video = S.cur;
+      tab = "videos";
+      render();
+    };
 
-    const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
+    const field = (label, node, hint) =>
+      el(
+        "label",
+        { class: "vm-f" },
+        el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null),
+        node
+      );
     const actions = (it) => {
       const dis = S.sending;
       const videoNoTargets = it.kind === "video" && !S.targets.size;
-      return el("div", { class: "rv-actions" },
-        el("button", { class: "rv-go", disabled: dis, onclick: approve }, it.kind === "script" ? "Aprobar y renderizar" : videoNoTargets ? "Aprobar sin publicar" : `Aprobar y publicar en ${platforms(S.targets) || S.targets.size}`, el("kbd", {}, "A")),
-        el("button", { class: S.confirmReject ? "no on" : "no", disabled: dis, onclick: reject }, S.confirmReject ? "Confirmar: rechazar" : "Rechazar", el("kbd", {}, "R")),
-        el("button", { disabled: dis, onclick: openEditor }, it.kind === "script" ? "Editor completo" : "Editar y regenerar", el("kbd", {}, "E")),
-        el("button", { class: "ghost", disabled: dis || S.q.items.length < 2, onclick: skip }, "Saltar", el("kbd", {}, "→")));
+      return el(
+        "div",
+        { class: "rv-actions" },
+        el(
+          "button",
+          { class: "rv-go", disabled: dis, onclick: approve },
+          it.kind === "script"
+            ? "Aprobar y renderizar"
+            : videoNoTargets
+              ? "Aprobar sin publicar"
+              : `Aprobar y publicar en ${platforms(S.targets) || S.targets.size}`,
+          el("kbd", {}, "A")
+        ),
+        el(
+          "button",
+          { class: S.confirmReject ? "no on" : "no", disabled: dis, onclick: reject },
+          S.confirmReject ? "Confirmar: rechazar" : "Rechazar",
+          el("kbd", {}, "R")
+        ),
+        el(
+          "button",
+          { disabled: dis, onclick: openEditor },
+          it.kind === "script" ? "Editor completo" : "Editar y regenerar",
+          el("kbd", {}, "E")
+        ),
+        el(
+          "button",
+          { class: "ghost", disabled: dis || S.q.items.length < 2, onclick: skip },
+          "Saltar",
+          el("kbd", {}, "→")
+        )
+      );
     };
 
     const scriptCard = (it) => {
-      const ti = el("input", { type: "text", maxlength: 100, value: S.draft.title, class: "rv-title" }); ti.addEventListener("input", () => { S.draft.title = ti.value; });
-      const ta = el("textarea", { rows: 9, maxlength: 2500 }); ta.value = S.draft.script;
-      const cnt = el("span", { class: "dim" }); const upd = () => { const w = S.draft.script.split(/\s+/).filter(Boolean).length; cnt.textContent = `${w} palabras · ≈ ${Math.round(w / 2.4)} s de voz`; }; upd();
-      ta.addEventListener("input", () => { S.draft.script = ta.value; upd(); });
-      return el("div", { class: "card rv-card" },
-        el("div", { class: "row" }, el("span", { class: "tag" }, S.d.category), it.needsReview ? tag("REVISIÓN RECOMENDADA") : null, S.d.sourceUrl ? el("a", { class: "btn", href: S.d.sourceUrl, target: "_blank", rel: "noopener noreferrer" }, "Ver fuente") : null),
-        field("Título", ti), field("Guion de locución", ta, "puedes editarlo antes de aprobar"), cnt,
-        S.d.reasons.length ? el("div", { class: "rv-warn" }, S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))) : null,
-        S.d.notes.length ? el("div", { class: "dim" }, S.d.notes.map((n) => el("div", {}, `ℹ ${n}`))) : null,
+      const ti = el("input", { type: "text", maxlength: 100, value: S.draft.title, class: "rv-title" });
+      ti.addEventListener("input", () => {
+        S.draft.title = ti.value;
+      });
+      const ta = el("textarea", { rows: 9, maxlength: 2500 });
+      ta.value = S.draft.script;
+      const cnt = el("span", { class: "dim" });
+      const upd = () => {
+        const w = S.draft.script.split(/\s+/).filter(Boolean).length;
+        cnt.textContent = `${w} palabras · ≈ ${Math.round(w / 2.4)} s de voz`;
+      };
+      upd();
+      ta.addEventListener("input", () => {
+        S.draft.script = ta.value;
+        upd();
+      });
+      return el(
+        "div",
+        { class: "card rv-card" },
+        el(
+          "div",
+          { class: "row" },
+          el("span", { class: "tag" }, S.d.category),
+          it.needsReview ? tag("REVISIÓN RECOMENDADA") : null,
+          S.d.sourceUrl
+            ? el("a", { class: "btn", href: S.d.sourceUrl, target: "_blank", rel: "noopener noreferrer" }, "Ver fuente")
+            : null
+        ),
+        field("Título", ti),
+        field("Guion de locución", ta, "puedes editarlo antes de aprobar"),
+        cnt,
+        S.d.reasons.length
+          ? el(
+              "div",
+              { class: "rv-warn" },
+              S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))
+            )
+          : null,
+        S.d.notes.length
+          ? el(
+              "div",
+              { class: "dim" },
+              S.d.notes.map((n) => el("div", {}, `ℹ ${n}`))
+            )
+          : null,
         S.d.reasons.length || S.d.notes.length ? fixBox() : null,
-        el("p", { class: "dim" }, "Al aprobar se genera la voz y el vídeo; después aparecerá aquí para su aprobación final."));
+        el(
+          "p",
+          { class: "dim" },
+          "Al aprobar se genera la voz y el vídeo; después aparecerá aquí para su aprobación final."
+        )
+      );
     };
     /** Corregir los avisos con Ollama: devuelve una propuesta que se acepta o se descarta (nunca se aplica sola). */
     const askFix = async () => {
-      S.fix = { busy: true }; paintBody();
-      try { S.fix = { proposal: await post(`/v1/admin/videos/${S.cur}/fix-warnings`, { script: S.draft.script, hint: S.hint }) }; }
-      catch (e) { S.fix = null; toast(e.message, true); }
+      S.fix = { busy: true };
+      paintBody();
+      try {
+        S.fix = {
+          proposal: await post(`/v1/admin/videos/${S.cur}/fix-warnings`, { script: S.draft.script, hint: S.hint })
+        };
+      } catch (e) {
+        S.fix = null;
+        toast(e.message, true);
+      }
       paintBody();
     };
     const fixBox = () => {
       const f = S.fix;
       if (f?.proposal) {
-        const r = f.proposal, left = [...r.after.reasons.map((x) => `⚠ ${x}`), ...r.after.notes.map((x) => `ℹ ${x}`)];
-        return el("div", { class: "rv-fix" },
-          el("div", { class: "row" }, el("strong", {}, "✨ Propuesta de Ollama"), el("span", { class: "tag" }, `resuelve ${r.resolved}`), el("span", { class: "tag" }, `quedan ${r.remaining}`), el("span", { class: "dim" }, `${(r.ms / 1000).toFixed(1)} s`)),
+        const r = f.proposal,
+          left = [...r.after.reasons.map((x) => `⚠ ${x}`), ...r.after.notes.map((x) => `ℹ ${x}`)];
+        return el(
+          "div",
+          { class: "rv-fix" },
+          el(
+            "div",
+            { class: "row" },
+            el("strong", {}, "✨ Propuesta de Ollama"),
+            el("span", { class: "tag" }, `resuelve ${r.resolved}`),
+            el("span", { class: "tag" }, `quedan ${r.remaining}`),
+            el("span", { class: "dim" }, `${(r.ms / 1000).toFixed(1)} s`)
+          ),
           el("p", { class: "rv-prop" }, r.script),
-          left.length ? el("div", { class: "dim" }, left.map((x) => el("div", {}, x))) : el("div", { class: "rv-ok" }, "✔ Sin avisos con esta versión"),
-          el("div", { class: "row" }, el("button", { class: "on", onclick: () => { S.draft.script = r.script; S.d.reasons = r.after.reasons; S.d.notes = r.after.notes; S.fix = null; paintBody(); toast("Propuesta aplicada al guion (se guarda al aprobar)"); } }, "Usar propuesta"),
-            el("button", { class: "ghost", onclick: () => { S.fix = null; paintBody(); } }, "Descartar"), el("button", { class: "ghost", onclick: askFix }, "Volver a intentarlo")));
+          left.length
+            ? el(
+                "div",
+                { class: "dim" },
+                left.map((x) => el("div", {}, x))
+              )
+            : el("div", { class: "rv-ok" }, "✔ Sin avisos con esta versión"),
+          el(
+            "div",
+            { class: "row" },
+            el(
+              "button",
+              {
+                class: "on",
+                onclick: () => {
+                  S.draft.script = r.script;
+                  S.d.reasons = r.after.reasons;
+                  S.d.notes = r.after.notes;
+                  S.fix = null;
+                  paintBody();
+                  toast("Propuesta aplicada al guion (se guarda al aprobar)");
+                }
+              },
+              "Usar propuesta"
+            ),
+            el(
+              "button",
+              {
+                class: "ghost",
+                onclick: () => {
+                  S.fix = null;
+                  paintBody();
+                }
+              },
+              "Descartar"
+            ),
+            el("button", { class: "ghost", onclick: askFix }, "Volver a intentarlo")
+          )
+        );
       }
-      const hi = el("input", { type: "text", maxlength: 300, value: S.hint, placeholder: "Indicaciones opcionales (p. ej. «más corto», «cita la fuente»)", class: "rv-hint", disabled: f?.busy ? "" : null });
-      hi.addEventListener("input", () => { S.hint = hi.value; });
-      return el("div", { class: "rv-fix" }, el("div", { class: "row" }, el("button", { disabled: f?.busy ? "" : null, onclick: askFix }, f?.busy ? "Ollama está corrigiendo…" : "✨ Corregir con Ollama"), f?.busy ? el("span", { class: "vm-spin" }) : null, hi),
-        el("p", { class: "dim" }, "Ollama (en tu equipo) reescribe el guion para resolver los avisos usando solo lo que dice la fuente. Te enseña una propuesta: tú decides."));
+      const hi = el("input", {
+        type: "text",
+        maxlength: 300,
+        value: S.hint,
+        placeholder: "Indicaciones opcionales (p. ej. «más corto», «cita la fuente»)",
+        class: "rv-hint",
+        disabled: f?.busy ? "" : null
+      });
+      hi.addEventListener("input", () => {
+        S.hint = hi.value;
+      });
+      return el(
+        "div",
+        { class: "rv-fix" },
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            { disabled: f?.busy ? "" : null, onclick: askFix },
+            f?.busy ? "Ollama está corrigiendo…" : "✨ Corregir con Ollama"
+          ),
+          f?.busy ? el("span", { class: "vm-spin" }) : null,
+          hi
+        ),
+        el(
+          "p",
+          { class: "dim" },
+          "Ollama (en tu equipo) reescribe el guion para resolver los avisos usando solo lo que dice la fuente. Te enseña una propuesta: tú decides."
+        )
+      );
     };
     const videoCard = (it) => {
-      const des = el("textarea", { rows: 3, maxlength: 500 }); des.value = S.draft.description; des.addEventListener("input", () => { S.draft.description = des.value; });
-      const hs = el("input", { type: "text", value: S.draft.hashtags, placeholder: "noticias valencia carrilbici" }); hs.addEventListener("input", () => { S.draft.hashtags = hs.value; });
-      const busyJob = (id) => ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(S.d.targets.find((t) => t.accountId === id)?.status);
-      const tg = (S.d.accounts || []).filter((a) => a.enabled && !busyJob(a.id)).map((a) => ({ accountId: a.id, platform: a.platform, label: a.label }));
-      return el("div", { class: "rv-two" },
-        el("div", { class: "card rv-media" }, S.d.video ? el("video", { controls: "", preload: "metadata", src: S.d.video.url, "aria-label": `Vídeo: ${S.d.title}` }) : el("p", { class: "dim" }, "Sin vídeo"),
-          S.d.backgrounds.length ? el("div", { class: "vm-bgs rv-bgs" }, S.d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))))) : null),
-        el("div", { class: "card rv-card" },
-          el("h2", {}, S.d.title), el("div", { class: "row" }, el("span", { class: "tag" }, S.d.category), S.d.video?.durationSec ? el("span", { class: "dim" }, `${S.d.video.durationSec} s`) : null),
+      const des = el("textarea", { rows: 3, maxlength: 500 });
+      des.value = S.draft.description;
+      des.addEventListener("input", () => {
+        S.draft.description = des.value;
+      });
+      const hs = el("input", { type: "text", value: S.draft.hashtags, placeholder: "noticias valencia carrilbici" });
+      hs.addEventListener("input", () => {
+        S.draft.hashtags = hs.value;
+      });
+      const busyJob = (id) =>
+        ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(S.d.targets.find((t) => t.accountId === id)?.status);
+      const tg = (S.d.accounts || [])
+        .filter((a) => a.enabled && !busyJob(a.id))
+        .map((a) => ({ accountId: a.id, platform: a.platform, label: a.label }));
+      return el(
+        "div",
+        { class: "rv-two" },
+        el(
+          "div",
+          { class: "card rv-media" },
+          S.d.video
+            ? el("video", {
+                controls: "",
+                preload: "metadata",
+                src: S.d.video.url,
+                "aria-label": `Vídeo: ${S.d.title}`
+              })
+            : el("p", { class: "dim" }, "Sin vídeo"),
+          S.d.backgrounds.length
+            ? el(
+                "div",
+                { class: "vm-bgs rv-bgs" },
+                S.d.backgrounds.map((b) =>
+                  el(
+                    "figure",
+                    { class: "vm-bgf" },
+                    el("img", { src: b.url, alt: "Fondo" }),
+                    el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))
+                  )
+                )
+              )
+            : null
+        ),
+        el(
+          "div",
+          { class: "card rv-card" },
+          el("h2", {}, S.d.title),
+          el(
+            "div",
+            { class: "row" },
+            el("span", { class: "tag" }, S.d.category),
+            S.d.video?.durationSec ? el("span", { class: "dim" }, `${S.d.video.durationSec} s`) : null
+          ),
           el("h3", { class: "rv-h3" }, "Publicación"),
-          tg.length ? el("div", { class: "rv-targets" }, tg.map((t) => { const cb = el("input", { type: "checkbox", id: `t-${t.accountId}` }); cb.checked = S.targets.has(t.accountId); cb.addEventListener("change", () => { cb.checked ? S.targets.add(t.accountId) : S.targets.delete(t.accountId); paintBody(); });
-            return el("label", { class: `rv-t ${cb.checked ? "on" : ""}`, for: `t-${t.accountId}` }, cb, el("strong", {}, t.platform), el("span", { class: "dim" }, t.label)); }))
-            : el("p", { class: "dim" }, "No hay cuentas activas para publicar (se aprobará sin publicar). Añádelas en «Cuentas»."),
-          field("Texto de la publicación", des, "común a todas las redes"), field("Etiquetas", hs, "sin #, separadas por espacios"),
-          S.d.reasons.length ? el("div", { class: "rv-warn" }, S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))) : null));
+          tg.length
+            ? el(
+                "div",
+                { class: "rv-targets" },
+                tg.map((t) => {
+                  const cb = el("input", { type: "checkbox", id: `t-${t.accountId}` });
+                  cb.checked = S.targets.has(t.accountId);
+                  cb.addEventListener("change", () => {
+                    cb.checked ? S.targets.add(t.accountId) : S.targets.delete(t.accountId);
+                    paintBody();
+                  });
+                  return el(
+                    "label",
+                    { class: `rv-t ${cb.checked ? "on" : ""}`, for: `t-${t.accountId}` },
+                    cb,
+                    el("strong", {}, t.platform),
+                    el("span", { class: "dim" }, t.label)
+                  );
+                })
+              )
+            : el(
+                "p",
+                { class: "dim" },
+                "No hay cuentas activas para publicar (se aprobará sin publicar). Añádelas en «Cuentas»."
+              ),
+          field("Texto de la publicación", des, "común a todas las redes"),
+          field("Etiquetas", hs, "sin #, separadas por espacios"),
+          S.d.reasons.length
+            ? el(
+                "div",
+                { class: "rv-warn" },
+                S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))
+              )
+            : null,
+          S.d.notes.length
+            ? el(
+                "div",
+                { class: "dim" },
+                S.d.notes.map((n) => el("div", {}, `ℹ ${n}`))
+              )
+            : null
+        )
+      );
     };
 
     const paintBody = () => {
       const it = S.q.items.find((x) => x.id === S.cur);
       if (!it && S.focus) {
-        const st = S.fs?.status || "RECEIVED", fail = st === "FAILED" || (S.fs?.error && (st === "APPROVED" || st === "RECEIVED"));
-        const phase = { RECEIVED: "Ollama está escribiendo el guion con los hechos de la noticia…", ANALYZING: "Ollama está escribiendo el guion con los hechos de la noticia…", APPROVED: "Generando la voz y el vídeo con el motor nativo…", RENDERING: "Generando la voz y el vídeo con el motor nativo…" }[st];
-        body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
-          el("div", { class: "card rv-empty" },
-            phase && !fail ? [el("span", { class: "vm-spin big" }), el("h2", {}, phase), el("p", { class: "dim" }, "Esta pantalla se actualiza sola: en cuanto haya algo que decidir aparecerá aquí.")]
-              : st === "REJECTED" ? [el("div", { class: "rv-big no" }, "✕"), el("h2", {}, "Rechazado"), el("p", { class: "dim" }, "No se publicará.")]
-              : st === "RENDERED" ? [el("div", { class: "rv-big" }, "✔"), el("h2", {}, "Aprobado: en cola de publicación"), el("p", { class: "dim" }, "Los envíos se procesan en segundo plano; el resultado de cada red aparece en «Publicaciones».")]
-              : [el("div", { class: "rv-big no" }, "!"), el("h2", {}, "Algo falló"), el("p", { class: "dim" }, S.fs?.error || "Revisa los registros del servidor.")],
-            phase && !fail ? null : el("div", { class: "row" }, el("button", { onclick: () => { tab = "publicaciones"; render(); } }, "Ver publicaciones"), el("button", { class: "on", onclick: () => { tab = "nueva"; render(); } }, "Nueva publicación")))]));
-        keys.textContent = ""; return;
+        const st = S.fs?.status || "RECEIVED",
+          fail = st === "FAILED" || (S.fs?.error && (st === "APPROVED" || st === "RECEIVED"));
+        const phase = {
+          RECEIVED: "Ollama está escribiendo el guion con los hechos de la noticia…",
+          ANALYZING: "Ollama está escribiendo el guion con los hechos de la noticia…",
+          APPROVED: "Generando la voz y el vídeo con el motor nativo…",
+          RENDERING: "Generando la voz y el vídeo con el motor nativo…"
+        }[st];
+        body.replaceChildren(
+          ...clean([
+            S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+            el(
+              "div",
+              { class: "card rv-empty" },
+              phase && !fail
+                ? [
+                    el("span", { class: "vm-spin big" }),
+                    el("h2", {}, phase),
+                    el(
+                      "p",
+                      { class: "dim" },
+                      "Esta pantalla se actualiza sola: en cuanto haya algo que decidir aparecerá aquí."
+                    )
+                  ]
+                : st === "REJECTED"
+                  ? [
+                      el("div", { class: "rv-big no" }, "✕"),
+                      el("h2", {}, "Rechazado"),
+                      el("p", { class: "dim" }, "No se publicará.")
+                    ]
+                  : st === "RENDERED"
+                    ? [
+                        el("div", { class: "rv-big" }, "✔"),
+                        el("h2", {}, "Aprobado: en cola de publicación"),
+                        el(
+                          "p",
+                          { class: "dim" },
+                          "Los envíos se procesan en segundo plano; el resultado de cada red aparece en «Publicaciones»."
+                        )
+                      ]
+                    : [
+                        el("div", { class: "rv-big no" }, "!"),
+                        el("h2", {}, "Algo falló"),
+                        el("p", { class: "dim" }, S.fs?.error || "Revisa los registros del servidor.")
+                      ],
+              phase && !fail
+                ? null
+                : el(
+                    "div",
+                    { class: "row" },
+                    el(
+                      "button",
+                      {
+                        onclick: () => {
+                          tab = "publicaciones";
+                          render();
+                        }
+                      },
+                      "Ver publicaciones"
+                    ),
+                    el(
+                      "button",
+                      {
+                        class: "on",
+                        onclick: () => {
+                          tab = "nueva";
+                          render();
+                        }
+                      },
+                      "Nueva publicación"
+                    )
+                  )
+            )
+          ])
+        );
+        keys.textContent = "";
+        return;
       }
       if (!it) {
-        body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
-          el("div", { class: "card rv-empty" }, el("div", { class: "rv-big" }, "✔"), el("h2", {}, "Todo al día"), el("p", { class: "dim" }, S.q.processing.length ? `Se están procesando ${S.q.processing.length} noticia(s): aparecerán aquí en cuanto estén listas.` : "No hay nada pendiente de aprobar. Las noticias nuevas llegan por n8n, dev.ps1 o la API."),
-            el("div", { class: "row" }, el("button", { onclick: () => { tab = "publicaciones"; render(); } }, "Ver publicaciones"), el("button", { onclick: () => { tab = "videos"; render(); } }, "Todos los vídeos")))]));
-        keys.textContent = ""; return;
+        body.replaceChildren(
+          ...clean([
+            S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+            el(
+              "div",
+              { class: "card rv-empty" },
+              el("div", { class: "rv-big" }, "✔"),
+              el("h2", {}, "Todo al día"),
+              el(
+                "p",
+                { class: "dim" },
+                S.q.processing.length
+                  ? `Se están procesando ${S.q.processing.length} noticia(s): aparecerán aquí en cuanto estén listas.`
+                  : "No hay nada pendiente de aprobar. Las noticias nuevas llegan por n8n, dev.ps1 o la API."
+              ),
+              el(
+                "div",
+                { class: "row" },
+                el(
+                  "button",
+                  {
+                    onclick: () => {
+                      tab = "publicaciones";
+                      render();
+                    }
+                  },
+                  "Ver publicaciones"
+                ),
+                el(
+                  "button",
+                  {
+                    onclick: () => {
+                      tab = "videos";
+                      render();
+                    }
+                  },
+                  "Todos los vídeos"
+                )
+              )
+            )
+          ])
+        );
+        keys.textContent = "";
+        return;
       }
-      if (!S.d) { body.replaceChildren(el("div", { class: "fm-skel" }, [1, 2, 3].map(() => el("div", { class: "skel" })))); return; }
-      body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
-        el("div", { class: "rv-kind" }, it.kind === "script" ? "Revisa el guion" : "Aprueba el vídeo final", el("span", { class: "dim" }, it.kind === "script" ? " · lo que apruebes se convierte en voz y vídeo" : " · lo que apruebes se publica en las redes que marques")),
-        it.kind === "script" ? scriptCard(it) : videoCard(it), actions(it)]));
-      keys.textContent = keysOn() ? "Atajos: A aprobar · R rechazar (dos veces) · E editor · → saltar · (pulsa ? para la ayuda)" : "Atajos de una tecla desactivados (botón «Atajos» de la cabecera).";
+      if (!S.d) {
+        body.replaceChildren(
+          el(
+            "div",
+            { class: "fm-skel" },
+            [1, 2, 3].map(() => el("div", { class: "skel" }))
+          )
+        );
+        return;
+      }
+      body.replaceChildren(
+        ...clean([
+          S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+          el(
+            "div",
+            { class: "rv-kind" },
+            it.kind === "script" ? "Revisa el guion" : "Aprueba el vídeo final",
+            el(
+              "span",
+              { class: "dim" },
+              it.kind === "script"
+                ? " · lo que apruebes se convierte en voz y vídeo"
+                : " · lo que apruebes se publica en las redes que marques"
+            )
+          ),
+          it.kind === "script" ? scriptCard(it) : videoCard(it),
+          actions(it)
+        ])
+      );
+      keys.textContent = keysOn()
+        ? "Atajos: A aprobar · R rechazar (dos veces) · E editor · → saltar · (pulsa ? para la ayuda)"
+        : "Atajos de una tecla desactivados (botón «Atajos» de la cabecera).";
     };
 
     const onKey = (e) => {
       if (e.metaKey && e.key !== "Enter") return;
       if (document.querySelector("dialog[open]")) return;
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); approve(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        approve();
+        return;
+      }
       if (typing || e.ctrlKey || e.altKey || !keysOn()) return;
       const k = e.key.toLowerCase();
-      if (k === "a") { e.preventDefault(); approve(); } else if (k === "r") { e.preventDefault(); reject(); } else if (k === "e") { e.preventDefault(); openEditor(); } else if (k === "arrowright" || k === "s") { e.preventDefault(); skip(); }
-      else if (k === "escape" && S.confirmReject) { S.confirmReject = false; paintBody(); }
+      if (k === "a") {
+        e.preventDefault();
+        approve();
+      } else if (k === "r") {
+        e.preventDefault();
+        reject();
+      } else if (k === "e") {
+        e.preventDefault();
+        openEditor();
+      } else if (k === "arrowright" || k === "s") {
+        e.preventDefault();
+        skip();
+      } else if (k === "escape" && S.confirmReject) {
+        S.confirmReject = false;
+        paintBody();
+      }
     };
     document.addEventListener("keydown", onKey);
-    root.cleanup = () => { clearInterval(timer); document.removeEventListener("keydown", onKey); };
+    root.cleanup = () => {
+      clearInterval(timer);
+      document.removeEventListener("keydown", onKey);
+    };
 
     await loadQueue();
-    if (S.q.items.length) await select(order()[0].id); else { paintBody(); paintHead(); }
+    if (S.q.items.length) await select(order()[0].id);
+    else {
+      paintBody();
+      paintHead();
+    }
     // refresco suave: contadores, «en proceso» y nuevos elementos (sin tocar lo que estás editando)
-    timer = setInterval(async () => { try { const before = S.q.items.length; await loadQueue(); paintHead(); if (!S.cur && S.q.items.length) await select(order()[0].id); else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) { await select(order()[0]?.id || null); } else if (before !== S.q.items.length && !S.cur) paintBody(); } catch { /* reintenta */ } }, S.focus ? 2500 : 5000);
+    timer = setInterval(
+      async () => {
+        try {
+          const before = S.q.items.length;
+          await loadQueue();
+          paintHead();
+          if (!S.cur && S.q.items.length) await select(order()[0].id);
+          else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) {
+            await select(order()[0]?.id || null);
+          } else if (before !== S.q.items.length && !S.cur) paintBody();
+        } catch {
+          /* reintenta */
+        }
+      },
+      S.focus ? 2500 : 5000
+    );
     root.append(head, proc, body, keys);
     return root;
   },
   async feeds() {
-    const S = { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", sort: "grade", dir: "asc", page: 1, size: 25, selected: new Set(), data: null, open: null };
+    const S = {
+      q: "",
+      grade: "usable",
+      group: "",
+      lang: "",
+      category: "",
+      subscribed: "",
+      sort: "grade",
+      dir: "asc",
+      page: 1,
+      size: 25,
+      selected: new Set(),
+      data: null,
+      open: null
+    };
     const root = el("div", { class: "fm" });
-    const kpis = el("div", { class: "kpis" }), bar = el("div", { class: "fm-bar card" }), sel = el("div", { class: "fm-sel", hidden: "" }), holder = el("div", { class: "fm-table card" }), pager = el("div", { class: "fm-pager" });
-    const drawer = el("aside", { class: "fm-drawer", "aria-hidden": "true", role: "dialog", "aria-label": "Detalle del feed" });
+    const kpis = el("div", { class: "kpis" }),
+      bar = el("div", { class: "fm-bar card" }),
+      sel = el("div", { class: "fm-sel", hidden: "" }),
+      holder = el("div", { class: "fm-table card" }),
+      pager = el("div", { class: "fm-pager" });
+    const drawer = el("aside", {
+      class: "fm-drawer",
+      "aria-hidden": "true",
+      role: "dialog",
+      "aria-label": "Detalle del feed"
+    });
     let timer;
-    const qs = () => { const u = new URLSearchParams({ grade: S.grade, sort: S.sort, dir: S.dir, page: S.page, size: S.size }); for (const k of ["q", "group", "lang", "category", "subscribed"]) if (S[k]) u.set(k, S[k]); return u.toString(); };
+    const qs = () => {
+      const u = new URLSearchParams({ grade: S.grade, sort: S.sort, dir: S.dir, page: S.page, size: S.size });
+      for (const k of ["q", "group", "lang", "category", "subscribed"]) if (S[k]) u.set(k, S[k]);
+      return u.toString();
+    };
     const GR = { A: "Texto completo", B: "Con resumen", C: "Flojo", X: "No responde" };
     const gradeBadge = (g) => el("span", { class: `gb g-${g || "none"}`, title: g ? GR[g] : "Sin validar" }, g || "—");
-    const days = (d) => (d == null ? "—" : d === 0 ? "hoy" : d < 60 ? `${d} d` : d < 700 ? `${Math.round(d / 30)} m` : `${(d / 365).toFixed(1)} a`);
-    const input = el("input", { type: "search", class: "fm-search", placeholder: "Buscar por título, URL, país, tema…   ( / )", "aria-label": "Buscar feeds", autocomplete: "off" });
-    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.q = input.value.trim(); S.page = 1; load(); }, 250); });
-    const onKey = (e) => { if (e.key === "/" && keysOn() && !document.querySelector("dialog[open]") && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) { e.preventDefault(); input.focus(); } if (e.key === "Escape") closeDrawer(); };
+    const days = (d) =>
+      d == null
+        ? "—"
+        : d === 0
+          ? "hoy"
+          : d < 60
+            ? `${d} d`
+            : d < 700
+              ? `${Math.round(d / 30)} m`
+              : `${(d / 365).toFixed(1)} a`;
+    const input = el("input", {
+      type: "search",
+      class: "fm-search",
+      placeholder: "Buscar por título, URL, país, tema…   ( / )",
+      "aria-label": "Buscar feeds",
+      autocomplete: "off"
+    });
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        S.q = input.value.trim();
+        S.page = 1;
+        load();
+      }, 250);
+    });
+    const onKey = (e) => {
+      if (
+        e.key === "/" &&
+        keysOn() &&
+        !document.querySelector("dialog[open]") &&
+        !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)
+      ) {
+        e.preventDefault();
+        input.focus();
+      }
+      if (e.key === "Escape") closeDrawer();
+    };
     document.addEventListener("keydown", onKey);
-    const select = (key, label, opts) => { const sl = el("select", { "aria-label": label }, el("option", { value: "" }, label), opts.map(([v, t]) => el("option", { value: v }, t))); sl.value = S[key]; sl.addEventListener("change", () => { S[key] = sl.value; S.page = 1; load(); }); return sl; };
-    const act = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); await load(); return r; } catch (e) { toast(e.message, true); } };
-    const subscribe = (ids, action, max) => act(() => post("/v1/admin/feeds/subscribe", { ids, action, ...(max ? { maxItems: max } : {}) }), action === "add" ? "Suscrito" : action === "remove" ? "Suscripción quitada" : "Guardado");
-    const validate = (ids) => { toast(`Validando ${ids.length} feed(s)…`); return act(() => post("/v1/admin/feeds/check", { ids, deep: true }), "Validación terminada"); };
+    const select = (key, label, opts) => {
+      const sl = el(
+        "select",
+        { "aria-label": label },
+        el("option", { value: "" }, label),
+        opts.map(([v, t]) => el("option", { value: v }, t))
+      );
+      sl.value = S[key];
+      sl.addEventListener("change", () => {
+        S[key] = sl.value;
+        S.page = 1;
+        load();
+      });
+      return sl;
+    };
+    const act = async (fn, ok) => {
+      try {
+        const r = await fn();
+        if (ok) toast(ok);
+        await load();
+        return r;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+    const subscribe = (ids, action, max) =>
+      act(
+        () => post("/v1/admin/feeds/subscribe", { ids, action, ...(max ? { maxItems: max } : {}) }),
+        action === "add" ? "Suscrito" : action === "remove" ? "Suscripción quitada" : "Guardado"
+      );
+    const validate = (ids) => {
+      toast(`Validando ${ids.length} feed(s)…`);
+      return act(() => post("/v1/admin/feeds/check", { ids, deep: true }), "Validación terminada");
+    };
     let drawerOpener = null;
-    const closeDrawer = () => { const was = S.open; S.open = null; drawer.classList.remove("on"); drawer.setAttribute("aria-hidden", "true"); if (was) { try { drawerOpener?.focus?.(); } catch { /* ya no existe */ } } };
+    const closeDrawer = () => {
+      const was = S.open;
+      S.open = null;
+      drawer.classList.remove("on");
+      drawer.setAttribute("aria-hidden", "true");
+      if (was) {
+        try {
+          drawerOpener?.focus?.();
+        } catch {
+          /* ya no existe */
+        }
+      }
+    };
     const openDrawer = (r) => {
-      const first = !S.open; if (first) drawerOpener = document.activeElement; S.open = r.id; drawer.setAttribute("aria-hidden", "false"); drawer.classList.add("on");
+      const first = !S.open;
+      if (first) drawerOpener = document.activeElement;
+      S.open = r.id;
+      drawer.setAttribute("aria-hidden", "false");
+      drawer.classList.add("on");
       const kv = (k, v) => el("div", { class: "kv" }, el("span", { class: "dim" }, k), el("span", {}, v));
       drawer.replaceChildren(
-        el("div", { class: "row" }, el("h2", {}, r.title), el("button", { class: "ghost", "aria-label": "Cerrar", onclick: closeDrawer }, "✕")),
-        el("div", { class: "row" }, gradeBadge(r.grade), el("span", { class: "dim" }, r.grade ? GR[r.grade] : "Sin validar")),
+        el(
+          "div",
+          { class: "row" },
+          el("h2", {}, r.title),
+          el("button", { class: "ghost", "aria-label": "Cerrar", onclick: closeDrawer }, "✕")
+        ),
+        el(
+          "div",
+          { class: "row" },
+          gradeBadge(r.grade),
+          el("span", { class: "dim" }, r.grade ? GR[r.grade] : "Sin validar")
+        ),
         el("code", { class: "fm-url" }, r.url),
-        el("div", { class: "row" }, el("button", { onclick: () => { try { navigator.clipboard.writeText(r.url); toast("URL copiada"); } catch { toast("No se pudo copiar"); } } }, "Copiar URL"), el("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir")),
-        el("div", { class: "fm-kvs" }, kv("Idioma", r.lang || "?"), kv("País", r.country || "—"), kv("Categoría", r.category), kv("Origen", r.source), kv("Entradas", r.items ?? "—"), kv("Con texto completo", r.fullText ?? "—"), kv("Última entrada", days(r.newestDays)), kv("Texto", r.text || "—")),
-        el("div", { class: "dim" }, "Grupos"), el("div", { class: "row" }, r.groups.map((g) => el("span", { class: "tag" }, g))),
-        el("div", { class: "row fm-actions" }, el("button", { class: r.subscribed ? "no" : "ok", onclick: () => subscribe([r.id], r.subscribed ? "remove" : "add") }, r.subscribed ? "Quitar de n8n" : "Suscribir a n8n"), el("button", { onclick: () => validate([r.id]) }, "Validar ahora")));
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            {
+              onclick: () => {
+                try {
+                  navigator.clipboard.writeText(r.url);
+                  toast("URL copiada");
+                } catch {
+                  toast("No se pudo copiar");
+                }
+              }
+            },
+            "Copiar URL"
+          ),
+          el("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir")
+        ),
+        el(
+          "div",
+          { class: "fm-kvs" },
+          kv("Idioma", r.lang || "?"),
+          kv("País", r.country || "—"),
+          kv("Categoría", r.category),
+          kv("Origen", r.source),
+          kv("Entradas", r.items ?? "—"),
+          kv("Con texto completo", r.fullText ?? "—"),
+          kv("Última entrada", days(r.newestDays)),
+          kv("Texto", r.text || "—")
+        ),
+        el("div", { class: "dim" }, "Grupos"),
+        el(
+          "div",
+          { class: "row" },
+          r.groups.map((g) => el("span", { class: "tag" }, g))
+        ),
+        el(
+          "div",
+          { class: "row fm-actions" },
+          el(
+            "button",
+            { class: r.subscribed ? "no" : "ok", onclick: () => subscribe([r.id], r.subscribed ? "remove" : "add") },
+            r.subscribed ? "Quitar de n8n" : "Suscribir a n8n"
+          ),
+          el("button", { onclick: () => validate([r.id]) }, "Validar ahora")
+        )
+      );
       if (first) drawer.querySelector("button")?.focus();
     };
-    const th = (key, label, cls) => { const on = S.sort === key; return el("th", { class: cls || "", scope: "col", "aria-sort": on ? (S.dir === "asc" ? "ascending" : "descending") : "none" }, el("button", { class: "ghost thb", onclick: () => { if (S.sort === key) S.dir = S.dir === "asc" ? "desc" : "asc"; else { S.sort = key; S.dir = "asc"; } S.page = 1; load(); } }, label, el("span", { class: "arrow" }, on ? (S.dir === "asc" ? "▲" : "▼") : "↕"))); };
+    const th = (key, label, cls) => {
+      const on = S.sort === key;
+      return el(
+        "th",
+        { class: cls || "", scope: "col", "aria-sort": on ? (S.dir === "asc" ? "ascending" : "descending") : "none" },
+        el(
+          "button",
+          {
+            class: "ghost thb",
+            onclick: () => {
+              if (S.sort === key) S.dir = S.dir === "asc" ? "desc" : "asc";
+              else {
+                S.sort = key;
+                S.dir = "asc";
+              }
+              S.page = 1;
+              load();
+            }
+          },
+          label,
+          el("span", { class: "arrow" }, on ? (S.dir === "asc" ? "▲" : "▼") : "↕")
+        )
+      );
+    };
     const paint = () => {
-      const d = S.data, f = d.facets;
+      const d = S.data,
+        f = d.facets;
       kpis.replaceChildren(
-        el("div", { class: "kpi" }, el("span", { class: "kpi-l" }, "Catálogo"), el("span", { class: "kpi-v" }, f.all), el("span", { class: "kpi-s dim" }, "feeds en total")),
-        el("div", { class: "kpi good" }, el("span", { class: "kpi-l" }, "Utilizables"), el("span", { class: "kpi-v" }, f.usable), el("span", { class: "kpi-s dim" }, `A ${f.A} · B ${f.B}`)),
-        el("div", { class: `kpi ${d.facets.subscribed >= d.limit ? "warn" : ""}` }, el("span", { class: "kpi-l" }, "Suscritos a n8n"), el("span", { class: "kpi-v" }, `${f.subscribed}`), el("span", { class: "kpi-s dim" }, `de ${d.limit} · ${d.maxItems} noticia(s) por feed y ejecución`)),
-        el("div", { class: "kpi" }, el("span", { class: "kpi-l" }, "Última validación"), el("span", { class: "kpi-v small" }, d.checkedAt ? new Date(d.checkedAt).toLocaleDateString() : "—"), el("span", { class: "kpi-s dim" }, `${f.none} sin validar · ${f.C} flojos · ${f.X} caídos`)));
-      const chip = (g, label, n) => el("button", { class: `chip ${S.grade === g ? "on" : ""}`, "aria-pressed": String(S.grade === g), onclick: () => { S.grade = g; S.page = 1; load(); } }, label, el("span", { class: "chip-n" }, n));
-      const max = el("input", { type: "number", min: 1, max: 20, value: d.maxItems, class: "fm-num", "aria-label": "Noticias por feed y ejecución" });
+        el(
+          "div",
+          { class: "kpi" },
+          el("span", { class: "kpi-l" }, "Catálogo"),
+          el("span", { class: "kpi-v" }, f.all),
+          el("span", { class: "kpi-s dim" }, "feeds en total")
+        ),
+        el(
+          "div",
+          { class: "kpi good" },
+          el("span", { class: "kpi-l" }, "Utilizables"),
+          el("span", { class: "kpi-v" }, f.usable),
+          el("span", { class: "kpi-s dim" }, `A ${f.A} · B ${f.B}`)
+        ),
+        el(
+          "div",
+          { class: `kpi ${d.facets.subscribed >= d.limit ? "warn" : ""}` },
+          el("span", { class: "kpi-l" }, "Suscritos a n8n"),
+          el("span", { class: "kpi-v" }, `${f.subscribed}`),
+          el("span", { class: "kpi-s dim" }, `de ${d.limit} · ${d.maxItems} noticia(s) por feed y ejecución`)
+        ),
+        el(
+          "div",
+          { class: "kpi" },
+          el("span", { class: "kpi-l" }, "Última validación"),
+          el("span", { class: "kpi-v small" }, d.checkedAt ? new Date(d.checkedAt).toLocaleDateString() : "—"),
+          el("span", { class: "kpi-s dim" }, `${f.none} sin validar · ${f.C} flojos · ${f.X} caídos`)
+        )
+      );
+      const chip = (g, label, n) =>
+        el(
+          "button",
+          {
+            class: `chip ${S.grade === g ? "on" : ""}`,
+            "aria-pressed": String(S.grade === g),
+            onclick: () => {
+              S.grade = g;
+              S.page = 1;
+              load();
+            }
+          },
+          label,
+          el("span", { class: "chip-n" }, n)
+        );
+      const max = el("input", {
+        type: "number",
+        min: 1,
+        max: 20,
+        value: d.maxItems,
+        class: "fm-num",
+        "aria-label": "Noticias por feed y ejecución"
+      });
       max.addEventListener("change", () => subscribe([], "set_max", Number(max.value)));
       bar.replaceChildren(
-        el("div", { class: "fm-row" }, el("div", { class: "fm-searchbox" }, svg("svg", { viewBox: "0 0 24 24", width: 16, height: 16, class: "fm-ico", "aria-hidden": "true" }, svg("circle", { cx: 11, cy: 11, r: 7, fill: "none", "stroke-width": 2, stroke: "currentColor" }), svg("path", { d: "M20 20l-4-4", fill: "none", "stroke-width": 2, stroke: "currentColor", "stroke-linecap": "round" })), input),
-          select("group", "País / tema", d.groups.map((g) => [g.name, `${g.kind === "country" ? "🌍" : "#"} ${g.name} (${g.count})`])), select("lang", "Idioma", d.langs.map((l) => [l, l])), select("category", "Categoría", d.categories.map((c) => [c, c])),
-          select("subscribed", "Suscripción", [["1", "★ Suscritos"], ["0", "No suscritos"]]),
-          el("label", { class: "dim fm-max" }, "Noticias/feed", max), el("button", { class: "ghost", onclick: () => { Object.assign(S, { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", page: 1 }); input.value = ""; load(); } }, "Limpiar")),
-        el("div", { class: "fm-chips" }, chip("usable", "Utilizables", f.usable), chip("A", "A · texto completo", f.A), chip("B", "B · resumen", f.B), chip("C", "C · flojo", f.C), chip("X", "X · caído", f.X), chip("none", "Sin validar", f.none), chip("all", "Todos", f.all)));
+        el(
+          "div",
+          { class: "fm-row" },
+          el(
+            "div",
+            { class: "fm-searchbox" },
+            svg(
+              "svg",
+              { viewBox: "0 0 24 24", width: 16, height: 16, class: "fm-ico", "aria-hidden": "true" },
+              svg("circle", { cx: 11, cy: 11, r: 7, fill: "none", "stroke-width": 2, stroke: "currentColor" }),
+              svg("path", {
+                d: "M20 20l-4-4",
+                fill: "none",
+                "stroke-width": 2,
+                stroke: "currentColor",
+                "stroke-linecap": "round"
+              })
+            ),
+            input
+          ),
+          select(
+            "group",
+            "País / tema",
+            d.groups.map((g) => [g.name, `${g.kind === "country" ? "🌍" : "#"} ${g.name} (${g.count})`])
+          ),
+          select(
+            "lang",
+            "Idioma",
+            d.langs.map((l) => [l, l])
+          ),
+          select(
+            "category",
+            "Categoría",
+            d.categories.map((c) => [c, c])
+          ),
+          select("subscribed", "Suscripción", [
+            ["1", "★ Suscritos"],
+            ["0", "No suscritos"]
+          ]),
+          el("label", { class: "dim fm-max" }, "Noticias/feed", max),
+          el(
+            "button",
+            {
+              class: "ghost",
+              onclick: () => {
+                Object.assign(S, {
+                  q: "",
+                  grade: "usable",
+                  group: "",
+                  lang: "",
+                  category: "",
+                  subscribed: "",
+                  page: 1
+                });
+                input.value = "";
+                load();
+              }
+            },
+            "Limpiar"
+          )
+        ),
+        el(
+          "div",
+          { class: "fm-chips" },
+          chip("usable", "Utilizables", f.usable),
+          chip("A", "A · texto completo", f.A),
+          chip("B", "B · resumen", f.B),
+          chip("C", "C · flojo", f.C),
+          chip("X", "X · caído", f.X),
+          chip("none", "Sin validar", f.none),
+          chip("all", "Todos", f.all)
+        )
+      );
       // tabla
-      const pageIds = d.items.map((r) => r.id), allSel = pageIds.length && pageIds.every((i) => S.selected.has(i));
-      const master = el("input", { type: "checkbox", "aria-label": "Seleccionar la página" }); master.checked = !!allSel;
-      master.addEventListener("change", () => { for (const i of pageIds) master.checked ? S.selected.add(i) : S.selected.delete(i); paint(); });
+      const pageIds = d.items.map((r) => r.id),
+        allSel = pageIds.length && pageIds.every((i) => S.selected.has(i));
+      const master = el("input", { type: "checkbox", "aria-label": "Seleccionar la página" });
+      master.checked = !!allSel;
+      master.addEventListener("change", () => {
+        for (const i of pageIds) master.checked ? S.selected.add(i) : S.selected.delete(i);
+        paint();
+      });
       const rows = d.items.map((r) => {
-        const cb = el("input", { type: "checkbox", "aria-label": `Seleccionar ${r.title}` }); cb.checked = S.selected.has(r.id);
-        cb.addEventListener("click", (e) => e.stopPropagation()); cb.addEventListener("change", () => { cb.checked ? S.selected.add(r.id) : S.selected.delete(r.id); paintSel(); });
-        const star = el("button", { class: `star ${r.subscribed ? "on" : ""}`, title: r.subscribed ? "Quitar de n8n" : "Suscribir a n8n", "aria-pressed": String(r.subscribed), onclick: (e) => { e.stopPropagation(); subscribe([r.id], r.subscribed ? "remove" : "add"); } }, r.subscribed ? "★" : "☆");
-        const pct = r.items ? Math.round(((r.fullText || 0) / r.items) * 100) : 0, meter = el("span", { class: "meter" }, el("span", { class: "meter-b" })); meter.firstChild.style.width = `${pct}%`;
-        const tr = el("tr", { class: r.id === S.open ? "sel" : "", tabindex: "0", "aria-label": `${r.title}: abrir detalle`, onclick: () => openDrawer(r), onkeydown: (e) => { if (e.key === "Enter") openDrawer(r); } },
-          el("td", { class: "c-chk" }, cb), el("td", { class: "c-star" }, star),
-          el("td", { class: "c-feed" }, el("div", { class: "ft" }, r.title), el("div", { class: "fu dim" }, r.url.replace(/^https?:\/\//, ""))),
-          el("td", {}, gradeBadge(r.grade)), el("td", {}, r.lang || "?"), el("td", {}, r.country || r.groups[0] || "—"), el("td", {}, el("span", { class: "tag" }, r.category)),
-          el("td", { class: "num" }, r.items ?? "—"), el("td", { class: "c-text" }, r.items ? [meter, el("span", { class: "dim" }, ` ${pct}%`)] : "—"), el("td", { class: "num" }, days(r.newestDays)));
+        const cb = el("input", { type: "checkbox", "aria-label": `Seleccionar ${r.title}` });
+        cb.checked = S.selected.has(r.id);
+        cb.addEventListener("click", (e) => e.stopPropagation());
+        cb.addEventListener("change", () => {
+          cb.checked ? S.selected.add(r.id) : S.selected.delete(r.id);
+          paintSel();
+        });
+        const star = el(
+          "button",
+          {
+            class: `star ${r.subscribed ? "on" : ""}`,
+            title: r.subscribed ? "Quitar de n8n" : "Suscribir a n8n",
+            "aria-pressed": String(r.subscribed),
+            onclick: (e) => {
+              e.stopPropagation();
+              subscribe([r.id], r.subscribed ? "remove" : "add");
+            }
+          },
+          r.subscribed ? "★" : "☆"
+        );
+        const pct = r.items ? Math.round(((r.fullText || 0) / r.items) * 100) : 0,
+          meter = el("span", { class: "meter" }, el("span", { class: "meter-b" }));
+        meter.firstChild.style.width = `${pct}%`;
+        const tr = el(
+          "tr",
+          {
+            class: r.id === S.open ? "sel" : "",
+            tabindex: "0",
+            "aria-label": `${r.title}: abrir detalle`,
+            onclick: () => openDrawer(r),
+            onkeydown: (e) => {
+              if (e.key === "Enter") openDrawer(r);
+            }
+          },
+          el("td", { class: "c-chk" }, cb),
+          el("td", { class: "c-star" }, star),
+          el(
+            "td",
+            { class: "c-feed" },
+            el("div", { class: "ft" }, r.title),
+            el("div", { class: "fu dim" }, r.url.replace(/^https?:\/\//, ""))
+          ),
+          el("td", {}, gradeBadge(r.grade)),
+          el("td", {}, r.lang || "?"),
+          el("td", {}, r.country || r.groups[0] || "—"),
+          el("td", {}, el("span", { class: "tag" }, r.category)),
+          el("td", { class: "num" }, r.items ?? "—"),
+          el("td", { class: "c-text" }, r.items ? [meter, el("span", { class: "dim" }, ` ${pct}%`)] : "—"),
+          el("td", { class: "num" }, days(r.newestDays))
+        );
         return tr;
       });
-      holder.replaceChildren(rows.length ? el("div", { class: "fm-scroll" }, el("table", { class: "fm-t", "aria-label": "Catálogo de feeds" },
-        el("thead", {}, el("tr", {}, el("th", { class: "c-chk", scope: "col" }, master), th("subscribed", "★", "c-star"), th("title", "Feed"), th("grade", "Nota"), th("lang", "Idioma"), th("country", "País / tema"), th("category", "Categoría"), th("items", "Entradas", "num"), th("fullText", "Texto completo"), th("newestDays", "Última", "num"))),
-        el("tbody", {}, rows))) : el("div", { class: "fm-empty" }, el("strong", {}, "Ningún feed coincide"), el("p", { class: "dim" }, "Prueba con otra búsqueda o quita filtros.")));
-      const from = d.total ? (d.page - 1) * d.size + 1 : 0, to = Math.min(d.total, d.page * d.size);
-      const pg = (n, label, dis) => el("button", { class: n === d.page ? "on" : "", disabled: dis ? "" : null, onclick: () => { S.page = n; load(); } }, label ?? n);
-      const nums = []; for (let n = Math.max(1, d.page - 2); n <= Math.min(d.pages, d.page + 2); n++) nums.push(pg(n));
-      const sz = el("select", { "aria-label": "Filas por página" }, [10, 25, 50, 100].map((n) => el("option", { value: n }, `${n} por página`))); sz.value = String(S.size); sz.addEventListener("change", () => { S.size = Number(sz.value); S.page = 1; load(); });
-      pager.replaceChildren(el("span", { class: "dim" }, `${from}–${to} de ${d.total}`), el("div", { class: "row" }, pg(Math.max(1, d.page - 1), "‹", d.page === 1), nums, pg(Math.min(d.pages, d.page + 1), "›", d.page === d.pages), sz));
+      holder.replaceChildren(
+        rows.length
+          ? el(
+              "div",
+              { class: "fm-scroll" },
+              el(
+                "table",
+                { class: "fm-t", "aria-label": "Catálogo de feeds" },
+                el(
+                  "thead",
+                  {},
+                  el(
+                    "tr",
+                    {},
+                    el("th", { class: "c-chk", scope: "col" }, master),
+                    th("subscribed", "★", "c-star"),
+                    th("title", "Feed"),
+                    th("grade", "Nota"),
+                    th("lang", "Idioma"),
+                    th("country", "País / tema"),
+                    th("category", "Categoría"),
+                    th("items", "Entradas", "num"),
+                    th("fullText", "Texto completo"),
+                    th("newestDays", "Última", "num")
+                  )
+                ),
+                el("tbody", {}, rows)
+              )
+            )
+          : el(
+              "div",
+              { class: "fm-empty" },
+              el("strong", {}, "Ningún feed coincide"),
+              el("p", { class: "dim" }, "Prueba con otra búsqueda o quita filtros.")
+            )
+      );
+      const from = d.total ? (d.page - 1) * d.size + 1 : 0,
+        to = Math.min(d.total, d.page * d.size);
+      const pg = (n, label, dis) =>
+        el(
+          "button",
+          {
+            class: n === d.page ? "on" : "",
+            disabled: dis ? "" : null,
+            onclick: () => {
+              S.page = n;
+              load();
+            }
+          },
+          label ?? n
+        );
+      const nums = [];
+      for (let n = Math.max(1, d.page - 2); n <= Math.min(d.pages, d.page + 2); n++) nums.push(pg(n));
+      const sz = el(
+        "select",
+        { "aria-label": "Filas por página" },
+        [10, 25, 50, 100].map((n) => el("option", { value: n }, `${n} por página`))
+      );
+      sz.value = String(S.size);
+      sz.addEventListener("change", () => {
+        S.size = Number(sz.value);
+        S.page = 1;
+        load();
+      });
+      pager.replaceChildren(
+        el("span", { class: "dim" }, `${from}–${to} de ${d.total}`),
+        el(
+          "div",
+          { class: "row" },
+          pg(Math.max(1, d.page - 1), "‹", d.page === 1),
+          nums,
+          pg(Math.min(d.pages, d.page + 1), "›", d.page === d.pages),
+          sz
+        )
+      );
       paintSel();
     };
     const paintSel = () => {
-      const n = S.selected.size; sel.hidden = !n;
+      const n = S.selected.size;
+      sel.hidden = !n;
       if (!n) return;
       const ids = [...S.selected];
-      sel.replaceChildren(el("strong", {}, `${n} seleccionado(s)`), el("button", { class: "ok", onclick: () => subscribe(ids, "add").then(() => S.selected.clear()) }, "★ Suscribir"), el("button", { class: "no", onclick: () => subscribe(ids, "remove").then(() => S.selected.clear()) }, "Quitar"),
-        el("button", { disabled: n > 25 ? "" : null, title: n > 25 ? "Máximo 25 por validación" : "Comprueba que respondan y que su texto se pueda tratar", onclick: () => validate(ids) }, "Validar" + (n > 25 ? " (máx. 25)" : "")), el("button", { class: "ghost", onclick: () => { S.selected.clear(); paint(); } }, "Limpiar selección"));
+      sel.replaceChildren(
+        el("strong", {}, `${n} seleccionado(s)`),
+        el(
+          "button",
+          { class: "ok", onclick: () => subscribe(ids, "add").then(() => S.selected.clear()) },
+          "★ Suscribir"
+        ),
+        el("button", { class: "no", onclick: () => subscribe(ids, "remove").then(() => S.selected.clear()) }, "Quitar"),
+        el(
+          "button",
+          {
+            disabled: n > 25 ? "" : null,
+            title: n > 25 ? "Máximo 25 por validación" : "Comprueba que respondan y que su texto se pueda tratar",
+            onclick: () => validate(ids)
+          },
+          "Validar" + (n > 25 ? " (máx. 25)" : "")
+        ),
+        el(
+          "button",
+          {
+            class: "ghost",
+            onclick: () => {
+              S.selected.clear();
+              paint();
+            }
+          },
+          "Limpiar selección"
+        )
+      );
     };
     async function load() {
       holder.classList.add("busy");
-      try { S.data = await api(`/v1/admin/feeds?${qs()}`); S.page = S.data.page; paint(); if (S.open) { const r = S.data.items.find((x) => x.id === S.open); if (r) openDrawer(r); } }
-      catch (e) { holder.replaceChildren(el("p", { class: "FAILED" }, e.message)); }
-      finally { holder.classList.remove("busy"); }
+      try {
+        S.data = await api(`/v1/admin/feeds?${qs()}`);
+        S.page = S.data.page;
+        paint();
+        if (S.open) {
+          const r = S.data.items.find((x) => x.id === S.open);
+          if (r) openDrawer(r);
+        }
+      } catch (e) {
+        holder.replaceChildren(el("p", { class: "FAILED" }, e.message));
+      } finally {
+        holder.classList.remove("busy");
+      }
     }
     root.append(kpis, bar, sel, holder, pager, drawer);
-    holder.replaceChildren(el("div", { class: "fm-skel" }, [1, 2, 3, 4, 5, 6].map(() => el("div", { class: "skel" }))));
+    holder.replaceChildren(
+      el(
+        "div",
+        { class: "fm-skel" },
+        [1, 2, 3, 4, 5, 6].map(() => el("div", { class: "skel" }))
+      )
+    );
     load();
     root.cleanup = () => document.removeEventListener("keydown", onKey);
     return root;
   },
   async panorama() {
     const a = await api("/v1/admin/analytics?days=14");
-    const f = a.funnel, att = a.attention;
-    const kpi = (label, value, sub, cls) => el("div", { class: `kpi ${cls || ""}` }, el("span", { class: "kpi-l" }, label), el("span", { class: "kpi-v" }, value), el("span", { class: "kpi-s dim" }, sub || ""));
-    const totalPub = a.platforms.reduce((n, p) => n + p.published, 0), totalFail = a.platforms.reduce((n, p) => n + p.failed + p.unknown, 0);
-    const todo = [["Guiones por revisar", att.scriptsWaiting, "guiones"], ["Vídeos por aprobar", att.videosWaiting, "videos"], ["Publicaciones en duda (UNKNOWN)", att.unknown, "publicaciones"], ["Publicaciones atascadas > 1 h", att.stuck, "publicaciones"], ["Noticias fallidas", att.failedArticles, "noticias"]].filter((x) => x[1] > 0);
-    return el("div", { class: "pan" },
-      el("div", { class: "kpis" },
-        kpi("Noticias", f.received, "recibidas"), kpi("Publicadas", f.published, `${pct(f.published, f.received)}% del total`, "good"),
-        kpi("Éxito de publicación", `${pct(totalPub, totalPub + totalFail)}%`, `${totalPub} ok · ${totalFail} con problemas`, totalFail ? "warn" : "good"),
-        kpi("Render medio", a.render.n ? `${(a.render.avg_ms / 1000).toFixed(1)} s` : "—", `${a.render.n} vídeos${a.render.failed ? ` · ${a.render.failed} fallos` : ""}`),
-        kpi("IA: revisión pedida", a.quality.reviewed ? `${pct(a.quality.flagged, a.quality.reviewed)}%` : "—", `${a.quality.flagged} de ${a.quality.reviewed} guiones`)),
-      el("div", { class: "card" }, el("h2", {}, "Embudo SPREAD"), el("p", { class: "dim" }, "Dónde se queda cada noticia: de la fuente a la red social."),
-        ...SPREAD.map(([k, name, label], i) => { const v = f[FUNNEL_KEYS[i]]; return el("div", { class: "frow" }, el("span", { class: "fk" }, k), el("span", { class: "fn" }, `${name} · ${label}`), bar(v, f.received, i === 4 ? "pub" : ""), el("span", { class: "fv" }, `${v}`), el("span", { class: "dim fp" }, i ? `${pct(v, f[FUNNEL_KEYS[i - 1]])}%` : "")); })),
-      todo.length ? el("div", { class: "card attn" }, el("h2", {}, "Requiere tu atención"), ...todo.map(([t, n, go]) => el("div", { class: "row" }, el("span", { class: "tag UNKNOWN" }, n), el("span", {}, t), el("button", { class: "ghost", onclick: () => { tab = go; render(); } }, "Ver")))) : el("div", { class: "card ok-card" }, "✔ Nada pendiente: todo al día."),
-      el("div", { class: "card" }, el("h2", {}, "Rendimiento por plataforma"),
-        a.platforms.length ? el("div", { class: "plats" }, a.platforms.map((p) => { const done = p.published + p.failed + p.unknown; return el("div", { class: "plat" },
-          el("div", { class: "row" }, ring(pct(p.published, done), p.platform), el("div", {}, el("strong", {}, p.platform), el("div", { class: "dim" }, `${p.accounts} cuenta(s)`))),
-          el("div", { class: "pstats" }, el("span", {}, tag("PUBLISHED"), ` ${p.published}`), el("span", {}, tag("FAILED"), ` ${p.failed}`), el("span", {}, tag("UNKNOWN"), ` ${p.unknown}`), el("span", {}, tag("PENDING"), ` ${p.pending}`)),
-          el("div", { class: "dim" }, `Tiempo noticia → publicación: ${mins(p.avg_minutes)}`), el("div", { class: "dim" }, p.last_at ? `Última: ${when(p.last_at)}` : "Sin publicaciones todavía")); }))
-          : el("p", { class: "dim" }, "Aún no hay cuentas conectadas (npm run cms -- accounts:add).")),
-      el("div", { class: "card" }, el("h2", {}, `Actividad · últimos ${a.days} días`), el("div", { class: "legend dim" }, el("span", { class: "k-rec" }, "■ recibidas"), el("span", { class: "k-pub" }, "■ publicadas"), el("span", { class: "k-bad" }, "● fallidas")), sparkbars(a.daily)),
-      el("div", { class: "grid2" },
-        el("div", { class: "card" }, el("h2", {}, "Fuentes"), a.sources.length ? table(["Fuente", "Noticias", "Publicadas"], a.sources.map((s) => [s.name, s.articles, s.published]), "Noticias por fuente") : el("p", { class: "dim" }, "Sin datos.")),
-        el("div", { class: "card" }, el("h2", {}, "Contenido"), el("div", { class: "dim" }, "Categorías"), ...a.categories.map((c) => el("div", { class: "frow s" }, el("span", { class: "fn" }, c.category), bar(c.n, Math.max(1, ...a.categories.map((x) => x.n))), el("span", { class: "fv" }, c.n))),
-          el("div", { class: "dim top" }, "Idiomas de origen"), el("div", { class: "row" }, a.languages.map((l) => el("span", { class: "tag" }, `${l.language} · ${l.n}`))))),
-      a.errors.length ? el("div", { class: "card" }, el("h2", {}, "Errores más frecuentes"), table(["Veces", "Error"], a.errors.map((e) => [e.n, e.error]), "Errores más frecuentes")) : null,
-      el("p", { class: "dim" }, "Métricas de TU pipeline. Las vistas y los me gusta de cada red social no se consultan aún (requieren su API de analítica)."));
+    const f = a.funnel,
+      att = a.attention;
+    const kpi = (label, value, sub, cls) =>
+      el(
+        "div",
+        { class: `kpi ${cls || ""}` },
+        el("span", { class: "kpi-l" }, label),
+        el("span", { class: "kpi-v" }, value),
+        el("span", { class: "kpi-s dim" }, sub || "")
+      );
+    const totalPub = a.platforms.reduce((n, p) => n + p.published, 0),
+      totalFail = a.platforms.reduce((n, p) => n + p.failed + p.unknown, 0);
+    const todo = [
+      ["Guiones por revisar", att.scriptsWaiting, "guiones"],
+      ["Vídeos por aprobar", att.videosWaiting, "videos"],
+      ["Publicaciones en duda (UNKNOWN)", att.unknown, "publicaciones"],
+      ["Publicaciones atascadas > 1 h", att.stuck, "publicaciones"],
+      ["Noticias fallidas", att.failedArticles, "noticias"]
+    ].filter((x) => x[1] > 0);
+    return el(
+      "div",
+      { class: "pan" },
+      el(
+        "div",
+        { class: "kpis" },
+        kpi("Noticias", f.received, "recibidas"),
+        kpi("Publicadas", f.published, `${pct(f.published, f.received)}% del total`, "good"),
+        kpi(
+          "Éxito de publicación",
+          `${pct(totalPub, totalPub + totalFail)}%`,
+          `${totalPub} ok · ${totalFail} con problemas`,
+          totalFail ? "warn" : "good"
+        ),
+        kpi(
+          "Render medio",
+          a.render.n ? `${(a.render.avg_ms / 1000).toFixed(1)} s` : "—",
+          `${a.render.n} vídeos${a.render.failed ? ` · ${a.render.failed} fallos` : ""}`
+        ),
+        kpi(
+          "IA: revisión pedida",
+          a.quality.reviewed ? `${pct(a.quality.flagged, a.quality.reviewed)}%` : "—",
+          `${a.quality.flagged} de ${a.quality.reviewed} guiones`
+        )
+      ),
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, "Embudo SPREAD"),
+        el("p", { class: "dim" }, "Dónde se queda cada noticia: de la fuente a la red social."),
+        ...SPREAD.map(([k, name, label], i) => {
+          const v = f[FUNNEL_KEYS[i]];
+          return el(
+            "div",
+            { class: "frow" },
+            el("span", { class: "fk" }, k),
+            el("span", { class: "fn" }, `${name} · ${label}`),
+            bar(v, f.received, i === 4 ? "pub" : ""),
+            el("span", { class: "fv" }, `${v}`),
+            el("span", { class: "dim fp" }, i ? `${pct(v, f[FUNNEL_KEYS[i - 1]])}%` : "")
+          );
+        })
+      ),
+      todo.length
+        ? el(
+            "div",
+            { class: "card attn" },
+            el("h2", {}, "Requiere tu atención"),
+            ...todo.map(([t, n, go]) =>
+              el(
+                "div",
+                { class: "row" },
+                el("span", { class: "tag UNKNOWN" }, n),
+                el("span", {}, t),
+                el(
+                  "button",
+                  {
+                    class: "ghost",
+                    onclick: () => {
+                      tab = go;
+                      render();
+                    }
+                  },
+                  "Ver"
+                )
+              )
+            )
+          )
+        : el("div", { class: "card ok-card" }, "✔ Nada pendiente: todo al día."),
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, "Rendimiento por plataforma"),
+        a.platforms.length
+          ? el(
+              "div",
+              { class: "plats" },
+              a.platforms.map((p) => {
+                const done = p.published + p.failed + p.unknown;
+                return el(
+                  "div",
+                  { class: "plat" },
+                  el(
+                    "div",
+                    { class: "row" },
+                    ring(pct(p.published, done), p.platform),
+                    el("div", {}, el("strong", {}, p.platform), el("div", { class: "dim" }, `${p.accounts} cuenta(s)`))
+                  ),
+                  el(
+                    "div",
+                    { class: "pstats" },
+                    el("span", {}, tag("PUBLISHED"), ` ${p.published}`),
+                    el("span", {}, tag("FAILED"), ` ${p.failed}`),
+                    el("span", {}, tag("UNKNOWN"), ` ${p.unknown}`),
+                    el("span", {}, tag("PENDING"), ` ${p.pending}`)
+                  ),
+                  el("div", { class: "dim" }, `Tiempo noticia → publicación: ${mins(p.avg_minutes)}`),
+                  el("div", { class: "dim" }, p.last_at ? `Última: ${when(p.last_at)}` : "Sin publicaciones todavía")
+                );
+              })
+            )
+          : el("p", { class: "dim" }, "Aún no hay cuentas conectadas (npm run cms -- accounts:add).")
+      ),
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, `Actividad · últimos ${a.days} días`),
+        el(
+          "div",
+          { class: "legend dim" },
+          el("span", { class: "k-rec" }, "■ recibidas"),
+          el("span", { class: "k-pub" }, "■ publicadas"),
+          el("span", { class: "k-bad" }, "● fallidas")
+        ),
+        sparkbars(a.daily)
+      ),
+      el(
+        "div",
+        { class: "grid2" },
+        el(
+          "div",
+          { class: "card" },
+          el("h2", {}, "Fuentes"),
+          a.sources.length
+            ? table(
+                ["Fuente", "Noticias", "Publicadas"],
+                a.sources.map((s) => [s.name, s.articles, s.published]),
+                "Noticias por fuente"
+              )
+            : el("p", { class: "dim" }, "Sin datos.")
+        ),
+        el(
+          "div",
+          { class: "card" },
+          el("h2", {}, "Contenido"),
+          el("div", { class: "dim" }, "Categorías"),
+          ...a.categories.map((c) =>
+            el(
+              "div",
+              { class: "frow s" },
+              el("span", { class: "fn" }, c.category),
+              bar(c.n, Math.max(1, ...a.categories.map((x) => x.n))),
+              el("span", { class: "fv" }, c.n)
+            )
+          ),
+          el("div", { class: "dim top" }, "Idiomas de origen"),
+          el(
+            "div",
+            { class: "row" },
+            a.languages.map((l) => el("span", { class: "tag" }, `${l.language} · ${l.n}`))
+          )
+        )
+      ),
+      a.errors.length
+        ? el(
+            "div",
+            { class: "card" },
+            el("h2", {}, "Errores más frecuentes"),
+            table(
+              ["Veces", "Error"],
+              a.errors.map((e) => [e.n, e.error]),
+              "Errores más frecuentes"
+            )
+          )
+        : null,
+      el(
+        "p",
+        { class: "dim" },
+        "Métricas de TU pipeline. Las vistas y los me gusta de cada red social no se consultan aún (requieren su API de analítica)."
+      )
+    );
   },
   async videos() {
     const root = el("div", { class: "vm" });
-    let timer; root.cleanup = () => clearInterval(timer);
-    const STATUS = { AWAITING_VIDEO_REVIEW: "Pendiente de aprobar", RENDERED: "Listo", REJECTED: "Rechazado", RENDERING: "Renderizando…", APPROVED: "En cola", FAILED: "Fallido" };
-    const svgIcon = (str) => { try { const doc = new DOMParser().parseFromString(str, "image/svg+xml"); if (doc.querySelector("parsererror")) return el("span"); const n = document.importNode(doc.documentElement, true); n.setAttribute("class", "ico"); n.setAttribute("aria-hidden", "true"); return n; } catch { return el("span"); } };
+    let timer;
+    root.cleanup = () => clearInterval(timer);
+    const STATUS = {
+      AWAITING_VIDEO_REVIEW: "Pendiente de aprobar",
+      RENDERED: "Listo",
+      REJECTED: "Rechazado",
+      RENDERING: "Renderizando…",
+      APPROVED: "En cola",
+      FAILED: "Fallido"
+    };
+    const svgIcon = (str) => {
+      try {
+        const doc = new DOMParser().parseFromString(str, "image/svg+xml");
+        if (doc.querySelector("parsererror")) return el("span");
+        const n = document.importNode(doc.documentElement, true);
+        n.setAttribute("class", "ico");
+        n.setAttribute("aria-hidden", "true");
+        return n;
+      } catch {
+        return el("span");
+      }
+    };
 
     /** Reordenar arrastrando (ratón/táctil) y con botones ‹ › (teclado y lectores de pantalla). */
     const dnd = { src: null };
     const sortable = (node, arr, i, repaint, label) => {
       node.setAttribute("draggable", "true");
-      node.addEventListener("dragstart", (e) => { dnd.src = { arr, i }; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch { /* sin datos */ } node.classList.add("drag"); });
+      node.addEventListener("dragstart", (e) => {
+        dnd.src = { arr, i };
+        e.dataTransfer.effectAllowed = "move";
+        try {
+          e.dataTransfer.setData("text/plain", String(i));
+        } catch {
+          /* sin datos */
+        }
+        node.classList.add("drag");
+      });
       node.addEventListener("dragend", () => node.classList.remove("drag"));
-      node.addEventListener("dragover", (e) => { if (dnd.src?.arr === arr) { e.preventDefault(); node.classList.add("over"); } });
+      node.addEventListener("dragover", (e) => {
+        if (dnd.src?.arr === arr) {
+          e.preventDefault();
+          node.classList.add("over");
+        }
+      });
       node.addEventListener("dragleave", () => node.classList.remove("over"));
-      node.addEventListener("drop", (e) => { e.preventDefault(); node.classList.remove("over"); const from = dnd.src?.arr === arr ? dnd.src.i : -1; dnd.src = null; if (from < 0 || from === i) return; arr.splice(i, 0, arr.splice(from, 1)[0]); toast(`${label}: ahora en la posición ${i + 1} de ${arr.length}`); repaint(); });
+      node.addEventListener("drop", (e) => {
+        e.preventDefault();
+        node.classList.remove("over");
+        const from = dnd.src?.arr === arr ? dnd.src.i : -1;
+        dnd.src = null;
+        if (from < 0 || from === i) return;
+        arr.splice(i, 0, arr.splice(from, 1)[0]);
+        toast(`${label}: ahora en la posición ${i + 1} de ${arr.length}`);
+        repaint();
+      });
       return node;
     };
-    const moveBtns = (arr, i, repaint, name) => ["‹", "›"].map((g, k) => el("button", { class: "ghost mv", disabled: (k === 0 ? i === 0 : i === arr.length - 1) ? "" : null, "aria-label": `Mover ${name} ${k === 0 ? "antes" : "después"} (posición ${i + 1} de ${arr.length})`,
-      onclick: () => { const j = i + (k === 0 ? -1 : 1); arr.splice(j, 0, arr.splice(i, 1)[0]); toast(`${name}: ahora en la posición ${j + 1} de ${arr.length}`); repaint(); } }, g));
+    const moveBtns = (arr, i, repaint, name) =>
+      ["‹", "›"].map((g, k) =>
+        el(
+          "button",
+          {
+            class: "ghost mv",
+            disabled: (k === 0 ? i === 0 : i === arr.length - 1) ? "" : null,
+            "aria-label": `Mover ${name} ${k === 0 ? "antes" : "después"} (posición ${i + 1} de ${arr.length})`,
+            onclick: () => {
+              const j = i + (k === 0 ? -1 : 1);
+              arr.splice(j, 0, arr.splice(i, 1)[0]);
+              toast(`${name}: ahora en la posición ${j + 1} de ${arr.length}`);
+              repaint();
+            }
+          },
+          g
+        )
+      );
     /** Sube una imagen propia (cuerpo binario): el servidor comprueba el tipo real y el tamaño. */
     const uploadImage = async (id, file) => {
       if (!file) return null;
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Solo JPEG, PNG o WebP.");
       if (file.size > 8 * 1024 * 1024) throw new Error("La imagen pesa más de 8 MB.");
-      const r = await fetch(`/v1/admin/videos/${id}/uploads`, { method: "POST", headers: { "x-api-key": key, "content-type": file.type }, body: file });
+      const r = await fetch(`/v1/admin/videos/${id}/uploads`, {
+        method: "POST",
+        headers: { "x-api-key": key, "content-type": file.type },
+        body: file
+      });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
       return j;
@@ -514,18 +2430,82 @@ const views = {
       clearInterval(timer);
       const { items } = await api("/v1/admin/videos");
       root.replaceChildren(
-        el("div", { class: "row vm-head" }, el("h2", {}, "Vídeos"), el("span", { class: "dim" }, "Pulsa uno para ver y cambiar su título, texto, categoría, iconos y fondos, y mandarlo a regenerar.")),
-        items.length ? el("div", { class: "vm-grid" }, items.map((v) => el("button", { class: `vm-card ${v.status === "AWAITING_VIDEO_REVIEW" ? "attn" : ""}`, onclick: () => showEditor(v.id) },
-          v.thumb ? el("img", { src: v.thumb, alt: "", loading: "lazy", class: "vm-thumb" }) : el("div", { class: "vm-thumb ph" }, "Sin imagen"),
-          el("div", { class: "vm-card-b" }, el("strong", { class: "vm-t" }, v.title), el("div", { class: "row" }, tag(v.status), el("span", { class: "tag" }, v.category), v.durationMs ? el("span", { class: "dim" }, `${Math.round(v.durationMs / 1000)} s`) : null),
-            el("span", { class: "dim" }, STATUS[v.status] || v.status))))) : el("p", { class: "dim" }, "Aún no hay vídeos."));
+        el(
+          "div",
+          { class: "row vm-head" },
+          el("h2", {}, "Vídeos"),
+          el(
+            "span",
+            { class: "dim" },
+            "Pulsa uno para ver y cambiar su título, texto, categoría, iconos y fondos, y mandarlo a regenerar."
+          )
+        ),
+        items.length
+          ? el(
+              "div",
+              { class: "vm-grid" },
+              items.map((v) =>
+                el(
+                  "button",
+                  {
+                    class: `vm-card ${v.status === "AWAITING_VIDEO_REVIEW" ? "attn" : ""}`,
+                    onclick: () => showEditor(v.id)
+                  },
+                  v.thumb
+                    ? el("img", { src: v.thumb, alt: "", loading: "lazy", class: "vm-thumb" })
+                    : el("div", { class: "vm-thumb ph" }, "Sin imagen"),
+                  el(
+                    "div",
+                    { class: "vm-card-b" },
+                    el("strong", { class: "vm-t" }, v.title),
+                    el(
+                      "div",
+                      { class: "row" },
+                      tag(v.status),
+                      el("span", { class: "tag" }, v.category),
+                      v.durationMs ? el("span", { class: "dim" }, `${Math.round(v.durationMs / 1000)} s`) : null
+                    ),
+                    el("span", { class: "dim" }, STATUS[v.status] || v.status)
+                  )
+                )
+              )
+            )
+          : el("p", { class: "dim" }, "Aún no hay vídeos.")
+      );
     }
 
     async function showEditor(id) {
-      clearInterval(timer); setRoute("videos", id);
+      clearInterval(timer);
+      setRoute("videos", id);
       let d = await api(`/v1/admin/videos/${id}`);
       let D; // borrador editable
-      const fresh = () => { D = { title: d.title, script: d.script, category: d.category, scenes: d.scenes.map((s) => s.icons.map((i) => i.key)), imageQueries: [...d.imageQueries], mode: d.imagesMode, pinned: d.pinned.map((p) => ({ keep: p.index, own: p.own, thumb: p.thumb, provider: p.provider, creator: p.creator, license: p.license })), overlay: d.overlay ? { file: d.overlay.file, position: d.overlay.position, size: d.overlay.size, opacity: d.overlay.opacity, preview: d.overlay.preview } : null }; };
+      const fresh = () => {
+        D = {
+          title: d.title,
+          script: d.script,
+          category: d.category,
+          scenes: d.scenes.map((s) => s.icons.map((i) => i.key)),
+          imageQueries: [...d.imageQueries],
+          mode: d.imagesMode,
+          pinned: d.pinned.map((p) => ({
+            keep: p.index,
+            own: p.own,
+            thumb: p.thumb,
+            provider: p.provider,
+            creator: p.creator,
+            license: p.license
+          })),
+          overlay: d.overlay
+            ? {
+                file: d.overlay.file,
+                position: d.overlay.position,
+                size: d.overlay.size,
+                opacity: d.overlay.opacity,
+                preview: d.overlay.preview
+              }
+            : null
+        };
+      };
       fresh();
       const iconSvgs = new Map(d.scenes.flatMap((s) => s.icons.map((i) => [i.key, i.svg])));
       const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [] };
@@ -534,116 +2514,484 @@ const views = {
         if (D.title !== d.title) c.title = D.title;
         if (D.script !== d.script) c.script = D.script;
         if (D.category !== d.category) c.category = D.category;
-        const sc = d.scenes.flatMap((s, i) => (s.editable && JSON.stringify(D.scenes[i]) !== JSON.stringify(s.icons.map((x) => x.key)) ? [{ index: i, icons: D.scenes[i] }] : []));
+        const sc = d.scenes.flatMap((s, i) =>
+          s.editable && JSON.stringify(D.scenes[i]) !== JSON.stringify(s.icons.map((x) => x.key))
+            ? [{ index: i, icons: D.scenes[i] }]
+            : []
+        );
         if (sc.length) c.scenes = sc;
         if (JSON.stringify(D.imageQueries) !== JSON.stringify(d.imageQueries)) c.imageQueries = D.imageQueries;
-        const pk = (p) => (p.token ? `t${p.token}` : p.file ? `f${p.file}` : p.visual !== undefined ? `v${p.visual}` : `k${p.keep}`);
+        const pk = (p) =>
+          p.token ? `t${p.token}` : p.file ? `f${p.file}` : p.visual !== undefined ? `v${p.visual}` : `k${p.keep}`;
         const pinSame = JSON.stringify(D.pinned.map(pk)) === JSON.stringify(d.pinned.map((p) => `k${p.index}`));
-        if (D.mode !== d.imagesMode || (D.mode === "pinned" && !pinSame)) c.images = { mode: D.mode, ...(D.mode === "pinned" ? { pinned: D.pinned.map((p) => (p.token ? { token: p.token } : p.file ? { file: p.file } : p.visual !== undefined ? { visual: p.visual } : { keep: p.keep })) } : {}) };
+        if (D.mode !== d.imagesMode || (D.mode === "pinned" && !pinSame))
+          c.images = {
+            mode: D.mode,
+            ...(D.mode === "pinned"
+              ? {
+                  pinned: D.pinned.map((p) =>
+                    p.token
+                      ? { token: p.token }
+                      : p.file
+                        ? { file: p.file }
+                        : p.visual !== undefined
+                          ? { visual: p.visual }
+                          : { keep: p.keep }
+                  )
+                }
+              : {})
+          };
         const ov = (o) => (o ? JSON.stringify([o.file, o.position, o.size, o.opacity ?? null]) : "");
-        if (ov(D.overlay) !== ov(d.overlay)) c.overlay = D.overlay ? { file: D.overlay.file, position: D.overlay.position, size: D.overlay.size, opacity: D.overlay.opacity } : null;
+        if (ov(D.overlay) !== ov(d.overlay))
+          c.overlay = D.overlay
+            ? { file: D.overlay.file, position: D.overlay.position, size: D.overlay.size, opacity: D.overlay.opacity }
+            : null;
         return c;
       };
       const dirty = () => Object.keys(changes()).length > 0;
       const save = async (regen) => {
         const c = changes();
         if (!Object.keys(c).length && !regen) return toast("No hay cambios");
-        S.busy = true; paint();
+        S.busy = true;
+        paint();
         try {
-          if (Object.keys(c).length) await api(`/v1/admin/videos/${id}`, { method: "PATCH", body: JSON.stringify(c), });
-          if (regen) { await post(`/v1/admin/videos/${id}/regenerate`); toast("Regenerando el vídeo…"); } else toast("Cambios guardados");
-          d = await api(`/v1/admin/videos/${id}`); fresh(); S.results = null; S.openPicker = -1;
+          if (Object.keys(c).length) await api(`/v1/admin/videos/${id}`, { method: "PATCH", body: JSON.stringify(c) });
+          if (regen) {
+            await post(`/v1/admin/videos/${id}/regenerate`);
+            toast("Regenerando el vídeo…");
+          } else toast("Cambios guardados");
+          d = await api(`/v1/admin/videos/${id}`);
+          fresh();
+          S.results = null;
+          S.openPicker = -1;
           if (d.busy) poll();
-        } catch (e) { toast(e.message, true); } finally { S.busy = false; paint(); }
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          S.busy = false;
+          paint();
+        }
       };
-      const poll = () => { clearInterval(timer); timer = setInterval(async () => { try { const n = await api(`/v1/admin/videos/${id}`); if (!n.busy) { clearInterval(timer); d = n; fresh(); toast(n.error ? "El render falló: " + n.error : "Vídeo regenerado"); paint(); } else if (!d.busy) { d = n; paint(); } } catch { /* reintenta */ } }, 2500); };
-      const decide = async (decision) => { try { await post(`/v1/articles/${id}/video-decision`, { decision, decidedBy: "admin-panel" }); d = await api(`/v1/admin/videos/${id}`); fresh(); toast(decision === "approve" ? "Vídeo aprobado" : "Vídeo rechazado"); } catch (e) { toast(e.message, true); } paint(); };
+      const poll = () => {
+        clearInterval(timer);
+        timer = setInterval(async () => {
+          try {
+            const n = await api(`/v1/admin/videos/${id}`);
+            if (!n.busy) {
+              clearInterval(timer);
+              d = n;
+              fresh();
+              toast(n.error ? "El render falló: " + n.error : "Vídeo regenerado");
+              paint();
+            } else if (!d.busy) {
+              d = n;
+              paint();
+            }
+          } catch {
+            /* reintenta */
+          }
+        }, 2500);
+      };
+      const decide = async (decision) => {
+        try {
+          await post(`/v1/articles/${id}/video-decision`, { decision, decidedBy: "admin-panel" });
+          d = await api(`/v1/admin/videos/${id}`);
+          fresh();
+          toast(decision === "approve" ? "Vídeo aprobado" : "Vídeo rechazado");
+        } catch (e) {
+          toast(e.message, true);
+        }
+        paint();
+      };
 
-      const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
-      const input = (key, max) => { const i = el("input", { type: "text", maxlength: max, value: D[key] }); i.addEventListener("input", () => { D[key] = i.value; paintBar(); }); return i; };
+      const field = (label, node, hint) =>
+        el(
+          "label",
+          { class: "vm-f" },
+          el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null),
+          node
+        );
+      const input = (key, max) => {
+        const i = el("input", { type: "text", maxlength: max, value: D[key] });
+        i.addEventListener("input", () => {
+          D[key] = i.value;
+          paintBar();
+        });
+        return i;
+      };
       const words = () => D.script.split(/\s+/).filter(Boolean).length;
 
       const iconPicker = (si) => {
-        const q = el("input", { type: "search", placeholder: "Buscar icono (bici, ciudad, dinero…)", class: "vm-iq", autocomplete: "off" });
+        const q = el("input", {
+          type: "search",
+          placeholder: "Buscar icono (bici, ciudad, dinero…)",
+          class: "vm-iq",
+          autocomplete: "off"
+        });
         const grid = el("div", { class: "vm-icons" });
-        const show = (items) => { for (const i of items) iconSvgs.set(i.key, i.svg); grid.replaceChildren(...(items.length ? items.map((i) => el("button", { class: "vm-ib", title: i.key, onclick: () => { if (!D.scenes[si].includes(i.key) && D.scenes[si].length < 5) D.scenes[si].push(i.key); paint(); } }, svgIcon(i.svg), el("span", {}, i.key.replace("emoji:", "")))) : [el("span", { class: "dim" }, "Sin resultados")])); };
-        let t; const run = async () => { try { show((await api(`/v1/admin/icons?q=${encodeURIComponent(q.value)}`)).items); } catch (e) { toast(e.message, true); } };
-        q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 200); }); run();
+        const show = (items) => {
+          for (const i of items) iconSvgs.set(i.key, i.svg);
+          grid.replaceChildren(
+            ...(items.length
+              ? items.map((i) =>
+                  el(
+                    "button",
+                    {
+                      class: "vm-ib",
+                      title: i.key,
+                      onclick: () => {
+                        if (!D.scenes[si].includes(i.key) && D.scenes[si].length < 5) D.scenes[si].push(i.key);
+                        paint();
+                      }
+                    },
+                    svgIcon(i.svg),
+                    el("span", {}, i.key.replace("emoji:", ""))
+                  )
+                )
+              : [el("span", { class: "dim" }, "Sin resultados")])
+          );
+        };
+        let t;
+        const run = async () => {
+          try {
+            show((await api(`/v1/admin/icons?q=${encodeURIComponent(q.value)}`)).items);
+          } catch (e) {
+            toast(e.message, true);
+          }
+        };
+        q.addEventListener("input", () => {
+          clearTimeout(t);
+          t = setTimeout(run, 200);
+        });
+        run();
         return el("div", { class: "vm-picker" }, q, grid);
       };
 
       const searchBox = () => {
-        const q = el("input", { type: "search", placeholder: "Buscar fondos (p. ej. city street, parlamento…)", value: S.q || D.imageQueries[0] || "", class: "vm-iq", autocomplete: "off" });
+        const q = el("input", {
+          type: "search",
+          placeholder: "Buscar fondos (p. ej. city street, parlamento…)",
+          value: S.q || D.imageQueries[0] || "",
+          class: "vm-iq",
+          autocomplete: "off"
+        });
         const go = async () => {
-          S.q = q.value.trim(); if (S.q.length < 2) return; S.results = "loading"; paint();
-          try { const r = await post("/v1/admin/images/search", { q: S.q }); S.results = r.items; S.warn = r.warnings; } catch (e) { S.results = []; S.warn = [e.message]; }
+          S.q = q.value.trim();
+          if (S.q.length < 2) return;
+          S.results = "loading";
+          paint();
+          try {
+            const r = await post("/v1/admin/images/search", { q: S.q });
+            S.results = r.items;
+            S.warn = r.warnings;
+          } catch (e) {
+            S.results = [];
+            S.warn = [e.message];
+          }
           paint();
         };
-        q.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-        const res = S.results === "loading" ? el("div", { class: "fm-skel vm-skel" }, [1, 2, 3, 4].map(() => el("div", { class: "skel" }))) : Array.isArray(S.results) ? el("div", { class: "vm-res" }, S.results.length ? S.results.map((r) => { const on = D.pinned.some((p) => p.token === r.token);
-          return el("button", { class: `vm-r ${on ? "on" : ""}`, title: `${r.title || "Sin título"} — ${r.creator || "autor desconocido"} (${r.license})`, onclick: () => { if (on) D.pinned = D.pinned.filter((p) => p.token !== r.token); else if (D.pinned.length < 3) { D.pinned.push({ token: r.token, thumb: r.thumb, provider: r.provider, creator: r.creator, license: r.license }); D.mode = "pinned"; } else toast("Máximo 3 fondos"); paint(); } },
-            el("img", { src: r.thumb, alt: "", loading: "lazy" }), el("span", { class: "vm-badge" }, r.provider), on ? el("span", { class: "vm-check" }, "✓") : null); }) : el("p", { class: "dim" }, "Sin resultados.")) : null;
-        return el("div", { class: "vm-search" }, el("span", { class: "vm-l" }, "Buscar otros fondos", el("span", { class: "dim" }, " · Openverse y Pixabay (Enter)")), el("div", { class: "row" }, q, el("button", { onclick: go }, "Buscar")), S.warn.length ? el("p", { class: "dim" }, S.warn.join(" · ")) : null, res);
+        q.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") go();
+        });
+        const res =
+          S.results === "loading"
+            ? el(
+                "div",
+                { class: "fm-skel vm-skel" },
+                [1, 2, 3, 4].map(() => el("div", { class: "skel" }))
+              )
+            : Array.isArray(S.results)
+              ? el(
+                  "div",
+                  { class: "vm-res" },
+                  S.results.length
+                    ? S.results.map((r) => {
+                        const on = D.pinned.some((p) => p.token === r.token);
+                        return el(
+                          "button",
+                          {
+                            class: `vm-r ${on ? "on" : ""}`,
+                            title: `${r.title || "Sin título"} — ${r.creator || "autor desconocido"} (${r.license})`,
+                            onclick: () => {
+                              if (on) D.pinned = D.pinned.filter((p) => p.token !== r.token);
+                              else if (D.pinned.length < 3) {
+                                D.pinned.push({
+                                  token: r.token,
+                                  thumb: r.thumb,
+                                  provider: r.provider,
+                                  creator: r.creator,
+                                  license: r.license
+                                });
+                                D.mode = "pinned";
+                              } else toast("Máximo 3 fondos");
+                              paint();
+                            }
+                          },
+                          el("img", { src: r.thumb, alt: "", loading: "lazy" }),
+                          el("span", { class: "vm-badge" }, r.provider),
+                          on ? el("span", { class: "vm-check" }, "✓") : null
+                        );
+                      })
+                    : el("p", { class: "dim" }, "Sin resultados.")
+                )
+              : null;
+        return el(
+          "div",
+          { class: "vm-search" },
+          el(
+            "span",
+            { class: "vm-l" },
+            "Buscar otros fondos",
+            el("span", { class: "dim" }, " · Openverse y Pixabay (Enter)")
+          ),
+          el("div", { class: "row" }, q, el("button", { onclick: go }, "Buscar")),
+          S.warn.length ? el("p", { class: "dim" }, S.warn.join(" · ")) : null,
+          res
+        );
       };
 
       /** Publicar un vídeo ya aprobado en las cuentas que elijas (también las conectadas después). */
-      const PUB_ES = { PUBLISHED: "Publicado", PROCESSING: "Publicando…", UNKNOWN: "Por comprobar", FAILED: "Falló", PENDING: "Pendiente", CANCELLED: "No enviado" };
+      const PUB_ES = {
+        PUBLISHED: "Publicado",
+        PROCESSING: "Publicando…",
+        UNKNOWN: "Por comprobar",
+        FAILED: "Falló",
+        PENDING: "Pendiente",
+        CANCELLED: "No enviado"
+      };
       const publishCard = () => {
         if (!d.video || !["RENDERED", "AWAITING_VIDEO_REVIEW"].includes(d.status)) return null;
         const accs = d.accounts || [];
         const stOf = (id) => d.targets.find((t) => t.accountId === id)?.status;
         const pick = new Set();
         const go = el("button", { class: "ok", disabled: "" }, "Publicar ahora");
-        const upd = () => { go.disabled = !pick.size; go.textContent = pick.size ? `Publicar ahora en ${pick.size} cuenta(s)` : "Publicar ahora"; };
+        const upd = () => {
+          go.disabled = !pick.size;
+          go.textContent = pick.size ? `Publicar ahora en ${pick.size} cuenta(s)` : "Publicar ahora";
+        };
         const rows = accs.map((a) => {
-          const st = stOf(a.id), done = ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(st), can = a.enabled && !done && d.canPublish;
-          const cb = el("input", { type: "checkbox", id: `pub-${a.id}`, disabled: can ? null : "" }); cb.addEventListener("change", () => { cb.checked ? pick.add(a.id) : pick.delete(a.id); upd(); });
-          return el("label", { class: "rv-t", for: `pub-${a.id}` }, cb, el("strong", {}, a.platform), el("span", { class: "dim" }, a.label),
-            st ? el("span", { class: `tag ${st}` }, PUB_ES[st] || st) : null, !a.enabled ? el("span", { class: "dim" }, "desactivada: actívala en «Cuentas»") : null);
+          const st = stOf(a.id),
+            done = ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(st),
+            can = a.enabled && !done && d.canPublish;
+          const cb = el("input", { type: "checkbox", id: `pub-${a.id}`, disabled: can ? null : "" });
+          cb.addEventListener("change", () => {
+            cb.checked ? pick.add(a.id) : pick.delete(a.id);
+            upd();
+          });
+          return el(
+            "label",
+            { class: "rv-t", for: `pub-${a.id}` },
+            cb,
+            el("strong", {}, a.platform),
+            el("span", { class: "dim" }, a.label),
+            st ? el("span", { class: `tag ${st}` }, PUB_ES[st] || st) : null,
+            !a.enabled ? el("span", { class: "dim" }, "desactivada: actívala en «Cuentas»") : null
+          );
         });
         go.addEventListener("click", async () => {
           go.disabled = true;
           try {
             const r = await post(`/v1/admin/videos/${id}/publish`, { accountIds: [...pick] });
-            d = await api(`/v1/admin/videos/${id}`); fresh();
-            toast(r.queued.length ? `Enviado a ${r.queued.length} cuenta(s). El estado se actualiza en «Publicaciones».` : "No se envió nada (ya estaba publicado o en curso).");
-          } catch (e) { toast(e.message, true); }
+            d = await api(`/v1/admin/videos/${id}`);
+            fresh();
+            toast(
+              r.queued.length
+                ? `Enviado a ${r.queued.length} cuenta(s). El estado se actualiza en «Publicaciones».`
+                : "No se envió nada (ya estaba publicado o en curso)."
+            );
+          } catch (e) {
+            toast(e.message, true);
+          }
           paint();
         });
-        return el("div", { class: "card" }, el("h2", {}, "Publicar en tus cuentas"),
-          !d.canPublish ? el("p", { class: "dim" }, "Aprueba el vídeo primero (botón «Aprobar para publicar») y podrás elegir aquí en qué cuentas publicarlo.") : null,
-          accs.length ? el("div", { class: "rv-targets" }, rows) : el("p", { class: "dim" }, "No hay cuentas conectadas. Conéctalas en «Cuentas»."),
-          d.canPublish && accs.length ? go : null);
+        return el(
+          "div",
+          { class: "card" },
+          el("h2", {}, "Publicar en tus cuentas"),
+          !d.canPublish
+            ? el(
+                "p",
+                { class: "dim" },
+                "Aprueba el vídeo primero (botón «Aprobar para publicar») y podrás elegir aquí en qué cuentas publicarlo."
+              )
+            : null,
+          accs.length
+            ? el("div", { class: "rv-targets" }, rows)
+            : el("p", { class: "dim" }, "No hay cuentas conectadas. Conéctalas en «Cuentas»."),
+          d.canPublish && accs.length ? go : null
+        );
       };
 
       /** Portada (miniatura) con el título superpuesto: se generan candidatas, se elige una y se sube a YouTube al publicar. */
       const CV = { data: null, title: d.title, format: "wide", bg: "auto", busy: false };
-      const loadCovers = async () => { try { CV.data = await api(`/v1/admin/videos/${id}/covers`); } catch { CV.data = { items: [], selected: null, backgrounds: [], engineReady: false }; } paint(); };
-      const VARIANT_ES = { bold: "Impacto", split: "Dividida", neon: "Neón", market: "Bolsa" };
+      const loadCovers = async () => {
+        try {
+          CV.data = await api(`/v1/admin/videos/${id}/covers`);
+        } catch {
+          CV.data = { items: [], selected: null, backgrounds: [], engineReady: false };
+        }
+        paint();
+      };
+      const VARIANT_ES = {
+        bold: "Impacto",
+        split: "Dividida",
+        neon: "Neón",
+        market: "Bolsa",
+        score: "Marcador",
+        quake: "Terremoto"
+      };
       const coverCard = () => {
-        const c = CV.data; if (!d.video) return null;
+        const c = CV.data;
+        if (!d.video) return null;
         if (!c) return el("div", { class: "card dim" }, "Cargando portadas…");
-        const ti = el("input", { type: "text", maxlength: 80, value: CV.title, "aria-label": "Título que se dibuja sobre la portada" }); ti.addEventListener("input", () => { CV.title = ti.value; });
-        const fmt = el("select", { "aria-label": "Formato de la portada" }, el("option", { value: "wide" }, "Horizontal 16:9 (YouTube)"), el("option", { value: "tall" }, "Vertical 9:16")); fmt.value = CV.format; fmt.addEventListener("change", () => { CV.format = fmt.value; });
-        const bg = el("select", { "aria-label": "Fondo de la portada" }, el("option", { value: "auto" }, "Fondo: automático"), ...c.backgrounds.map((n) => el("option", { value: String(n) }, `Fondo: foto ${n + 1}`)), el("option", { value: "none" }, "Fondo: solo color")); bg.value = CV.bg; bg.addEventListener("change", () => { CV.bg = bg.value; });
-        const gen = el("button", { class: "on", disabled: CV.busy || !c.engineReady ? "" : null, onclick: async () => {
-          CV.busy = true; paint();
-          try { const body = { title: CV.title.trim() || undefined, format: CV.format, ...(CV.bg === "none" ? { bg: "none" } : CV.bg !== "auto" ? { bg: Number(CV.bg) } : {}) }; CV.data = { ...(await post(`/v1/admin/videos/${id}/covers`, body)), engineReady: true }; toast("Portadas generadas: elige la que más te guste"); }
-          catch (e) { toast(e.message, true); }
-          CV.busy = false; paint();
-        } }, CV.busy ? "Generando…" : c.items.length ? "Generar de nuevo" : "Generar portadas");
-        const pick = async (it) => { try { CV.data = { ...(await post(`/v1/admin/videos/${id}/covers/select`, { variant: it.variant, format: it.format, title: CV.title })), engineReady: true }; toast("Miniatura elegida"); } catch (e) { toast(e.message, true); } paint(); };
+        const ti = el("input", {
+          type: "text",
+          maxlength: 80,
+          value: CV.title,
+          "aria-label": "Título que se dibuja sobre la portada"
+        });
+        ti.addEventListener("input", () => {
+          CV.title = ti.value;
+        });
+        const fmt = el(
+          "select",
+          { "aria-label": "Formato de la portada" },
+          el("option", { value: "wide" }, "Horizontal 16:9 (YouTube)"),
+          el("option", { value: "tall" }, "Vertical 9:16")
+        );
+        fmt.value = CV.format;
+        fmt.addEventListener("change", () => {
+          CV.format = fmt.value;
+        });
+        const bg = el(
+          "select",
+          { "aria-label": "Fondo de la portada" },
+          el("option", { value: "auto" }, "Fondo: automático"),
+          ...c.backgrounds.map((n) => el("option", { value: String(n) }, `Fondo: foto ${n + 1}`)),
+          el("option", { value: "none" }, "Fondo: solo color")
+        );
+        bg.value = CV.bg;
+        bg.addEventListener("change", () => {
+          CV.bg = bg.value;
+        });
+        const gen = el(
+          "button",
+          {
+            class: "on",
+            disabled: CV.busy || !c.engineReady ? "" : null,
+            onclick: async () => {
+              CV.busy = true;
+              paint();
+              try {
+                const body = {
+                  title: CV.title.trim() || undefined,
+                  format: CV.format,
+                  ...(CV.bg === "none" ? { bg: "none" } : CV.bg !== "auto" ? { bg: Number(CV.bg) } : {})
+                };
+                CV.data = { ...(await post(`/v1/admin/videos/${id}/covers`, body)), engineReady: true };
+                toast("Portadas generadas: elige la que más te guste");
+              } catch (e) {
+                toast(e.message, true);
+              }
+              CV.busy = false;
+              paint();
+            }
+          },
+          CV.busy ? "Generando…" : c.items.length ? "Generar de nuevo" : "Generar portadas"
+        );
+        const pick = async (it) => {
+          try {
+            CV.data = {
+              ...(await post(`/v1/admin/videos/${id}/covers/select`, {
+                variant: it.variant,
+                format: it.format,
+                title: CV.title
+              })),
+              engineReady: true
+            };
+            toast("Miniatura elegida");
+          } catch (e) {
+            toast(e.message, true);
+          }
+          paint();
+        };
         const shown = c.items.filter((it) => it.format === CV.format);
-        return el("div", { class: "card" }, el("h2", {}, "Portada (miniatura)"),
-          el("p", { class: "dim" }, "Elige una portada con el título encima. Se sube como miniatura a YouTube al publicar (el canal debe estar verificado). Las demás redes usan un fotograma del vídeo."),
-          !c.engineReady ? el("p", { class: "rv-warn" }, "Falta el motor nativo (cms-render): no se pueden componer portadas en este equipo.") : null,
-          field("Título sobre la portada", ti, "máx. 80 caracteres"), el("div", { class: "row" }, fmt, bg, gen),
-          c.selected ? el("p", { class: "rv-ok" }, `✔ Miniatura elegida: ${VARIANT_ES[c.selected.variant] || c.selected.variant} (${c.selected.format === "tall" ? "vertical" : "horizontal"})`) : null,
-          shown.length ? el("div", { class: `cv-grid ${CV.format}`, role: "list", "aria-label": "Portadas candidatas" }, shown.map((it) => {
-            const on = c.selected && c.selected.variant === it.variant && c.selected.format === it.format;
-            return el("button", { class: `cv-item ${on ? "on" : ""}`, role: "listitem", "aria-pressed": on ? "true" : "false", title: `Elegir «${VARIANT_ES[it.variant] || it.variant}»`, onclick: () => pick(it) }, el("img", { src: it.url, alt: `Portada ${VARIANT_ES[it.variant] || it.variant}`, loading: "lazy" }), el("span", { class: "cv-name" }, (on ? "✔ " : "") + (VARIANT_ES[it.variant] || it.variant)));
-          })) : el("p", { class: "dim" }, c.items.length ? "No hay portadas de este formato: pulsa «Generar»." : "Aún no hay portadas."),
-          c.selected ? el("div", { class: "row" }, el("button", { class: "no", onclick: async () => { try { CV.data = { ...(await api(`/v1/admin/videos/${id}/covers/selected`, { method: "DELETE" })), engineReady: true }; toast("Miniatura quitada"); } catch (e) { toast(e.message, true); } paint(); } }, "Quitar miniatura")) : null);
+        return el(
+          "div",
+          { class: "card" },
+          el("h2", {}, "Portada (miniatura)"),
+          el(
+            "p",
+            { class: "dim" },
+            "Elige una portada con el título encima. Se sube como miniatura a YouTube al publicar (el canal debe estar verificado). Las demás redes usan un fotograma del vídeo."
+          ),
+          !c.engineReady
+            ? el(
+                "p",
+                { class: "rv-warn" },
+                "Falta el motor nativo (cms-render): no se pueden componer portadas en este equipo."
+              )
+            : null,
+          field("Título sobre la portada", ti, "máx. 80 caracteres"),
+          el("div", { class: "row" }, fmt, bg, gen),
+          c.selected
+            ? el(
+                "p",
+                { class: "rv-ok" },
+                `✔ Miniatura elegida: ${VARIANT_ES[c.selected.variant] || c.selected.variant} (${c.selected.format === "tall" ? "vertical" : "horizontal"})`
+              )
+            : null,
+          shown.length
+            ? el(
+                "div",
+                { class: `cv-grid ${CV.format}`, role: "list", "aria-label": "Portadas candidatas" },
+                shown.map((it) => {
+                  const on = c.selected && c.selected.variant === it.variant && c.selected.format === it.format;
+                  return el(
+                    "button",
+                    {
+                      class: `cv-item ${on ? "on" : ""}`,
+                      role: "listitem",
+                      "aria-pressed": on ? "true" : "false",
+                      title: `Elegir «${VARIANT_ES[it.variant] || it.variant}»`,
+                      onclick: () => pick(it)
+                    },
+                    el("img", { src: it.url, alt: `Portada ${VARIANT_ES[it.variant] || it.variant}`, loading: "lazy" }),
+                    el("span", { class: "cv-name" }, (on ? "✔ " : "") + (VARIANT_ES[it.variant] || it.variant))
+                  );
+                })
+              )
+            : el(
+                "p",
+                { class: "dim" },
+                c.items.length ? "No hay portadas de este formato: pulsa «Generar»." : "Aún no hay portadas."
+              ),
+          c.selected
+            ? el(
+                "div",
+                { class: "row" },
+                el(
+                  "button",
+                  {
+                    class: "no",
+                    onclick: async () => {
+                      try {
+                        CV.data = {
+                          ...(await api(`/v1/admin/videos/${id}/covers/selected`, { method: "DELETE" })),
+                          engineReady: true
+                        };
+                        toast("Miniatura quitada");
+                      } catch (e) {
+                        toast(e.message, true);
+                      }
+                      paint();
+                    }
+                  },
+                  "Quitar miniatura"
+                )
+              )
+            : null
+        );
       };
 
       const bar = el("div", { class: "vm-bar card" });
@@ -651,145 +2999,974 @@ const views = {
         const dis = !d.editable || S.busy || d.busy;
         bar.replaceChildren(
           el("span", { class: dirty() ? "vm-dirty" : "dim" }, dirty() ? "● Cambios sin guardar" : "Sin cambios"),
-          el("div", { class: "row" },
-            el("button", { disabled: !dirty() || dis, onclick: () => { fresh(); S.results = null; paint(); } }, "Descartar"),
+          el(
+            "div",
+            { class: "row" },
+            el(
+              "button",
+              {
+                disabled: !dirty() || dis,
+                onclick: () => {
+                  fresh();
+                  S.results = null;
+                  paint();
+                }
+              },
+              "Descartar"
+            ),
             el("button", { disabled: !dirty() || dis, onclick: () => save(false) }, "Guardar"),
-            el("button", { class: "on", disabled: dis || !d.canRegenerate, title: d.canRegenerate ? "Guarda los cambios y vuelve a generar la voz y el vídeo" : d.regenerateReason, onclick: () => save(true) }, "Guardar y regenerar")));
+            el(
+              "button",
+              {
+                class: "on",
+                disabled: dis || !d.canRegenerate,
+                title: d.canRegenerate ? "Guarda los cambios y vuelve a generar la voz y el vídeo" : d.regenerateReason,
+                onclick: () => save(true)
+              },
+              "Guardar y regenerar"
+            )
+          )
+        );
       };
 
       /** Imagen propia «quemada» sobre el vídeo (logotipo, marca de agua…): posición, tamaño y transparencia. */
       const overlayCard = () => {
-        const o = D.overlay, sel = (label, key, opts) => { const sl = el("select", { "aria-label": label, disabled: d.editable ? null : "" }, opts.map(([v, t]) => el("option", { value: String(v) }, t))); sl.value = String(o[key] ?? (key === "opacity" ? (o.position === "center" ? 0.4 : 1) : "")); sl.addEventListener("change", () => { o[key] = key === "opacity" ? Number(sl.value) : sl.value; if (key === "position" && o.opacity === undefined) o.opacity = undefined; paint(); }); return field(label, sl); };
-        const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "sr", id: "up-ov", "aria-label": "Subir imagen para superponer" });
-        f.addEventListener("change", async () => { try { const r = await uploadImage(id, f.files[0]); if (!r) return; D.overlay = { file: r.file, position: "tr", size: "m", opacity: undefined, preview: r.preview }; toast("Imagen lista: ajusta posición y tamaño; se guarda con «Guardar»"); paint(); } catch (e) { toast(e.message, true); } });
-        const pickBtn = d.editable ? el("label", { class: "btn", for: "up-ov", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f.click(); } } }, o ? "Cambiar imagen" : "⬆ Subir logotipo o imagen") : null;
-        return el("div", { class: "card" }, el("h2", {}, "Imagen propia superpuesta"), el("p", { class: "dim" }, "Un logotipo o marca que se queman sobre el vídeo (PNG con transparencia recomendado). En las esquinas desplaza la etiqueta de categoría o de lugar; en el centro queda semitransparente. Solo con el motor de render nativo."),
-          f, o ? el("div", { class: "vm-ov" }, el("img", { src: o.preview, alt: "Imagen superpuesta", class: "vm-ovp" }), el("div", {}, sel("Posición", "position", [["tl", "Arriba a la izquierda"], ["tr", "Arriba a la derecha"], ["center", "Centro (semitransparente)"]]), sel("Tamaño", "size", [["s", "Pequeño"], ["m", "Mediano"], ["l", "Grande"]]), sel("Transparencia", "opacity", [[1, "Sin transparencia"], [0.7, "Ligera (70 %)"], [0.4, "Media (40 %)"]]),
-            el("div", { class: "row" }, pickBtn, d.editable ? el("button", { class: "no", onclick: () => { D.overlay = null; paint(); } }, "Quitar") : null))) : el("div", { class: "row" }, pickBtn));
+        const o = D.overlay,
+          sel = (label, key, opts) => {
+            const sl = el(
+              "select",
+              { "aria-label": label, disabled: d.editable ? null : "" },
+              opts.map(([v, t]) => el("option", { value: String(v) }, t))
+            );
+            sl.value = String(o[key] ?? (key === "opacity" ? (o.position === "center" ? 0.4 : 1) : ""));
+            sl.addEventListener("change", () => {
+              o[key] = key === "opacity" ? Number(sl.value) : sl.value;
+              if (key === "position" && o.opacity === undefined) o.opacity = undefined;
+              paint();
+            });
+            return field(label, sl);
+          };
+        const f = el("input", {
+          type: "file",
+          accept: "image/jpeg,image/png,image/webp",
+          class: "sr",
+          id: "up-ov",
+          "aria-label": "Subir imagen para superponer"
+        });
+        f.addEventListener("change", async () => {
+          try {
+            const r = await uploadImage(id, f.files[0]);
+            if (!r) return;
+            D.overlay = { file: r.file, position: "tr", size: "m", opacity: undefined, preview: r.preview };
+            toast("Imagen lista: ajusta posición y tamaño; se guarda con «Guardar»");
+            paint();
+          } catch (e) {
+            toast(e.message, true);
+          }
+        });
+        const pickBtn = d.editable
+          ? el(
+              "label",
+              {
+                class: "btn",
+                for: "up-ov",
+                tabindex: "0",
+                onkeydown: (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    f.click();
+                  }
+                }
+              },
+              o ? "Cambiar imagen" : "⬆ Subir logotipo o imagen"
+            )
+          : null;
+        return el(
+          "div",
+          { class: "card" },
+          el("h2", {}, "Imagen propia superpuesta"),
+          el(
+            "p",
+            { class: "dim" },
+            "Un logotipo o marca que se queman sobre el vídeo (PNG con transparencia recomendado). En las esquinas desplaza la etiqueta de categoría o de lugar; en el centro queda semitransparente. Solo con el motor de render nativo."
+          ),
+          f,
+          o
+            ? el(
+                "div",
+                { class: "vm-ov" },
+                el("img", { src: o.preview, alt: "Imagen superpuesta", class: "vm-ovp" }),
+                el(
+                  "div",
+                  {},
+                  sel("Posición", "position", [
+                    ["tl", "Arriba a la izquierda"],
+                    ["tr", "Arriba a la derecha"],
+                    ["center", "Centro (semitransparente)"]
+                  ]),
+                  sel("Tamaño", "size", [
+                    ["s", "Pequeño"],
+                    ["m", "Mediano"],
+                    ["l", "Grande"]
+                  ]),
+                  sel("Transparencia", "opacity", [
+                    [1, "Sin transparencia"],
+                    [0.7, "Ligera (70 %)"],
+                    [0.4, "Media (40 %)"]
+                  ]),
+                  el(
+                    "div",
+                    { class: "row" },
+                    pickBtn,
+                    d.editable
+                      ? el(
+                          "button",
+                          {
+                            class: "no",
+                            onclick: () => {
+                              D.overlay = null;
+                              paint();
+                            }
+                          },
+                          "Quitar"
+                        )
+                      : null
+                  )
+                )
+              )
+            : el("div", { class: "row" }, pickBtn)
+        );
       };
 
       function paint() {
-        const sceneCards = d.scenes.map((s, i) => el("div", { class: "vm-scene" },
-          el("div", { class: "row" }, el("strong", {}, `Escena ${i + 1}`), el("span", { class: "tag" }, s.layout), s.keyword ? el("span", { class: "dim" }, `«${s.keyword}»`) : null),
-          s.editable ? el("div", { class: "row vm-chips" }, D.scenes[i].map((k, ki) => sortable(el("span", { class: "vm-ic", title: "Arrastra para cambiar el orden" }, ...(d.editable && D.scenes[i].length > 1 ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(0, 1) : []), iconSvgs.has(k) ? svgIcon(iconSvgs.get(k)) : null, el("span", {}, k.replace("emoji:", "")), ...(d.editable && D.scenes[i].length > 1 ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(1) : []), el("button", { class: "ghost", "aria-label": `Quitar ${k}`, disabled: D.scenes[i].length <= 1 || !d.editable, onclick: () => { D.scenes[i] = D.scenes[i].filter((x) => x !== k); paint(); } }, "✕")), D.scenes[i], ki, paint, k.replace("emoji:", ""))),
-            el("button", { class: "ghost", disabled: D.scenes[i].length >= 5 || !d.editable, onclick: () => { S.openPicker = S.openPicker === i ? -1 : i; paint(); } }, S.openPicker === i ? "Cerrar" : "＋ Icono")) : el("span", { class: "dim" }, "Esta escena muestra una cifra, cita o comparación: no lleva iconos."),
-          S.openPicker === i ? iconPicker(i) : null));
-        const used = d.backgrounds.length ? d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo usado", loading: "lazy" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · ") || "fondo"))) : [el("span", { class: "dim" }, d.imagesMode === "none" ? "Sin fotos (solo fondo animado)." : "Aún no se usaron fotos en el último render.")];
-        const modeBtn = (m, label) => el("button", { class: `chip ${D.mode === m ? "on" : ""}`, disabled: !d.editable || (m === "pinned" && !D.pinned.length), title: m === "pinned" && !D.pinned.length ? "Elige al menos un fondo en la búsqueda" : "", onclick: () => { D.mode = m; paint(); } }, label);
-        const q = el("input", { type: "text", value: D.imageQueries.join(", "), placeholder: "city street, parlamento", disabled: !d.editable }); q.addEventListener("change", () => { D.imageQueries = q.value.split(",").map((x) => x.trim()).filter((x) => x.length >= 2).slice(0, 3); paintBar(); });
-        const ta = el("textarea", { rows: 8, maxlength: 2500, disabled: !d.editable }); ta.value = D.script; ta.addEventListener("input", () => { D.script = ta.value; counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`; paintBar(); });
+        const sceneCards = d.scenes.map((s, i) =>
+          el(
+            "div",
+            { class: "vm-scene" },
+            el(
+              "div",
+              { class: "row" },
+              el("strong", {}, `Escena ${i + 1}`),
+              el("span", { class: "tag" }, s.layout),
+              s.keyword ? el("span", { class: "dim" }, `«${s.keyword}»`) : null
+            ),
+            s.editable
+              ? el(
+                  "div",
+                  { class: "row vm-chips" },
+                  D.scenes[i].map((k, ki) =>
+                    sortable(
+                      el(
+                        "span",
+                        { class: "vm-ic", title: "Arrastra para cambiar el orden" },
+                        ...(d.editable && D.scenes[i].length > 1
+                          ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(0, 1)
+                          : []),
+                        iconSvgs.has(k) ? svgIcon(iconSvgs.get(k)) : null,
+                        el("span", {}, k.replace("emoji:", "")),
+                        ...(d.editable && D.scenes[i].length > 1
+                          ? moveBtns(D.scenes[i], ki, paint, k.replace("emoji:", "")).slice(1)
+                          : []),
+                        el(
+                          "button",
+                          {
+                            class: "ghost",
+                            "aria-label": `Quitar ${k}`,
+                            disabled: D.scenes[i].length <= 1 || !d.editable,
+                            onclick: () => {
+                              D.scenes[i] = D.scenes[i].filter((x) => x !== k);
+                              paint();
+                            }
+                          },
+                          "✕"
+                        )
+                      ),
+                      D.scenes[i],
+                      ki,
+                      paint,
+                      k.replace("emoji:", "")
+                    )
+                  ),
+                  el(
+                    "button",
+                    {
+                      class: "ghost",
+                      disabled: D.scenes[i].length >= 5 || !d.editable,
+                      onclick: () => {
+                        S.openPicker = S.openPicker === i ? -1 : i;
+                        paint();
+                      }
+                    },
+                    S.openPicker === i ? "Cerrar" : "＋ Icono"
+                  )
+                )
+              : el("span", { class: "dim" }, "Esta escena muestra una cifra, cita o comparación: no lleva iconos."),
+            S.openPicker === i ? iconPicker(i) : null
+          )
+        );
+        const used = d.backgrounds.length
+          ? d.backgrounds.map((b) =>
+              el(
+                "figure",
+                { class: "vm-bgf" },
+                el("img", { src: b.url, alt: "Fondo usado", loading: "lazy" }),
+                el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · ") || "fondo")
+              )
+            )
+          : [
+              el(
+                "span",
+                { class: "dim" },
+                d.imagesMode === "none"
+                  ? "Sin fotos (solo fondo animado)."
+                  : "Aún no se usaron fotos en el último render."
+              )
+            ];
+        const modeBtn = (m, label) =>
+          el(
+            "button",
+            {
+              class: `chip ${D.mode === m ? "on" : ""}`,
+              disabled: !d.editable || (m === "pinned" && !D.pinned.length),
+              title: m === "pinned" && !D.pinned.length ? "Elige al menos un fondo en la búsqueda" : "",
+              onclick: () => {
+                D.mode = m;
+                paint();
+              }
+            },
+            label
+          );
+        const q = el("input", {
+          type: "text",
+          value: D.imageQueries.join(", "),
+          placeholder: "city street, parlamento",
+          disabled: !d.editable
+        });
+        q.addEventListener("change", () => {
+          D.imageQueries = q.value
+            .split(",")
+            .map((x) => x.trim())
+            .filter((x) => x.length >= 2)
+            .slice(0, 3);
+          paintBar();
+        });
+        const ta = el("textarea", { rows: 8, maxlength: 2500, disabled: !d.editable });
+        ta.value = D.script;
+        ta.addEventListener("input", () => {
+          D.script = ta.value;
+          counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`;
+          paintBar();
+        });
         const counter = el("span", { class: "dim" }, `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`);
-        const sel = el("select", { disabled: !d.editable }, d.categories.map((c) => el("option", { value: c }, c))); sel.value = D.category; sel.addEventListener("change", () => { D.category = sel.value; paintBar(); });
-        const ti = input("title", 100); ti.disabled = !d.editable;
-        root.replaceChildren(...[
-          el("div", { class: "row vm-head" }, el("button", { class: "ghost", onclick: () => { setRoute("videos", null); showList(); } }, "← Vídeos"), el("h2", {}, d.title), tag(d.status)),
-          d.busy ? el("div", { class: "card vm-busy" }, el("span", { class: "vm-spin" }), " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola.") : null,
-          d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
-          el("div", { class: "vm-cols" },
-            el("div", { class: "vm-left" },
-              d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url, "aria-label": `Vídeo: ${d.title}` }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
-              d.status === "AWAITING_VIDEO_REVIEW" ? el("div", { class: "row" }, el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"), el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")) : null,
-              publishCard(),
-              coverCard(),
-              el("div", { class: "card" }, el("h2", {}, "Fondos del último render"), el("div", { class: "vm-bgs" }, used))),
-            el("div", { class: "vm-right" },
-              el("div", { class: "card" }, el("h2", {}, "Contenido"), field("Título", ti, "hasta 100 caracteres"), field("Texto del vídeo", ta, ""), counter, field("Categoría", sel, "cambia la paleta y los gráficos")),
-              el("div", { class: "card" }, el("h2", {}, "Iconos de las escenas"), d.scenes.length ? sceneCards : el("p", { class: "dim" }, "Este vídeo no tiene escenas propuestas: se infieren del texto al renderizar.")),
-              el("div", { class: "card" }, el("h2", {}, "Fondos"), d.imagesEnabled ? [
-                el("div", { class: "row vm-chips" }, modeBtn("auto", "Automático"), modeBtn("pinned", `Elegidos a mano (${D.pinned.length})`), modeBtn("none", "Sin fotos")),
-                D.mode === "auto" ? field("Búsqueda automática", q, "separa con comas, hasta 3") : null,
-                D.pinned.length ? el("div", { class: "vm-bgs", role: "list", "aria-label": "Fondos elegidos, en orden de aparición" }, D.pinned.map((p, i) => sortable(el("figure", { class: "vm-bgf", role: "listitem", title: "Arrastra para cambiar el orden" }, el("img", { src: p.thumb, alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}` }), el("figcaption", { class: "row" }, el("span", { class: "dim" }, p.own ? "Imagen propia" : [p.provider, p.creator].filter(Boolean).join(" · ")),
-                  ...(d.editable ? moveBtns(D.pinned, i, paint, `fondo ${i + 1}`) : []), el("button", { class: "ghost", "aria-label": `Quitar el fondo ${i + 1}`, onclick: () => { D.pinned.splice(i, 1); if (!D.pinned.length && D.mode === "pinned") D.mode = "auto"; paint(); } }, "✕"))), D.pinned, i, paint, `Fondo ${i + 1}`))) : null,
-                d.editable ? el("div", { class: "row" },
-                  D.mode === "auto" && d.backgrounds.length ? el("button", { onclick: () => { D.mode = "pinned"; D.pinned = d.backgrounds.map((b, n) => ({ visual: n, thumb: b.url, provider: b.provider, creator: b.creator, license: b.license })); paint(); toast("Fondos fijados: ya puedes reordenarlos o quitarlos"); } }, "📌 Fijar los fondos actuales para reordenarlos") : null,
-                  (() => { const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "sr", id: "up-bg", "aria-label": "Subir mi imagen como fondo" }); f.addEventListener("change", async () => { try { const r = await uploadImage(id, f.files[0]); if (!r) return; if (D.pinned.length >= 3) throw new Error("Máximo 3 fondos: quita alguno."); D.pinned.push({ file: r.file, own: true, thumb: r.preview, provider: "own", creator: "Imagen propia", license: "propia" }); D.mode = "pinned"; toast("Imagen añadida como fondo (se guarda con «Guardar»)"); paint(); } catch (e) { toast(e.message, true); } }); return el("span", {}, f, el("label", { class: "btn", for: "up-bg", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f.click(); } } }, "⬆ Subir mi imagen como fondo")); })()) : null,
-                d.editable ? searchBox() : null,
-                el("p", { class: "dim" }, "Las imágenes vienen de los servicios activos (Openverse, y Pixabay si está activo). Se descargan al regenerar y el vídeo cita su autor y licencia.")] : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")),
-              overlayCard(),
-              !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null)),
-          bar].filter((x) => x != null));
+        const sel = el(
+          "select",
+          { disabled: !d.editable },
+          d.categories.map((c) => el("option", { value: c }, c))
+        );
+        sel.value = D.category;
+        sel.addEventListener("change", () => {
+          D.category = sel.value;
+          paintBar();
+        });
+        const ti = input("title", 100);
+        ti.disabled = !d.editable;
+        root.replaceChildren(
+          ...[
+            el(
+              "div",
+              { class: "row vm-head" },
+              el(
+                "button",
+                {
+                  class: "ghost",
+                  onclick: () => {
+                    setRoute("videos", null);
+                    showList();
+                  }
+                },
+                "← Vídeos"
+              ),
+              el("h2", {}, d.title),
+              tag(d.status)
+            ),
+            d.busy
+              ? el(
+                  "div",
+                  { class: "card vm-busy" },
+                  el("span", { class: "vm-spin" }),
+                  " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola."
+                )
+              : null,
+            d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
+            d.reasons.length || d.notes.length
+              ? el(
+                  "div",
+                  { class: "card" },
+                  el("h2", {}, "Avisos y datos"),
+                  d.reasons.map((r) => el("div", { class: "rv-warn" }, `⚠ ${r}`)),
+                  d.notes.map((n) => el("div", { class: "dim" }, `ℹ ${n}`))
+                )
+              : null,
+            el(
+              "div",
+              { class: "vm-cols" },
+              el(
+                "div",
+                { class: "vm-left" },
+                d.video
+                  ? el(
+                      "div",
+                      { class: "card" },
+                      el("video", {
+                        controls: "",
+                        preload: "metadata",
+                        src: d.video.url,
+                        "aria-label": `Vídeo: ${d.title}`
+                      }),
+                      el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")
+                    )
+                  : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
+                d.status === "AWAITING_VIDEO_REVIEW"
+                  ? el(
+                      "div",
+                      { class: "row" },
+                      el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"),
+                      el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")
+                    )
+                  : null,
+                publishCard(),
+                coverCard(),
+                el(
+                  "div",
+                  { class: "card" },
+                  el("h2", {}, "Fondos del último render"),
+                  el("div", { class: "vm-bgs" }, used)
+                )
+              ),
+              el(
+                "div",
+                { class: "vm-right" },
+                el(
+                  "div",
+                  { class: "card" },
+                  el("h2", {}, "Contenido"),
+                  field("Título", ti, "hasta 100 caracteres"),
+                  field("Texto del vídeo", ta, ""),
+                  counter,
+                  field("Categoría", sel, "cambia la paleta y los gráficos")
+                ),
+                el(
+                  "div",
+                  { class: "card" },
+                  el("h2", {}, "Iconos de las escenas"),
+                  d.scenes.length
+                    ? sceneCards
+                    : el(
+                        "p",
+                        { class: "dim" },
+                        "Este vídeo no tiene escenas propuestas: se infieren del texto al renderizar."
+                      )
+                ),
+                el(
+                  "div",
+                  { class: "card" },
+                  el("h2", {}, "Fondos"),
+                  d.imagesEnabled
+                    ? [
+                        el(
+                          "div",
+                          { class: "row vm-chips" },
+                          modeBtn("auto", "Automático"),
+                          modeBtn("pinned", `Elegidos a mano (${D.pinned.length})`),
+                          modeBtn("none", "Sin fotos")
+                        ),
+                        D.mode === "auto" ? field("Búsqueda automática", q, "separa con comas, hasta 3") : null,
+                        D.pinned.length
+                          ? el(
+                              "div",
+                              { class: "vm-bgs", role: "list", "aria-label": "Fondos elegidos, en orden de aparición" },
+                              D.pinned.map((p, i) =>
+                                sortable(
+                                  el(
+                                    "figure",
+                                    { class: "vm-bgf", role: "listitem", title: "Arrastra para cambiar el orden" },
+                                    el("img", {
+                                      src: p.thumb,
+                                      alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}`
+                                    }),
+                                    el(
+                                      "figcaption",
+                                      { class: "row" },
+                                      el(
+                                        "span",
+                                        { class: "dim" },
+                                        p.own ? "Imagen propia" : [p.provider, p.creator].filter(Boolean).join(" · ")
+                                      ),
+                                      ...(d.editable ? moveBtns(D.pinned, i, paint, `fondo ${i + 1}`) : []),
+                                      el(
+                                        "button",
+                                        {
+                                          class: "ghost",
+                                          "aria-label": `Quitar el fondo ${i + 1}`,
+                                          onclick: () => {
+                                            D.pinned.splice(i, 1);
+                                            if (!D.pinned.length && D.mode === "pinned") D.mode = "auto";
+                                            paint();
+                                          }
+                                        },
+                                        "✕"
+                                      )
+                                    )
+                                  ),
+                                  D.pinned,
+                                  i,
+                                  paint,
+                                  `Fondo ${i + 1}`
+                                )
+                              )
+                            )
+                          : null,
+                        d.editable
+                          ? el(
+                              "div",
+                              { class: "row" },
+                              D.mode === "auto" && d.backgrounds.length
+                                ? el(
+                                    "button",
+                                    {
+                                      onclick: () => {
+                                        D.mode = "pinned";
+                                        D.pinned = d.backgrounds.map((b, n) => ({
+                                          visual: n,
+                                          thumb: b.url,
+                                          provider: b.provider,
+                                          creator: b.creator,
+                                          license: b.license
+                                        }));
+                                        paint();
+                                        toast("Fondos fijados: ya puedes reordenarlos o quitarlos");
+                                      }
+                                    },
+                                    "📌 Fijar los fondos actuales para reordenarlos"
+                                  )
+                                : null,
+                              (() => {
+                                const f = el("input", {
+                                  type: "file",
+                                  accept: "image/jpeg,image/png,image/webp",
+                                  class: "sr",
+                                  id: "up-bg",
+                                  "aria-label": "Subir mi imagen como fondo"
+                                });
+                                f.addEventListener("change", async () => {
+                                  try {
+                                    const r = await uploadImage(id, f.files[0]);
+                                    if (!r) return;
+                                    if (D.pinned.length >= 3) throw new Error("Máximo 3 fondos: quita alguno.");
+                                    D.pinned.push({
+                                      file: r.file,
+                                      own: true,
+                                      thumb: r.preview,
+                                      provider: "own",
+                                      creator: "Imagen propia",
+                                      license: "propia"
+                                    });
+                                    D.mode = "pinned";
+                                    toast("Imagen añadida como fondo (se guarda con «Guardar»)");
+                                    paint();
+                                  } catch (e) {
+                                    toast(e.message, true);
+                                  }
+                                });
+                                return el(
+                                  "span",
+                                  {},
+                                  f,
+                                  el(
+                                    "label",
+                                    {
+                                      class: "btn",
+                                      for: "up-bg",
+                                      tabindex: "0",
+                                      onkeydown: (e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                          e.preventDefault();
+                                          f.click();
+                                        }
+                                      }
+                                    },
+                                    "⬆ Subir mi imagen como fondo"
+                                  )
+                                );
+                              })()
+                            )
+                          : null,
+                        d.editable ? searchBox() : null,
+                        el(
+                          "p",
+                          { class: "dim" },
+                          "Las imágenes vienen de los servicios activos (Openverse, y Pixabay si está activo). Se descargan al regenerar y el vídeo cita su autor y licencia."
+                        )
+                      ]
+                    : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")
+                ),
+                overlayCard(),
+                !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null
+              )
+            ),
+            bar
+          ].filter((x) => x != null)
+        );
         paintBar();
       }
-      paint(); loadCovers();
+      paint();
+      loadCovers();
       if (d.busy) poll();
     }
     await showList();
-    if (deepLink.video) { const vid = deepLink.video; deepLink.video = null; await showEditor(vid); }
+    if (deepLink.video) {
+      const vid = deepLink.video;
+      deepLink.video = null;
+      await showEditor(vid);
+    }
     return root;
   },
   async noticias() {
     const { items } = await api("/v1/admin/articles?limit=200");
-    const S = { q: "", st: "" }, root = el("div", {}), holder = el("div", { class: "card", "aria-live": "polite" });
-    const groups = [["", "Todas"], ["AWAITING_REVIEW", "Guion por revisar"], ["AWAITING_VIDEO_REVIEW", "Vídeo por aprobar"], ["APPROVED", "En cola"], ["RENDERED", "Listas"], ["FAILED", "Fallidas"], ["REJECTED", "Rechazadas"]];
-    const open = (a) => { if (a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW") { tab = "revision"; render({ focus: true }); } else if (a.has_video) { deepLink.video = a.id; tab = "videos"; render({ focus: true }); } };
-    const paint = () => {
-      const q = S.q.toLowerCase(), list = items.filter((a) => (!S.st || a.status === S.st) && (!q || a.title.toLowerCase().includes(q)));
-      root.querySelector(".chips").replaceChildren(...groups.map(([v, l]) => { const n = v ? items.filter((a) => a.status === v).length : items.length; return el("button", { class: `chip ${S.st === v ? "on" : ""}`, "aria-pressed": String(S.st === v), onclick: () => { S.st = v; paint(); } }, l, el("span", { class: "chip-n" }, n)); }));
-      holder.replaceChildren(list.length ? table(["Estado", "Título", "Recibida", "Detalle", "Acción"], list.map((a) => [tag(a.status), a.title, el("span", { title: when(a.received_at) }, ago(a.received_at)), a.error || "", a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" || a.has_video ? el("button", { onclick: () => open(a), "aria-label": `${a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir"}: ${a.title}` }, a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir vídeo") : ""]), "Noticias del pipeline")
-        : el("p", { class: "dim" }, "Ninguna noticia coincide con el filtro."));
+    const S = { q: "", st: "" },
+      root = el("div", {}),
+      holder = el("div", { class: "card", "aria-live": "polite" });
+    const groups = [
+      ["", "Todas"],
+      ["AWAITING_REVIEW", "Guion por revisar"],
+      ["AWAITING_VIDEO_REVIEW", "Vídeo por aprobar"],
+      ["APPROVED", "En cola"],
+      ["RENDERED", "Listas"],
+      ["FAILED", "Fallidas"],
+      ["REJECTED", "Rechazadas"]
+    ];
+    const open = (a) => {
+      if (a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW") {
+        tab = "revision";
+        render({ focus: true });
+      } else if (a.has_video) {
+        deepLink.video = a.id;
+        tab = "videos";
+        render({ focus: true });
+      }
     };
-    const qin = el("input", { type: "search", "aria-label": "Buscar noticias por título", placeholder: "Buscar por título…" }); qin.addEventListener("input", () => { S.q = qin.value.trim(); paint(); });
-    root.append(el("div", { class: "card fm-bar-static" }, el("div", { class: "row" }, qin), el("div", { class: "chips fm-chips", role: "group", "aria-label": "Filtrar por estado" })), holder); paint();
+    const paint = () => {
+      const q = S.q.toLowerCase(),
+        list = items.filter((a) => (!S.st || a.status === S.st) && (!q || a.title.toLowerCase().includes(q)));
+      root.querySelector(".chips").replaceChildren(
+        ...groups.map(([v, l]) => {
+          const n = v ? items.filter((a) => a.status === v).length : items.length;
+          return el(
+            "button",
+            {
+              class: `chip ${S.st === v ? "on" : ""}`,
+              "aria-pressed": String(S.st === v),
+              onclick: () => {
+                S.st = v;
+                paint();
+              }
+            },
+            l,
+            el("span", { class: "chip-n" }, n)
+          );
+        })
+      );
+      holder.replaceChildren(
+        list.length
+          ? table(
+              ["Estado", "Título", "Recibida", "Detalle", "Acción"],
+              list.map((a) => [
+                tag(a.status),
+                a.title,
+                el("span", { title: when(a.received_at) }, ago(a.received_at)),
+                a.error || "",
+                a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" || a.has_video
+                  ? el(
+                      "button",
+                      {
+                        onclick: () => open(a),
+                        "aria-label": `${a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir"}: ${a.title}`
+                      },
+                      a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir vídeo"
+                    )
+                  : ""
+              ]),
+              "Noticias del pipeline"
+            )
+          : el("p", { class: "dim" }, "Ninguna noticia coincide con el filtro.")
+      );
+    };
+    const qin = el("input", {
+      type: "search",
+      "aria-label": "Buscar noticias por título",
+      placeholder: "Buscar por título…"
+    });
+    qin.addEventListener("input", () => {
+      S.q = qin.value.trim();
+      paint();
+    });
+    root.append(
+      el(
+        "div",
+        { class: "card fm-bar-static" },
+        el("div", { class: "row" }, qin),
+        el("div", { class: "chips fm-chips", role: "group", "aria-label": "Filtrar por estado" })
+      ),
+      holder
+    );
+    paint();
     return root;
   },
   async publicaciones() {
     const [{ items }, cal] = await Promise.all([api("/v1/publications"), api("/v1/admin/calendar?days=30")]);
-    const S = { mode: "list", st: "", platform: "" }, root = el("div", {}), body = el("div", { "aria-live": "polite" }), bar = el("div", { class: "card" });
+    const S = { mode: "list", st: "", platform: "" },
+      root = el("div", {}),
+      body = el("div", { "aria-live": "polite" }),
+      bar = el("div", { class: "card" });
     const platforms = [...new Set(items.map((p) => p.platform))].sort();
-    const link = (u) => { try { const x = new URL(u); return x.protocol === "https:" ? el("a", { href: x.href, target: "_blank", rel: "noopener noreferrer" }, "Ver publicación") : u; } catch { return u; } };
-    const calendar = () => { const byDay = {}; for (const i of cal.items) (byDay[i.day] ||= []).push(i); return el("div", {}, el("p", { class: "dim" }, `Actividad de los últimos ${cal.days} días (todavía no hay programación a futuro).`),
-      Object.keys(byDay).length ? el("ul", { class: "cal", "aria-label": "Actividad por día" }, Object.entries(byDay).map(([d, rows]) => el("li", { class: "card" }, el("strong", {}, d), ...rows.map((r) => el("div", {}, tag(r.status), ` ${r.platform} × ${r.n}`))))) : el("p", { class: "dim" }, "Sin actividad en este periodo.")); };
-    const list = () => { const rows = items.filter((p) => (!S.st || p.status === S.st) && (!S.platform || p.platform === S.platform));
-      return el("div", { class: "card" }, rows.length ? table(["Estado", "Noticia", "Red", "Intentos", "Resultado", "Actualizada", "Acciones"], rows.map((p) => [tag(p.status), p.article_title || "—", `${p.platform} · ${p.label}`, p.attempts,
-        p.remote_url ? link(p.remote_url) : (p.last_error || ""), p.updated_at ? el("span", { title: when(p.updated_at) }, ago(p.updated_at)) : "",
-        p.status === "FAILED" ? el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado"), "aria-label": `Reintentar publicación en ${p.platform}` }, "Reintentar")
-          : p.status === "UNKNOWN" ? el("span", { class: "row" }, el("button", { onclick: () => act(() => post(`/v1/publications/${p.id}/reconcile`), "Reconciliación pedida"), "aria-label": `Reconciliar publicación en ${p.platform}` }, "Reconciliar"),
-            el("button", { onclick: () => resolveManual(p.id), "aria-label": `Resolver a mano la publicación en ${p.platform}` }, "Resolver a mano")) : ""]), "Publicaciones por red")
-        : el("p", { class: "dim" }, "Ninguna publicación coincide.")); };
+    const link = (u) => {
+      try {
+        const x = new URL(u);
+        return x.protocol === "https:"
+          ? el("a", { href: x.href, target: "_blank", rel: "noopener noreferrer" }, "Ver publicación")
+          : u;
+      } catch {
+        return u;
+      }
+    };
+    const calendar = () => {
+      const byDay = {};
+      for (const i of cal.items) (byDay[i.day] ||= []).push(i);
+      return el(
+        "div",
+        {},
+        el("p", { class: "dim" }, `Actividad de los últimos ${cal.days} días (todavía no hay programación a futuro).`),
+        Object.keys(byDay).length
+          ? el(
+              "ul",
+              { class: "cal", "aria-label": "Actividad por día" },
+              Object.entries(byDay).map(([d, rows]) =>
+                el(
+                  "li",
+                  { class: "card" },
+                  el("strong", {}, d),
+                  ...rows.map((r) => el("div", {}, tag(r.status), ` ${r.platform} × ${r.n}`))
+                )
+              )
+            )
+          : el("p", { class: "dim" }, "Sin actividad en este periodo.")
+      );
+    };
+    const list = () => {
+      const rows = items.filter((p) => (!S.st || p.status === S.st) && (!S.platform || p.platform === S.platform));
+      return el(
+        "div",
+        { class: "card" },
+        rows.length
+          ? table(
+              ["Estado", "Noticia", "Red", "Intentos", "Resultado", "Actualizada", "Acciones"],
+              rows.map((p) => [
+                tag(p.status),
+                p.article_title || "—",
+                `${p.platform} · ${p.label}`,
+                p.attempts,
+                p.remote_url ? link(p.remote_url) : p.last_error || "",
+                p.updated_at ? el("span", { title: when(p.updated_at) }, ago(p.updated_at)) : "",
+                p.status === "FAILED"
+                  ? el(
+                      "button",
+                      {
+                        onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado"),
+                        "aria-label": `Reintentar publicación en ${p.platform}`
+                      },
+                      "Reintentar"
+                    )
+                  : p.status === "UNKNOWN"
+                    ? el(
+                        "span",
+                        { class: "row" },
+                        el(
+                          "button",
+                          {
+                            onclick: () =>
+                              act(() => post(`/v1/publications/${p.id}/reconcile`), "Reconciliación pedida"),
+                            "aria-label": `Reconciliar publicación en ${p.platform}`
+                          },
+                          "Reconciliar"
+                        ),
+                        el(
+                          "button",
+                          {
+                            onclick: () => resolveManual(p.id),
+                            "aria-label": `Resolver a mano la publicación en ${p.platform}`
+                          },
+                          "Resolver a mano"
+                        )
+                      )
+                    : ""
+              ]),
+              "Publicaciones por red"
+            )
+          : el("p", { class: "dim" }, "Ninguna publicación coincide.")
+      );
+    };
     const paint = () => {
       const counts = (v) => (v ? items.filter((p) => p.status === v).length : items.length);
-      bar.replaceChildren(el("div", { class: "row" }, ...[["list", "Lista"], ["cal", "Calendario"]].map(([m, l]) => el("button", { class: `chip ${S.mode === m ? "on" : ""}`, "aria-pressed": String(S.mode === m), onclick: () => { S.mode = m; paint(); } }, l)),
-        S.mode === "list" ? [el("span", { class: "dim" }, "·"), ...[["", "Todas"], ["PENDING", "Pendientes"], ["PUBLISHED", "Publicadas"], ["FAILED", "Fallidas"], ["UNKNOWN", "En duda"]].map(([v, l]) => el("button", { class: `chip ${S.st === v ? "on" : ""}`, "aria-pressed": String(S.st === v), onclick: () => { S.st = v; paint(); } }, l, el("span", { class: "chip-n" }, counts(v)))),
-          platforms.length > 1 ? (() => { const sl = el("select", { "aria-label": "Filtrar por red" }, el("option", { value: "" }, "Todas las redes"), platforms.map((x) => el("option", { value: x }, x))); sl.value = S.platform; sl.addEventListener("change", () => { S.platform = sl.value; paint(); }); return sl; })() : null] : null));
+      bar.replaceChildren(
+        el(
+          "div",
+          { class: "row" },
+          ...[
+            ["list", "Lista"],
+            ["cal", "Calendario"]
+          ].map(([m, l]) =>
+            el(
+              "button",
+              {
+                class: `chip ${S.mode === m ? "on" : ""}`,
+                "aria-pressed": String(S.mode === m),
+                onclick: () => {
+                  S.mode = m;
+                  paint();
+                }
+              },
+              l
+            )
+          ),
+          S.mode === "list"
+            ? [
+                el("span", { class: "dim" }, "·"),
+                ...[
+                  ["", "Todas"],
+                  ["PENDING", "Pendientes"],
+                  ["PUBLISHED", "Publicadas"],
+                  ["FAILED", "Fallidas"],
+                  ["UNKNOWN", "En duda"]
+                ].map(([v, l]) =>
+                  el(
+                    "button",
+                    {
+                      class: `chip ${S.st === v ? "on" : ""}`,
+                      "aria-pressed": String(S.st === v),
+                      onclick: () => {
+                        S.st = v;
+                        paint();
+                      }
+                    },
+                    l,
+                    el("span", { class: "chip-n" }, counts(v))
+                  )
+                ),
+                platforms.length > 1
+                  ? (() => {
+                      const sl = el(
+                        "select",
+                        { "aria-label": "Filtrar por red" },
+                        el("option", { value: "" }, "Todas las redes"),
+                        platforms.map((x) => el("option", { value: x }, x))
+                      );
+                      sl.value = S.platform;
+                      sl.addEventListener("change", () => {
+                        S.platform = sl.value;
+                        paint();
+                      });
+                      return sl;
+                    })()
+                  : null
+              ]
+            : null
+        )
+      );
       body.replaceChildren(S.mode === "list" ? list() : calendar());
     };
-    root.append(bar, body); paint(); setBadge("publicaciones", items.filter((p) => p.status === "UNKNOWN" || p.status === "FAILED").length);
+    root.append(bar, body);
+    paint();
+    setBadge("publicaciones", items.filter((p) => p.status === "UNKNOWN" || p.status === "FAILED").length);
     return root;
   },
   async cuentas() {
-    const [{ providers, keyReady }, { items }] = await Promise.all([api("/v1/admin/oauth/providers"), api("/v1/admin/accounts")]);
+    const [{ providers, keyReady }, { items }] = await Promise.all([
+      api("/v1/admin/oauth/providers"),
+      api("/v1/admin/accounts")
+    ]);
     const root = el("div", {});
-    const byPlatform = { youtube: "youtube", facebook: "meta", instagram: "meta", linkedin: "linkedin", x: "x", tiktok: "tiktok", telegram: "telegram" };
+    const byPlatform = {
+      youtube: "youtube",
+      facebook: "meta",
+      instagram: "meta",
+      linkedin: "linkedin",
+      x: "x",
+      tiktok: "tiktok",
+      telegram: "telegram"
+    };
     const provOf = (platform) => providers.find((p) => p.id === byPlatform[platform]);
-    const soon = (iso) => { if (!iso) return null; const d = Math.round((new Date(iso).getTime() - Date.now()) / 86400000); return d; };
+    const soon = (iso) => {
+      if (!iso) return null;
+      const d = Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
+      return d;
+    };
 
     root.append(
-      !keyReady ? el("div", { class: "rv-warn", role: "alert" }, el("strong", {}, "Falta la clave de cifrado de cuentas. "), "Define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes: openssl rand -base64 32) en .env o docker.env y reinicia; sin ella no se pueden guardar cuentas.") : "",
-      el("div", { class: "card" }, el("h2", {}, "Conectar una cuenta"),
-        el("p", { class: "dim" }, "Elige la red y sigue los pasos: en cada una verás los enlaces exactos y qué copiar. Las cuentas nuevas nacen desactivadas. Las integraciones se han probado con un servidor simulado, todavía no con las redes reales."),
-        el("div", { class: "cn-grid" }, providers.map((p) => el("div", { class: "cn-card" },
-          el("h3", {}, p.name), el("p", { class: "dim" }, p.guide.summary),
-          el("div", { class: "row" }, p.kind === "oauth" ? el("span", { class: `tag ${p.configured ? "PUBLISHED" : ""}` }, p.configured ? "App configurada" : "App sin configurar") : null, el("span", { class: "tag" }, `${p.accounts.length} cuenta(s)`), el("span", { class: "dim" }, `≈ ${p.guide.minutes} min`)),
-          el("button", { class: "on", disabled: keyReady ? null : "", onclick: () => connectWizard(p).then(() => render()) }, p.accounts.length ? "Añadir o reconectar" : "Conectar"))))),
-      el("div", { class: "card" }, el("h2", {}, "Cuentas conectadas"), items.length ? table(["Red", "Cuenta", "Estado", "Caduca", "Acciones"], items.map((a) => {
-        const prov = provOf(a.platform), exp = soon(a.config?.expiresAt);
-        return [a.platform, a.label, el("span", { class: `tag ${a.enabled ? "PUBLISHED" : ""}` }, a.enabled ? "Activa" : "Desactivada"),
-          exp === null ? "—" : el("span", { class: exp < 14 ? "FAILED" : "" }, exp < 0 ? "caducada" : `en ${exp} días`),
-          el("span", { class: "row" },
-            el("button", { "aria-label": `${a.enabled ? "Desactivar" : "Activar"} la cuenta ${a.platform} ${a.label}`, onclick: async () => {
-              if (a.enabled && !(await confirmDialog("¿Desactivar la cuenta?", `Dejarás de publicar en ${a.platform} · ${a.label} y se cancelarán sus envíos pendientes.`, "Desactivar"))) return;
-              act(() => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }), a.enabled ? "Cuenta desactivada" : "Cuenta activada"); } }, a.enabled ? "Desactivar" : "Activar"),
-            prov ? el("button", { "aria-label": `Reconectar ${a.platform} ${a.label}`, onclick: () => connectWizard(prov, a.label).then(() => render()) }, "Reconectar") : null,
-            el("button", { class: "no", "aria-label": `Desconectar ${a.platform} ${a.label}`, onclick: async () => { if (await confirmDialog("¿Desconectar la cuenta?", `Se desactivará ${a.platform} · ${a.label} y se BORRARÁN sus credenciales guardadas. Para revocar el acceso del todo, hazlo también en la configuración de la propia red.`, "Desconectar")) act(() => post(`/v1/admin/accounts/${a.id}/disconnect`), "Cuenta desconectada"); } }, "Desconectar"))];
-      }), "Cuentas de redes sociales") : el("p", { class: "dim" }, "Todavía no hay cuentas conectadas. Elige una red arriba.")));
+      !keyReady
+        ? el(
+            "div",
+            { class: "rv-warn", role: "alert" },
+            el("strong", {}, "Falta la clave de cifrado de cuentas. "),
+            "Define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes: openssl rand -base64 32) en .env o docker.env y reinicia; sin ella no se pueden guardar cuentas."
+          )
+        : "",
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, "Conectar una cuenta"),
+        el(
+          "p",
+          { class: "dim" },
+          "Elige la red y sigue los pasos: en cada una verás los enlaces exactos y qué copiar. Las cuentas nuevas nacen desactivadas. Las integraciones se han probado con un servidor simulado, todavía no con las redes reales."
+        ),
+        el(
+          "div",
+          { class: "cn-grid" },
+          providers.map((p) =>
+            el(
+              "div",
+              { class: "cn-card" },
+              el("h3", {}, p.name),
+              el("p", { class: "dim" }, p.guide.summary),
+              el(
+                "div",
+                { class: "row" },
+                p.kind === "oauth"
+                  ? el(
+                      "span",
+                      { class: `tag ${p.configured ? "PUBLISHED" : ""}` },
+                      p.configured ? "App configurada" : "App sin configurar"
+                    )
+                  : null,
+                el("span", { class: "tag" }, `${p.accounts.length} cuenta(s)`),
+                el("span", { class: "dim" }, `≈ ${p.guide.minutes} min`)
+              ),
+              el(
+                "button",
+                { class: "on", disabled: keyReady ? null : "", onclick: () => connectWizard(p).then(() => render()) },
+                p.accounts.length ? "Añadir o reconectar" : "Conectar"
+              )
+            )
+          )
+        )
+      ),
+      el(
+        "div",
+        { class: "card" },
+        el("h2", {}, "Cuentas conectadas"),
+        items.length
+          ? table(
+              ["Red", "Cuenta", "Estado", "Caduca", "Acciones"],
+              items.map((a) => {
+                const prov = provOf(a.platform),
+                  exp = soon(a.config?.expiresAt);
+                return [
+                  a.platform,
+                  a.label,
+                  el("span", { class: `tag ${a.enabled ? "PUBLISHED" : ""}` }, a.enabled ? "Activa" : "Desactivada"),
+                  exp === null
+                    ? "—"
+                    : el("span", { class: exp < 14 ? "FAILED" : "" }, exp < 0 ? "caducada" : `en ${exp} días`),
+                  el(
+                    "span",
+                    { class: "row" },
+                    el(
+                      "button",
+                      {
+                        "aria-label": `${a.enabled ? "Desactivar" : "Activar"} la cuenta ${a.platform} ${a.label}`,
+                        onclick: async () => {
+                          if (
+                            a.enabled &&
+                            !(await confirmDialog(
+                              "¿Desactivar la cuenta?",
+                              `Dejarás de publicar en ${a.platform} · ${a.label} y se cancelarán sus envíos pendientes.`,
+                              "Desactivar"
+                            ))
+                          )
+                            return;
+                          act(
+                            () => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }),
+                            a.enabled ? "Cuenta desactivada" : "Cuenta activada"
+                          );
+                        }
+                      },
+                      a.enabled ? "Desactivar" : "Activar"
+                    ),
+                    prov
+                      ? el(
+                          "button",
+                          {
+                            "aria-label": `Reconectar ${a.platform} ${a.label}`,
+                            onclick: () => connectWizard(prov, a.label).then(() => render())
+                          },
+                          "Reconectar"
+                        )
+                      : null,
+                    el(
+                      "button",
+                      {
+                        class: "no",
+                        "aria-label": `Desconectar ${a.platform} ${a.label}`,
+                        onclick: async () => {
+                          if (
+                            await confirmDialog(
+                              "¿Desconectar la cuenta?",
+                              `Se desactivará ${a.platform} · ${a.label} y se BORRARÁN sus credenciales guardadas. Para revocar el acceso del todo, hazlo también en la configuración de la propia red.`,
+                              "Desconectar"
+                            )
+                          )
+                            act(() => post(`/v1/admin/accounts/${a.id}/disconnect`), "Cuenta desconectada");
+                        }
+                      },
+                      "Desconectar"
+                    )
+                  )
+                ];
+              }),
+              "Cuentas de redes sociales"
+            )
+          : el("p", { class: "dim" }, "Todavía no hay cuentas conectadas. Elige una red arriba.")
+      )
+    );
     return root;
   },
   async auditoria() {
     const { items } = await api("/v1/admin/audit?limit=200");
-    const S = { q: "" }, holder = el("div", { class: "card", "aria-live": "polite" }), qin = el("input", { type: "search", "aria-label": "Filtrar la auditoría por actor, acción u objetivo", placeholder: "Filtrar por actor, acción u objetivo…" });
-    const paint = () => { const q = S.q.toLowerCase(), l = items.filter((a) => !q || `${a.actor} ${a.action} ${a.target || ""}`.toLowerCase().includes(q));
-      holder.replaceChildren(l.length ? table(["Fecha", "Actor", "Acción", "Objetivo"], l.map((a) => [el("span", { title: when(a.at) }, ago(a.at)), a.actor, a.action, a.target || ""]), "Registro de auditoría") : el("p", { class: "dim" }, "Sin resultados.")); };
-    qin.addEventListener("input", () => { S.q = qin.value.trim(); paint(); }); paint();
+    const S = { q: "" },
+      holder = el("div", { class: "card", "aria-live": "polite" }),
+      qin = el("input", {
+        type: "search",
+        "aria-label": "Filtrar la auditoría por actor, acción u objetivo",
+        placeholder: "Filtrar por actor, acción u objetivo…"
+      });
+    const paint = () => {
+      const q = S.q.toLowerCase(),
+        l = items.filter((a) => !q || `${a.actor} ${a.action} ${a.target || ""}`.toLowerCase().includes(q));
+      holder.replaceChildren(
+        l.length
+          ? table(
+              ["Fecha", "Actor", "Acción", "Objetivo"],
+              l.map((a) => [el("span", { title: when(a.at) }, ago(a.at)), a.actor, a.action, a.target || ""]),
+              "Registro de auditoría"
+            )
+          : el("p", { class: "dim" }, "Sin resultados.")
+      );
+    };
+    qin.addEventListener("input", () => {
+      S.q = qin.value.trim();
+      paint();
+    });
+    paint();
     return el("div", {}, el("div", { class: "card" }, qin), holder);
   }
 };
@@ -797,178 +3974,772 @@ const views = {
 /** Asistente «Conectar con…»: guía con enlaces → credenciales de la app → permiso en la red → cuenta creada. */
 function connectWizard(p, reconnectLabel) {
   let poll = null;
-  const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast("Copiado"); } catch { toast("No se pudo copiar: selecciónalo a mano", true); } };
-  const g = p.guide;
-  const result = dialog(`Conectar ${p.name}`, (close) => {
-    const status = el("div", { "aria-live": "polite", class: "cn-status" });
-    const say = (node, bad) => { status.replaceChildren(...(node ? [el("div", { class: bad ? "rv-warn" : "rv-fix", role: bad ? "alert" : "status" }, node)] : [])); };
-    const stepsList = el("ol", { class: "cn-steps" }, g.steps.map((st) => el("li", {}, st.text, st.link ? [" ", el("a", { href: st.link.url, target: "_blank", rel: "noopener noreferrer" }, `${st.link.label} ↗`)] : null)));
-    const check = el("details", { class: "cn-det" }, el("summary", {}, "Qué está comprobado y qué no"),
-      g.verified.length ? el("div", {}, el("strong", {}, "Comprobado en la documentación oficial"), el("ul", {}, g.verified.map((x) => el("li", {}, `✔ ${x}`)))) : null,
-      g.unverified.length ? el("div", {}, el("strong", {}, "No comprobado (puede requerir ajustes)"), el("ul", {}, g.unverified.map((x) => el("li", {}, `⚠ ${x}`)))) : null,
-      el("p", { class: "dim" }, "Nada de esto se ha probado todavía contra la red real."));
-    const head = el("div", {}, el("p", {}, g.summary), el("p", { class: "dim" }, `Tiempo estimado: ≈ ${g.minutes} min · `, el("a", { href: g.docs.url, target: "_blank", rel: "noopener noreferrer" }, `${g.docs.label} ↗`)),
-      g.warnings.map((w) => el("div", { class: w.level === "warn" ? "rv-warn" : "dim" }, `${w.level === "warn" ? "⚠" : "ℹ"} ${w.text}`)), el("h3", {}, "Pasos"), stepsList, check);
-
-    // ---- Telegram: token de bot, no OAuth ----
-    if (p.kind === "bot") {
-      const tok = el("input", { id: "tg-t", type: "password", autocomplete: "off", placeholder: "123456789:AAH…" }), chat = el("input", { id: "tg-c", type: "text", placeholder: "-1001234567890 o @micanal" }), list = el("div", { role: "radiogroup", "aria-label": "Chats encontrados" });
-      const find = el("button", { onclick: async () => { say("Buscando…"); try { const r = await post("/v1/admin/oauth/telegram/check", { botToken: tok.value.trim() }); say(`Bot @${r.bot} correcto.${r.chats.length ? " Elige el chat:" : " No hay chats recientes: escribe un mensaje en el canal y vuelve a buscar, o pon el id a mano."}`);
-        list.replaceChildren(...r.chats.map((c) => el("label", { class: "rv-t" }, el("input", { type: "radio", name: "tgc", onchange: () => { chat.value = String(c.id); } }), el("strong", {}, c.name), el("span", { class: "dim" }, `${c.type} · ${c.id}`)))); } catch (e) { say(e.message, true); } } }, "Buscar chats");
-      const save = el("button", { class: "on", onclick: async () => { try { const r = await post("/v1/admin/oauth/telegram", { botToken: tok.value.trim(), chatId: chat.value.trim() }); say(`✔ Conectado: ${r.accounts[0].label}. Esta cuenta ya está activa.`); } catch (e) { say(e.message, true); } } }, "Guardar cuenta");
-      return el("div", {}, head, el("div", { class: "vm-f" }, el("label", { for: "tg-t", class: "vm-l" }, "Token del bot"), tok), el("div", { class: "row" }, find), list, el("div", { class: "vm-f" }, el("label", { for: "tg-c", class: "vm-l" }, "Chat (id numérico o @canal)"), chat), status, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), save));
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copiado");
+    } catch {
+      toast("No se pudo copiar: selecciónalo a mano", true);
     }
+  };
+  const g = p.guide;
+  const result = dialog(
+    `Conectar ${p.name}`,
+    (close) => {
+      const status = el("div", { "aria-live": "polite", class: "cn-status" });
+      const say = (node, bad) => {
+        status.replaceChildren(
+          ...(node ? [el("div", { class: bad ? "rv-warn" : "rv-fix", role: bad ? "alert" : "status" }, node)] : [])
+        );
+      };
+      const stepsList = el(
+        "ol",
+        { class: "cn-steps" },
+        g.steps.map((st) =>
+          el(
+            "li",
+            {},
+            st.text,
+            st.link
+              ? [
+                  " ",
+                  el("a", { href: st.link.url, target: "_blank", rel: "noopener noreferrer" }, `${st.link.label} ↗`)
+                ]
+              : null
+          )
+        )
+      );
+      const check = el(
+        "details",
+        { class: "cn-det" },
+        el("summary", {}, "Qué está comprobado y qué no"),
+        g.verified.length
+          ? el(
+              "div",
+              {},
+              el("strong", {}, "Comprobado en la documentación oficial"),
+              el(
+                "ul",
+                {},
+                g.verified.map((x) => el("li", {}, `✔ ${x}`))
+              )
+            )
+          : null,
+        g.unverified.length
+          ? el(
+              "div",
+              {},
+              el("strong", {}, "No comprobado (puede requerir ajustes)"),
+              el(
+                "ul",
+                {},
+                g.unverified.map((x) => el("li", {}, `⚠ ${x}`))
+              )
+            )
+          : null,
+        el("p", { class: "dim" }, "Nada de esto se ha probado todavía contra la red real.")
+      );
+      const head = el(
+        "div",
+        {},
+        el("p", {}, g.summary),
+        el(
+          "p",
+          { class: "dim" },
+          `Tiempo estimado: ≈ ${g.minutes} min · `,
+          el("a", { href: g.docs.url, target: "_blank", rel: "noopener noreferrer" }, `${g.docs.label} ↗`)
+        ),
+        g.warnings.map((w) =>
+          el("div", { class: w.level === "warn" ? "rv-warn" : "dim" }, `${w.level === "warn" ? "⚠" : "ℹ"} ${w.text}`)
+        ),
+        el("h3", {}, "Pasos"),
+        stepsList,
+        check
+      );
 
-    // ---- OAuth ----
-    const f = p.fields, idIn = el("input", { id: "cn-id", type: "text", autocomplete: "off", value: p.clientId || "", spellcheck: "false" });
-    const secIn = el("input", { id: "cn-sec", type: "password", autocomplete: "new-password", placeholder: p.hasSecret ? "•••••••• (guardado; escribe uno nuevo para cambiarlo)" : "" });
-    const pub = f.secret === "optional" ? el("input", { id: "cn-pub", type: "checkbox" }) : null;
-    const label = el("input", { id: "cn-label", type: "text", maxlength: 60, value: reconnectLabel || "", placeholder: "(opcional) nombre de la cuenta" });
-    const connectBtn = el("button", { class: "on", disabled: p.configured ? null : "", onclick: () => start() }, `Conectar con ${p.name}`);
-    const saveBtn = el("button", { onclick: async () => {
-      try { const r = await api(`/v1/admin/oauth/apps/${p.id}`, { method: "PUT", body: JSON.stringify({ clientId: idIn.value.trim(), ...(secIn.value.trim() ? { clientSecret: secIn.value.trim() } : {}), ...(pub?.checked ? { clearSecret: true } : {}) }) });
-        secIn.value = ""; p.configured = true; p.hasSecret = r.hasSecret; connectBtn.disabled = false; say("✔ Credenciales guardadas (cifradas). Ya puedes pulsar «Conectar».");
-      } catch (e) { say(e.message, true); } } }, "Guardar credenciales");
+      // ---- Telegram: token de bot, no OAuth ----
+      if (p.kind === "bot") {
+        const tok = el("input", { id: "tg-t", type: "password", autocomplete: "off", placeholder: "123456789:AAH…" }),
+          chat = el("input", { id: "tg-c", type: "text", placeholder: "-1001234567890 o @micanal" }),
+          list = el("div", { role: "radiogroup", "aria-label": "Chats encontrados" });
+        const find = el(
+          "button",
+          {
+            onclick: async () => {
+              say("Buscando…");
+              try {
+                const r = await post("/v1/admin/oauth/telegram/check", { botToken: tok.value.trim() });
+                say(
+                  `Bot @${r.bot} correcto.${r.chats.length ? " Elige el chat:" : " No hay chats recientes: escribe un mensaje en el canal y vuelve a buscar, o pon el id a mano."}`
+                );
+                list.replaceChildren(
+                  ...r.chats.map((c) =>
+                    el(
+                      "label",
+                      { class: "rv-t" },
+                      el("input", {
+                        type: "radio",
+                        name: "tgc",
+                        onchange: () => {
+                          chat.value = String(c.id);
+                        }
+                      }),
+                      el("strong", {}, c.name),
+                      el("span", { class: "dim" }, `${c.type} · ${c.id}`)
+                    )
+                  )
+                );
+              } catch (e) {
+                say(e.message, true);
+              }
+            }
+          },
+          "Buscar chats"
+        );
+        const save = el(
+          "button",
+          {
+            class: "on",
+            onclick: async () => {
+              try {
+                const r = await post("/v1/admin/oauth/telegram", {
+                  botToken: tok.value.trim(),
+                  chatId: chat.value.trim()
+                });
+                say(`✔ Conectado: ${r.accounts[0].label}. Esta cuenta ya está activa.`);
+              } catch (e) {
+                say(e.message, true);
+              }
+            }
+          },
+          "Guardar cuenta"
+        );
+        return el(
+          "div",
+          {},
+          head,
+          el("div", { class: "vm-f" }, el("label", { for: "tg-t", class: "vm-l" }, "Token del bot"), tok),
+          el("div", { class: "row" }, find),
+          list,
+          el(
+            "div",
+            { class: "vm-f" },
+            el("label", { for: "tg-c", class: "vm-l" }, "Chat (id numérico o @canal)"),
+            chat
+          ),
+          status,
+          el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), save)
+        );
+      }
 
-    const start = async () => {
-      say("Abriendo la ventana de la red…");
-      try {
-        const r = await post("/v1/admin/oauth/start", { platform: p.id, ...(label.value.trim() ? { label: label.value.trim() } : {}) });
-        window.open(r.url, "_blank", "noopener,noreferrer,width=520,height=760");
-        say(el("span", {}, el("span", { class: "vm-spin" }), " Esperando a que aceptes los permisos en la otra ventana… (si no se abrió, ", el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "ábrela aquí ↗"), ")"));
-        const t0 = Date.now(); clearInterval(poll);
-        poll = setInterval(async () => {
-          if (Date.now() - t0 > 600000) { clearInterval(poll); say("Se agotó el tiempo: vuelve a pulsar «Conectar».", true); return; }
-          try {
-            const s = await api(`/v1/admin/oauth/status/${r.state}`);
-            if (s.status === "done") { clearInterval(poll); say(`✔ Conectado: ${s.accounts.map((a) => a.label).join(", ")}. Nace desactivada: actívala en la lista cuando quieras publicar.`); connectBtn.disabled = true; }
-            else if (s.status === "error") { clearInterval(poll); say(s.error, true); }
-            else if (s.status === "choose") { clearInterval(poll); choose(r.state, s.choices); }
-          } catch (e) { clearInterval(poll); say(e.message, true); }
-        }, 1500);
-      } catch (e) { say(e.message, true); }
-    };
-    const choose = (state, choices) => {
-      const rows = choices.map((c) => { const fb = el("input", { type: "checkbox", id: `fb-${c.pageId}`, checked: "" }), ig = c.instagram ? el("input", { type: "checkbox", id: `ig-${c.pageId}`, checked: "" }) : null;
-        return { c, fb, ig, node: el("div", { class: "rv-t on" }, el("strong", {}, c.name), el("label", { for: `fb-${c.pageId}` }, fb, " Facebook"), c.instagram ? el("label", { for: `ig-${c.pageId}` }, ig, ` Instagram @${c.instagram.username}`) : el("span", { class: "dim" }, "sin Instagram profesional vinculado")) }; });
-      say(el("div", {}, el("strong", {}, "Elige qué vincular"), rows.map((r) => r.node), el("button", { class: "on", onclick: async () => {
-        try { const r = await post(`/v1/admin/oauth/${state}/select`, { selection: rows.filter((x) => x.fb.checked || x.ig?.checked).map((x) => ({ pageId: x.c.pageId, facebook: x.fb.checked, instagram: !!x.ig?.checked })) });
-          say(`✔ Conectado: ${r.accounts.map((a) => a.label).join(", ")}. Nacen desactivadas: actívalas en la lista.`); } catch (e) { say(e.message, true); } } }, "Vincular lo marcado")));
-    };
-    return el("div", {}, head,
-      el("h3", {}, "URL de redirección"), el("p", { class: "dim" }, "Regístrala tal cual (debe coincidir exactamente) en la consola de la red:"),
-      el("div", { class: "row" }, el("code", { class: "fm-url" }, p.redirectUri), el("button", { onclick: () => copy(p.redirectUri) }, "Copiar")),
-      el("h3", {}, "Credenciales de tu app"),
-      el("div", { class: "vm-f" }, el("label", { for: "cn-id", class: "vm-l" }, f.idLabel), idIn),
-      el("div", { class: "vm-f" }, el("label", { for: "cn-sec", class: "vm-l" }, f.secretLabel, f.secret === "optional" ? el("span", { class: "dim" }, " · opcional") : null), secIn),
-      pub ? el("label", { class: "row", for: "cn-pub" }, pub, "Mi app es pública (no tiene secreto): borrar el guardado") : null,
-      el("div", { class: "row" }, saveBtn),
-      el("h3", {}, "Conectar"), el("div", { class: "vm-f" }, el("label", { for: "cn-label", class: "vm-l" }, "Nombre de la cuenta"), label),
-      status, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), connectBtn));
-  }, { wide: true });
-  return result.then((v) => { clearInterval(poll); return v; });
+      // ---- OAuth ----
+      const f = p.fields,
+        idIn = el("input", {
+          id: "cn-id",
+          type: "text",
+          autocomplete: "off",
+          value: p.clientId || "",
+          spellcheck: "false"
+        });
+      const secIn = el("input", {
+        id: "cn-sec",
+        type: "password",
+        autocomplete: "new-password",
+        placeholder: p.hasSecret ? "•••••••• (guardado; escribe uno nuevo para cambiarlo)" : ""
+      });
+      const pub = f.secret === "optional" ? el("input", { id: "cn-pub", type: "checkbox" }) : null;
+      const label = el("input", {
+        id: "cn-label",
+        type: "text",
+        maxlength: 60,
+        value: reconnectLabel || "",
+        placeholder: "(opcional) nombre de la cuenta"
+      });
+      const connectBtn = el(
+        "button",
+        { class: "on", disabled: p.configured ? null : "", onclick: () => start() },
+        `Conectar con ${p.name}`
+      );
+      const saveBtn = el(
+        "button",
+        {
+          onclick: async () => {
+            try {
+              const r = await api(`/v1/admin/oauth/apps/${p.id}`, {
+                method: "PUT",
+                body: JSON.stringify({
+                  clientId: idIn.value.trim(),
+                  ...(secIn.value.trim() ? { clientSecret: secIn.value.trim() } : {}),
+                  ...(pub?.checked ? { clearSecret: true } : {})
+                })
+              });
+              secIn.value = "";
+              p.configured = true;
+              p.hasSecret = r.hasSecret;
+              connectBtn.disabled = false;
+              say("✔ Credenciales guardadas (cifradas). Ya puedes pulsar «Conectar».");
+            } catch (e) {
+              say(e.message, true);
+            }
+          }
+        },
+        "Guardar credenciales"
+      );
+
+      const start = async () => {
+        say("Abriendo la ventana de la red…");
+        try {
+          const r = await post("/v1/admin/oauth/start", {
+            platform: p.id,
+            ...(label.value.trim() ? { label: label.value.trim() } : {})
+          });
+          window.open(r.url, "_blank", "noopener,noreferrer,width=520,height=760");
+          say(
+            el(
+              "span",
+              {},
+              el("span", { class: "vm-spin" }),
+              " Esperando a que aceptes los permisos en la otra ventana… (si no se abrió, ",
+              el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "ábrela aquí ↗"),
+              ")"
+            )
+          );
+          const t0 = Date.now();
+          clearInterval(poll);
+          poll = setInterval(async () => {
+            if (Date.now() - t0 > 600000) {
+              clearInterval(poll);
+              say("Se agotó el tiempo: vuelve a pulsar «Conectar».", true);
+              return;
+            }
+            try {
+              const s = await api(`/v1/admin/oauth/status/${r.state}`);
+              if (s.status === "done") {
+                clearInterval(poll);
+                say(
+                  `✔ Conectado: ${s.accounts.map((a) => a.label).join(", ")}. Nace desactivada: actívala en la lista cuando quieras publicar.`
+                );
+                connectBtn.disabled = true;
+              } else if (s.status === "error") {
+                clearInterval(poll);
+                say(s.error, true);
+              } else if (s.status === "choose") {
+                clearInterval(poll);
+                choose(r.state, s.choices);
+              }
+            } catch (e) {
+              clearInterval(poll);
+              say(e.message, true);
+            }
+          }, 1500);
+        } catch (e) {
+          say(e.message, true);
+        }
+      };
+      const choose = (state, choices) => {
+        const rows = choices.map((c) => {
+          const fb = el("input", { type: "checkbox", id: `fb-${c.pageId}`, checked: "" }),
+            ig = c.instagram ? el("input", { type: "checkbox", id: `ig-${c.pageId}`, checked: "" }) : null;
+          return {
+            c,
+            fb,
+            ig,
+            node: el(
+              "div",
+              { class: "rv-t on" },
+              el("strong", {}, c.name),
+              el("label", { for: `fb-${c.pageId}` }, fb, " Facebook"),
+              c.instagram
+                ? el("label", { for: `ig-${c.pageId}` }, ig, ` Instagram @${c.instagram.username}`)
+                : el("span", { class: "dim" }, "sin Instagram profesional vinculado")
+            )
+          };
+        });
+        say(
+          el(
+            "div",
+            {},
+            el("strong", {}, "Elige qué vincular"),
+            rows.map((r) => r.node),
+            el(
+              "button",
+              {
+                class: "on",
+                onclick: async () => {
+                  try {
+                    const r = await post(`/v1/admin/oauth/${state}/select`, {
+                      selection: rows
+                        .filter((x) => x.fb.checked || x.ig?.checked)
+                        .map((x) => ({ pageId: x.c.pageId, facebook: x.fb.checked, instagram: !!x.ig?.checked }))
+                    });
+                    say(
+                      `✔ Conectado: ${r.accounts.map((a) => a.label).join(", ")}. Nacen desactivadas: actívalas en la lista.`
+                    );
+                  } catch (e) {
+                    say(e.message, true);
+                  }
+                }
+              },
+              "Vincular lo marcado"
+            )
+          )
+        );
+      };
+      return el(
+        "div",
+        {},
+        head,
+        el("h3", {}, "URL de redirección"),
+        el("p", { class: "dim" }, "Regístrala tal cual (debe coincidir exactamente) en la consola de la red:"),
+        el(
+          "div",
+          { class: "row" },
+          el("code", { class: "fm-url" }, p.redirectUri),
+          el("button", { onclick: () => copy(p.redirectUri) }, "Copiar")
+        ),
+        el("h3", {}, "Credenciales de tu app"),
+        el("div", { class: "vm-f" }, el("label", { for: "cn-id", class: "vm-l" }, f.idLabel), idIn),
+        el(
+          "div",
+          { class: "vm-f" },
+          el(
+            "label",
+            { for: "cn-sec", class: "vm-l" },
+            f.secretLabel,
+            f.secret === "optional" ? el("span", { class: "dim" }, " · opcional") : null
+          ),
+          secIn
+        ),
+        pub
+          ? el(
+              "label",
+              { class: "row", for: "cn-pub" },
+              pub,
+              "Mi app es pública (no tiene secreto): borrar el guardado"
+            )
+          : null,
+        el("div", { class: "row" }, saveBtn),
+        el("h3", {}, "Conectar"),
+        el("div", { class: "vm-f" }, el("label", { for: "cn-label", class: "vm-l" }, "Nombre de la cuenta"), label),
+        status,
+        el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), connectBtn)
+      );
+    },
+    { wide: true }
+  );
+  return result.then((v) => {
+    clearInterval(poll);
+    return v;
+  });
 }
 
 function table(head, rows, caption) {
   // región con desplazamiento horizontal y foco: en pantallas estrechas la tabla se desliza sin romper la página (WCAG 1.4.10)
-  return el("div", { class: "tbl-scroll", role: "region", "aria-label": caption || "Tabla", tabindex: "0" },
-    el("table", {}, caption ? el("caption", { class: "sr" }, caption) : null, el("thead", {}, el("tr", {}, head.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c)))))));
+  return el(
+    "div",
+    { class: "tbl-scroll", role: "region", "aria-label": caption || "Tabla", tabindex: "0" },
+    el(
+      "table",
+      {},
+      caption ? el("caption", { class: "sr" }, caption) : null,
+      el(
+        "thead",
+        {},
+        el(
+          "tr",
+          {},
+          head.map((h) => el("th", { scope: "col" }, h))
+        )
+      ),
+      el(
+        "tbody",
+        {},
+        rows.map((r) =>
+          el(
+            "tr",
+            {},
+            r.map((c) => el("td", {}, c))
+          )
+        )
+      )
+    )
+  );
 }
 function decideRow(id, kind) {
-  const send = (decision) => act(() => post(`/v1/articles/${id}/${kind}`, { decision, decidedBy: "admin-panel" }), decision === "approve" ? "Aprobado" : "Rechazado");
-  return el("div", { class: "row" }, el("button", { class: "ok", onclick: () => send("approve") }, "Aprobar"), el("button", { class: "no", onclick: () => send("reject") }, "Rechazar"));
+  const send = (decision) =>
+    act(
+      () => post(`/v1/articles/${id}/${kind}`, { decision, decidedBy: "admin-panel" }),
+      decision === "approve" ? "Aprobado" : "Rechazado"
+    );
+  return el(
+    "div",
+    { class: "row" },
+    el("button", { class: "ok", onclick: () => send("approve") }, "Aprobar"),
+    el("button", { class: "no", onclick: () => send("reject") }, "Rechazar")
+  );
 }
 /** Resolver a mano una publicación en duda: se indica si SE PUBLICÓ (con su ID remoto) o no, tras comprobarlo en la red. */
 async function resolveManual(id) {
   const r = await dialog("Resolver publicación en duda", (close) => {
-    const sel = el("select", { id: "rs-o", "aria-label": "Resultado" }, el("option", { value: "published" }, "Sí, se publicó"), el("option", { value: "failed" }, "No, no se publicó"));
+    const sel = el(
+      "select",
+      { id: "rs-o", "aria-label": "Resultado" },
+      el("option", { value: "published" }, "Sí, se publicó"),
+      el("option", { value: "failed" }, "No, no se publicó")
+    );
     const rid = el("input", { id: "rs-id", type: "text", maxlength: 200, autocomplete: "off" });
-    const idRow = el("div", { class: "vm-f" }, el("label", { for: "rs-id", class: "vm-l" }, "ID remoto de la publicación"), rid);
-    sel.addEventListener("change", () => { idRow.hidden = sel.value !== "published"; });
-    return el("form", { onsubmit: (e) => { e.preventDefault(); if (sel.value === "published" && !rid.value.trim()) { rid.setAttribute("aria-invalid", "true"); rid.focus(); return; } close({ outcome: sel.value, remoteId: rid.value.trim() }); } },
-      el("p", { class: "dim" }, "Comprueba en la red social si el vídeo está publicado. Nunca se reintenta a ciegas para no duplicar."),
-      el("div", { class: "vm-f" }, el("label", { for: "rs-o", class: "vm-l" }, "¿Se publicó?"), sel), idRow,
-      el("div", { class: "dlg-actions" }, el("button", { type: "button", onclick: () => close(null) }, "Cancelar"), el("button", { type: "submit", class: "on" }, "Guardar")));
+    const idRow = el(
+      "div",
+      { class: "vm-f" },
+      el("label", { for: "rs-id", class: "vm-l" }, "ID remoto de la publicación"),
+      rid
+    );
+    sel.addEventListener("change", () => {
+      idRow.hidden = sel.value !== "published";
+    });
+    return el(
+      "form",
+      {
+        onsubmit: (e) => {
+          e.preventDefault();
+          if (sel.value === "published" && !rid.value.trim()) {
+            rid.setAttribute("aria-invalid", "true");
+            rid.focus();
+            return;
+          }
+          close({ outcome: sel.value, remoteId: rid.value.trim() });
+        }
+      },
+      el(
+        "p",
+        { class: "dim" },
+        "Comprueba en la red social si el vídeo está publicado. Nunca se reintenta a ciegas para no duplicar."
+      ),
+      el("div", { class: "vm-f" }, el("label", { for: "rs-o", class: "vm-l" }, "¿Se publicó?"), sel),
+      idRow,
+      el(
+        "div",
+        { class: "dlg-actions" },
+        el("button", { type: "button", onclick: () => close(null) }, "Cancelar"),
+        el("button", { type: "submit", class: "on" }, "Guardar")
+      )
+    );
   });
   if (!r) return;
-  await act(() => post(`/v1/publications/${id}/resolve`, r.outcome === "published" ? { outcome: "published", remoteId: r.remoteId } : { outcome: "failed" }), "Resuelto");
+  await act(
+    () =>
+      post(
+        `/v1/publications/${id}/resolve`,
+        r.outcome === "published" ? { outcome: "published", remoteId: r.remoteId } : { outcome: "failed" }
+      ),
+    "Resuelto"
+  );
 }
-async function act(fn, ok) { try { await fn(); toast(ok); await render(); } catch (e) { toast(e.message, true); } }
-
-function buildNav() {
-  const nav = $("#side"); nav.replaceChildren();
-  for (const [group, items] of NAV) {
-    const id = `g-${group}`;
-    nav.append(el("div", { role: "group", "aria-labelledby": id }, el("p", { class: "side-h", id }, group), el("ul", { class: "side-g" }, items.map(([t, label]) => el("li", {},
-      el("button", { "data-tab": t, "aria-current": t === tab ? "page" : null, onclick: () => { tab = t; render({ focus: true }); } },
-        svg("svg", { viewBox: "0 0 24 24", class: "ni", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" }, svg("path", { d: ICONS[t] })),
-        el("span", {}, label), t === "revision" || t === "publicaciones" ? el("span", { class: "nbadge", hidden: badges[t] ? null : "" }, badges[t] || "") : null))))));
+async function act(fn, ok) {
+  try {
+    await fn();
+    toast(ok);
+    await render();
+  } catch (e) {
+    toast(e.message, true);
   }
 }
-const go = (t) => { tab = t; render({ focus: true }); };
+
+function buildNav() {
+  const nav = $("#side");
+  nav.replaceChildren();
+  for (const [group, items] of NAV) {
+    const id = `g-${group}`;
+    nav.append(
+      el(
+        "div",
+        { role: "group", "aria-labelledby": id },
+        el("p", { class: "side-h", id }, group),
+        el(
+          "ul",
+          { class: "side-g" },
+          items.map(([t, label]) =>
+            el(
+              "li",
+              {},
+              el(
+                "button",
+                {
+                  "data-tab": t,
+                  "aria-current": t === tab ? "page" : null,
+                  onclick: () => {
+                    tab = t;
+                    render({ focus: true });
+                  }
+                },
+                svg(
+                  "svg",
+                  {
+                    viewBox: "0 0 24 24",
+                    class: "ni",
+                    fill: "none",
+                    stroke: "currentColor",
+                    "stroke-width": 2,
+                    "stroke-linecap": "round",
+                    "stroke-linejoin": "round",
+                    "aria-hidden": "true",
+                    focusable: "false"
+                  },
+                  svg("path", { d: ICONS[t] })
+                ),
+                el("span", {}, label),
+                t === "revision" || t === "publicaciones"
+                  ? el("span", { class: "nbadge", hidden: badges[t] ? null : "" }, badges[t] || "")
+                  : null
+              )
+            )
+          )
+        )
+      )
+    );
+  }
+}
+const go = (t) => {
+  tab = t;
+  render({ focus: true });
+};
 
 /** Paleta «Ir a…» (Ctrl+K): salta a cualquier sección o acción escribiendo unas letras. */
 function openPalette() {
-  const cmds = [...NAV.flatMap(([g, it]) => it.map(([t, l]) => ({ label: l, hint: g, run: () => go(t) }))),
-    { label: "Ayuda y atajos", hint: "Ayuda", run: () => openHelp() }, { label: `Cambiar tema (ahora: ${prefs.theme})`, hint: "Preferencias", run: cycleTheme }, { label: `${prefs.keys ? "Desactivar" : "Activar"} atajos de una tecla`, hint: "Preferencias", run: toggleKeys }];
+  const cmds = [
+    ...NAV.flatMap(([g, it]) => it.map(([t, l]) => ({ label: l, hint: g, run: () => go(t) }))),
+    { label: "Ayuda y atajos", hint: "Ayuda", run: () => openHelp() },
+    { label: `Cambiar tema (ahora: ${prefs.theme})`, hint: "Preferencias", run: cycleTheme },
+    { label: `${prefs.keys ? "Desactivar" : "Activar"} atajos de una tecla`, hint: "Preferencias", run: toggleKeys }
+  ];
   return dialog("Ir a…", (close) => {
-    const q = el("input", { type: "search", "aria-label": "Buscar sección o acción", placeholder: "Escribe para filtrar…", autocomplete: "off", autofocus: "" }), list = el("div", { class: "pal-list", role: "list" });
-    const paint = () => { const n = q.value.toLowerCase(); list.replaceChildren(...cmds.filter((c) => !n || `${c.label} ${c.hint}`.toLowerCase().includes(n)).map((c) => el("div", { role: "listitem" }, el("button", { onclick: () => { close(true); setTimeout(c.run, 0); } }, el("span", {}, c.label), el("span", { class: "dim" }, c.hint))))); };
-    q.addEventListener("input", paint); paint();
-    q.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector("button")?.focus(); } if (e.key === "Enter") { list.querySelector("button")?.click(); } });
-    list.addEventListener("keydown", (e) => { const bs = [...list.querySelectorAll("button")], i = bs.indexOf(document.activeElement); if (e.key === "ArrowDown") { e.preventDefault(); bs[Math.min(bs.length - 1, i + 1)]?.focus(); } if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 ? q : bs[i - 1]).focus(); } });
-    return el("div", {}, q, list, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false) }, "Cerrar")));
+    const q = el("input", {
+        type: "search",
+        "aria-label": "Buscar sección o acción",
+        placeholder: "Escribe para filtrar…",
+        autocomplete: "off",
+        autofocus: ""
+      }),
+      list = el("div", { class: "pal-list", role: "list" });
+    const paint = () => {
+      const n = q.value.toLowerCase();
+      list.replaceChildren(
+        ...cmds
+          .filter((c) => !n || `${c.label} ${c.hint}`.toLowerCase().includes(n))
+          .map((c) =>
+            el(
+              "div",
+              { role: "listitem" },
+              el(
+                "button",
+                {
+                  onclick: () => {
+                    close(true);
+                    setTimeout(c.run, 0);
+                  }
+                },
+                el("span", {}, c.label),
+                el("span", { class: "dim" }, c.hint)
+              )
+            )
+          )
+      );
+    };
+    q.addEventListener("input", paint);
+    paint();
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        list.querySelector("button")?.focus();
+      }
+      if (e.key === "Enter") {
+        list.querySelector("button")?.click();
+      }
+    });
+    list.addEventListener("keydown", (e) => {
+      const bs = [...list.querySelectorAll("button")],
+        i = bs.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        bs[Math.min(bs.length - 1, i + 1)]?.focus();
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        (i <= 0 ? q : bs[i - 1]).focus();
+      }
+    });
+    return el(
+      "div",
+      {},
+      q,
+      list,
+      el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(false) }, "Cerrar"))
+    );
   });
 }
 function openHelp() {
-  return dialog("Ayuda y atajos", (close) => el("div", {},
-    el("p", {}, "Los atajos de una sola tecla solo funcionan cuando el foco no está en un campo de texto. Puedes desactivarlos con el botón «Atajos» de la cabecera."),
-    el("dl", { class: "help-k" }, ...[["Ctrl K", "Ir a cualquier sección o acción"], ["?", "Esta ayuda"], ["/", "Buscar (en Feeds)"], ["A", "Aprobar (en Revisión)"], ["R", "Rechazar; hay que pulsarlo dos veces (en Revisión)"], ["E", "Abrir el editor completo (en Revisión)"], ["→", "Saltar al siguiente (en Revisión)"], ["Esc", "Cerrar diálogos y paneles"]]
-      .flatMap(([k, d]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, d)])),
-    el("p", { class: "dim" }, "Todo el panel se puede usar solo con teclado: Tab avanza, Mayús+Tab retrocede, Enter y Espacio activan. «Saltar al contenido» aparece con el primer Tab."),
-    el("div", { class: "dlg-actions" }, el("button", { class: "on", onclick: () => close(true) }, "Entendido"))));
+  return dialog("Ayuda y atajos", (close) =>
+    el(
+      "div",
+      {},
+      el(
+        "p",
+        {},
+        "Los atajos de una sola tecla solo funcionan cuando el foco no está en un campo de texto. Puedes desactivarlos con el botón «Atajos» de la cabecera."
+      ),
+      el(
+        "dl",
+        { class: "help-k" },
+        ...[
+          ["Ctrl K", "Ir a cualquier sección o acción"],
+          ["?", "Esta ayuda"],
+          ["/", "Buscar (en Feeds)"],
+          ["A", "Aprobar (en Revisión)"],
+          ["R", "Rechazar; hay que pulsarlo dos veces (en Revisión)"],
+          ["E", "Abrir el editor completo (en Revisión)"],
+          ["→", "Saltar al siguiente (en Revisión)"],
+          ["Esc", "Cerrar diálogos y paneles"]
+        ].flatMap(([k, d]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, d)])
+      ),
+      el(
+        "p",
+        { class: "dim" },
+        "Todo el panel se puede usar solo con teclado: Tab avanza, Mayús+Tab retrocede, Enter y Espacio activan. «Saltar al contenido» aparece con el primer Tab."
+      ),
+      el("div", { class: "dlg-actions" }, el("button", { class: "on", onclick: () => close(true) }, "Entendido"))
+    )
+  );
 }
-const cycleTheme = () => { prefs.theme = { auto: "light", light: "dark", dark: "auto" }[prefs.theme]; savePrefs(); applyPrefs(); toast(`Tema: ${{ auto: "automático (el del sistema)", light: "claro", dark: "oscuro" }[prefs.theme]}`); };
-const toggleKeys = () => { prefs.keys = !prefs.keys; savePrefs(); applyPrefs(); toast(prefs.keys ? "Atajos de una tecla activados" : "Atajos de una tecla desactivados"); };
-
-let loginError = "", lastShown = "", firstRender = true;
-async function render({ focus = false } = {}) {
-  const view = $("#view"), h1 = $("#h1"), side = $("#side");
+const cycleTheme = () => {
+  prefs.theme = { auto: "light", light: "dark", dark: "auto" }[prefs.theme];
+  savePrefs();
   applyPrefs();
-  for (const id of ["logout", "btn-palette", "btn-keys", "btn-theme", "btn-help"]) $(`#${id}`).hidden = !key && id !== "btn-theme";
-  $("#app").classList.toggle("nokey", !key); side.hidden = !key; $("#btn-theme").hidden = false;
+  toast(`Tema: ${{ auto: "automático (el del sistema)", light: "claro", dark: "oscuro" }[prefs.theme]}`);
+};
+const toggleKeys = () => {
+  prefs.keys = !prefs.keys;
+  savePrefs();
+  applyPrefs();
+  toast(prefs.keys ? "Atajos de una tecla activados" : "Atajos de una tecla desactivados");
+};
+
+let loginError = "",
+  lastShown = "",
+  firstRender = true;
+async function render({ focus = false } = {}) {
+  const view = $("#view"),
+    h1 = $("#h1"),
+    side = $("#side");
+  applyPrefs();
+  for (const id of ["logout", "btn-palette", "btn-keys", "btn-theme", "btn-help"])
+    $(`#${id}`).hidden = !key && id !== "btn-theme";
+  $("#app").classList.toggle("nokey", !key);
+  side.hidden = !key;
+  $("#btn-theme").hidden = false;
   if (!key) {
-    document.title = "Acceso · Community Manager Spread"; h1.textContent = "Acceso";
-    const input = el("input", { id: "key-in", type: "password", autocomplete: "current-password", "aria-describedby": "key-help", "aria-invalid": loginError ? "true" : null, required: "" });
-    const submit = () => { key = input.value.trim(); store.set(key); loginError = ""; render({ focus: true }); };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-    view.replaceChildren(el("img", { src: "/admin/logo.png", alt: "Community Manager Spread", class: "login-logo", width: "300" }), el("div", { class: "card" }, loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
-      el("div", { class: "vm-f" }, el("label", { for: "key-in", class: "vm-l" }, "API_KEY"), input), el("p", { class: "dim", id: "key-help" }, "Es la clave de tu .env (o docker.env). Solo se guarda en esta pestaña."),
-      el("button", { class: "on", onclick: submit }, "Entrar")));
+    document.title = "Acceso · Community Manager Spread";
+    h1.textContent = "Acceso";
+    const input = el("input", {
+      id: "key-in",
+      type: "password",
+      autocomplete: "current-password",
+      "aria-describedby": "key-help",
+      "aria-invalid": loginError ? "true" : null,
+      required: ""
+    });
+    const submit = () => {
+      key = input.value.trim();
+      store.set(key);
+      loginError = "";
+      render({ focus: true });
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submit();
+    });
+    view.replaceChildren(
+      el("img", { src: "/admin/logo.png", alt: "Community Manager Spread", class: "login-logo", width: "300" }),
+      el(
+        "div",
+        { class: "card" },
+        loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
+        el("div", { class: "vm-f" }, el("label", { for: "key-in", class: "vm-l" }, "API_KEY"), input),
+        el(
+          "p",
+          { class: "dim", id: "key-help" },
+          "Es la clave de tu .env (o docker.env). Solo se guarda en esta pestaña."
+        ),
+        el("button", { class: "on", onclick: submit }, "Entrar")
+      )
+    );
     if (focus || loginError) input.focus();
     return;
   }
   buildNav();
-  setRoute(tab, tab === "videos" ? deepLink.video : null, firstRender); firstRender = false;
-  if (lastShown !== tab) { view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); lastShown = tab; } // animación de entrada solo al cambiar de página
-  document.title = `${LABEL[tab]} · Community Manager Spread`; h1.textContent = LABEL[tab];
-  api("/v1/admin/queue").then((q) => { badge(q.items.length); setBadge("publicaciones", q.publications ? q.publications.failed + q.publications.unknown : 0); }).catch(() => undefined);
-  api("/v1/admin/overview").then((o) => { const b = $("#build"); if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`; }).catch(() => undefined);
-  view.firstChild?.cleanup?.(); $("#main").classList.toggle("wide", tab === "feeds");
+  setRoute(tab, tab === "videos" ? deepLink.video : null, firstRender);
+  firstRender = false;
+  if (lastShown !== tab) {
+    view.classList.remove("enter");
+    void view.offsetWidth;
+    view.classList.add("enter");
+    lastShown = tab;
+  } // animación de entrada solo al cambiar de página
+  document.title = `${LABEL[tab]} · Community Manager Spread`;
+  h1.textContent = LABEL[tab];
+  api("/v1/admin/queue")
+    .then((q) => {
+      badge(q.items.length);
+      setBadge("publicaciones", q.publications ? q.publications.failed + q.publications.unknown : 0);
+    })
+    .catch(() => undefined);
+  api("/v1/admin/overview")
+    .then((o) => {
+      const b = $("#build");
+      if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`;
+    })
+    .catch(() => undefined);
+  view.firstChild?.cleanup?.();
+  $("#main").classList.toggle("wide", tab === "feeds");
   view.setAttribute("aria-busy", "true");
-  try { view.replaceChildren(await views[tab]()); } catch (e) { if (!key) return; view.replaceChildren(el("p", { class: "FAILED", role: "alert" }, e.message)); }
+  try {
+    view.replaceChildren(await views[tab]());
+  } catch (e) {
+    if (!key) return;
+    view.replaceChildren(el("p", { class: "FAILED", role: "alert" }, e.message));
+  }
   view.removeAttribute("aria-busy");
   if (focus) h1.focus(); // al cambiar de sección el foco va al título: el lector de pantalla anuncia dónde estás
 }
-window.addEventListener("hashchange", () => { // Atrás/Adelante o enlace pegado
-  if (location.hash === curHash || !key) return; const r = routeOf(location.hash); if (!r) return;
-  tab = r.t; deepLink.video = r.id; curHash = location.hash; render({ focus: true });
+window.addEventListener("hashchange", () => {
+  // Atrás/Adelante o enlace pegado
+  if (location.hash === curHash || !key) return;
+  const r = routeOf(location.hash);
+  if (!r) return;
+  tab = r.t;
+  deepLink.video = r.id;
+  curHash = location.hash;
+  render({ focus: true });
 });
-$("#logout").addEventListener("click", () => { key = ""; store.set(""); loginError = ""; render({ focus: true }); });
-$("#btn-theme").addEventListener("click", cycleTheme); $("#btn-keys").addEventListener("click", toggleKeys); $("#btn-help").addEventListener("click", openHelp); $("#btn-palette").addEventListener("click", openPalette);
+$("#logout").addEventListener("click", () => {
+  key = "";
+  store.set("");
+  loginError = "";
+  render({ focus: true });
+});
+$("#btn-theme").addEventListener("click", cycleTheme);
+$("#btn-keys").addEventListener("click", toggleKeys);
+$("#btn-help").addEventListener("click", openHelp);
+$("#btn-palette").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && key) { e.preventDefault(); openPalette(); return; }
-  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.querySelector("dialog[open]");
-  if (e.key === "?" && !typing && key) { e.preventDefault(); openHelp(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && key) {
+    e.preventDefault();
+    openPalette();
+    return;
+  }
+  const typing =
+    ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.querySelector("dialog[open]");
+  if (e.key === "?" && !typing && key) {
+    e.preventDefault();
+    openHelp();
+  }
 });
 render();

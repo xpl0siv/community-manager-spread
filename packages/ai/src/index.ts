@@ -2,7 +2,13 @@ import { EditorialAnalysis, type SceneSpec } from "@cms/contracts";
 import { catalogForPrompt, resolveIcon } from "@cms/icons";
 
 export class AiError extends Error {
-  constructor(message: string, readonly retryable = false) { super(message); this.name = "AiError"; }
+  constructor(
+    message: string,
+    readonly retryable = false
+  ) {
+    super(message);
+    this.name = "AiError";
+  }
 }
 
 const PRIVATE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/;
@@ -11,7 +17,10 @@ export function assertLocalBaseUrl(url: string, allowRemote = false): void {
   if (allowRemote) return;
   const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
   const local = host === "localhost" || host === "::1" || host === "host.docker.internal" || PRIVATE.test(host);
-  if (!local) throw new AiError(`OLLAMA_BASE_URL (${host}) no es local. Define ALLOW_REMOTE_OLLAMA=true solo si lo autorizas explícitamente.`);
+  if (!local)
+    throw new AiError(
+      `OLLAMA_BASE_URL (${host}) no es local. Define ALLOW_REMOTE_OLLAMA=true solo si lo autorizas explícitamente.`
+    );
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -22,8 +31,12 @@ export function numberInterpretations(token: string): number[] {
   const t = token.trim();
   if (!/^\d[\d.,]*$/.test(t)) return [];
   const out = new Set<number>();
-  const add = (x: string) => { const n = Number(x); if (Number.isFinite(n)) out.add(n); };
-  const dots = (t.match(/\./g) ?? []).length, commas = (t.match(/,/g) ?? []).length;
+  const add = (x: string) => {
+    const n = Number(x);
+    if (Number.isFinite(n)) out.add(n);
+  };
+  const dots = (t.match(/\./g) ?? []).length,
+    commas = (t.match(/,/g) ?? []).length;
   if (dots && commas) {
     const decimal = t.lastIndexOf(",") > t.lastIndexOf(".") ? "," : ".";
     const group = decimal === "," ? "." : ",";
@@ -31,15 +44,24 @@ export function numberInterpretations(token: string): number[] {
   } else if (dots + commas === 0) add(t);
   else {
     const sep = dots ? "." : ",";
-    add(t.split(sep).join(""));                       // separador de millares
+    add(t.split(sep).join("")); // separador de millares
     if (dots + commas === 1) add(t.replace(sep, ".")); // separador decimal
   }
   return [...out];
 }
 
-export interface ArticleInput { url: string; title: string; content: string; language?: string | null }
+export interface ArticleInput {
+  url: string;
+  title: string;
+  content: string;
+  language?: string | null;
+}
 export interface AnalyzeOptions {
-  baseUrl: string; model: string; numCtx?: number; allowRemote?: boolean; timeoutMs?: number;
+  baseUrl: string;
+  model: string;
+  numCtx?: number;
+  allowRemote?: boolean;
+  timeoutMs?: number;
   fetch?: typeof fetch;
   /** "fast": el modelo solo escribe el guion y el código calcula el resto (≈ 10× más rápido). Por defecto "full". */
   mode?: "fast" | "full";
@@ -49,7 +71,11 @@ export interface AnalyzeOptions {
 
 /** Nombre del idioma en español a partir de su código ISO 639-1 («en» → «inglés»). */
 export function languageName(iso: string): string {
-  try { return new Intl.DisplayNames(["es"], { type: "language" }).of(iso.slice(0, 2).toLowerCase()) ?? iso; } catch { return iso; }
+  try {
+    return new Intl.DisplayNames(["es"], { type: "language" }).of(iso.slice(0, 2).toLowerCase()) ?? iso;
+  } catch {
+    return iso;
+  }
 }
 /** ¿Hay que traducir? Si no se conoce el idioma de la fuente se deja que el modelo decida (escribe siempre en el idioma de destino). */
 export function needsTranslation(article: { language?: string | null }, target?: string): boolean {
@@ -88,14 +114,35 @@ Reglas: no inventes cifras, citas, fechas ni declaraciones. Cada hecho debe incl
 Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guion es para locución (texto plano, sin marcas). Pon needsHumanReview=true SOLO si el tema es sensible o delicado (salud, víctimas, acusaciones) o si dudas de que el guion sea fiel a la fuente, y explícalo en reviewReasons.`;
 
 /** Tiempos que informa Ollama (nanosegundos → ms) para saber dónde se va el tiempo. */
-export interface OllamaStats { totalMs: number; loadMs: number; promptTokens: number; promptMs: number; outputTokens: number; outputMs: number; tokensPerSec: number }
-export interface AnalysisResult { analysis: EditorialAnalysis; droppedFacts: number; stats?: OllamaStats; /** Intentos usados y por qué falló cada uno que se repitió (cada reintento duplica el tiempo). */ attempts?: number; retryErrors?: string[] }
+export interface OllamaStats {
+  totalMs: number;
+  loadMs: number;
+  promptTokens: number;
+  promptMs: number;
+  outputTokens: number;
+  outputMs: number;
+  tokensPerSec: number;
+}
+export interface AnalysisResult {
+  analysis: EditorialAnalysis;
+  droppedFacts: number;
+  stats?: OllamaStats;
+  /** Intentos usados y por qué falló cada uno que se repitió (cada reintento duplica el tiempo). */ attempts?: number;
+  retryErrors?: string[];
+}
 
 export function readStats(r: Record<string, number | undefined>): OllamaStats | undefined {
   if (!r.eval_count) return undefined;
   const ms = (n?: number) => Math.round((n ?? 0) / 1e6);
-  return { totalMs: ms(r.total_duration), loadMs: ms(r.load_duration), promptTokens: r.prompt_eval_count ?? 0, promptMs: ms(r.prompt_eval_duration),
-    outputTokens: r.eval_count, outputMs: ms(r.eval_duration), tokensPerSec: r.eval_duration ? Math.round((r.eval_count / r.eval_duration) * 1e10) / 10 : 0 };
+  return {
+    totalMs: ms(r.total_duration),
+    loadMs: ms(r.load_duration),
+    promptTokens: r.prompt_eval_count ?? 0,
+    promptMs: ms(r.prompt_eval_duration),
+    outputTokens: r.eval_count,
+    outputMs: ms(r.eval_duration),
+    tokensPerSec: r.eval_duration ? Math.round((r.eval_count / r.eval_duration) * 1e10) / 10 : 0
+  };
 }
 
 export { assessScript, fixScriptWithOllama } from "./fix.js";
@@ -106,9 +153,12 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ url: article.url, title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
-  const tr = opts.targetLanguage ? `\nIdioma de publicación: ${languageName(opts.targetLanguage)} (${opts.targetLanguage}). Escribe title, description, script y avisos en ese idioma${needsTranslation(article, opts.targetLanguage) ? "; si el artículo está en otro idioma, TRADUCE conservando nombres propios, cifras y citas. Los excerpt de facts siguen siendo copia literal del original" : ""}. Pon language="${opts.targetLanguage}".` : "";
+  const tr = opts.targetLanguage
+    ? `\nIdioma de publicación: ${languageName(opts.targetLanguage)} (${opts.targetLanguage}). Escribe title, description, script y avisos en ese idioma${needsTranslation(article, opts.targetLanguage) ? "; si el artículo está en otro idioma, TRADUCE conservando nombres propios, cifras y citas. Los excerpt de facts siguen siendo copia literal del original" : ""}. Pon language="${opts.targetLanguage}".`
+    : "";
   const messages: { role: string; content: string }[] = [
-    { role: "system", content: SYSTEM + tr }, { role: "user", content: user }
+    { role: "system", content: SYSTEM + tr },
+    { role: "user", content: user }
   ];
   let lastError = "";
   const retryErrors: string[] = [];
@@ -117,8 +167,16 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     let stats: OllamaStats | undefined;
     try {
       const res = await f(new URL("/api/chat", opts.baseUrl), {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: opts.model, messages, stream: false, format: "json", keep_alive: "30m", options: { temperature: 0.2, num_ctx: opts.numCtx ?? 12288, num_predict: 1600 } }),
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: opts.model,
+          messages,
+          stream: false,
+          format: "json",
+          keep_alive: "30m",
+          options: { temperature: 0.2, num_ctx: opts.numCtx ?? 12288, num_predict: 1600 }
+        }),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });
       if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
@@ -130,14 +188,24 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
       throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true);
     }
     let parsed: unknown;
-    try { parsed = JSON.parse(content); } catch { lastError = "la respuesta no es JSON"; }
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      lastError = "la respuesta no es JSON";
+    }
     if (parsed !== undefined) {
       const v = EditorialAnalysis.safeParse(parsed);
       if (v.success) return { ...verify(v.data, article), stats, attempts: attempt + 1, retryErrors };
       lastError = v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     }
     retryErrors.push(lastError.slice(0, 300));
-    messages.push({ role: "assistant", content }, { role: "user", content: `Tu respuesta no cumple el formato (${lastError}). Devuelve únicamente el JSON corregido.` });
+    messages.push(
+      { role: "assistant", content },
+      {
+        role: "user",
+        content: `Tu respuesta no cumple el formato (${lastError}). Devuelve únicamente el JSON corregido.`
+      }
+    );
   }
   throw new AiError(`Salida de la IA inválida tras reintento: ${lastError}`, false);
 }
@@ -148,7 +216,10 @@ export function deriveExcerpt(source: string, value: number): string {
     const tok = m[0].replace(/[.,]+$/, "");
     if (!numberInterpretations(tok).some((n) => Math.abs(n - value) < 1e-9)) continue;
     const start = m.index!;
-    return source.slice(start, start + tok.length + 28).replace(/\s+\S*$/, "").trim();
+    return source
+      .slice(start, start + tok.length + 28)
+      .replace(/\s+\S*$/, "")
+      .trim();
   }
   return "";
 }
@@ -157,7 +228,9 @@ export function deriveExcerpt(source: string, value: number): string {
 export function inventedNumbers(sourceNorm: string, script: string): string[] {
   const known = new Set(numbers(sourceNorm));
   const knownValues = [...known].flatMap((t) => numberInterpretations(t));
-  return [...new Set(numbers(script))].filter((n) => !known.has(n) && !numberInterpretations(n).some((v) => knownValues.some((k) => Math.abs(k - v) < 1e-9)));
+  return [...new Set(numbers(script))].filter(
+    (n) => !known.has(n) && !numberInterpretations(n).some((v) => knownValues.some((k) => Math.abs(k - v) < 1e-9))
+  );
 }
 
 /** Verificaciones deterministas: la IA no es fuente de verdad. */
@@ -165,7 +238,9 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
   const source = norm(`${article.title}\n${article.content}`);
   const reasons = [...a.reviewReasons];
   const notes = [...a.notes];
-  const facts = a.facts.filter((f) => (f.sourceUrl ?? article.url) === article.url && source.includes(norm(f.excerpt))).map((f) => ({ ...f, sourceUrl: article.url }));
+  const facts = a.facts
+    .filter((f) => (f.sourceUrl ?? article.url) === article.url && source.includes(norm(f.excerpt)))
+    .map((f) => ({ ...f, sourceUrl: article.url }));
   const dropped = a.facts.length - facts.length;
   if (facts.length === 0) throw new AiError("Ningún hecho es verificable contra el texto de la fuente", false);
   if (dropped > 0) notes.push(`${dropped} hecho(s) descartado(s): el fragmento no figura literalmente en la fuente`);
@@ -176,26 +251,58 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
   let location = a.location ?? undefined;
   if (location && !(source.includes(norm(location.excerpt)) && source.includes(norm(location.name)))) {
     // Descartar un lugar no verificable es inocuo (simplemente no se muestra): solo exige revisión si el guion lo afirma.
-    if (norm(a.script).includes(norm(location.name))) notes.push(`Lugar "${location.name}" descartado: no figura literalmente en la fuente`);
+    if (norm(a.script).includes(norm(location.name)))
+      notes.push(`Lugar "${location.name}" descartado: no figura literalmente en la fuente`);
     location = undefined;
   }
 
   // Datos de gráficos: fragmento literal en la fuente y que contenga la cifra indicada.
   const seen = new Set<string>();
-  const dataPoints = a.dataPoints.map((d) => (d.excerpt ? d : { ...d, excerpt: deriveExcerpt(source, d.value) })).filter((d) => {
-    const ok = source.includes(norm(d.excerpt)) && numbers(d.excerpt).some((t) => numberInterpretations(t).some((n) => Math.abs(n - d.value) < 1e-9));
-    const key = `${norm(d.label)}|${d.value}|${norm(d.unit)}`;
-    if (!ok || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  if (dataPoints.length < a.dataPoints.length) notes.push(`${a.dataPoints.length - dataPoints.length} dato(s) numérico(s) descartado(s): no verificables contra la fuente`);
+  const dataPoints = a.dataPoints
+    .map((d) => (d.excerpt ? d : { ...d, excerpt: deriveExcerpt(source, d.value) }))
+    .filter((d) => {
+      const ok =
+        source.includes(norm(d.excerpt)) &&
+        numbers(d.excerpt).some((t) => numberInterpretations(t).some((n) => Math.abs(n - d.value) < 1e-9));
+      const key = `${norm(d.label)}|${d.value}|${norm(d.unit)}`;
+      if (!ok || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  if (dataPoints.length < a.dataPoints.length)
+    notes.push(
+      `${a.dataPoints.length - dataPoints.length} dato(s) numérico(s) descartado(s): no verificables contra la fuente`
+    );
 
   const scenes = verifyScenes(a, source);
 
-  const imageQueries = [...new Set(a.imageQueries.map((q) => q.replace(/[^\p{L}\p{N} \-]/gu, " ").replace(/\s+/g, " ").trim()).filter((q) => q.length >= 2))].slice(0, 3);
+  const imageQueries = [
+    ...new Set(
+      a.imageQueries
+        .map((q) =>
+          q
+            .replace(/[^\p{L}\p{N} \-]/gu, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+        )
+        .filter((q) => q.length >= 2)
+    )
+  ].slice(0, 3);
   const needs = a.needsHumanReview || reasons.length > a.reviewReasons.length;
-  return { analysis: { ...a, facts, location, dataPoints, imageQueries, scenes: scenes as EditorialAnalysis["scenes"], needsHumanReview: needs, reviewReasons: reasons, notes }, droppedFacts: dropped };
+  return {
+    analysis: {
+      ...a,
+      facts,
+      location,
+      dataPoints,
+      imageQueries,
+      scenes: scenes as EditorialAnalysis["scenes"],
+      needsHumanReview: needs,
+      reviewReasons: reasons,
+      notes
+    },
+    droppedFacts: dropped
+  };
 }
 
 type RawScene = EditorialAnalysis["scenes"][number];
@@ -205,12 +312,19 @@ type RawScene = EditorialAnalysis["scenes"][number];
  * en el guion (o en la fuente, para las citas); cada layout exige sus campos y, si no los cumple, se degrada o se descarta.
  */
 export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpec[] {
-  const scriptN = norm(a.script), titleN = norm(a.title);
-  const inScript = (t?: string | null) => !!t && t.trim().length > 0 && (scriptN.includes(norm(t)) || titleN.includes(norm(t)));
+  const scriptN = norm(a.script),
+    titleN = norm(a.title);
+  const inScript = (t?: string | null) =>
+    !!t && t.trim().length > 0 && (scriptN.includes(norm(t)) || titleN.includes(norm(t)));
   const inSource = (t?: string | null) => !!t && t.trim().length > 0 && sourceNorm.includes(norm(t));
   const known = new Set(numbers(scriptN));
-  const resolve = (names: (string | null | undefined)[]) => [...new Set(names.flatMap((n) => (n ? [resolveIcon(n)] : [])).filter((k): k is string => !!k))];
-  const numberOk = (v: number) => numbers(scriptN).some((t) => numberInterpretations(t).some((n) => Math.abs(n - v) < 1e-9)) || a.dataPoints.some((d) => Math.abs(d.value - v) < 1e-9) || known.has(String(v));
+  const resolve = (names: (string | null | undefined)[]) => [
+    ...new Set(names.flatMap((n) => (n ? [resolveIcon(n)] : [])).filter((k): k is string => !!k))
+  ];
+  const numberOk = (v: number) =>
+    numbers(scriptN).some((t) => numberInterpretations(t).some((n) => Math.abs(n - v) < 1e-9)) ||
+    a.dataPoints.some((d) => Math.abs(d.value - v) < 1e-9) ||
+    known.has(String(v));
   const out: SceneSpec[] = [];
   for (const sc of a.scenes as RawScene[]) {
     const icons = resolve(sc.icons);
@@ -218,16 +332,22 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
       anchor: sc.anchor && scriptN.includes(norm(sc.anchor)) ? sc.anchor : undefined,
       keyword: inScript(sc.keyword) ? sc.keyword! : undefined
     };
-    const scene = (layout: SceneSpec["layout"], extra: Partial<SceneSpec> = {}): void => { out.push({ layout, icons: [], ...base, ...extra } as SceneSpec); };
+    const scene = (layout: SceneSpec["layout"], extra: Partial<SceneSpec> = {}): void => {
+      out.push({ layout, icons: [], ...base, ...extra } as SceneSpec);
+    };
     switch (sc.layout) {
-      case "hero": case "rise": case "fall": case "crowd":
+      case "hero":
+      case "rise":
+      case "fall":
+      case "crowd":
         if (icons.length) scene(sc.layout, { icons: icons.slice(0, 1) });
         break;
       case "travel":
         if (icons.length) scene("travel", { icons: icons.slice(0, 2) });
         break;
       case "duo":
-        if (icons.length >= 2) scene("duo", { icons: icons.slice(0, 2) }); else if (icons.length) scene("hero", { icons });
+        if (icons.length >= 2) scene("duo", { icons: icons.slice(0, 2) });
+        else if (icons.length) scene("hero", { icons });
         break;
       case "place":
         scene("place", { icons: ["pin", ...icons.filter((k) => k !== "pin").slice(0, 1)] });
@@ -238,26 +358,44 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
         else if (icons.length) scene("hero", { icons });
         break;
       case "alert":
-        scene("alert", { icons: icons.length ? icons.slice(0, 1) : ["siren"], text: inScript(sc.text) && sc.text!.length <= 60 ? sc.text! : undefined });
+        scene("alert", {
+          icons: icons.length ? icons.slice(0, 1) : ["siren"],
+          text: inScript(sc.text) && sc.text!.length <= 60 ? sc.text! : undefined
+        });
         break;
       case "stat":
         if (typeof sc.value === "number" && Number.isFinite(sc.value) && numberOk(sc.value)) {
-          scene("stat", { icons: icons.slice(0, 1), value: sc.value, unit: (sc.unit ?? "").replace(/[<>]/g, "").slice(0, 24) || undefined, label: inScript(sc.label) ? sc.label! : undefined });
+          scene("stat", {
+            icons: icons.slice(0, 1),
+            value: sc.value,
+            unit: (sc.unit ?? "").replace(/[<>]/g, "").slice(0, 24) || undefined,
+            label: inScript(sc.label) ? sc.label! : undefined
+          });
         }
         break;
       case "compare": {
-        const items = (sc.items ?? []).filter((it) => inScript(it.label)).slice(0, 2)
-          .map((it) => ({ label: it.label, value: inScript(it.value) ? it.value! : undefined, icon: resolve([it.icon])[0] }));
+        const items = (sc.items ?? [])
+          .filter((it) => inScript(it.label))
+          .slice(0, 2)
+          .map((it) => ({
+            label: it.label,
+            value: inScript(it.value) ? it.value! : undefined,
+            icon: resolve([it.icon])[0]
+          }));
         if (items.length === 2) scene("compare", { items });
         break;
       }
       case "steps": {
-        const items = (sc.items ?? []).filter((it) => inScript(it.label)).slice(0, 4).map((it) => ({ label: it.label, icon: resolve([it.icon])[0] }));
+        const items = (sc.items ?? [])
+          .filter((it) => inScript(it.label))
+          .slice(0, 4)
+          .map((it) => ({ label: it.label, icon: resolve([it.icon])[0] }));
         if (items.length >= 2) scene("steps", { items });
         break;
       }
       case "quote":
-        if (inSource(sc.text) && sc.text!.length <= 160) scene("quote", { text: sc.text!, by: inSource(sc.by) ? sc.by! : undefined });
+        if (inSource(sc.text) && sc.text!.length <= 160)
+          scene("quote", { text: sc.text!, by: inSource(sc.by) ? sc.by! : undefined });
         break;
       case "headline":
         if (inScript(sc.text) && sc.text!.length <= 60) scene("headline", { text: sc.text! });
@@ -271,16 +409,23 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
  * Precarga el modelo en memoria (keep_alive 30 min) para que la primera noticia no pague la carga en frío (≈ 35 s con un 14B).
  * No genera texto. Devuelve los milisegundos que tardó o lanza AiError.
  */
-export async function warmUpModel(opts: Pick<AnalyzeOptions, "baseUrl" | "model" | "numCtx" | "allowRemote" | "fetch">): Promise<number> {
+export async function warmUpModel(
+  opts: Pick<AnalyzeOptions, "baseUrl" | "model" | "numCtx" | "allowRemote" | "fetch">
+): Promise<number> {
   if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const t0 = Date.now();
   try {
     const res = await (opts.fetch ?? fetch)(new URL("/api/generate", opts.baseUrl), {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: opts.model, keep_alive: "30m", options: { num_ctx: opts.numCtx ?? 12288 } }), signal: AbortSignal.timeout(180_000)
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: opts.model, keep_alive: "30m", options: { num_ctx: opts.numCtx ?? 12288 } }),
+      signal: AbortSignal.timeout(180_000)
     });
     if (!res.ok) throw new AiError(`Ollama respondió ${res.status} al precargar el modelo`);
-  } catch (e) { if (e instanceof AiError) throw e; throw new AiError(`No se pudo precargar el modelo: ${(e as Error).message}`, true); }
+  } catch (e) {
+    if (e instanceof AiError) throw e;
+    throw new AiError(`No se pudo precargar el modelo: ${(e as Error).message}`, true);
+  }
   return Date.now() - t0;
 }

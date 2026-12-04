@@ -1,7 +1,15 @@
 import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
-import { AiError, assertLocalBaseUrl, languageName, needsTranslation, numberInterpretations, readStats, verify } from "./index.js";
+import {
+  AiError,
+  assertLocalBaseUrl,
+  languageName,
+  needsTranslation,
+  numberInterpretations,
+  readStats,
+  verify
+} from "./index.js";
 
 /**
  * Modo rápido: el modelo escribe SOLO el guion (texto plano, ~110 tokens). Todo lo demás (título, descripción, hashtags, categoría,
@@ -17,17 +25,60 @@ Veracidad: usa solo hechos, cifras, nombres y lugares del artículo, tal cual; n
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const CAP = "A-ZÁÉÍÓÚÑÜ";
-const MONTHS = new Set(["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
+const MONTHS = new Set([
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday"
+]);
 
 /** Limpia la salida del modelo: etiquetas, markdown, comillas envolventes. */
 export function cleanScript(raw: string): string {
-  let s = raw.replace(/```[a-z]*\n?|```/gi, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
-  s = s.replace(/^(guion|gui[oó]n de locuci[oó]n|script|narraci[oó]n)\s*:\s*/i, "").replace(/^["“«]\s*([\s\S]*?)\s*["”»]$/, "$1");
-  return s.replace(/\s*\n+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+  let s = raw
+    .replace(/```[a-z]*\n?|```/gi, "")
+    .replace(/\*\*|__|^#+\s*/gm, "")
+    .trim();
+  s = s
+    .replace(/^(guion|gui[oó]n de locuci[oó]n|script|narraci[oó]n)\s*:\s*/i, "")
+    .replace(/^["“«]\s*([\s\S]*?)\s*["”»]$/, "$1");
+  return s
+    .replace(/\s*\n+\s*/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export function extractLocation(text: string): string | undefined {
-  const org = new RegExp(`\\b(?:Ayuntamiento|Gobierno|Parlamento|Diputación|Consejería|Universidad|Aeropuerto|Hospital|Puerto|Provincia|Comunidad|City Council|Government)\\s+(?:de|del|of)\\s+(?:la\\s+|el\\s+|los\\s+|las\\s+|the\\s+)?([${CAP}][\\p{L}]+(?:\\s+(?:de\\s+|del\\s+)?[${CAP}][\\p{L}]+)?)`, "u");
+  const org = new RegExp(
+    `\\b(?:Ayuntamiento|Gobierno|Parlamento|Diputación|Consejería|Universidad|Aeropuerto|Hospital|Puerto|Provincia|Comunidad|City Council|Government)\\s+(?:de|del|of)\\s+(?:la\\s+|el\\s+|los\\s+|las\\s+|the\\s+)?([${CAP}][\\p{L}]+(?:\\s+(?:de\\s+|del\\s+)?[${CAP}][\\p{L}]+)?)`,
+    "u"
+  );
   const m1 = org.exec(text);
   if (m1 && !MONTHS.has(m1[1]!.toLowerCase())) return m1[1]!;
   const counts = new Map<string, number>();
@@ -39,7 +90,8 @@ export function extractLocation(text: string): string | undefined {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-const ROLES = /\b(concejal[a]?|portavoz|ministr[oa]|president[ea]|alcalde(?:sa)?|director[a]?|consejer[oa]|senador[a]?|diputad[oa]|secretari[oa]|fiscal|juez[a]?|jueza|councillor|spokesperson|minister|mayor)\b/gi;
+const ROLES =
+  /\b(concejal[a]?|portavoz|ministr[oa]|president[ea]|alcalde(?:sa)?|director[a]?|consejer[oa]|senador[a]?|diputad[oa]|secretari[oa]|fiscal|juez[a]?|jueza|councillor|spokesperson|minister|mayor)\b/gi;
 const PERSON = new RegExp(`[${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+`, "u");
 
 const NEWSY = new Set(["local", "politics", "world", "society", "sports"]);
@@ -60,11 +112,60 @@ export function missingContext(text: string, location?: string, category = "othe
 }
 
 const CATEGORY_WORDS: Record<string, string[]> = {
-  economy: ["euro", "millones", "inflacion", "precio", "empresa", "ipc", "banco", "impuesto", "mercado", "salario", "economia", "bolsa", "deuda", "presupuesto"],
-  politics: ["gobierno", "ministr", "parlamento", "elecciones", "partido", "congreso", "senado", "presidente", "ley ", "votacion", "coalicion"],
-  local: ["ayuntamiento", "concejal", "vecinos", "barrio", "avenida", "calle", "alcalde", "municipal", "plaza", "carril", "comerciantes"],
+  economy: [
+    "euro",
+    "millones",
+    "inflacion",
+    "precio",
+    "empresa",
+    "ipc",
+    "banco",
+    "impuesto",
+    "mercado",
+    "salario",
+    "economia",
+    "bolsa",
+    "deuda",
+    "presupuesto"
+  ],
+  politics: [
+    "gobierno",
+    "ministr",
+    "parlamento",
+    "elecciones",
+    "partido",
+    "congreso",
+    "senado",
+    "presidente",
+    "ley ",
+    "votacion",
+    "coalicion"
+  ],
+  local: [
+    "ayuntamiento",
+    "concejal",
+    "vecinos",
+    "barrio",
+    "avenida",
+    "calle",
+    "alcalde",
+    "municipal",
+    "plaza",
+    "carril",
+    "comerciantes"
+  ],
   sports: ["liga", "gol", "campeonato", "entrenador", "jugador", "torneo", "futbol", "baloncesto", "tenis", "olimp"],
-  technology: ["inteligencia artificial", "software", "aplicacion", "tecnolog", "robot", "ciberseguridad", "internet", "chip", "algoritmo"],
+  technology: [
+    "inteligencia artificial",
+    "software",
+    "aplicacion",
+    "tecnolog",
+    "robot",
+    "ciberseguridad",
+    "internet",
+    "chip",
+    "algoritmo"
+  ],
   world: ["internacional", "onu", "otan", "guerra", "frontera", "embajada", "union europea", "ucrania", "gaza"],
   culture: ["pelicula", "festival", "museo", "libro", "concierto", "teatro", "exposicion", "cine", "premio"],
   science: ["cientific", "investigacion", "estudio", "universidad", "descubr", "nasa", "vacuna", "clima"],
@@ -72,17 +173,30 @@ const CATEGORY_WORDS: Record<string, string[]> = {
 };
 export function guessCategory(text: string): EditorialAnalysis["category"] {
   const s = strip(text);
-  let best = "other", top = 0;
+  let best = "other",
+    top = 0;
   for (const [cat, words] of Object.entries(CATEGORY_WORDS)) {
     const n = words.reduce((acc, w) => acc + (s.split(w).length - 1), 0);
-    if (n > top) { top = n; best = cat; }
+    if (n > top) {
+      top = n;
+      best = cat;
+    }
   }
   return best as EditorialAnalysis["category"];
 }
-const URGENT = /(última hora|urgente|alerta|evacua|terremoto|incendio|explosi[oó]n|fallecid|muert[oe]s?|atentado|breaking)/i;
+const URGENT =
+  /(última hora|urgente|alerta|evacua|terremoto|incendio|explosi[oó]n|fallecid|muert[oe]s?|atentado|breaking)/i;
 
-const UNITS = "millones de euros|millones de dólares|millones de personas|mil millones|millones|por ciento|%|kilómetros|km|metros|euros|dólares|personas|habitantes|años|meses|días|horas|toneladas|hectáreas|million|billion|percent|miles";
-const SHORT_UNIT: Record<string, string> = { "millones de euros": "M€", "millones de dólares": "M$", "por ciento": "%", "kilómetros": "km", "euros": "€", "dólares": "$" };
+const UNITS =
+  "millones de euros|millones de dólares|millones de personas|mil millones|millones|por ciento|%|kilómetros|km|metros|euros|dólares|personas|habitantes|años|meses|días|horas|toneladas|hectáreas|million|billion|percent|miles";
+const SHORT_UNIT: Record<string, string> = {
+  "millones de euros": "M€",
+  "millones de dólares": "M$",
+  "por ciento": "%",
+  kilómetros: "km",
+  euros: "€",
+  dólares: "$"
+};
 
 function toNumber(tok: string, lang: string): number | undefined {
   const opts = numberInterpretations(tok);
@@ -109,12 +223,22 @@ export function extractDataPoints(source: string, script: string, lang: string):
     const value = toNumber(tok, lang);
     if (value === undefined) continue;
     const unitRaw = m[2]!.toLowerCase();
-    const before = source.slice(Math.max(0, m.index! - 45), m.index!).replace(/\s+$/, "")
-      .replace(/(?:\s+(?:es|será|fue|son|serán|asciende|alcanza|supone))?\s+(?:de|del|a|en|con|of)(?:\s+(?:un|una|unos|unas|el|la|los|las))?$/, "");
-    const words = before.split(/\s+/).filter((w) => /^[\p{L}]+$/u.test(w) && !/^(un|una|el|la|los|las|de|del|y|que|se|su|sus|con|por)$/i.test(w)).slice(-2);
+    const before = source
+      .slice(Math.max(0, m.index! - 45), m.index!)
+      .replace(/\s+$/, "")
+      .replace(
+        /(?:\s+(?:es|será|fue|son|serán|asciende|alcanza|supone))?\s+(?:de|del|a|en|con|of)(?:\s+(?:un|una|unos|unas|el|la|los|las))?$/,
+        ""
+      );
+    const words = before
+      .split(/\s+/)
+      .filter((w) => /^[\p{L}]+$/u.test(w) && !/^(un|una|el|la|los|las|de|del|y|que|se|su|sus|con|por)$/i.test(w))
+      .slice(-2);
     // dos palabras solo si la primera no parece un verbo (tendrán, aprobó, será…)
-    const verbish = (w: string) => /(?:án|rán|ará|erá|irá|ó|aron|ieron|ía|an|en|ar|er|ir|ed|ing)$/i.test(w) && w.length > 3;
-    const label = cap((words.length === 2 && verbish(words[0]!) ? words.slice(1) : words).join(" ").slice(0, 60)) || "Dato";
+    const verbish = (w: string) =>
+      /(?:án|rán|ará|erá|irá|ó|aron|ieron|ía|an|en|ar|er|ir|ed|ing)$/i.test(w) && w.length > 3;
+    const label =
+      cap((words.length === 2 && verbish(words[0]!) ? words.slice(1) : words).join(" ").slice(0, 60)) || "Dato";
     const key = `${value}|${unitRaw}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -124,7 +248,30 @@ export function extractDataPoints(source: string, script: string, lang: string):
   return out;
 }
 
-const STOP = new Set(["según", "sobre", "entre", "hacia", "desde", "donde", "cuando", "porque", "también", "además", "embargo", "ayer", "este", "esta", "estos", "estas", "cada", "tiene", "tienen", "forma", "parte", "ahora"]);
+const STOP = new Set([
+  "según",
+  "sobre",
+  "entre",
+  "hacia",
+  "desde",
+  "donde",
+  "cuando",
+  "porque",
+  "también",
+  "además",
+  "embargo",
+  "ayer",
+  "este",
+  "esta",
+  "estos",
+  "estas",
+  "cada",
+  "tiene",
+  "tienen",
+  "forma",
+  "parte",
+  "ahora"
+]);
 const stem = (w: string) => strip(w).slice(0, 5);
 
 /** Frases del guion cuyas palabras de contenido apenas aparecen en la fuente: el modelo pudo añadir algo que el artículo no dice. */
@@ -143,26 +290,58 @@ export function poorlyGrounded(script: string, sourceText: string): string[] {
 
 /** Palabras clave del propio titular (las más largas, sin conectores): la foto debe parecerse al tema, no a la categoría genérica. */
 export function topicQuery(title: string, lang = "es"): string {
-  const words = (title.match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) ?? []).filter((w) => !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  const words = (title.match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) ?? []).filter(
+    (w) => !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w)
+  );
   const uniq = [...new Set(words.map((w) => w.toLowerCase()))];
-  return uniq.sort((a, b) => b.length - a.length).slice(0, 2).join(" ");
+  return uniq
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 2)
+    .join(" ");
 }
 
-const trimTo = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, "").trim());
+const trimTo = (s: string, n: number) =>
+  s.length <= n
+    ? s
+    : s
+        .slice(0, n)
+        .replace(/\s+\S*$/, "")
+        .trim();
 
 /** Escenas a partir del guion: icono/lugar por frase (inferScenes), cifras como stat/compare ancladas donde se dicen, y cita solo si la fuente trae comillas. */
-export function buildScenes(script: string, source: string, o: { language: string; category: string; location?: string; points: EditorialAnalysis["dataPoints"]; quotes?: boolean }): EditorialAnalysis["scenes"] {
+export function buildScenes(
+  script: string,
+  source: string,
+  o: {
+    language: string;
+    category: string;
+    location?: string;
+    points: EditorialAnalysis["dataPoints"];
+    quotes?: boolean;
+  }
+): EditorialAnalysis["scenes"] {
   type S = EditorialAnalysis["scenes"][number];
   const low = script.toLowerCase();
-  const pos = (anchor?: string | null) => { const i = anchor ? low.indexOf(anchor.toLowerCase()) : -1; return i < 0 ? 0 : i; };
-  const scenes: S[] = inferScenes(script, { language: o.language, category: o.category, location: o.location, max: 4 }).map((s) => ({ ...s } as S));
+  const pos = (anchor?: string | null) => {
+    const i = anchor ? low.indexOf(anchor.toLowerCase()) : -1;
+    return i < 0 ? 0 : i;
+  };
+  const scenes: S[] = inferScenes(script, {
+    language: o.language,
+    category: o.category,
+    location: o.location,
+    max: 4
+  }).map((s) => ({ ...s }) as S);
 
   // cifras: se anclan en el punto del guion donde se dicen (3-4 palabras que terminan en la cifra y su unidad)
   const found: { p: EditorialAnalysis["dataPoints"][number]; at: number; end: number }[] = [];
   for (const p of o.points) {
     for (const m of script.matchAll(/\d[\d.,]*\d|\d/g)) {
       const tok = m[0].replace(/[.,]+$/, "");
-      if (numberInterpretations(tok).some((n) => Math.abs(n - p.value) < 1e-9)) { found.push({ p, at: m.index!, end: m.index! + m[0].length }); break; }
+      if (numberInterpretations(tok).some((n) => Math.abs(n - p.value) < 1e-9)) {
+        found.push({ p, at: m.index!, end: m.index! + m[0].length });
+        break;
+      }
     }
   }
   found.sort((x, y) => x.at - y.at);
@@ -177,8 +356,22 @@ export function buildScenes(script: string, source: string, o: { language: strin
   for (const group of bySentence.values()) {
     const first = group[0]!;
     const anchor = anchorFor(first.at, first.end);
-    if (group.length >= 2) scenes.push({ layout: "compare", icons: [], anchor, items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ",") })) } as S);
-    else scenes.push({ layout: "stat", icons: [], anchor, value: first.p.value, unit: first.p.unit, label: first.p.label } as S);
+    if (group.length >= 2)
+      scenes.push({
+        layout: "compare",
+        icons: [],
+        anchor,
+        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ",") }))
+      } as S);
+    else
+      scenes.push({
+        layout: "stat",
+        icons: [],
+        anchor,
+        value: first.p.value,
+        unit: first.p.unit,
+        label: first.p.label
+      } as S);
   }
   scenes.sort((x, y) => pos(x.anchor) - pos(y.anchor));
 
@@ -186,30 +379,72 @@ export function buildScenes(script: string, source: string, o: { language: strin
   // (en traducciones no hay cita: el texto mostrado debe figurar literalmente en el guion, que está en otro idioma que la fuente)
   const q = o.quotes === false ? null : /[«“"]([^»”"]{15,140})[»”"]/.exec(source);
   if (q) {
-    const by = (new RegExp(`([${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+)`, "u").exec(source.slice(q.index + q[0].length, q.index + q[0].length + 80)) ?? [])[1];
+    const by = (new RegExp(`([${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+)`, "u").exec(
+      source.slice(q.index + q[0].length, q.index + q[0].length + 80)
+    ) ?? [])[1];
     const idx = scenes.map((s) => s.layout).lastIndexOf("hero");
     if (idx >= 0) Object.assign(scenes[idx]!, { layout: "quote", text: q[1], by, icons: [] });
   }
   // sin la misma escena dos veces seguidas
   for (let i = 1; i < scenes.length; i++) {
-    const a = scenes[i - 1]!, b = scenes[i]!;
+    const a = scenes[i - 1]!,
+      b = scenes[i]!;
     if (a.layout === b.layout && ["hero", "travel", "duo", "stat"].includes(b.layout)) {
-      if (b.layout === "stat") { scenes.splice(i, 1); i--; }
-      else if (b.icons.length >= 2 && b.layout !== "duo") b.layout = "duo";
-      else if (b.layout !== "hero") { b.layout = "hero"; b.icons = b.icons.slice(0, 1); }
+      if (b.layout === "stat") {
+        scenes.splice(i, 1);
+        i--;
+      } else if (b.icons.length >= 2 && b.layout !== "duo") b.layout = "duo";
+      else if (b.layout !== "hero") {
+        b.layout = "hero";
+        b.icons = b.icons.slice(0, 1);
+      }
     }
   }
   return scenes.slice(0, 6);
 }
 
-const GENERIC_QUERY: Record<string, string> = { economy: "business district", politics: "city hall", society: "people crowd", local: "city street", sports: "stadium", technology: "technology office", world: "world map", culture: "theater stage", science: "laboratory", other: "city skyline" };
-const TAG: Record<string, string> = { economy: "economía", politics: "política", society: "sociedad", local: "local", sports: "deportes", technology: "tecnología", world: "mundo", culture: "cultura", science: "ciencia", other: "noticias" };
+const GENERIC_QUERY: Record<string, string> = {
+  economy: "business district",
+  politics: "city hall",
+  society: "people crowd",
+  local: "city street",
+  sports: "stadium",
+  technology: "technology office",
+  world: "world map",
+  culture: "theater stage",
+  science: "laboratory",
+  other: "city skyline"
+};
+const TAG: Record<string, string> = {
+  economy: "economía",
+  politics: "política",
+  society: "sociedad",
+  local: "local",
+  sports: "deportes",
+  technology: "tecnología",
+  world: "mundo",
+  culture: "cultura",
+  science: "ciencia",
+  other: "noticias"
+};
 
 function pickFacts(article: ArticleInput, script: string, location?: string): string[] {
-  const sentences = ([article.title, ...(article.content.match(/[^.!?…]+[.!?…]*/g) ?? [])].map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x.length > 20));
+  const sentences = [article.title, ...(article.content.match(/[^.!?…]+[.!?…]*/g) ?? [])]
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter((x) => x.length > 20);
   const nums = new Set((script.match(/\d[\d.,]*\d|\d/g) ?? []).map((t) => t.replace(/[.,]+$/, "")));
-  const scored = sentences.map((s, i) => ({ s, i, score: (s.match(/\d[\d.,]*\d|\d/g) ?? []).filter((t) => nums.has(t.replace(/[.,]+$/, ""))).length * 2 + (location && s.includes(location) ? 1 : 0) }));
-  const picked = scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 3).sort((a, b) => a.i - b.i);
+  const scored = sentences.map((s, i) => ({
+    s,
+    i,
+    score:
+      (s.match(/\d[\d.,]*\d|\d/g) ?? []).filter((t) => nums.has(t.replace(/[.,]+$/, ""))).length * 2 +
+      (location && s.includes(location) ? 1 : 0)
+  }));
+  const picked = scored
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, 3)
+    .sort((a, b) => a.i - b.i);
   const chosen = picked.length ? picked : scored.slice(0, 2);
   return chosen.map((x) => trimTo(x.s, 160));
 }
@@ -222,26 +457,45 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const translated = needsTranslation(article, opts.targetLanguage);
   const system = opts.targetLanguage
     ? SYSTEM.replace("en el idioma del artículo", `en ${languageName(opts.targetLanguage)} (${opts.targetLanguage})`) +
-      (translated ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.` : "")
+      (translated
+        ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.`
+        : "")
     : SYSTEM;
-  const messages = [{ role: "system", content: system }, { role: "user", content: user }];
-  let script = "", stats: OllamaStats | undefined, attempts = 0;
+  const messages = [
+    { role: "system", content: system },
+    { role: "user", content: user }
+  ];
+  let script = "",
+    stats: OllamaStats | undefined,
+    attempts = 0;
   const retryErrors: string[] = [];
   for (; attempts < 2 && !script; attempts++) {
     let res: Response;
     try {
       res = await f(new URL("/api/chat", opts.baseUrl), {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: opts.model, messages, stream: false, keep_alive: "30m", options: { temperature: 0.3, num_ctx: opts.numCtx ?? 12288, num_predict: 260 } }),
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: opts.model,
+          messages,
+          stream: false,
+          keep_alive: "30m",
+          options: { temperature: 0.3, num_ctx: opts.numCtx ?? 12288, num_predict: 260 }
+        }),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });
-    } catch (e) { throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true); }
+    } catch (e) {
+      throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true);
+    }
     if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
     const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
     stats = readStats(body) ?? stats;
     const cleaned = cleanScript(body.message?.content ?? "");
     const words = cleaned.split(/\s+/).filter(Boolean).length;
-    if (words < 12 || words > 220) { retryErrors.push(`guion de ${words} palabras`); continue; }
+    if (words < 12 || words > 220) {
+      retryErrors.push(`guion de ${words} palabras`);
+      continue;
+    }
     script = cleaned;
   }
   if (!script) throw new AiError(`Guion inválido tras reintento: ${retryErrors.join("; ")}`, false);
@@ -258,26 +512,49 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const notes = missingContext(text, location, category).map((r) => `Contexto: ${r}`);
   const len = article.content.trim().length;
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
-  if (len < 120) reasons.push(limited); else if (len < 300) notes.push(limited);
+  if (len < 120) reasons.push(limited);
+  else if (len < 300) notes.push(limited);
   // una frase dudosa es un aviso; varias seguidas indican que el modelo se inventó contenido
   // traducido: las palabras del guion no están en la fuente (otro idioma); la comprobación léxica no aplica (las cifras sí se verifican)
-  const weak = (translated ? [] : poorlyGrounded(script, text)).map((s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
-  if (weak.length >= 2) reasons.push(...weak); else notes.push(...weak);
-  const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))].filter((k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols").slice(0, 2).map((k) => k.replace(/-/g, " "));
+  const weak = (translated ? [] : poorlyGrounded(script, text)).map(
+    (s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`
+  );
+  if (weak.length >= 2) reasons.push(...weak);
+  else notes.push(...weak);
+  const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))]
+    .filter(
+      (k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols"
+    )
+    .slice(0, 2)
+    .map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
   const analysis: EditorialAnalysis = {
     title: translated ? trimTo(splitSentences(script)[0] ?? script, 100) : trimTo(article.title, 100),
     language: opts.targetLanguage,
     description: trimTo(splitSentences(script)[0] ?? script, 120),
-    hashtags: [...new Set([location ? slug(location) : "", slug(TAG[category] ?? "noticias")].filter((t) => t.length > 1))].slice(0, 5),
-    category, location: location ? { name: location, excerpt: location } : undefined,
+    hashtags: [
+      ...new Set([location ? slug(location) : "", slug(TAG[category] ?? "noticias")].filter((t) => t.length > 1))
+    ].slice(0, 5),
+    category,
+    location: location ? { name: location, excerpt: location } : undefined,
     dataPoints: points,
-    imageQueries: [...new Set([topicQuery(article.title, lang), ...concepts, GENERIC_QUERY[category] ?? "city skyline"].filter(Boolean))].slice(0, 3),
+    imageQueries: [
+      ...new Set(
+        [topicQuery(article.title, lang), ...concepts, GENERIC_QUERY[category] ?? "city skyline"].filter(Boolean)
+      )
+    ].slice(0, 3),
     scenes: buildScenes(script, source, { language: lang, category, location, points, quotes: !translated }),
     direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
     urgency: URGENT.test(text) ? 0.8 : 0.2,
-    facts: pickFacts(article, script, location).map((e) => ({ statement: e, excerpt: e })) as EditorialAnalysis["facts"],
-    summary: "", script, needsHumanReview: reasons.length > 0, reviewReasons: reasons, notes
+    facts: pickFacts(article, script, location).map((e) => ({
+      statement: e,
+      excerpt: e
+    })) as EditorialAnalysis["facts"],
+    summary: "",
+    script,
+    needsHumanReview: reasons.length > 0,
+    reviewReasons: reasons,
+    notes
   };
   return { ...verify(analysis, article), stats, attempts, retryErrors };
 }

@@ -1,0 +1,135 @@
+import { resolveIndicator } from "@cms/indicators";
+import { resolveMarketChart } from "@cms/market";
+import { LAND_PATH, resolveQuake } from "@cms/quakes";
+import type { BuildProjectInput } from "@cms/renderer";
+import { resolveInside } from "@cms/storage";
+import { contrastScore, resolveMatch, withBadges } from "@cms/sports";
+import type { Config } from "@cms/config";
+
+type Log = { warn: (obj: object, msg?: string) => void };
+
+/** Qué escena de datos reales lleva el vídeo (como mucho una) y qué debe saber la persona que revisa. */
+export interface DataScenes {
+  market?: BuildProjectInput["market"];
+  score?: BuildProjectInput["score"];
+  indicator?: BuildProjectInput["indicator"];
+  quake?: BuildProjectInput["quake"];
+  /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
+  reasons: string[];
+  /** Información útil para la revisión (de dónde salen los datos mostrados). */
+  notes: string[];
+}
+
+export interface DataSceneInput {
+  config: Config;
+  log: Log;
+  id: string;
+  root: string;
+  imageDir: string;
+  nativeReady: boolean;
+  fetch?: typeof fetch;
+  category?: string;
+  title: string;
+  script: string;
+  description?: string;
+}
+
+const es = (n: number) => String(n).replace(".", ",");
+
+/**
+ * Elige y descarga la escena de datos reales del vídeo. Prioridad: bolsa/cripto → marcador → indicador → terremoto.
+ * Si el texto CONTRADICE al dato real, no se muestra y se deja un motivo de revisión; si algo falla, el vídeo sale igual sin escena.
+ */
+export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> {
+  const out: DataScenes = { reasons: [], notes: [] };
+  const { config, log, id } = i;
+  if (config.RENDER_ENGINE === "hyperframes" || !i.nativeReady) return out;
+
+  const warn = (m: string) => log.warn({ id }, m);
+  const body = `${i.script} ${i.description ?? ""}`;
+  const cache = (name: string) => resolveInside(i.root, name);
+
+  // 1) bolsa / cripto
+  if (config.MARKET_DATA) {
+    out.market = await resolveMarketChart(i.title, body, {
+      twelveDataKey: config.TWELVEDATA_API_KEY || undefined,
+      cacheDir: cache("market"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (out.market) {
+      const m = out.market;
+      out.notes.push(
+        `Gráfico de ${m.ticker} con datos de ${m.source}: ${es(m.changePct)} % en el periodo (cierre ${m.asOf}).`
+      );
+      return out;
+    }
+  }
+
+  // 2) marcador de deportes
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const match = await resolveMatch(i.title, i.script, {
+      apiKey: config.SPORTSDB_API_KEY,
+      cacheDir: cache("sports"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (match) {
+      const said = contrastScore(`${i.title} ${i.script}`, match);
+      const real = `${match.home} ${match.homeScore}-${match.awayScore} ${match.away}`;
+      if (said && !said.ok) {
+        out.reasons.push(
+          `Contraste: el texto dice ${said.said} pero ${match.source} indica ${real}; no se muestra marcador.`
+        );
+        warn(`contraste: el texto dice ${said.said} pero ${match.source} indica ${real}; no se muestra marcador`);
+      } else {
+        out.score = await withBadges(match, i.imageDir, { fetch: i.fetch, log: warn });
+        out.notes.push(`Marcador de ${match.source}: ${real} (${match.date}).`);
+        return out;
+      }
+    }
+  }
+
+  // 3) indicador económico / social
+  if (config.INDICATORS_DATA && (i.category === "economy" || i.category === "society")) {
+    const r = await resolveIndicator(i.title, body, { cacheDir: cache("indicators"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (r) {
+      const main = r.data.rows.find((x) => x.main)!;
+      const real = `${r.data.label} de ${r.data.country}: ${es(main.value)} % (${r.data.period})`;
+      if (r.contrast && !r.contrast.ok) {
+        out.reasons.push(
+          `Contraste: el texto dice ${es(r.contrast.said)} % pero ${r.data.source} indica ${real}; no se muestra el indicador.`
+        );
+        warn(
+          `contraste: el texto dice ${r.contrast.said} % pero ${r.data.source} indica ${real}; no se muestra el indicador`
+        );
+      } else {
+        out.indicator = r.data;
+        out.notes.push(`Indicador de ${r.data.source}: ${real}.`);
+        return out;
+      }
+    }
+  }
+
+  // 4) terremoto
+  if (config.QUAKES_DATA && (i.category === "world" || i.category === "science")) {
+    const r = await resolveQuake(i.title, body, { cacheDir: cache("quakes"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (r) {
+      const real = `M${es(r.data.mag)} ${r.data.place}`;
+      if (r.contrast && !r.contrast.ok) {
+        out.reasons.push(
+          `Contraste: el texto dice magnitud ${es(r.contrast.said)} pero USGS indica ${real}; no se muestra el mapa.`
+        );
+        warn(`contraste: el texto dice magnitud ${r.contrast.said} pero USGS indica ${real}; no se muestra el mapa`);
+      } else {
+        out.quake = { ...r.data, landPath: LAND_PATH };
+        out.notes.push(`Mapa del terremoto con datos de USGS: ${real} (${r.data.time}).`);
+      }
+    }
+  }
+  return out;
+}

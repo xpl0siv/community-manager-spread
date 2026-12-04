@@ -1,7 +1,25 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EMOJI_ICONS, EMOJI_KEYS, ICON_KEYS, PRO_ICONS, PRO_KEYS, SCENE_LAYOUTS, catalogForPrompt, iconAsset, iconCategory, iconFacing, iconStyle, inferScenes, isIconKey, matchIcons, resolveIcon, splitSentences, strip } from "../src/index.js";
+import {
+  EMOJI_ICONS,
+  EMOJI_KEYS,
+  ICON_KEYS,
+  PRO_ICONS,
+  PRO_KEYS,
+  SCENE_LAYOUTS,
+  catalogForPrompt,
+  iconAsset,
+  iconCategory,
+  iconFacing,
+  iconStyle,
+  inferScenes,
+  isIconKey,
+  matchIcons,
+  resolveIcon,
+  splitSentences,
+  strip
+} from "../src/index.js";
 
 const ASSETS = path.resolve(import.meta.dirname, "../assets");
 const UNSAFE = /<script|onload=|onclick=|href="https?:|xlink:href="https?:|<foreignObject|<image|<style/i;
@@ -22,7 +40,11 @@ describe("catálogo profesional", () => {
       expect(svg.length, i.key).toBeLessThan(8_000);
       expect(UNSAFE.test(svg), i.key).toBe(false);
     }
-    expect(readdirSync(path.join(ASSETS, "pro")).map((f) => f.replace(".svg", "")).sort()).toEqual([...PRO_KEYS].sort());
+    expect(
+      readdirSync(path.join(ASSETS, "pro"))
+        .map((f) => f.replace(".svg", ""))
+        .sort()
+    ).toEqual([...PRO_KEYS].sort());
   });
   it("todas las categorías están pobladas y hay alias en español para la mayoría", () => {
     const cats = new Set(PRO_ICONS.map((i) => i.category));
@@ -80,10 +102,23 @@ describe("resolveIcon (la IA solo produce claves a través de esta función)", (
     expect(resolveIcon("eagle")).toBe("eagle");
   });
   it("lo desconocido o peligroso no se resuelve", () => {
-    for (const bad of ["", "zzzxqj", "../../etc/passwd", "<script>", "a".repeat(200), "emoji:../../x"]) expect(resolveIcon(bad), bad).toBeUndefined();
+    for (const bad of ["", "zzzxqj", "../../etc/passwd", "<script>", "a".repeat(200), "emoji:../../x"])
+      expect(resolveIcon(bad), bad).toBeUndefined();
   });
   it("siempre devuelve claves válidas del catálogo", () => {
-    for (const t of ["car", "dog", "tree", "hospital", "justice", "vote", "football", "nuclear plant", "tractor", "stethoscope", "drone"]) {
+    for (const t of [
+      "car",
+      "dog",
+      "tree",
+      "hospital",
+      "justice",
+      "vote",
+      "football",
+      "nuclear plant",
+      "tractor",
+      "stethoscope",
+      "drone"
+    ]) {
       const r = resolveIcon(t);
       expect(r && isIconKey(r), t).toBe(true);
     }
@@ -99,7 +134,9 @@ describe("resolveIcon (la IA solo produce claves a través de esta función)", (
 describe("búsqueda por palabras clave", () => {
   const keys = (t: string, l = "es") => matchIcons(t, l).map((h) => h.key);
   it("encuentra por alias, sin tildes, con plurales y frases", () => {
-    expect(keys("El ayuntamiento aprueba un nuevo carril bici")).toEqual(expect.arrayContaining(["bicycle", "government"]));
+    expect(keys("El ayuntamiento aprueba un nuevo carril bici")).toEqual(
+      expect.arrayContaining(["bicycle", "government"])
+    );
     expect(keys("Los PERROS abandonados")).toContain("dog");
     expect(keys("Un tribunal condena al empresario")).toEqual(expect.arrayContaining(["judge", "scales", "official"]));
     expect(keys("La inflación sube y los precios...")).toEqual(expect.arrayContaining(["cart", "chart-up"]));
@@ -119,7 +156,8 @@ describe("búsqueda por palabras clave", () => {
 });
 
 describe("inferScenes (respaldo)", () => {
-  const S = "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre. La oposición criticó la falta de consulta a los comerciantes.";
+  const S =
+    "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre. La oposición criticó la falta de consulta a los comerciantes.";
   it("una escena por frase con layouts válidos y claves del catálogo", () => {
     const sc = inferScenes(S, { language: "es", category: "local", location: "Valencia" });
     expect(sc).toHaveLength(3);
@@ -130,19 +168,38 @@ describe("inferScenes (respaldo)", () => {
     expect(sc[0]).toMatchObject({ layout: "place", icons: ["pin"], keyword: "Valencia" });
   });
   it("vehículos y animales viajan, subidas y bajadas usan flecha, multitudes se repiten", () => {
-    expect(inferScenes("Un autobús recorre la ciudad.", {})[0]).toMatchObject({ layout: "travel", icons: expect.arrayContaining(["bus"]) });
+    expect(inferScenes("Un autobús recorre la ciudad.", {})[0]).toMatchObject({
+      layout: "travel",
+      icons: expect.arrayContaining(["bus"])
+    });
     expect(inferScenes("El perro corre.", {})[0]).toMatchObject({ layout: "travel" });
     expect(inferScenes("El precio del petróleo sube.", {})[0]).toMatchObject({ layout: "rise", icons: ["oil"] });
     expect(inferScenes("Las ventas caen un 5 %.", {})[0]!.layout).toBe("fall");
     expect(inferScenes("Miles de manifestantes llenan la plaza.", {})[0]).toMatchObject({ layout: "crowd" });
   });
   it("sin coincidencias usa el icono de la categoría, y agrupa si hay más de max frases", () => {
-    expect(inferScenes("Nada reconocible aquí.", { category: "economy" })[0]).toMatchObject({ layout: "hero", icons: ["money-bag"] });
-    expect(inferScenes(Array.from({ length: 10 }, (_, i) => `Frase número ${i}.`).join(" "), { max: 4 }).length).toBeLessThanOrEqual(4);
+    expect(inferScenes("Nada reconocible aquí.", { category: "economy" })[0]).toMatchObject({
+      layout: "hero",
+      icons: ["money-bag"]
+    });
+    expect(
+      inferScenes(Array.from({ length: 10 }, (_, i) => `Frase número ${i}.`).join(" "), { max: 4 }).length
+    ).toBeLessThanOrEqual(4);
     expect(inferScenes("", {})).toEqual([]);
   });
   it("las categorías por defecto existen", () => {
-    for (const c of ["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"]) {
+    for (const c of [
+      "economy",
+      "politics",
+      "society",
+      "local",
+      "sports",
+      "technology",
+      "world",
+      "culture",
+      "science",
+      "other"
+    ]) {
       const s = inferScenes("Nada reconocible aquí.", { category: c })[0]!;
       expect(isIconKey(s.icons[0]!), c).toBe(true);
     }

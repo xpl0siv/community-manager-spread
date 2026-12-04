@@ -28,35 +28,82 @@ const connection = createConnection(config.REDIS_URL);
 const q = createQueues(connection);
 
 const deps: Deps = {
-  pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
-  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, downloadImage, lint: lintProject,
-  renderNative, nativeAvailable: () => !!nativeBinary(),
-  fetchGif: config.GIPHY_ENABLED && config.GIPHY_API_KEY ? async ({ category, urgency, seed, dir }) => {
-    const pick = [...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
-    const query = reactionQuery(category, urgency, pick);
-    const found = await searchGiphy(query, { apiKey: config.GIPHY_API_KEY, kind: config.GIPHY_KIND, rating: config.GIPHY_RATING });
-    const g = found[pick % Math.max(1, found.length)];
-    if (!g) return undefined;
-    const data = await downloadGif(g);
-    await mkdir(dir, { recursive: true });
-    const file = path.join(dir, "giphy.gif");
-    await writeFile(file, data);
-    return { path: file, width: g.width, height: g.height, record: { query, provider: "giphy", sourceUrl: g.gifUrl, landingUrl: g.pageUrl, license: "giphy", creator: g.username } };
-  } : undefined,
+  pool,
+  config,
+  log,
+  encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
+  analyze: analyzeArticle,
+  tts: synthesize,
+  render: renderProject,
+  probe: probeMedia,
+  fetchImages: fetchIllustrations,
+  downloadImage,
+  lint: lintProject,
+  renderNative,
+  nativeAvailable: () => !!nativeBinary(),
+  fetchGif:
+    config.GIPHY_ENABLED && config.GIPHY_API_KEY
+      ? async ({ category, urgency, seed, dir }) => {
+          const pick = [...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+          const query = reactionQuery(category, urgency, pick);
+          const found = await searchGiphy(query, {
+            apiKey: config.GIPHY_API_KEY,
+            kind: config.GIPHY_KIND,
+            rating: config.GIPHY_RATING
+          });
+          const g = found[pick % Math.max(1, found.length)];
+          if (!g) return undefined;
+          const data = await downloadGif(g);
+          await mkdir(dir, { recursive: true });
+          const file = path.join(dir, "giphy.gif");
+          await writeFile(file, data);
+          return {
+            path: file,
+            width: g.width,
+            height: g.height,
+            record: {
+              query,
+              provider: "giphy",
+              sourceUrl: g.gifUrl,
+              landingUrl: g.pageUrl,
+              license: "giphy",
+              creator: g.username
+            }
+          };
+        }
+      : undefined,
   publisherFor: (platform, cfg, creds, onRotate) => createPublisher(platform, cfg, creds, onRotate),
-  uploadPublic: config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
-    ? (file, key) => uploadForPublicUrl({ endpoint: config.S3_ENDPOINT, region: config.S3_REGION, bucket: config.S3_BUCKET, accessKeyId: config.S3_ACCESS_KEY_ID,
-        secretAccessKey: config.S3_SECRET_ACCESS_KEY, virtualHost: config.S3_VIRTUAL_HOST }, file, key)
-    : undefined
+  uploadPublic:
+    config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
+      ? (file, key) =>
+          uploadForPublicUrl(
+            {
+              endpoint: config.S3_ENDPOINT,
+              region: config.S3_REGION,
+              bucket: config.S3_BUCKET,
+              accessKeyId: config.S3_ACCESS_KEY_ID,
+              secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+              virtualHost: config.S3_VIRTUAL_HOST
+            },
+            file,
+            key
+          )
+      : undefined
 };
 
-function start<T>(name: "editorial" | "render" | "publish", concurrency: number, handler: (d: Deps, data: T) => Promise<void>, lockDuration = 60_000) {
+function start<T>(
+  name: "editorial" | "render" | "publish",
+  concurrency: number,
+  handler: (d: Deps, data: T) => Promise<void>,
+  lockDuration = 60_000
+) {
   const w = new Worker(name, async (job: Job<T>) => handler(deps, job.data), { connection, concurrency, lockDuration });
   w.on("failed", async (job, err) => {
     log.error({ queue: name, jobId: job?.id, attempts: job?.attemptsMade, error: err.message }, "trabajo fallido");
     const final = job && job.attemptsMade >= (job.opts.attempts ?? 1);
     const articleId = (job?.data as { articleId?: string } | undefined)?.articleId;
-    if (final && articleId && name !== "publish") await setArticleStatus(pool, articleId, "FAILED", err.message).catch(() => undefined);
+    if (final && articleId && name !== "publish")
+      await setArticleStatus(pool, articleId, "FAILED", err.message).catch(() => undefined);
   });
   return w;
 }
@@ -67,16 +114,28 @@ const workers = [
 ];
 
 // precarga el modelo en segundo plano: la primera noticia no paga la carga en frío
-void warmUpModel({ baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL, numCtx: config.OLLAMA_NUM_CTX, allowRemote: config.ALLOW_REMOTE_OLLAMA })
-  .then((ms) => log.info({ ms }, "modelo precargado"), (e: Error) => log.warn({ error: e.message }, "no se pudo precargar el modelo"));
+void warmUpModel({
+  baseUrl: config.OLLAMA_BASE_URL,
+  model: config.OLLAMA_MODEL,
+  numCtx: config.OLLAMA_NUM_CTX,
+  allowRemote: config.ALLOW_REMOTE_OLLAMA
+}).then(
+  (ms) => log.info({ ms }, "modelo precargado"),
+  (e: Error) => log.warn({ error: e.message }, "no se pudo precargar el modelo")
+);
 
 let busy = false;
 const tick = async () => {
   if (busy) return;
   busy = true;
-  try { const n = await dispatchOutbox(pool, q.send); if (n) log.info({ n }, "outbox despachado"); }
-  catch (e) { log.error({ error: (e as Error).message }, "fallo al despachar el outbox"); }
-  finally { busy = false; }
+  try {
+    const n = await dispatchOutbox(pool, q.send);
+    if (n) log.info({ n }, "outbox despachado");
+  } catch (e) {
+    log.error({ error: (e as Error).message }, "fallo al despachar el outbox");
+  } finally {
+    busy = false;
+  }
 };
 const timer = setInterval(tick, 1000);
 await tick();
@@ -85,7 +144,9 @@ log.info({ mode: config.EDITORIAL_MODE, renderConcurrency: config.RENDER_CONCURR
 const stop = async () => {
   clearInterval(timer);
   await Promise.all(workers.map((w) => w.close()));
-  await q.close(); await connection.quit(); await pool.end();
+  await q.close();
+  await connection.quit();
+  await pool.end();
   process.exit(0);
 };
 process.on("SIGINT", stop);

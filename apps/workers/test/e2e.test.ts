@@ -7,7 +7,20 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
-import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, getVideoEditRow, migrate, receiveArticle, requestReconcile, requestRegenerate, saveVideoEdits } from "@cms/database";
+import {
+  addAccount,
+  assertTestDatabase,
+  createPool,
+  decideReview,
+  decideVideo,
+  dispatchOutbox,
+  getVideoEditRow,
+  migrate,
+  receiveArticle,
+  requestReconcile,
+  requestRegenerate,
+  saveVideoEdits
+} from "@cms/database";
 import { EditorialAnalysis } from "@cms/contracts";
 import { existsSync } from "node:fs";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
@@ -20,99 +33,246 @@ const REAL_RENDER = process.env.RUN_RENDER_TESTS === "1";
 const migrations = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../infra/migrations");
 const ffmpeg = (...a: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
 
-const ARTICLE = { sourceId: "rss1", externalId: "g1", url: "https://e.com/n", title: "Carril bici", language: "es",
-  content: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre." };
-const ANALYSIS = { category: "local", location: { name: "Valencia", excerpt: "kilómetros en Valencia" }, dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }], imageQueries: ["bicycle lane"], scenes: [{ anchor: "El pleno aprobó", layout: "hero", icons: ["bicycle"], keyword: "carril bici" }, { anchor: "4,5 kilómetros", layout: "stat", value: 4.5, unit: "km", label: "carril bici" }, { anchor: "Según el concejal", layout: "duo", icons: ["city hall", "calendar"] }], direction: { palette: "teal", mood: "calm", background: "waves", transition: "fade" }, title: "Nuevo carril bici", description: "Resumen", hashtags: ["movilidad"], topic: "local", language: "es", relevance: 0.6, urgency: 0.2,
-  facts: [{ statement: "Carril", sourceUrl: ARTICLE.url, excerpt: "carril bici de 4,5 kilómetros" }], summary: "s",
-  script: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre.", needsHumanReview: false, reviewReasons: [] };
+const ARTICLE = {
+  sourceId: "rss1",
+  externalId: "g1",
+  url: "https://e.com/n",
+  title: "Carril bici",
+  language: "es",
+  content:
+    "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia. Según el concejal, las obras empezarán en septiembre."
+};
+const ANALYSIS = {
+  category: "local",
+  location: { name: "Valencia", excerpt: "kilómetros en Valencia" },
+  dataPoints: [{ label: "Longitud", value: 4.5, unit: "km", excerpt: "carril bici de 4,5 kilómetros" }],
+  imageQueries: ["bicycle lane"],
+  scenes: [
+    { anchor: "El pleno aprobó", layout: "hero", icons: ["bicycle"], keyword: "carril bici" },
+    { anchor: "4,5 kilómetros", layout: "stat", value: 4.5, unit: "km", label: "carril bici" },
+    { anchor: "Según el concejal", layout: "duo", icons: ["city hall", "calendar"] }
+  ],
+  direction: { palette: "teal", mood: "calm", background: "waves", transition: "fade" },
+  title: "Nuevo carril bici",
+  description: "Resumen",
+  hashtags: ["movilidad"],
+  topic: "local",
+  language: "es",
+  relevance: 0.6,
+  urgency: 0.2,
+  facts: [{ statement: "Carril", sourceUrl: ARTICLE.url, excerpt: "carril bici de 4,5 kilómetros" }],
+  summary: "s",
+  script: "El pleno aprobó un carril bici de 4,5 kilómetros. Según el concejal, las obras empezarán en septiembre.",
+  needsHumanReview: false,
+  reviewReasons: []
+};
 
 describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 240_000 : 30_000 }, () => {
   const key = generateKey();
   const pool = createPool(DB ? assertTestDatabase(DB) : "");
   const imageQueries: string[] = [];
-  const jpeg = () => { const f = path.join(os.tmpdir(), `cms-e2e-${process.pid}.jpg`); ffmpeg("-f", "lavfi", "-i", "gradients=s=1600x2400:d=1", "-frames:v", "1", f); return readFileSync(f); };
-  let deps: Deps; let publishCalls: number; let nextResult: () => PublishResult | Promise<PublishResult>;
+  const jpeg = () => {
+    const f = path.join(os.tmpdir(), `cms-e2e-${process.pid}.jpg`);
+    ffmpeg("-f", "lavfi", "-i", "gradients=s=1600x2400:d=1", "-frames:v", "1", f);
+    return readFileSync(f);
+  };
+  let deps: Deps;
+  let publishCalls: number;
+  let nextResult: () => PublishResult | Promise<PublishResult>;
   const logs: object[] = [];
 
   beforeAll(async () => {
     await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
     await migrate(pool, migrations);
     const dataRoot = await mkdtemp(path.join(os.tmpdir(), "cms-e2e-"));
-    const config = loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: DB!, REDIS_URL: "x", DATA_ROOT: dataRoot, OLLAMA_MODEL: "m", AI_MODE: "full", CREDENTIALS_ENCRYPTION_KEY: key });
-    publishCalls = 0; nextResult = () => ({ status: "PUBLISHED", remoteId: "chat:1" });
+    const config = loadConfig({
+      APP_ENV: "test",
+      API_KEY: "k".repeat(32),
+      DATABASE_URL: DB!,
+      REDIS_URL: "x",
+      DATA_ROOT: dataRoot,
+      OLLAMA_MODEL: "m",
+      AI_MODE: "full",
+      CREDENTIALS_ENCRYPTION_KEY: key
+    });
+    publishCalls = 0;
+    nextResult = () => ({ status: "PUBLISHED", remoteId: "chat:1" });
     const fakePublisher: Publisher = {
-      platform: "telegram", validate: async () => ({ ok: true, problems: [] }), connect: async () => undefined,
-      getAccountInfo: async () => ({ id: "1", name: "n" }), getPublicationStatus: async () => "UNKNOWN",
-      publish: async () => { publishCalls++; return nextResult(); }
+      platform: "telegram",
+      validate: async () => ({ ok: true, problems: [] }),
+      connect: async () => undefined,
+      getAccountInfo: async () => ({ id: "1", name: "n" }),
+      getPublicationStatus: async () => "UNKNOWN",
+      publish: async () => {
+        publishCalls++;
+        return nextResult();
+      }
     };
-    const log = { info: (o: object) => logs.push(o), warn: (o: object) => logs.push(o), error: (o: object) => logs.push(o) };
+    const log = {
+      info: (o: object) => logs.push(o),
+      warn: (o: object) => logs.push(o),
+      error: (o: object) => logs.push(o)
+    };
     deps = {
-      pool, config, log, encryptionKey: parseKey(key),
-      analyze: (a, o) => analyzeArticle(a, { ...o, fetch: (async () => new Response(JSON.stringify({ message: { content: JSON.stringify(ANALYSIS) } }))) as typeof fetch }),
-      tts: async ({ outPath }) => { ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath); return { cues: [{ start: 0.1, end: 1.6, text: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia." }, { start: 1.9, end: 3, text: "Según el concejal, las obras empezarán en septiembre." }], source: "sentences" as const }; },
-      fetchImages: async (queries) => { imageQueries.push(...queries); return [{ query: queries[0]!, data: jpeg(), contentType: "image/jpeg", candidate: { url: "https://img.example/a.jpg", license: "cc0", creator: "Ana", provider: "flickr", landingUrl: "https://flickr.example/a" } }]; },
-      render: REAL_RENDER ? renderProject : async ({ output }) => {
-        ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
-        return { stdout: "", stderr: "" };
+      pool,
+      config,
+      log,
+      encryptionKey: parseKey(key),
+      analyze: (a, o) =>
+        analyzeArticle(a, {
+          ...o,
+          fetch: (async () =>
+            new Response(JSON.stringify({ message: { content: JSON.stringify(ANALYSIS) } }))) as typeof fetch
+        }),
+      tts: async ({ outPath }) => {
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=300:d=3", outPath);
+        return {
+          cues: [
+            { start: 0.1, end: 1.6, text: "El pleno aprobó un carril bici de 4,5 kilómetros en Valencia." },
+            { start: 1.9, end: 3, text: "Según el concejal, las obras empezarán en septiembre." }
+          ],
+          source: "sentences" as const
+        };
       },
-      probe: probeMedia, lint: lintProject,
+      fetchImages: async (queries) => {
+        imageQueries.push(...queries);
+        return [
+          {
+            query: queries[0]!,
+            data: jpeg(),
+            contentType: "image/jpeg",
+            candidate: {
+              url: "https://img.example/a.jpg",
+              license: "cc0",
+              creator: "Ana",
+              provider: "flickr",
+              landingUrl: "https://flickr.example/a"
+            }
+          }
+        ];
+      },
+      render: REAL_RENDER
+        ? renderProject
+        : async ({ output }) => {
+            ffmpeg(
+              "-f",
+              "lavfi",
+              "-i",
+              "color=c=blue:s=1080x1920:d=4",
+              "-f",
+              "lavfi",
+              "-i",
+              "sine=d=4",
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-c:a",
+              "aac",
+              "-shortest",
+              output
+            );
+            return { stdout: "", stderr: "" };
+          },
+      probe: probeMedia,
+      lint: lintProject,
       publisherFor: () => fakePublisher
     };
-    await addAccount(pool, { platform: "telegram", label: "t", credentials: encrypt(parseKey(key), JSON.stringify({ botToken: "x" })), config: { chatId: "@c" }, enabled: true });
+    await addAccount(pool, {
+      platform: "telegram",
+      label: "t",
+      credentials: encrypt(parseKey(key), JSON.stringify({ botToken: "x" })),
+      config: { chatId: "@c" },
+      enabled: true
+    });
   });
-  afterAll(async () => { await pool.end(); });
+  afterAll(async () => {
+    await pool.end();
+  });
 
   const drain = async (queue: string, handler: (d: Deps, p: any) => Promise<void>) => {
     const rows: { queue: string; payload: unknown }[] = [];
-    await dispatchOutbox(pool, async (r) => { rows.push(r); });
+    await dispatchOutbox(pool, async (r) => {
+      rows.push(r);
+    });
     for (const r of rows) if (r.queue === queue) await handler(deps, r.payload);
     // reencola las filas de otras colas (no despachadas aquí) para el siguiente drain
-    for (const r of rows) if (r.queue !== queue) await pool.query("INSERT INTO outbox (queue, payload) VALUES ($1,$2)", [r.queue, JSON.stringify(r.payload)]);
+    for (const r of rows)
+      if (r.queue !== queue)
+        await pool.query("INSERT INTO outbox (queue, payload) VALUES ($1,$2)", [r.queue, JSON.stringify(r.payload)]);
     return rows.filter((r) => r.queue === queue).length;
   };
   /** noticia → análisis → aprobación de guion → render → aprobación de vídeo (deja la publicación encolada) */
   const toPublish = async (externalId: string, d: Deps = deps) => {
     const id = (await receiveArticle(pool, { ...ARTICLE, externalId })).id;
-    await drain("editorial", (x, p) => editorialHandler(d, p)); await decideReview(pool, id, "approve", "t");
-    await drain("render", (x, p) => renderHandler(d, p)); await decideVideo(pool, id, "approve", "t");
+    await drain("editorial", (x, p) => editorialHandler(d, p));
+    await decideReview(pool, id, "approve", "t");
+    await drain("render", (x, p) => renderHandler(d, p));
+    await decideVideo(pool, id, "approve", "t");
     return id;
   };
-  const status = async (id: string) => (await pool.query("SELECT status, error FROM articles WHERE id=$1", [id])).rows[0];
+  const status = async (id: string) =>
+    (await pool.query("SELECT status, error FROM articles WHERE id=$1", [id])).rows[0];
   let id = "";
 
   it("review_all: noticia → análisis → espera aprobación (sin render)", async () => {
     id = (await receiveArticle(pool, ARTICLE)).id;
     expect(await drain("editorial", editorialHandler)).toBe(1);
     expect((await status(id)).status).toBe("AWAITING_REVIEW");
-    expect((await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='render' AND dispatched_at IS NULL")).rows[0].n).toBe(0);
+    expect(
+      (await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='render' AND dispatched_at IS NULL")).rows[0].n
+    ).toBe(0);
   });
   it("editorial es idempotente ante redelivery", async () => {
     await editorialHandler(deps, { articleId: id });
-    expect((await pool.query("SELECT count(*)::int n FROM editorial_reviews WHERE article_id=$1", [id])).rows[0].n).toBe(1);
+    expect(
+      (await pool.query("SELECT count(*)::int n FROM editorial_reviews WHERE article_id=$1", [id])).rows[0].n
+    ).toBe(1);
   });
   it("aprobación del guion → render validado → espera la aprobación del VÍDEO (nada se publica aún)", async () => {
     expect(await decideReview(pool, id, "approve", "tester")).toBe(true);
     expect(await drain("render", renderHandler)).toBe(1);
     expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
-    const m = (await pool.query("SELECT kind, validated, sha256 FROM media_assets WHERE article_id=$1 ORDER BY kind", [id])).rows;
+    const m = (
+      await pool.query("SELECT kind, validated, sha256 FROM media_assets WHERE article_id=$1 ORDER BY kind", [id])
+    ).rows;
     expect(m.map((x) => x.kind)).toEqual(["audio", "video"]);
     expect(m.every((x) => x.validated && x.sha256.length === 64)).toBe(true);
     expect((await pool.query("SELECT status FROM publication_jobs")).rows).toEqual([{ status: "PENDING" }]);
-    expect((await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='publish' AND dispatched_at IS NULL")).rows[0].n).toBe(0);
+    expect(
+      (await pool.query("SELECT count(*)::int n FROM outbox WHERE queue='publish' AND dispatched_at IS NULL")).rows[0].n
+    ).toBe(0);
     expect(await drain("publish", publishHandler)).toBe(0);
     expect(publishCalls).toBe(0);
   });
   it("el render usa las escenas verificadas y el log lo refleja", () => {
     const l = logs.find((x: any) => Array.isArray(x.sceneLayouts)) as any;
-    expect(l).toMatchObject({ scenes: 2, sceneLayouts: ["hero", "stat"], scenesInferred: false, ttsTimings: "sentences", palette: "teal", mood: "calm", backdrop: "waves", transition: "fade", lintErrors: 0, lintFallback: false });
+    expect(l).toMatchObject({
+      scenes: 2,
+      sceneLayouts: ["hero", "stat"],
+      scenesInferred: false,
+      ttsTimings: "sentences",
+      palette: "teal",
+      mood: "calm",
+      backdrop: "waves",
+      transition: "fade",
+      lintErrors: 0,
+      lintFallback: false
+    });
   });
   it("registra plantilla, créditos de las imágenes y usa las consultas verificadas de la IA", async () => {
     expect(imageQueries).toEqual(["bicycle lane"]);
-    expect((await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]).toEqual({ template: "news-vertical", template_version: "0.4.0" });
-    expect((await pool.query("SELECT license, creator, source_url FROM article_visuals WHERE article_id=$1", [id])).rows).toEqual([{ license: "cc0", creator: "Ana", source_url: "https://img.example/a.jpg" }]);
+    expect(
+      (await pool.query("SELECT template, template_version FROM scripts WHERE article_id=$1", [id])).rows[0]
+    ).toEqual({ template: "news-vertical", template_version: "0.4.0" });
+    expect(
+      (await pool.query("SELECT license, creator, source_url FROM article_visuals WHERE article_id=$1", [id])).rows
+    ).toEqual([{ license: "cc0", creator: "Ana", source_url: "https://img.example/a.jpg" }]);
   });
   it("aprobar el vídeo encola la publicación; el vídeo pendiente aparece en la lista", async () => {
-    expect((await pool.query("SELECT count(*)::int n FROM articles WHERE status='AWAITING_VIDEO_REVIEW'")).rows[0].n).toBe(1);
+    expect(
+      (await pool.query("SELECT count(*)::int n FROM articles WHERE status='AWAITING_VIDEO_REVIEW'")).rows[0].n
+    ).toBe(1);
     expect(await decideVideo(pool, id, "approve", "tester")).toBe(true);
     expect(await decideVideo(pool, id, "approve", "tester")).toBe(false); // no se puede aprobar dos veces
     expect((await status(id)).status).toBe("RENDERED");
@@ -128,10 +288,19 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
   });
   it("rechazar el vídeo cancela las publicaciones y no publica nada", async () => {
     const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g-reject" })).id;
-    await drain("editorial", editorialHandler); await decideReview(pool, a, "approve", "t"); await drain("render", renderHandler);
+    await drain("editorial", editorialHandler);
+    await decideReview(pool, a, "approve", "t");
+    await drain("render", renderHandler);
     expect(await decideVideo(pool, a, "reject", "t")).toBe(true);
     expect((await status(a)).status).toBe("REJECTED");
-    expect((await pool.query("SELECT j.status FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows).toEqual([{ status: "CANCELLED" }]);
+    expect(
+      (
+        await pool.query(
+          "SELECT j.status FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1",
+          [a]
+        )
+      ).rows
+    ).toEqual([{ status: "CANCELLED" }]);
     const before = publishCalls;
     expect(await drain("publish", publishHandler)).toBe(0);
     expect(publishCalls).toBe(before);
@@ -150,7 +319,17 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
   });
   it("si el linter de HyperFrames detecta errores en lo que propone el modelo, se usa el respaldo inferido del guion", async () => {
     let calls = 0;
-    const lintBad: Deps = { ...deps, lint: async () => (calls++ === 0 ? { errors: 2, warnings: 0, findings: [{ code: "gsap_non_transform_motion", severity: "error" as const, message: "x" }] } : { errors: 0, warnings: 0, findings: [] }) };
+    const lintBad: Deps = {
+      ...deps,
+      lint: async () =>
+        calls++ === 0
+          ? {
+              errors: 2,
+              warnings: 0,
+              findings: [{ code: "gsap_non_transform_motion", severity: "error" as const, message: "x" }]
+            }
+          : { errors: 0, warnings: 0, findings: [] }
+    };
     const before = logs.length;
     const a = await toPublish("g-lintfb", lintBad);
     expect((await status(a)).status).toBe("RENDERED");
@@ -160,11 +339,18 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await drain("publish", publishHandler);
   });
   it("si la búsqueda de imágenes falla o IMAGES_ENABLED=false, el vídeo se genera igualmente", async () => {
-    const boom: Deps = { ...deps, fetchImages: async () => { throw new Error("sin red"); } };
+    const boom: Deps = {
+      ...deps,
+      fetchImages: async () => {
+        throw new Error("sin red");
+      }
+    };
     const a = await toPublish("g-noimg", boom);
     await drain("publish", publishHandler);
     expect((await status(a)).status).toBe("RENDERED");
-    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [a])).rows[0].n).toBe(0);
+    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [a])).rows[0].n).toBe(
+      0
+    );
     const off: Deps = { ...deps, config: { ...deps.config, IMAGES_ENABLED: false } };
     const before = imageQueries.length;
     const b = await toPublish("g-imgoff", off);
@@ -179,12 +365,18 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const job = (await pool.query("SELECT id, status FROM publication_jobs WHERE status='UNKNOWN'")).rows[0];
     expect(job?.status).toBe("UNKNOWN");
     const before = publishCalls;
-    await publishHandler(deps, { jobId: job.id }); await publishHandler(deps, { jobId: job.id });
+    await publishHandler(deps, { jobId: job.id });
+    await publishHandler(deps, { jobId: job.id });
     expect(publishCalls).toBe(before);
   });
   it("caída durante la publicación (PROCESSING en redelivery) => UNKNOWN, sin republicar", async () => {
     const a = await toPublish("g3");
-    const jid = (await pool.query("SELECT j.id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows[0].id;
+    const jid = (
+      await pool.query(
+        "SELECT j.id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1",
+        [a]
+      )
+    ).rows[0].id;
     await pool.query("UPDATE publication_jobs SET status='PROCESSING' WHERE id=$1", [jid]);
     const before = publishCalls;
     await publishHandler(deps, { jobId: jid });
@@ -192,23 +384,50 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(publishCalls).toBe(before);
   });
   it("excepción inesperada del publicador => UNKNOWN (no FAILED)", async () => {
-    nextResult = () => { throw new Error("boom"); };
+    nextResult = () => {
+      throw new Error("boom");
+    };
     await toPublish("g4");
     await drain("publish", publishHandler);
-    expect((await pool.query("SELECT status FROM publication_jobs ORDER BY updated_at DESC LIMIT 1")).rows[0].status).toBe("UNKNOWN");
+    expect(
+      (await pool.query("SELECT status FROM publication_jobs ORDER BY updated_at DESC LIMIT 1")).rows[0].status
+    ).toBe("UNKNOWN");
   });
   it("hecho inventado por la IA => FAILED sin reintento ciego", async () => {
     const bad = { ...ANALYSIS, facts: [{ statement: "x", sourceUrl: ARTICLE.url, excerpt: "no existe en la fuente" }] };
-    const d2 = { ...deps, analyze: (a: any, o: any) => analyzeArticle(a, { ...o, fetch: (async () => new Response(JSON.stringify({ message: { content: JSON.stringify(bad) } }))) as typeof fetch }) };
+    const d2 = {
+      ...deps,
+      analyze: (a: any, o: any) =>
+        analyzeArticle(a, {
+          ...o,
+          fetch: (async () =>
+            new Response(JSON.stringify({ message: { content: JSON.stringify(bad) } }))) as typeof fetch
+        })
+    };
     const a = (await receiveArticle(pool, { ...ARTICLE, externalId: "g5" })).id;
     await expect(editorialHandler(d2, { articleId: a })).rejects.toThrow(/verificable/);
     expect((await status(a)).status).toBe("FAILED");
   });
-  const jobOf = async (a: string) => (await pool.query("SELECT j.id, j.status, j.remote_hint, j.last_error FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [a])).rows[0];
+  const jobOf = async (a: string) =>
+    (
+      await pool.query(
+        "SELECT j.id, j.status, j.remote_hint, j.last_error FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1",
+        [a]
+      )
+    ).rows[0];
   it("UNKNOWN guarda la pista; reconcile lo resuelve a PUBLISHED o FAILED y nunca republica", async () => {
     let reconciled: PublishResult = { status: "UNKNOWN", error: "aún no" };
-    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => { publishCalls++; return { status: "UNKNOWN", error: "timeout", hint: "sesion|123" } as PublishResult; },
-      reconcile: async (h: string) => { expect(h).toBe("sesion|123"); return reconciled; } };
+    const pub = {
+      ...(deps.publisherFor("telegram", {}, {}) as Publisher),
+      publish: async () => {
+        publishCalls++;
+        return { status: "UNKNOWN", error: "timeout", hint: "sesion|123" } as PublishResult;
+      },
+      reconcile: async (h: string) => {
+        expect(h).toBe("sesion|123");
+        return reconciled;
+      }
+    };
     const d2: Deps = { ...deps, publisherFor: () => pub };
     const a = await toPublish("g-reconcile", d2);
     await drain("publish", (_d, p) => publishHandler(d2, p));
@@ -219,40 +438,74 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(a)).status).toBe("UNKNOWN"); // sigue sin saberse
     reconciled = { status: "PUBLISHED", remoteId: "yt:99", remoteUrl: "https://y/99" };
-    await requestReconcile(pool, j.id); await drain("publish", (_d, p) => publishHandler(d2, p));
+    await requestReconcile(pool, j.id);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(a)).status).toBe("PUBLISHED");
-    expect((await pool.query("SELECT remote_id FROM publications WHERE job_id=$1", [j.id])).rows).toEqual([{ remote_id: "yt:99" }]);
+    expect((await pool.query("SELECT remote_id FROM publications WHERE job_id=$1", [j.id])).rows).toEqual([
+      { remote_id: "yt:99" }
+    ]);
     expect(await requestReconcile(pool, j.id)).toBe("not_unknown");
     expect(publishCalls).toBe(before);
     // FAILED: se puede afirmar que no se publicó
     reconciled = { status: "FAILED", error: "sesión caducada" };
-    const b = await toPublish("g-reconcile2", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
-    const jb = await jobOf(b); await requestReconcile(pool, jb.id); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const b = await toPublish("g-reconcile2", d2);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
+    const jb = await jobOf(b);
+    await requestReconcile(pool, jb.id);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(b)).status).toBe("FAILED");
   });
   it("una plataforma que exige URL pública falla de forma limpia si no hay almacén, y sube/borra si lo hay", async () => {
     const seen: (string | undefined)[] = [];
-    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), needsPublicUrl: true, publish: async (i: { publicUrl?: string }) => { seen.push(i.publicUrl); return { status: "PUBLISHED", remoteId: "ig:1" } as PublishResult; } };
+    const pub = {
+      ...(deps.publisherFor("telegram", {}, {}) as Publisher),
+      needsPublicUrl: true,
+      publish: async (i: { publicUrl?: string }) => {
+        seen.push(i.publicUrl);
+        return { status: "PUBLISHED", remoteId: "ig:1" } as PublishResult;
+      }
+    };
     const noStore: Deps = { ...deps, publisherFor: () => pub };
-    const a = await toPublish("g-pub1", noStore); await drain("publish", (_d, p) => publishHandler(noStore, p));
+    const a = await toPublish("g-pub1", noStore);
+    await drain("publish", (_d, p) => publishHandler(noStore, p));
     expect(await jobOf(a)).toMatchObject({ status: "FAILED" });
     expect((await jobOf(a)).last_error).toMatch(/S3_/);
     expect(seen).toEqual([]);
     let removed = 0;
-    const withStore: Deps = { ...noStore, uploadPublic: async (_f, k) => ({ url: `https://s.example/${k}?sig`, remove: async () => { removed++; } }) };
-    const b = await toPublish("g-pub2", withStore); await drain("publish", (_d, p) => publishHandler(withStore, p));
+    const withStore: Deps = {
+      ...noStore,
+      uploadPublic: async (_f, k) => ({
+        url: `https://s.example/${k}?sig`,
+        remove: async () => {
+          removed++;
+        }
+      })
+    };
+    const b = await toPublish("g-pub2", withStore);
+    await drain("publish", (_d, p) => publishHandler(withStore, p));
     expect((await jobOf(b)).status).toBe("PUBLISHED");
     expect(seen[0]).toMatch(/^https:\/\/s\.example\/cms\/.+\.mp4\?sig$/);
     expect(removed).toBe(1);
   });
   it("dos reconciliaciones simultáneas no llaman dos veces a la plataforma; cuenta desactivada cancela lo pendiente", async () => {
     let calls = 0;
-    const pub = { ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => ({ status: "UNKNOWN", error: "t", hint: "h" }) as PublishResult,
-      reconcile: async () => { calls++; await new Promise((r) => setTimeout(r, 100)); return { status: "PUBLISHED", remoteId: "ig:7" } as PublishResult; } };
+    const pub = {
+      ...(deps.publisherFor("telegram", {}, {}) as Publisher),
+      publish: async () => ({ status: "UNKNOWN", error: "t", hint: "h" }) as PublishResult,
+      reconcile: async () => {
+        calls++;
+        await new Promise((r) => setTimeout(r, 100));
+        return { status: "PUBLISHED", remoteId: "ig:7" } as PublishResult;
+      }
+    };
     const d2: Deps = { ...deps, publisherFor: () => pub };
-    const a = await toPublish("g-race", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const a = await toPublish("g-race", d2);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
     const j = await jobOf(a);
-    await Promise.all([publishHandler(d2, { jobId: j.id, reconcile: true }), publishHandler(d2, { jobId: j.id, reconcile: true })]);
+    await Promise.all([
+      publishHandler(d2, { jobId: j.id, reconcile: true }),
+      publishHandler(d2, { jobId: j.id, reconcile: true })
+    ]);
     expect(calls).toBe(1);
     expect((await jobOf(a)).status).toBe("PUBLISHED");
     // cuenta desactivada: el trabajo pendiente no se publica
@@ -265,89 +518,225 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await pool.query("UPDATE social_accounts SET enabled=true WHERE label='t'");
   });
   it("los tokens rotados se guardan cifrados en la cuenta", async () => {
-    const d2: Deps = { ...deps, publisherFor: (_p, _c, _k, onRotate) => ({ ...(deps.publisherFor("telegram", {}, {}) as Publisher), publish: async () => { await onRotate!({ refreshToken: "NUEVO_REFRESH" }); return { status: "PUBLISHED", remoteId: "x:1" } as PublishResult; } }) };
-    await toPublish("g-rot", d2); await drain("publish", (_d, p) => publishHandler(d2, p));
+    const d2: Deps = {
+      ...deps,
+      publisherFor: (_p, _c, _k, onRotate) => ({
+        ...(deps.publisherFor("telegram", {}, {}) as Publisher),
+        publish: async () => {
+          await onRotate!({ refreshToken: "NUEVO_REFRESH" });
+          return { status: "PUBLISHED", remoteId: "x:1" } as PublishResult;
+        }
+      })
+    };
+    await toPublish("g-rot", d2);
+    await drain("publish", (_d, p) => publishHandler(d2, p));
     const row = (await pool.query("SELECT credentials_encrypted FROM social_accounts WHERE label='t'")).rows[0];
-    expect(JSON.parse(decrypt(parseKey(key), row.credentials_encrypted))).toMatchObject({ botToken: "x", refreshToken: "NUEVO_REFRESH" });
+    expect(JSON.parse(decrypt(parseKey(key), row.credentials_encrypted))).toMatchObject({
+      botToken: "x",
+      refreshToken: "NUEVO_REFRESH"
+    });
     expect(row.credentials_encrypted.toString("utf8")).not.toContain("NUEVO_REFRESH");
-    expect(JSON.stringify((await pool.query("SELECT detail FROM audit_logs WHERE action='account.credentials_rotated'")).rows)).not.toContain("NUEVO_REFRESH");
+    expect(
+      JSON.stringify(
+        (await pool.query("SELECT detail FROM audit_logs WHERE action='account.credentials_rotated'")).rows
+      )
+    ).not.toContain("NUEVO_REFRESH");
   });
   it("motor nativo: se usa si está disponible, y si falla en «auto» se cae a HyperFrames", async () => {
-    let nat = 0, hf = 0;
-    const fakeVideo = (output: string) => ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
-    const okNative: Deps = { ...deps, nativeAvailable: () => true,
-      renderNative: async (o) => { nat++; expect(o.plan.width).toBe(1080); expect(o.plan.root.kids?.length).toBeGreaterThan(3); fakeVideo(o.output); return { stdout: "", stderr: "" }; },
-      render: async ({ output }) => { hf++; fakeVideo(output); return { stdout: "", stderr: "" }; } };
+    let nat = 0,
+      hf = 0;
+    const fakeVideo = (output: string) =>
+      ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=1080x1920:d=4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=d=4",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        output
+      );
+    const okNative: Deps = {
+      ...deps,
+      nativeAvailable: () => true,
+      renderNative: async (o) => {
+        nat++;
+        expect(o.plan.width).toBe(1080);
+        expect(o.plan.root.kids?.length).toBeGreaterThan(3);
+        fakeVideo(o.output);
+        return { stdout: "", stderr: "" };
+      },
+      render: async ({ output }) => {
+        hf++;
+        fakeVideo(output);
+        return { stdout: "", stderr: "" };
+      }
+    };
     const before = logs.length;
     const a = await toPublish("g-native1", okNative);
     expect((await status(a)).status).toBe("RENDERED");
     expect({ nat, hf }).toEqual({ nat: 1, hf: 0 });
     expect(logs.slice(before).find((x: any) => x.engine)).toMatchObject({ engine: "native" });
-    const badNative: Deps = { ...okNative, renderNative: async () => { nat++; throw new Error("binario roto"); } };
+    const badNative: Deps = {
+      ...okNative,
+      renderNative: async () => {
+        nat++;
+        throw new Error("binario roto");
+      }
+    };
     const b = await toPublish("g-native2", badNative);
     expect((await status(b)).status).toBe("RENDERED");
     expect({ nat, hf }).toEqual({ nat: 2, hf: 1 });
     const only: Deps = { ...badNative, config: { ...badNative.config, RENDER_ENGINE: "native" } };
     const c = (await receiveArticle(pool, { ...ARTICLE, externalId: "g-native3" })).id;
-    await drain("editorial", (_d, p) => editorialHandler(only, p)); await decideReview(pool, c, "approve", "t");
+    await drain("editorial", (_d, p) => editorialHandler(only, p));
+    await decideReview(pool, c, "approve", "t");
     await drain("render", (_d, p) => renderHandler(only, p).catch(() => undefined));
     expect(hf).toBe(1); // en modo «native» no hay caída a HyperFrames
   });
   it("GIPHY: opcional y solo con motor nativo; el sticker lleva atribución y queda registrado con su licencia", async () => {
-    let gifCalls = 0; let seen: any;
-    const fakeVideo = (output: string) => ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
-    const gifFile = path.join(os.tmpdir(), `cms-e2e-${process.pid}.gif`); writeFileSync(gifFile, Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(10)]));
-    const mk = (over: object = {}): Deps => ({ ...deps, nativeAvailable: () => true, config: { ...deps.config, GIPHY_ENABLED: true, ...over } as Deps["config"],
-      renderNative: async (o) => { seen = o.plan; fakeVideo(o.output); return { stdout: "", stderr: "" }; },
-      fetchGif: async ({ category, dir }) => { gifCalls++; expect(["local", "other"]).toContain(category); expect(dir).toContain("cms"); return { path: gifFile, width: 200, height: 200, record: { query: "bicycle", provider: "giphy", sourceUrl: "https://media0.giphy.com/media/x/200.gif", landingUrl: "https://giphy.com/gifs/x", license: "giphy", creator: "autor" } }; } });
+    let gifCalls = 0;
+    let seen: any;
+    const fakeVideo = (output: string) =>
+      ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=1080x1920:d=4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=d=4",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        output
+      );
+    const gifFile = path.join(os.tmpdir(), `cms-e2e-${process.pid}.gif`);
+    writeFileSync(gifFile, Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(10)]));
+    const mk = (over: object = {}): Deps => ({
+      ...deps,
+      nativeAvailable: () => true,
+      config: { ...deps.config, GIPHY_ENABLED: true, ...over } as Deps["config"],
+      renderNative: async (o) => {
+        seen = o.plan;
+        fakeVideo(o.output);
+        return { stdout: "", stderr: "" };
+      },
+      fetchGif: async ({ category, dir }) => {
+        gifCalls++;
+        expect(["local", "other"]).toContain(category);
+        expect(dir).toContain("cms");
+        return {
+          path: gifFile,
+          width: 200,
+          height: 200,
+          record: {
+            query: "bicycle",
+            provider: "giphy",
+            sourceUrl: "https://media0.giphy.com/media/x/200.gif",
+            landingUrl: "https://giphy.com/gifs/x",
+            license: "giphy",
+            creator: "autor"
+          }
+        };
+      }
+    });
     const a = await toPublish("g-giphy1", mk());
     expect((await status(a)).status).toBe("RENDERED");
     expect(gifCalls).toBe(1);
     const gifNode = JSON.stringify(seen).includes('"k":"gif"');
     expect(gifNode).toBe(true);
     expect(JSON.stringify(seen)).toContain("GIF vía GIPHY");
-    expect((await pool.query("SELECT provider, license, creator FROM article_visuals WHERE article_id=$1 AND provider='giphy'", [a])).rows).toEqual([{ provider: "giphy", license: "giphy", creator: "autor" }]);
+    expect(
+      (
+        await pool.query(
+          "SELECT provider, license, creator FROM article_visuals WHERE article_id=$1 AND provider='giphy'",
+          [a]
+        )
+      ).rows
+    ).toEqual([{ provider: "giphy", license: "giphy", creator: "autor" }]);
     // apagado => ninguna llamada; con HyperFrames forzado => ninguna llamada
     await toPublish("g-giphy2", mk({ GIPHY_ENABLED: false }));
     await toPublish("g-giphy3", mk({ RENDER_ENGINE: "hyperframes" }));
     expect(gifCalls).toBe(1);
     // si GIPHY falla, el vídeo se genera igualmente sin sticker
-    const broken: Deps = { ...mk(), fetchGif: async () => { throw new Error("sin red"); } };
+    const broken: Deps = {
+      ...mk(),
+      fetchGif: async () => {
+        throw new Error("sin red");
+      }
+    };
     const b = await toPublish("g-giphy4", broken);
     expect((await status(b)).status).toBe("RENDERED");
     expect(JSON.stringify(seen)).not.toContain('"k":"gif"');
   });
   it("edición desde el panel: fondos elegidos a mano, texto nuevo y regenerar (sin buscar otra vez)", async () => {
     const downloads: string[] = [];
-    const d2: Deps = { ...deps, downloadImage: (async (url: string) => { downloads.push(url); return { data: jpeg(), contentType: "image/jpeg" }; }) as never };
+    const d2: Deps = {
+      ...deps,
+      downloadImage: (async (url: string) => {
+        downloads.push(url);
+        return { data: jpeg(), contentType: "image/jpeg" };
+      }) as never
+    };
     const id = (await receiveArticle(pool, { ...ARTICLE, externalId: "edit1" })).id;
-    await drain("editorial", (x, p) => editorialHandler(d2, p)); await decideReview(pool, id, "approve", "t");
+    await drain("editorial", (x, p) => editorialHandler(d2, p));
+    await decideReview(pool, id, "approve", "t");
     await drain("render", (x, p) => renderHandler(d2, p));
     expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
     const bg0 = path.join(deps.config.DATA_ROOT, "renders", `${id}-bg0.jpg`);
     expect(existsSync(bg0)).toBe(true); // el render automático deja copia del fondo para el panel
 
     // el editor elige un fondo a mano y cambia el texto
-    const row = (await getVideoEditRow(pool, id))!; const a = EditorialAnalysis.parse(row.analysis);
-    a.script = "Texto editado a mano: el pleno aprobó el carril bici y las obras empiezan en septiembre."; a.category = "politics";
-    a.imagesMode = "pinned"; a.pinnedImages = [{ url: "https://cdn.example/elegida.jpg", provider: "pixabay", license: "pixabay", creator: "Luis" }];
+    const row = (await getVideoEditRow(pool, id))!;
+    const a = EditorialAnalysis.parse(row.analysis);
+    a.script = "Texto editado a mano: el pleno aprobó el carril bici y las obras empiezan en septiembre.";
+    a.category = "politics";
+    a.imagesMode = "pinned";
+    a.pinnedImages = [
+      { url: "https://cdn.example/elegida.jpg", provider: "pixabay", license: "pixabay", creator: "Luis" }
+    ];
     expect(await saveVideoEdits(pool, id, a, "admin-panel", ["script", "category", "images"])).toBe("ok");
     const queriesBefore = imageQueries.length;
     expect(await requestRegenerate(pool, id, "admin-panel")).toEqual({ ok: true });
     expect((await status(id)).status).toBe("APPROVED");
     await drain("render", (x, p) => renderHandler(d2, p));
     expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
-    expect(downloads).toEqual(["https://cdn.example/elegida.jpg"]); expect(imageQueries.length).toBe(queriesBefore); // usa lo elegido: no vuelve a buscar
+    expect(downloads).toEqual(["https://cdn.example/elegida.jpg"]);
+    expect(imageQueries.length).toBe(queriesBefore); // usa lo elegido: no vuelve a buscar
     expect(existsSync(bg0)).toBe(true);
-    const vis = (await pool.query("SELECT provider, creator, license FROM article_visuals WHERE article_id=$1", [id])).rows;
+    const vis = (await pool.query("SELECT provider, creator, license FROM article_visuals WHERE article_id=$1", [id]))
+      .rows;
     expect(vis).toEqual([{ provider: "pixabay", creator: "Luis", license: "pixabay" }]); // la licencia y el autor del fondo elegido quedan registrados
-    expect((await pool.query("SELECT body FROM scripts WHERE article_id=$1", [id])).rows[0].body).toMatch(/^Texto editado/);
+    expect((await pool.query("SELECT body FROM scripts WHERE article_id=$1", [id])).rows[0].body).toMatch(
+      /^Texto editado/
+    );
     // «sin fotos»: no hay descargas ni copia de fondo
-    const a2 = EditorialAnalysis.parse((await getVideoEditRow(pool, id))!.analysis); a2.imagesMode = "none";
-    await saveVideoEdits(pool, id, a2, "admin-panel", ["images"]); await requestRegenerate(pool, id, "admin-panel");
+    const a2 = EditorialAnalysis.parse((await getVideoEditRow(pool, id))!.analysis);
+    a2.imagesMode = "none";
+    await saveVideoEdits(pool, id, a2, "admin-panel", ["images"]);
+    await requestRegenerate(pool, id, "admin-panel");
     await drain("render", (x, p) => renderHandler(d2, p));
-    expect(downloads).toHaveLength(1); expect(existsSync(bg0)).toBe(false);
-    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [id])).rows[0].n).toBe(0);
+    expect(downloads).toHaveLength(1);
+    expect(existsSync(bg0)).toBe(false);
+    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [id])).rows[0].n).toBe(
+      0
+    );
   });
-  it("las credenciales nunca aparecen en los logs", () => { expect(JSON.stringify(logs)).not.toContain('"botToken"'); });
+  it("las credenciales nunca aparecen en los logs", () => {
+    expect(JSON.stringify(logs)).not.toContain('"botToken"');
+  });
 });

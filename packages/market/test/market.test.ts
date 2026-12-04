@@ -2,15 +2,29 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { detectInstrument, fetchChart, inferRangeDays, INSTRUMENTS, resolveMarketChart, summarize } from "../src/index.js";
+import {
+  detectInstrument,
+  fetchChart,
+  inferRangeDays,
+  INSTRUMENTS,
+  resolveMarketChart,
+  summarize
+} from "../src/index.js";
 
-const days = (n: number) => Array.from({ length: n }, (_, k) => new Date(Date.UTC(2026, 10, 1 + k)).toISOString().slice(0, 10));
-const kline = (n: number) => Array.from({ length: n }, (_, k) => [Date.UTC(2026, 10, 1 + k), "0", "0", "0", String(100 + k), "0"]);
+const days = (n: number) =>
+  Array.from({ length: n }, (_, k) => new Date(Date.UTC(2026, 10, 1 + k)).toISOString().slice(0, 10));
+const kline = (n: number) =>
+  Array.from({ length: n }, (_, k) => [Date.UTC(2026, 10, 1 + k), "0", "0", "0", String(100 + k), "0"]);
 const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { "content-type": "application/json" } });
 
 describe("detección del instrumento", () => {
   it("elige el más mencionado (título ×3) y no confunde palabras comunes", () => {
-    expect(detectInstrument("Nvidia se dispara en bolsa tras sus resultados", "Nvidia superó previsiones. Apple, en cambio, cae.")?.id).toBe("NVDA");
+    expect(
+      detectInstrument(
+        "Nvidia se dispara en bolsa tras sus resultados",
+        "Nvidia superó previsiones. Apple, en cambio, cae."
+      )?.id
+    ).toBe("NVDA");
     expect(detectInstrument("El Bitcoin cae un 5 %", "")?.id).toBe("BTC");
     expect(detectInstrument("El oro marca un nuevo máximo", "")?.id).toBe("GLD");
     expect(detectInstrument("El equipo marcó la meta final", "Una meta importante para el club")).toBeUndefined(); // «meta» no es Meta Platforms
@@ -18,25 +32,54 @@ describe("detección del instrumento", () => {
     expect(detectInstrument("Subida del petróleo", "")?.proxy).toBe("ETF USO"); // se rotula como ETF
   });
   it("todos los alias del catálogo son únicos entre instrumentos", () => {
-    const all = INSTRUMENTS.flatMap((i) => i.aliases); expect(new Set(all).size).toBe(all.length);
+    const all = INSTRUMENTS.flatMap((i) => i.aliases);
+    expect(new Set(all).size).toBe(all.length);
   });
   it("infiere el periodo del texto", () => {
-    expect(inferRangeDays("evolución anual del precio")).toBe(250); expect(inferRangeDays("esta semana")).toBe(10); expect(inferRangeDays("sin periodo")).toBe(30);
+    expect(inferRangeDays("evolución anual del precio")).toBe(250);
+    expect(inferRangeDays("esta semana")).toBe(10);
+    expect(inferRangeDays("sin periodo")).toBe(30);
   });
 });
 
 describe("series reales (proveedores simulados)", () => {
   it("Binance: resume la serie con variación, máximo y mínimo", async () => {
-    const c = await fetchChart(INSTRUMENTS.find((i) => i.id === "BTC")!, 30, { fetch: (async (u: string) => { expect(u).toMatch(/data-api\.binance\.vision.*symbol=BTCUSDT.*interval=1d/); return json(kline(31)); }) as unknown as typeof fetch });
-    expect(c).toMatchObject({ ticker: "BTC", source: "Binance", first: 100, last: 130, changePct: 30, high: 130, low: 100, rangeDays: 30 });
+    const c = await fetchChart(
+      INSTRUMENTS.find((i) => i.id === "BTC")!,
+      30,
+      {
+        fetch: (async (u: string) => {
+          expect(u).toMatch(/data-api\.binance\.vision.*symbol=BTCUSDT.*interval=1d/);
+          return json(kline(31));
+        }) as unknown as typeof fetch
+      }
+    );
+    expect(c).toMatchObject({
+      ticker: "BTC",
+      source: "Binance",
+      first: 100,
+      last: 130,
+      changePct: 30,
+      high: 130,
+      low: 100,
+      rangeDays: 30
+    });
     expect(c.points).toHaveLength(31);
   });
   it("Twelve Data: ordena de antiguo a reciente y exige clave", async () => {
-    const values = days(20).map((d, k) => ({ datetime: d, close: String(50 + k) })).reverse();
+    const values = days(20)
+      .map((d, k) => ({ datetime: d, close: String(50 + k) }))
+      .reverse();
     const nv = INSTRUMENTS.find((i) => i.id === "NVDA")!;
-    await expect(fetchChart(nv, 30, { fetch: (async () => json({ status: "ok", values })) as unknown as typeof fetch })).rejects.toThrow(/TWELVEDATA_API_KEY/);
-    const c = await fetchChart(nv, 30, { twelveDataKey: "k", fetch: (async () => json({ status: "ok", values })) as unknown as typeof fetch });
-    expect(c.dates[0]! < c.dates.at(-1)!).toBe(true); expect(c).toMatchObject({ first: 50, last: 69, source: "Twelve Data" });
+    await expect(
+      fetchChart(nv, 30, { fetch: (async () => json({ status: "ok", values })) as unknown as typeof fetch })
+    ).rejects.toThrow(/TWELVEDATA_API_KEY/);
+    const c = await fetchChart(nv, 30, {
+      twelveDataKey: "k",
+      fetch: (async () => json({ status: "ok", values })) as unknown as typeof fetch
+    });
+    expect(c.dates[0]! < c.dates.at(-1)!).toBe(true);
+    expect(c).toMatchObject({ first: 50, last: 69, source: "Twelve Data" });
   });
   it("rechaza datos no fiables: pocos puntos, valores no positivos o fechas desordenadas", () => {
     const i = INSTRUMENTS[0]!;
@@ -45,16 +88,36 @@ describe("series reales (proveedores simulados)", () => {
     expect(summarize(i, { dates: [...days(9), "2026-10-01"], closes: Array(10).fill(5) }, "x", 30)).toBeUndefined();
   });
   it("limita a 90 puntos en periodos largos", () => {
-    const c = summarize(INSTRUMENTS[0]!, { dates: days(300).map((_, k) => new Date(Date.UTC(2025, 0, 1 + k)).toISOString().slice(0, 10)), closes: Array.from({ length: 300 }, (_, k) => 10 + k) }, "x", 250)!;
-    expect(c.points.length).toBeLessThanOrEqual(90); expect(c.last).toBe(309);
+    const c = summarize(
+      INSTRUMENTS[0]!,
+      {
+        dates: days(300).map((_, k) => new Date(Date.UTC(2025, 0, 1 + k)).toISOString().slice(0, 10)),
+        closes: Array.from({ length: 300 }, (_, k) => 10 + k)
+      },
+      "x",
+      250
+    )!;
+    expect(c.points.length).toBeLessThanOrEqual(90);
+    expect(c.last).toBe(309);
   });
   it("caché en disco: la segunda petición no llama a la red; un fallo del proveedor no rompe el vídeo", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "mkt-")); let calls = 0;
-    const f = (async () => { calls++; return json(kline(31)); }) as unknown as typeof fetch;
+    const dir = await mkdtemp(path.join(os.tmpdir(), "mkt-"));
+    let calls = 0;
+    const f = (async () => {
+      calls++;
+      return json(kline(31));
+    }) as unknown as typeof fetch;
     const o = { fetch: f, cacheDir: dir };
-    expect((await resolveMarketChart("Bitcoin sube", "", o))?.last).toBe(130); expect((await resolveMarketChart("Bitcoin sube", "", o))?.last).toBe(130); expect(calls).toBe(1);
+    expect((await resolveMarketChart("Bitcoin sube", "", o))?.last).toBe(130);
+    expect((await resolveMarketChart("Bitcoin sube", "", o))?.last).toBe(130);
+    expect(calls).toBe(1);
     const msgs: string[] = [];
-    expect(await resolveMarketChart("Ethereum cae", "", { fetch: (async () => new Response("x", { status: 500 })) as unknown as typeof fetch, log: (m) => msgs.push(m) })).toBeUndefined();
+    expect(
+      await resolveMarketChart("Ethereum cae", "", {
+        fetch: (async () => new Response("x", { status: 500 })) as unknown as typeof fetch,
+        log: (m) => msgs.push(m)
+      })
+    ).toBeUndefined();
     expect(msgs[0]).toMatch(/ETH.*HTTP 500/);
     expect(await resolveMarketChart("Sin instrumento conocido", "")).toBeUndefined();
   });

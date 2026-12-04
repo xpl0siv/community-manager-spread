@@ -3,30 +3,60 @@ import { buildNativePlan, withChart, type N } from "../src/native.js";
 import type { ChartSeries } from "../src/scenes.js";
 
 const market: ChartSeries = {
-  ticker: "BTC", name: "Bitcoin", currency: "USDT", source: "Binance", points: [100, 104, 98, 110, 120, 115, 130, 128, 140], dates: Array.from({ length: 9 }, (_, k) => `2026-11-${String(20 + k).padStart(2, "0")}`),
-  first: 100, last: 140, changePct: 40, high: 140, low: 98, asOf: "2026-11-28"
+  ticker: "BTC",
+  name: "Bitcoin",
+  currency: "USDT",
+  source: "Binance",
+  points: [100, 104, 98, 110, 120, 115, 130, 128, 140],
+  dates: Array.from({ length: 9 }, (_, k) => `2026-11-${String(20 + k).padStart(2, "0")}`),
+  first: 100,
+  last: 140,
+  changePct: 40,
+  high: 140,
+  low: 98,
+  asOf: "2026-11-28"
 };
-const input = { template: "news-vertical" as const, projectDir: "/tmp/x", title: "Bitcoin sube", script: "El Bitcoin sube un cuarenta por ciento en nueve días. Los inversores celebran el repunte. Los analistas piden prudencia.", audioPath: "/tmp/a.mp3", audioDurationSec: 20, category: "economy" as const };
+const input = {
+  template: "news-vertical" as const,
+  projectDir: "/tmp/x",
+  title: "Bitcoin sube",
+  script:
+    "El Bitcoin sube un cuarenta por ciento en nueve días. Los inversores celebran el repunte. Los analistas piden prudencia.",
+  audioPath: "/tmp/a.mp3",
+  audioDurationSec: 20,
+  category: "economy" as const
+};
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
 
 describe("escena de gráfico con datos reales", () => {
   it("sustituye una ilustración de subida/bajada y, si no la hay, se inserta tras la primera escena (máx. 8)", () => {
     const sc = (layout: string) => ({ layout, icons: ["star"] }) as never;
-    expect(withChart([sc("hero"), sc("rise"), sc("duo")], market).map((x) => x.layout)).toEqual(["hero", "chart", "duo"]);
+    expect(withChart([sc("hero"), sc("rise"), sc("duo")], market).map((x) => x.layout)).toEqual([
+      "hero",
+      "chart",
+      "duo"
+    ]);
     expect(withChart([sc("hero"), sc("duo")], market).map((x) => x.layout)).toEqual(["hero", "chart", "duo"]);
     const full = Array.from({ length: 8 }, (_, k) => sc(k === 3 ? "hero" : "alert"));
-    const out = withChart(full, market); expect(out).toHaveLength(8); expect(out.filter((x) => x.layout === "chart")).toHaveLength(1);
+    const out = withChart(full, market);
+    expect(out).toHaveLength(8);
+    expect(out.filter((x) => x.layout === "chart")).toHaveLength(1);
   });
   it("el plan nativo dibuja precio contado, variación, línea con la forma real de la serie y la fuente", () => {
     const { plan, result } = buildNativePlan({ ...input, market });
-    expect(result.chart).toBe("line"); expect(result.sceneLayouts).toContain("chart");
+    expect(result.chart).toBe("line");
+    expect(result.sceneLayouts).toContain("chart");
     const nodes = flat(plan.root);
-    const counter = nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.f === 100 && t.t === 140));
+    const counter = nodes.find(
+      (n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.f === 100 && t.t === 140)
+    );
     expect(counter, "contador de precio de 100 a 140").toBeTruthy();
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
-    expect(texts).toEqual(expect.arrayContaining(["BTC", "Bitcoin"])); expect(texts.some((t) => /^▲ \+40,00 %$/.test(t))).toBe(true);
+    expect(texts).toEqual(expect.arrayContaining(["BTC", "Bitcoin"]));
+    expect(texts.some((t) => /^▲ \+40,00 %$/.test(t))).toBe(true);
     expect(texts.some((t) => /Datos: Binance · USDT · cierre/.test(t))).toBe(true);
-    const svgs = nodes.filter((n) => n.k === "svg").map((n) => String(n.st?.svg)); const poly = svgs.find((s) => s.includes("<polyline"))!;
+    const svgs = nodes.filter((n) => n.k === "svg").map((n) => String(n.st?.svg));
+    const poly = svgs.find((s) => s.includes("<polyline"))!;
     expect(poly.match(/\d+,\d+/g)).toHaveLength(market.points.length);
   });
   it("sin datos de mercado no hay escena de gráfico", () => {
@@ -35,47 +65,95 @@ describe("escena de gráfico con datos reales", () => {
 });
 
 describe("escena de marcador con datos reales", () => {
-  const score = { league: "Spanish La Liga", date: "2026-12-02", status: "FT", home: "Barcelona", away: "Atlético Madrid", homeScore: 2, awayScore: 1, source: "TheSportsDB" };
+  const score = {
+    league: "Spanish La Liga",
+    date: "2026-12-02",
+    status: "FT",
+    home: "Barcelona",
+    away: "Atlético Madrid",
+    homeScore: 2,
+    awayScore: 1,
+    source: "TheSportsDB"
+  };
   it("dibuja goles que cuentan hasta el resultado, nombres, ganador, fecha y fuente; sin escudos usa iniciales", () => {
     const { plan, result } = buildNativePlan({ ...input, category: "sports", score });
-    expect(result.chart).toBe("score"); expect(result.sceneLayouts).toContain("score");
+    expect(result.chart).toBe("score");
+    expect(result.sceneLayouts).toContain("score");
     const nodes = flat(plan.root);
     const counters = nodes.filter((n) => n.k === "counter").map((n) => n.tw?.find((t) => t.p === "val")?.t);
     expect(counters).toEqual(expect.arrayContaining([2, 1]));
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
     expect(texts).toEqual(expect.arrayContaining(["Barcelona", "Atlético Madrid", "BAR", "ATL"])); // iniciales: no hay escudos
-    expect(texts.some((t) => /^FINAL · 2 dic$/.test(t))).toBe(true); expect(texts.some((t) => /Datos: TheSportsDB/.test(t))).toBe(true);
-    const win = nodes.find((n) => n.k === "text" && n.st?.text === "Barcelona")!; expect(win.st?.color).not.toBe("#ffffff"); // el ganador va resaltado
+    expect(texts.some((t) => /^FINAL · 2 dic$/.test(t))).toBe(true);
+    expect(texts.some((t) => /Datos: TheSportsDB/.test(t))).toBe(true);
+    const win = nodes.find((n) => n.k === "text" && n.st?.text === "Barcelona")!;
+    expect(win.st?.color).not.toBe("#ffffff"); // el ganador va resaltado
   });
   it("con escudos descargados usa las imágenes", () => {
-    const { plan } = buildNativePlan({ ...input, category: "sports", score: { ...score, homeBadgePath: "/tmp/h.png", awayBadgePath: "/tmp/a.png" } });
-    expect(flat(plan.root).filter((n) => n.k === "img").map((n) => n.st?.path)).toEqual(expect.arrayContaining(["/tmp/h.png", "/tmp/a.png"]));
+    const { plan } = buildNativePlan({
+      ...input,
+      category: "sports",
+      score: { ...score, homeBadgePath: "/tmp/h.png", awayBadgePath: "/tmp/a.png" }
+    });
+    expect(
+      flat(plan.root)
+        .filter((n) => n.k === "img")
+        .map((n) => n.st?.path)
+    ).toEqual(expect.arrayContaining(["/tmp/h.png", "/tmp/a.png"]));
   });
 });
 
 describe("escena de indicador con datos reales", () => {
-  const indicator = { label: "Tasa de paro", unit: "%", country: "España", period: "oct 2026", source: "Eurostat", rows: [{ label: "España", value: 10.3, main: true }, { label: "Media UE", value: 6.2, main: false }, { label: "Alemania", value: 4.1, main: false }] };
+  const indicator = {
+    label: "Tasa de paro",
+    unit: "%",
+    country: "España",
+    period: "oct 2026",
+    source: "Eurostat",
+    rows: [
+      { label: "España", value: 10.3, main: true },
+      { label: "Media UE", value: 6.2, main: false },
+      { label: "Alemania", value: 4.1, main: false }
+    ]
+  };
   it("dibuja la cifra que cuenta, una barra por territorio proporcional al valor y la fuente", () => {
     const { plan, result } = buildNativePlan({ ...input, category: "economy", indicator });
     expect(result.chart).toBe("indic");
     const nodes = flat(plan.root);
     expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 10.3))).toBeTruthy();
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
-    expect(texts).toEqual(expect.arrayContaining(["Tasa de paro", "España · oct 2026", "6,2 %", "4,1 %"])); expect(texts.some((t) => /Datos: Eurostat · oct 2026/.test(t))).toBe(true);
+    expect(texts).toEqual(expect.arrayContaining(["Tasa de paro", "España · oct 2026", "6,2 %", "4,1 %"]));
+    expect(texts.some((t) => /Datos: Eurostat · oct 2026/.test(t))).toBe(true);
     const bars = nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx")).map((n) => n.w!);
-    expect(bars).toHaveLength(3); expect(bars[0]! / bars[1]!).toBeCloseTo(10.3 / 6.2, 1);
+    expect(bars).toHaveLength(3);
+    expect(bars[0]! / bars[1]!).toBeCloseTo(10.3 / 6.2, 1);
   });
 });
 
 describe("escena de terremoto con datos reales", () => {
-  const quake = { mag: 5.7, place: "262 km WSW of Adak, Alaska", lat: 51.16, lon: 179.76, depthKm: 18, time: "2026-12-03T10:59Z", source: "USGS", others: [{ lat: 52, lon: 178, mag: 3.1 }, { lat: -40, lon: 10, mag: 4 }], landPath: "M10,10 L20,10 L20,20Z" };
+  const quake = {
+    mag: 5.7,
+    place: "262 km WSW of Adak, Alaska",
+    lat: 51.16,
+    lon: 179.76,
+    depthKm: 18,
+    time: "2026-12-03T10:59Z",
+    source: "USGS",
+    others: [
+      { lat: 52, lon: 178, mag: 3.1 },
+      { lat: -40, lon: 10, mag: 4 }
+    ],
+    landPath: "M10,10 L20,10 L20,20Z"
+  };
   it("dibuja magnitud que cuenta, lugar traducido, mapa con tierra, epicentro con ondas y solo los sismos del recuadro", () => {
     const { plan, result } = buildNativePlan({ ...input, category: "world", quake });
     expect(result.chart).toBe("quake");
     const nodes = flat(plan.root);
     expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 5.7))).toBeTruthy();
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
-    expect(texts).toEqual(expect.arrayContaining(["TERREMOTO", "a 262 km al OSO de Adak, Alaska"])); expect(texts.some((t) => /Profundidad 18 km · 3 dic 2026, 10:59 UTC/.test(t))).toBe(true); expect(texts.some((t) => /Datos: USGS/.test(t))).toBe(true);
+    expect(texts).toEqual(expect.arrayContaining(["TERREMOTO", "a 262 km al OSO de Adak, Alaska"]));
+    expect(texts.some((t) => /Profundidad 18 km · 3 dic 2026, 10:59 UTC/.test(t))).toBe(true);
+    expect(texts.some((t) => /Datos: USGS/.test(t))).toBe(true);
     expect(nodes.some((n) => n.k === "svg" && String(n.st?.svg).includes('d="M10,10 L20,10 L20,20Z"'))).toBe(true);
     expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.6))).toHaveLength(3); // tres ondas
   });

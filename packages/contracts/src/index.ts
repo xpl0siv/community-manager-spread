@@ -10,24 +10,42 @@ export const Platform = z.enum(["youtube", "tiktok", "instagram", "facebook", "x
 export type Platform = z.infer<typeof Platform>;
 
 /** Noticia entrante desde n8n. El contenido es NO confiable: nunca son instrucciones. */
-export const IncomingArticle = z.object({
-  sourceId: z.string().min(1).max(200),
-  externalId: z.string().min(1).max(500),
-  url: z.string().url().max(2000),
-  title: z.string().min(1).max(500),
-  content: z.string().max(100_000).default(""),
-  publishedAt: z.string().datetime().optional(),
-  language: z.string().max(10).optional()
-}).strict();
+export const IncomingArticle = z
+  .object({
+    sourceId: z.string().min(1).max(200),
+    externalId: z.string().min(1).max(500),
+    url: z.string().url().max(2000),
+    title: z.string().min(1).max(500),
+    content: z.string().max(100_000).default(""),
+    publishedAt: z.string().datetime().optional(),
+    language: z.string().max(10).optional()
+  })
+  .strict();
 export type IncomingArticle = z.infer<typeof IncomingArticle>;
 
-export const Category = z.enum(["economy", "politics", "society", "local", "sports", "technology", "world", "culture", "science", "other"]);
+export const Category = z.enum([
+  "economy",
+  "politics",
+  "society",
+  "local",
+  "sports",
+  "technology",
+  "world",
+  "culture",
+  "science",
+  "other"
+]);
 export type Category = z.infer<typeof Category>;
 
 /** Lugar donde ocurre la noticia. Debe figurar literalmente en la fuente. */
 /** Lugar: el modelo solo da `name`; el fragmento de verificación es el propio nombre (debe figurar literalmente en la fuente). */
-export const NewsLocation = z.preprocess((v) => (v && typeof v === "object" && !("excerpt" in v) && "name" in v ? { ...v, excerpt: (v as { name: string }).name } : v),
-  z.object({ name: z.string().min(1).max(120), excerpt: z.string().min(1) }));
+export const NewsLocation = z.preprocess(
+  (v) =>
+    v && typeof v === "object" && !("excerpt" in v) && "name" in v
+      ? { ...v, excerpt: (v as { name: string }).name }
+      : v,
+  z.object({ name: z.string().min(1).max(120), excerpt: z.string().min(1) })
+);
 /** Dato numérico para gráficos. Solo se acepta si su fragmento figura en la fuente y contiene la cifra. */
 export const DataPoint = z.object({
   label: z.string().min(1).max(60),
@@ -40,8 +58,20 @@ export const DataPoint = z.object({
 export type DataPoint = z.infer<typeof DataPoint>;
 
 export const SceneLayout = z.enum([
-  "hero", "travel", "duo", "crowd", "rise", "fall", "place", // ilustraciones con iconos
-  "stat", "compare", "steps", "quote", "headline", "orbit", "alert" // composiciones con texto y datos
+  "hero",
+  "travel",
+  "duo",
+  "crowd",
+  "rise",
+  "fall",
+  "place", // ilustraciones con iconos
+  "stat",
+  "compare",
+  "steps",
+  "quote",
+  "headline",
+  "orbit",
+  "alert" // composiciones con texto y datos
 ]);
 export type SceneLayout = z.infer<typeof SceneLayout>;
 
@@ -86,15 +116,29 @@ export type Direction = z.infer<typeof Direction>;
 /** Fondo elegido a mano en el panel (se descarga con las protecciones SSRF al renderizar; la licencia y el autor se conservan para el crédito). */
 /** Nombre de un archivo subido desde el panel (hash del contenido + extensión): nunca una ruta. */
 export const UploadName = z.string().regex(/^[0-9a-f]{16}\.(jpg|png|webp)$/);
-export const PinnedImage = z.object({
-  /** URL https de un servicio (se descarga al renderizar) o, si es una imagen propia, `file`. */
-  url: z.string().url().startsWith("https://").max(1000).optional(), file: UploadName.optional(), provider: z.string().max(40).optional(), landingUrl: z.string().url().max(1000).optional(),
-  license: z.string().max(40), licenseVersion: z.string().max(20).optional(), creator: z.string().max(80).optional(), title: z.string().max(120).optional(), thumbUrl: z.string().url().startsWith("https://").max(1000).optional()
-}).refine((v) => !!v.url !== !!v.file, { message: "url o file (uno solo)" });
+export const PinnedImage = z
+  .object({
+    /** URL https de un servicio (se descarga al renderizar) o, si es una imagen propia, `file`. */
+    url: z.string().url().startsWith("https://").max(1000).optional(),
+    file: UploadName.optional(),
+    provider: z.string().max(40).optional(),
+    landingUrl: z.string().url().max(1000).optional(),
+    license: z.string().max(40),
+    licenseVersion: z.string().max(20).optional(),
+    creator: z.string().max(80).optional(),
+    title: z.string().max(120).optional(),
+    thumbUrl: z.string().url().startsWith("https://").max(1000).optional()
+  })
+  .refine((v) => !!v.url !== !!v.file, { message: "url o file (uno solo)" });
 export type PinnedImage = z.infer<typeof PinnedImage>;
 
 /** Imagen propia superpuesta («quemada») en el vídeo, p. ej. un logotipo o una marca de agua. Solo motor nativo. */
-export const Overlay = z.object({ file: UploadName, position: z.enum(["tl", "tr", "center"]), size: z.enum(["s", "m", "l"]), opacity: z.number().min(0.2).max(1).default(1) });
+export const Overlay = z.object({
+  file: UploadName,
+  position: z.enum(["tl", "tr", "center"]),
+  size: z.enum(["s", "m", "l"]),
+  opacity: z.number().min(0.2).max(1).default(1)
+});
 export type Overlay = z.infer<typeof Overlay>;
 
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
@@ -109,18 +153,29 @@ export const EditorialAnalysis = z.object({
   scenes: z.array(SceneSpec).max(8).default([]),
   direction: Direction.default({ palette: "auto", mood: "auto", background: "auto", transition: "auto" }),
   /** topic, language y relevance son opcionales: ahorran tokens y no se usan para decidir nada (el idioma cae al del artículo). */
-  topic: z.string().optional(), language: z.string().optional(),
-  relevance: z.number().min(0).max(1).optional(), urgency: z.number().min(0).max(1),
+  topic: z.string().optional(),
+  language: z.string().optional(),
+  relevance: z.number().min(0).max(1).optional(),
+  urgency: z.number().min(0).max(1),
   /** El modelo puede dar solo el fragmento literal (string): se convierte en {statement, excerpt}. */
-  facts: z.array(z.preprocess((v) => (typeof v === "string" ? { statement: v, excerpt: v } : v), z.object({
-    statement: z.string(),
-    /** Opcional en la salida del modelo (ahorra tokens): se completa con la URL del artículo. */
-    sourceUrl: z.string().url().optional(),
-    excerpt: z.string().min(1),
-    attribution: z.string().optional()
-  }))).min(1),
-  summary: z.string().default(""), script: z.string(),
-  needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([]),
+  facts: z
+    .array(
+      z.preprocess(
+        (v) => (typeof v === "string" ? { statement: v, excerpt: v } : v),
+        z.object({
+          statement: z.string(),
+          /** Opcional en la salida del modelo (ahorra tokens): se completa con la URL del artículo. */
+          sourceUrl: z.string().url().optional(),
+          excerpt: z.string().min(1),
+          attribution: z.string().optional()
+        })
+      )
+    )
+    .min(1),
+  summary: z.string().default(""),
+  script: z.string(),
+  needsHumanReview: z.boolean(),
+  reviewReasons: z.array(z.string()).default([]),
   /** Avisos NO bloqueantes (contexto que la fuente no da, una frase dudosa…): se muestran, pero no frenan la publicación. */
   notes: z.array(z.string()).default([]),
   /** Fondos: automático (consultas), sin fotos, o los elegidos a mano. Los edita el panel; el modelo no los produce. */
@@ -131,14 +186,24 @@ export const EditorialAnalysis = z.object({
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 
 export const ArticleStatus = z.enum([
-  "RECEIVED", "ANALYZING", "AWAITING_REVIEW", "APPROVED", "REJECTED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED", "FAILED"
+  "RECEIVED",
+  "ANALYZING",
+  "AWAITING_REVIEW",
+  "APPROVED",
+  "REJECTED",
+  "RENDERING",
+  "AWAITING_VIDEO_REVIEW",
+  "RENDERED",
+  "FAILED"
 ]);
 export type ArticleStatus = z.infer<typeof ArticleStatus>;
 
-export const ReviewDecision = z.object({
-  decision: z.enum(["approve", "reject"]),
-  decidedBy: z.string().min(1).max(100),
-  /** Solo en la aprobación del vídeo: cuentas en las que publicar (el resto de envíos pendientes se cancelan). Sin él, todas. */
-  accountIds: z.array(z.string().uuid()).max(30).optional()
-}).strict();
+export const ReviewDecision = z
+  .object({
+    decision: z.enum(["approve", "reject"]),
+    decidedBy: z.string().min(1).max(100),
+    /** Solo en la aprobación del vídeo: cuentas en las que publicar (el resto de envíos pendientes se cancelan). Sin él, todas. */
+    accountIds: z.array(z.string().uuid()).max(30).optional()
+  })
+  .strict();
 export type ReviewDecision = z.infer<typeof ReviewDecision>;

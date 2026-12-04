@@ -810,6 +810,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: Alaska → M5,7 a 262 km al OSO de Adak (3-dic-2026, 18 km) con 30 sismos vecinos; Japón sin magnitud → M5,0 a 36 km al ONO de Naha; el mapa dibuja las costas reales, las ondas y los sismos del recuadro. Al probar sin magnitud salió un sismo de 5 días antes: se limitó a las últimas 48 h. NO probado: un vídeo completo con mapa dentro del worker, noticias con lugares fuera de la lista, sismos cerca de la línea de fecha (el epicentro de Alaska a 179,8° E queda en el borde del mapa)
 - status: PASS
 
+### V-115 Avisos de contraste en el panel, portadas de marcador y terremoto, y formato del código
+- requirement: mostrar en la revisión los avisos de contraste; portadas con marcador y mapa; código con sangría
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL de test, `cms-render` y Chromium
+- execution: tests de `apps/workers/test/data-scenes.test.ts`, `apps/api/test/admin.test.ts` (motivos y notas sin duplicar, `needsReview`), `packages/renderer/test/cover.test.ts`; render de portadas con datos reales (La Liga y USGS); `npm run a11y:audit` y `a11y:flows`; Prettier sobre todo el código
+- expected: los motivos de contraste obligan a aprobar el vídeo y se ven en el panel; las portadas se dibujan; el formato no rompe nada
+- observed: 364 tests OK; a11y 0 incidencias y 19/19 flujos tras reformatear el CSS y el JS del panel (los tests estáticos de CSS ahora compactan el texto antes de comprobarlo); las portadas de marcador y terremoto se ven bien en horizontal y vertical y el mapa cruza la línea de fecha. NO probado: un vídeo completo en el worker con motivo de contraste real, ni las portadas de marcador con escudos descargados por la propia aplicación
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

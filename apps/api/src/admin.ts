@@ -23,55 +23,95 @@ const STATIC: Record<string, [string, string]> = {
   "/admin/logo.png": ["logo.png", "image/png"]
 };
 /** Huella del panel que sirve ESTE servidor (HTML+JS+CSS): permite saber si el contenedor está al día tras actualizar el repositorio. */
-export const PANEL_BUILD = createHash("sha1").update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n")).digest("hex").slice(0, 7);
+export const PANEL_BUILD = createHash("sha1")
+  .update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n"))
+  .digest("hex")
+  .slice(0, 7);
 /** Rutas que no llevan x-api-key: el HTML/JS/CSS (inertes, sin datos) y los vídeos con enlace firmado y caducable. */
-export const isPublicAdminPath = (url: string) => Object.hasOwn(STATIC, url) || url.startsWith("/media/") || url.startsWith("/oauth/callback/");
+export const isPublicAdminPath = (url: string) =>
+  Object.hasOwn(STATIC, url) || url.startsWith("/media/") || url.startsWith("/oauth/callback/");
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const sign = (key: string, id: string, exp: number) => createHmac("sha256", key).update(`media:${id}:${exp}`).digest("hex");
-const safeEq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
-const lim = (v: unknown, d = 50, max = 200) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? Math.min(n, max) : d; };
+const CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const sign = (key: string, id: string, exp: number) =>
+  createHmac("sha256", key).update(`media:${id}:${exp}`).digest("hex");
+const safeEq = (a: string, b: string) => {
+  const x = Buffer.from(a),
+    y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+const lim = (v: unknown, d = 50, max = 200) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? Math.min(n, max) : d;
+};
 
 /** Interpreta `Range: bytes=a-b` (un único rango). Devuelve undefined si no es válido. */
 export function parseRange(h: string, size: number): { start: number; end: number } | undefined {
   const m = /^bytes=(\d*)-(\d*)$/.exec(h.trim());
   if (!m || (m[1] === "" && m[2] === "")) return undefined;
   let start: number, end: number;
-  if (m[1] === "") { const n = Number(m[2]); if (n === 0) return undefined; start = Math.max(0, size - n); end = size - 1; }
-  else { start = Number(m[1]); end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  if (m[1] === "") {
+    const n = Number(m[2]);
+    if (n === 0) return undefined;
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
   return start <= end && start < size ? { start, end } : undefined;
 }
 
 export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) {
   for (const [url, [file, type]] of Object.entries(STATIC)) {
-    app.get(url, async (_req, reply) => reply.header("content-type", type).header("content-security-policy", CSP).header("x-content-type-options", "nosniff")
-      .header("referrer-policy", "no-referrer").header("cache-control", "no-store").send(await readFile(path.join(DIR, file))));
+    app.get(url, async (_req, reply) =>
+      reply
+        .header("content-type", type)
+        .header("content-security-policy", CSP)
+        .header("x-content-type-options", "nosniff")
+        .header("referrer-policy", "no-referrer")
+        .header("cache-control", "no-store")
+        .send(await readFile(path.join(DIR, file)))
+    );
   }
 
   app.get("/v1/admin/overview", async () => {
-    const q = async (sql: string) => Object.fromEntries((await pool.query<{ k: string; n: number }>(sql)).rows.map((r) => [r.k, r.n]));
+    const q = async (sql: string) =>
+      Object.fromEntries((await pool.query<{ k: string; n: number }>(sql)).rows.map((r) => [r.k, r.n]));
     return {
       articles: await q("SELECT status k, count(*)::int n FROM articles GROUP BY status"),
       publications: await q("SELECT status k, count(*)::int n FROM publication_jobs GROUP BY status"),
-      editorialMode: config.EDITORIAL_MODE, panel: { build: PANEL_BUILD }
+      editorialMode: config.EDITORIAL_MODE,
+      panel: { build: PANEL_BUILD }
     };
   });
 
   app.get<{ Querystring: { status?: string; limit?: string } }>("/v1/admin/articles", async (req) => {
-    const st = typeof req.query.status === "string" && /^[A-Z_]{3,20}$/.test(req.query.status) ? req.query.status : null;
-    return { items: (await pool.query(
-      `SELECT id, status, title, url, error, received_at,
+    const st =
+      typeof req.query.status === "string" && /^[A-Z_]{3,20}$/.test(req.query.status) ? req.query.status : null;
+    return {
+      items: (
+        await pool.query(
+          `SELECT id, status, title, url, error, received_at,
               EXISTS(SELECT 1 FROM media_assets m WHERE m.article_id=a.id AND m.kind='video' AND m.validated) AS has_video
-       FROM articles a WHERE ($1::text IS NULL OR status=$1) ORDER BY received_at DESC LIMIT $2`, [st, lim(req.query.limit)])).rows };
+       FROM articles a WHERE ($1::text IS NULL OR status=$1) ORDER BY received_at DESC LIMIT $2`,
+          [st, lim(req.query.limit)]
+        )
+      ).rows
+    };
   });
 
   // Calendario: publicaciones por día y plataforma (últimos N días). No existe programación futura todavía.
   app.get<{ Querystring: { days?: string } }>("/v1/admin/calendar", async (req) => ({
     days: lim(req.query.days, 30, 120),
-    items: (await pool.query(
-      `SELECT to_char(date_trunc('day', j.updated_at), 'YYYY-MM-DD') AS day, s.platform, j.status, count(*)::int AS n
+    items: (
+      await pool.query(
+        `SELECT to_char(date_trunc('day', j.updated_at), 'YYYY-MM-DD') AS day, s.platform, j.status, count(*)::int AS n
        FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id
-       WHERE j.updated_at > now() - make_interval(days => $1) GROUP BY 1,2,3 ORDER BY 1 DESC, 2`, [lim(req.query.days, 30, 120)])).rows
+       WHERE j.updated_at > now() - make_interval(days => $1) GROUP BY 1,2,3 ORDER BY 1 DESC, 2`,
+        [lim(req.query.days, 30, 120)]
+      )
+    ).rows
   }));
 
   registerAdminFeeds(app, pool);
@@ -79,27 +119,51 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   registerAdminOAuth(app, config, pool);
   registerAdminVideos(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));
 
-  app.get<{ Querystring: { days?: string } }>("/v1/admin/analytics", async (req) => analytics(pool, Number(req.query.days) || 14));
+  app.get<{ Querystring: { days?: string } }>("/v1/admin/analytics", async (req) =>
+    analytics(pool, Number(req.query.days) || 14)
+  );
 
   app.get("/v1/admin/stats", async () => ({
-    perPlatform: (await pool.query(
-      `SELECT s.platform, count(*) FILTER (WHERE j.status='PUBLISHED')::int published, count(*) FILTER (WHERE j.status='FAILED')::int failed,
+    perPlatform: (
+      await pool.query(
+        `SELECT s.platform, count(*) FILTER (WHERE j.status='PUBLISHED')::int published, count(*) FILTER (WHERE j.status='FAILED')::int failed,
               count(*) FILTER (WHERE j.status='UNKNOWN')::int unknown, count(*) FILTER (WHERE j.status IN ('PENDING','PROCESSING'))::int pending
-       FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id GROUP BY s.platform ORDER BY s.platform`)).rows,
-    render: (await pool.query("SELECT count(*)::int n, COALESCE(round(avg(render_ms)),0)::int avg_ms FROM render_jobs WHERE render_ms IS NOT NULL")).rows[0]
+       FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id GROUP BY s.platform ORDER BY s.platform`
+      )
+    ).rows,
+    render: (
+      await pool.query(
+        "SELECT count(*)::int n, COALESCE(round(avg(render_ms)),0)::int avg_ms FROM render_jobs WHERE render_ms IS NOT NULL"
+      )
+    ).rows[0]
   }));
 
   // Nunca se devuelven credenciales; `config` son identificadores públicos (pageId, chatId…).
-  app.get("/v1/admin/accounts", async () => ({ items: (await pool.query("SELECT id, platform, label, enabled, config, created_at FROM social_accounts ORDER BY platform, label")).rows }));
+  app.get("/v1/admin/accounts", async () => ({
+    items: (
+      await pool.query(
+        "SELECT id, platform, label, enabled, config, created_at FROM social_accounts ORDER BY platform, label"
+      )
+    ).rows
+  }));
 
-  app.post<{ Params: { id: string }; Body: { enabled?: unknown } }>("/v1/admin/accounts/:id/enabled", async (req, reply) => {
-    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
-    if (typeof req.body?.enabled !== "boolean") return reply.code(400).send({ error: "enabled_must_be_boolean" });
-    return (await setAccountEnabled(pool, req.params.id, req.body.enabled)) ? { enabled: req.body.enabled } : reply.code(404).send({ error: "not_found" });
-  });
+  app.post<{ Params: { id: string }; Body: { enabled?: unknown } }>(
+    "/v1/admin/accounts/:id/enabled",
+    async (req, reply) => {
+      if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+      if (typeof req.body?.enabled !== "boolean") return reply.code(400).send({ error: "enabled_must_be_boolean" });
+      return (await setAccountEnabled(pool, req.params.id, req.body.enabled))
+        ? { enabled: req.body.enabled }
+        : reply.code(404).send({ error: "not_found" });
+    }
+  );
 
   app.get<{ Querystring: { limit?: string } }>("/v1/admin/audit", async (req) => ({
-    items: (await pool.query("SELECT id, actor, action, target, detail, at FROM audit_logs ORDER BY id DESC LIMIT $1", [lim(req.query.limit)])).rows
+    items: (
+      await pool.query("SELECT id, actor, action, target, detail, at FROM audit_logs ORDER BY id DESC LIMIT $1", [
+        lim(req.query.limit)
+      ])
+    ).rows
   }));
 
   // Enlace firmado y de vida corta: <video> no puede enviar cabeceras, y la API key no debe ir en una URL.
@@ -109,25 +173,57 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
     return { url: `/media/${req.params.id}.mp4?exp=${exp}&sig=${sign(config.API_KEY, req.params.id, exp)}` };
   });
 
-  app.get<{ Params: { name: string }; Querystring: { exp?: string; sig?: string } }>("/media/:name", async (req, reply) => {
-    // <id>.mp4 (el vídeo) o <id>-bg<0-2>.jpg (fondo usado en el último render); la firma cubre el nombre sin extensión
-    const m = /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|-cover-(?:bold|split|neon|market)-(?:wide|tall)\.jpg|-thumb\.jpg|\.mp4)$/i.exec(req.params.name);
-    const exp = Number(req.query.exp);
-    const signedId = m ? req.params.name.replace(/\.(jpg|mp4)$/i, "") : "";
-    if (!m || !UUID.test(m[1]!) || !Number.isInteger(exp) || exp < Date.now() / 1000 || typeof req.query.sig !== "string" || !safeEq(req.query.sig, sign(config.API_KEY, signedId, exp))) {
-      return reply.code(403).send({ error: "forbidden" });
+  app.get<{ Params: { name: string }; Querystring: { exp?: string; sig?: string } }>(
+    "/media/:name",
+    async (req, reply) => {
+      // <id>.mp4 (el vídeo) o <id>-bg<0-2>.jpg (fondo usado en el último render); la firma cubre el nombre sin extensión
+      const m =
+        /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|-cover-(?:bold|split|neon|market)-(?:wide|tall)\.jpg|-thumb\.jpg|\.mp4)$/i.exec(
+          req.params.name
+        );
+      const exp = Number(req.query.exp);
+      const signedId = m ? req.params.name.replace(/\.(jpg|mp4)$/i, "") : "";
+      if (
+        !m ||
+        !UUID.test(m[1]!) ||
+        !Number.isInteger(exp) ||
+        exp < Date.now() / 1000 ||
+        typeof req.query.sig !== "string" ||
+        !safeEq(req.query.sig, sign(config.API_KEY, signedId, exp))
+      ) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+      const isImg = /\.jpg$/i.test(req.params.name);
+      let file: string, size: number;
+      try {
+        file = resolveInside(config.DATA_ROOT, "renders", req.params.name);
+        size = (await stat(file)).size;
+      } catch {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      if (isImg)
+        return reply
+          .header("content-type", "image/jpeg")
+          .header("cache-control", "private, no-store")
+          .header("x-content-type-options", "nosniff")
+          .header("content-length", size)
+          .send(createReadStream(file));
+      reply
+        .header("content-type", "video/mp4")
+        .header("accept-ranges", "bytes")
+        .header("cache-control", "private, no-store")
+        .header("x-content-type-options", "nosniff");
+      const rangeHeader = req.headers.range;
+      if (rangeHeader) {
+        const r = parseRange(rangeHeader, size);
+        if (!r) return reply.code(416).header("content-range", `bytes */${size}`).send();
+        return reply
+          .code(206)
+          .header("content-range", `bytes ${r.start}-${r.end}/${size}`)
+          .header("content-length", r.end - r.start + 1)
+          .send(createReadStream(file, { start: r.start, end: r.end }));
+      }
+      return reply.header("content-length", size).send(createReadStream(file));
     }
-    const isImg = /\.jpg$/i.test(req.params.name);
-    let file: string, size: number;
-    try { file = resolveInside(config.DATA_ROOT, "renders", req.params.name); size = (await stat(file)).size; } catch { return reply.code(404).send({ error: "not_found" }); }
-    if (isImg) return reply.header("content-type", "image/jpeg").header("cache-control", "private, no-store").header("x-content-type-options", "nosniff").header("content-length", size).send(createReadStream(file));
-    reply.header("content-type", "video/mp4").header("accept-ranges", "bytes").header("cache-control", "private, no-store").header("x-content-type-options", "nosniff");
-    const rangeHeader = req.headers.range;
-    if (rangeHeader) {
-      const r = parseRange(rangeHeader, size);
-      if (!r) return reply.code(416).header("content-range", `bytes */${size}`).send();
-      return reply.code(206).header("content-range", `bytes ${r.start}-${r.end}/${size}`).header("content-length", r.end - r.start + 1).send(createReadStream(file, { start: r.start, end: r.end }));
-    }
-    return reply.header("content-length", size).send(createReadStream(file));
-  });
+  );
 }

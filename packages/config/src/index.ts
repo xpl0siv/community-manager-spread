@@ -1,101 +1,167 @@
 import { z } from "zod";
 import { EditorialMode } from "@cms/contracts";
 
-const Schema = z.object({
-  APP_ENV: z.enum(["development", "production", "test"]).default("production"),
-  API_HOST: z.string().default("127.0.0.1"),
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(3100),
-  API_KEY: z.string().min(32, "API_KEY debe tener al menos 32 caracteres"),
-  DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1),
-  DATA_ROOT: z.string().min(1),
-  OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
-  OLLAMA_MODEL: z.string().default(""),
-  /** Ventana de contexto pedida a Ollama (por defecto Ollama usa 4096 y truncaría artículos largos). */
-  OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(12288),
-  /** "fast" (por defecto): el modelo solo escribe el guion y el código calcula título, cifras, escenas, etc. (≈ 10× más rápido). "full": el modelo propone también escenas, cifras y dirección de arte. */
-  AI_MODE: z.enum(["fast", "full"]).default("fast"),
-  /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
-  ALLOW_REMOTE_OLLAMA: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  /** Buscar fotos libres en Openverse (solo se envían palabras clave genéricas, nunca el texto de la noticia). */
-  IMAGES_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  /** Licencias aceptadas: cc0, pdm (sin atribución) y/o by (con crédito en pantalla). */
-  IMAGE_LICENSES: z.string().default("cc0,pdm").transform((v) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))
-    .pipe(z.array(z.enum(["cc0", "pdm", "by"]))),
-  TTS_PROVIDER: z.literal("edge").default("edge"),
-  TTS_COMMAND: z.string().default("edge-tts"),
-  /** Pedir tiempos por palabra a Edge TTS (subtítulos con palabra activa). Necesita Python con edge_tts; si no, se usan los de frase. */
-  TTS_WORDS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  /** Intérprete de Python con edge_tts (vacío = autodetectar: py -3 / python / python3). */
-  TTS_PYTHON: z.string().default(""),
-  TTS_VOICE: z.string().default(""),
-  /** "local" usa la versión fijada de HyperFrames instalada en node_modules. */
-  HYPERFRAMES_CLI: z.string().default("local"),
-  FFMPEG_PATH: z.string().default("ffmpeg"),
-  FFPROBE_PATH: z.string().default("ffprobe"),
-  /** Chrome en paralelo dentro de un render ("auto" = según núcleos). */
-  RENDER_WORKERS: z.string().regex(/^(auto|[1-9]\d?)$/, "auto o un número").default("auto"),
-  /** draft = la más rápida (visualmente casi idéntica: SSIM 0,99); looks = más pesada; delivery = máxima. */
-  RENDER_QUALITY: z.enum(["draft", "looks", "delivery"]).default("draft"),
-  RENDER_FPS: z.coerce.number().int().min(12).max(60).default(24),
-  /** Codificación por GPU (NVENC). Experimental. */
-  RENDER_GPU: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  /** GPU para el propio Chrome: auto (detecta), true o false. */
-  RENDER_BROWSER_GPU: z.enum(["auto", "true", "false"]).default("auto"),
-  /** Captura rápida experimental de HyperFrames (solo con GPU real; mídelo con render:bench). */
-  RENDER_FAST_CAPTURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  /** auto = motor nativo (Rust) si el binario está disponible y, si falla, HyperFrames; native = solo nativo; hyperframes = solo HyperFrames. */
-  RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
-  /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
-  RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
-  /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
-  /** Idioma de las publicaciones (ISO 639-1). Si la fuente está en otro idioma, Ollama traduce el guion a este. */
-  CONTENT_LANGUAGE: z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, "CONTENT_LANGUAGE debe ser un código ISO 639-1 de 2 letras (es, en, ca, fr…)").default("es"),
-  PIXABAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  PIXABAY_API_KEY: z.string().default(""),
-  /** Gráficos de precios REALES en los vídeos de bolsa/cripto: el instrumento se infiere de la noticia (catálogo cerrado) y la serie se descarga (Binance sin clave; acciones con TWELVEDATA_API_KEY gratuita). */
-  MARKET_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  TWELVEDATA_API_KEY: z.string().default(""),
-  /** Marcador real de partidos (TheSportsDB) en noticias deportivas con dos clubes del catálogo. La clave de pruebas «123» sirve; con la tuya (premium) hay más cobertura. */
-  SPORTS_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  SPORTSDB_API_KEY: z.string().default("123"),
-  /** Barras de indicadores reales (paro, inflación, PIB) del país de la noticia: Eurostat para la UE y Banco Mundial para el resto; sin clave. */
-  INDICATORS_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  /** Mapa de terremotos reales (USGS) en noticias de mundo/ciencia sobre un sismo; sin clave. */
-  QUAKES_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  GIPHY_API_KEY: z.string().default(""),
-  GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),
-  GIPHY_RATING: z.enum(["g", "pg"]).default("g"),
-  /** Recursos de retención del motor nativo (gancho inicial, zoom punch, efectos de sonido, tarjeta final con pregunta). */
-  VIRAL_HOOK: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  VIRAL_PUNCH: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  VIRAL_SFX: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  VIRAL_CTA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  /** Límite de noticias aceptadas por hora en POST /v1/articles (protege a Ollama y a la cola de un RSS desbocado; 0 = sin límite). */
-  INGEST_MAX_PER_HOUR: z.coerce.number().int().min(0).default(120),
-  RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
-  EDITORIAL_MODE: EditorialMode.default("review_all"),
-  STORAGE_PROVIDER: z.literal("local").default("local"),
-  CREDENTIALS_ENCRYPTION_KEY: z.string().default(""),
-  /** Base de la URL de redirección OAuth («Conectar con…»). Vacío = http://127.0.0.1:API_PORT. Debe ser la que registras en la consola de cada red. */
-  OAUTH_REDIRECT_BASE: z.string().default(""),
-  /** Página https estática que reenvía el código a la API local (para redes que no aceptan http://127.0.0.1, p. ej. TikTok Web). */
-  OAUTH_RELAY_URL: z.string().default(""),
-  OAUTH_RELAY_PLATFORMS: z.string().default("tiktok"),
-  /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
-  S3_ENDPOINT: z.string().default(""),
-  S3_REGION: z.string().default("auto"),
-  S3_BUCKET: z.string().default(""),
-  S3_ACCESS_KEY_ID: z.string().default(""),
-  S3_SECRET_ACCESS_KEY: z.string().default(""),
-  S3_VIRTUAL_HOST: z.enum(["true", "false"]).default("false").transform((v) => v === "true")
-}).transform((c) => ({
-  ...c,
-  // Los .env vacíos (p. ej. FFMPEG_PATH=) deben caer en el valor por defecto.
-  FFMPEG_PATH: c.FFMPEG_PATH || "ffmpeg",
-  FFPROBE_PATH: c.FFPROBE_PATH || "ffprobe"
-}));
+const Schema = z
+  .object({
+    APP_ENV: z.enum(["development", "production", "test"]).default("production"),
+    API_HOST: z.string().default("127.0.0.1"),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(3100),
+    API_KEY: z.string().min(32, "API_KEY debe tener al menos 32 caracteres"),
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().min(1),
+    DATA_ROOT: z.string().min(1),
+    OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
+    OLLAMA_MODEL: z.string().default(""),
+    /** Ventana de contexto pedida a Ollama (por defecto Ollama usa 4096 y truncaría artículos largos). */
+    OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(12288),
+    /** "fast" (por defecto): el modelo solo escribe el guion y el código calcula título, cifras, escenas, etc. (≈ 10× más rápido). "full": el modelo propone también escenas, cifras y dirección de arte. */
+    AI_MODE: z.enum(["fast", "full"]).default("fast"),
+    /** Permitir un Ollama que no sea local/privado. Requiere consentimiento explícito. */
+    ALLOW_REMOTE_OLLAMA: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    /** Buscar fotos libres en Openverse (solo se envían palabras clave genéricas, nunca el texto de la noticia). */
+    IMAGES_ENABLED: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Licencias aceptadas: cc0, pdm (sin atribución) y/o by (con crédito en pantalla). */
+    IMAGE_LICENSES: z
+      .string()
+      .default("cc0,pdm")
+      .transform((v) =>
+        v
+          .split(",")
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean)
+      )
+      .pipe(z.array(z.enum(["cc0", "pdm", "by"]))),
+    TTS_PROVIDER: z.literal("edge").default("edge"),
+    TTS_COMMAND: z.string().default("edge-tts"),
+    /** Pedir tiempos por palabra a Edge TTS (subtítulos con palabra activa). Necesita Python con edge_tts; si no, se usan los de frase. */
+    TTS_WORDS: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Intérprete de Python con edge_tts (vacío = autodetectar: py -3 / python / python3). */
+    TTS_PYTHON: z.string().default(""),
+    TTS_VOICE: z.string().default(""),
+    /** "local" usa la versión fijada de HyperFrames instalada en node_modules. */
+    HYPERFRAMES_CLI: z.string().default("local"),
+    FFMPEG_PATH: z.string().default("ffmpeg"),
+    FFPROBE_PATH: z.string().default("ffprobe"),
+    /** Chrome en paralelo dentro de un render ("auto" = según núcleos). */
+    RENDER_WORKERS: z
+      .string()
+      .regex(/^(auto|[1-9]\d?)$/, "auto o un número")
+      .default("auto"),
+    /** draft = la más rápida (visualmente casi idéntica: SSIM 0,99); looks = más pesada; delivery = máxima. */
+    RENDER_QUALITY: z.enum(["draft", "looks", "delivery"]).default("draft"),
+    RENDER_FPS: z.coerce.number().int().min(12).max(60).default(24),
+    /** Codificación por GPU (NVENC). Experimental. */
+    RENDER_GPU: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    /** GPU para el propio Chrome: auto (detecta), true o false. */
+    RENDER_BROWSER_GPU: z.enum(["auto", "true", "false"]).default("auto"),
+    /** Captura rápida experimental de HyperFrames (solo con GPU real; mídelo con render:bench). */
+    RENDER_FAST_CAPTURE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    /** auto = motor nativo (Rust) si el binario está disponible y, si falla, HyperFrames; native = solo nativo; hyperframes = solo HyperFrames. */
+    RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
+    /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
+    RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
+    /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
+    /** Idioma de las publicaciones (ISO 639-1). Si la fuente está en otro idioma, Ollama traduce el guion a este. */
+    CONTENT_LANGUAGE: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z]{2}$/, "CONTENT_LANGUAGE debe ser un código ISO 639-1 de 2 letras (es, en, ca, fr…)")
+      .default("es"),
+    PIXABAY_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    PIXABAY_API_KEY: z.string().default(""),
+    /** Gráficos de precios REALES en los vídeos de bolsa/cripto: el instrumento se infiere de la noticia (catálogo cerrado) y la serie se descarga (Binance sin clave; acciones con TWELVEDATA_API_KEY gratuita). */
+    MARKET_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    TWELVEDATA_API_KEY: z.string().default(""),
+    /** Marcador real de partidos (TheSportsDB) en noticias deportivas con dos clubes del catálogo. La clave de pruebas «123» sirve; con la tuya (premium) hay más cobertura. */
+    SPORTS_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    SPORTSDB_API_KEY: z.string().default("123"),
+    /** Barras de indicadores reales (paro, inflación, PIB) del país de la noticia: Eurostat para la UE y Banco Mundial para el resto; sin clave. */
+    INDICATORS_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Mapa de terremotos reales (USGS) en noticias de mundo/ciencia sobre un sismo; sin clave. */
+    QUAKES_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    GIPHY_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    GIPHY_API_KEY: z.string().default(""),
+    GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),
+    GIPHY_RATING: z.enum(["g", "pg"]).default("g"),
+    /** Recursos de retención del motor nativo (gancho inicial, zoom punch, efectos de sonido, tarjeta final con pregunta). */
+    VIRAL_HOOK: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    VIRAL_PUNCH: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    VIRAL_SFX: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    VIRAL_CTA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Límite de noticias aceptadas por hora en POST /v1/articles (protege a Ollama y a la cola de un RSS desbocado; 0 = sin límite). */
+    INGEST_MAX_PER_HOUR: z.coerce.number().int().min(0).default(120),
+    RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+    EDITORIAL_MODE: EditorialMode.default("review_all"),
+    STORAGE_PROVIDER: z.literal("local").default("local"),
+    CREDENTIALS_ENCRYPTION_KEY: z.string().default(""),
+    /** Base de la URL de redirección OAuth («Conectar con…»). Vacío = http://127.0.0.1:API_PORT. Debe ser la que registras en la consola de cada red. */
+    OAUTH_REDIRECT_BASE: z.string().default(""),
+    /** Página https estática que reenvía el código a la API local (para redes que no aceptan http://127.0.0.1, p. ej. TikTok Web). */
+    OAUTH_RELAY_URL: z.string().default(""),
+    OAUTH_RELAY_PLATFORMS: z.string().default("tiktok"),
+    /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
+    S3_ENDPOINT: z.string().default(""),
+    S3_REGION: z.string().default("auto"),
+    S3_BUCKET: z.string().default(""),
+    S3_ACCESS_KEY_ID: z.string().default(""),
+    S3_SECRET_ACCESS_KEY: z.string().default(""),
+    S3_VIRTUAL_HOST: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true")
+  })
+  .transform((c) => ({
+    ...c,
+    // Los .env vacíos (p. ej. FFMPEG_PATH=) deben caer en el valor por defecto.
+    FFMPEG_PATH: c.FFMPEG_PATH || "ffmpeg",
+    FFPROBE_PATH: c.FFPROBE_PATH || "ffprobe"
+  }));
 export type Config = z.infer<typeof Schema>;
 
 /** Trata las cadenas vacías como "no definido" para que apliquen los valores por defecto. */
@@ -112,5 +178,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
 /** Carga `.env` (si existe) sin sobrescribir variables ya definidas en el entorno. */
 export function loadDotEnv(file = ".env"): void {
-  try { process.loadEnvFile(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
+  try {
+    process.loadEnvFile(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
 }

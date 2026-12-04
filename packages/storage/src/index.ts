@@ -4,7 +4,15 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 export const DATA_DIRS = [
-  "incoming", "articles", "scripts", "audio", "renders", "thumbnails", "published", "temporary", "logs"
+  "incoming",
+  "articles",
+  "scripts",
+  "audio",
+  "renders",
+  "thumbnails",
+  "published",
+  "temporary",
+  "logs"
 ] as const;
 
 export async function ensureDataDirs(root: string): Promise<void> {
@@ -34,7 +42,10 @@ export function assertUuid(id: string): string {
 export function sha256File(file: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const h = createHash("sha256");
-    createReadStream(file).on("data", (c) => h.update(c)).on("error", reject).on("end", () => resolve(h.digest("hex")));
+    createReadStream(file)
+      .on("data", (c) => h.update(c))
+      .on("error", reject)
+      .on("end", () => resolve(h.digest("hex")));
   });
 }
 export * from "./s3.js";

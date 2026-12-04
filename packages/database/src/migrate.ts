@@ -11,8 +11,12 @@ export async function migrate(pool: Pool, dir: string): Promise<string[]> {
   const applied: string[] = [];
   try {
     await client.query("SELECT pg_advisory_lock($1)", [LOCK_ID]);
-    await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
-    const done = new Set((await client.query<{ name: string }>("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+    );
+    const done = new Set(
+      (await client.query<{ name: string }>("SELECT name FROM schema_migrations")).rows.map((r) => r.name)
+    );
     for (const f of files) {
       if (done.has(f)) continue;
       const sql = await readFile(path.join(dir, f), "utf8");
@@ -37,6 +41,7 @@ export async function migrate(pool: Pool, dir: string): Promise<string[]> {
 /** Protección: los tests destructivos solo pueden ejecutarse contra una BD cuyo nombre acabe en `_test`. */
 export function assertTestDatabase(url: string): string {
   const name = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
-  if (!/_test$/.test(name)) throw new Error(`TEST_DATABASE_URL debe apuntar a una BD que acabe en "_test" (recibido: "${name}")`);
+  if (!/_test$/.test(name))
+    throw new Error(`TEST_DATABASE_URL debe apuntar a una BD que acabe en "_test" (recibido: "${name}")`);
   return url;
 }

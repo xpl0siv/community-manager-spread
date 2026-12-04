@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { buildCoverPlan, COVER_SIZE, COVER_VARIANTS, titleFont } from "../src/cover.js";
+import { landLayers, type N } from "../src/native.js";
+
+const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
+const texts = (plan: ReturnType<typeof buildCoverPlan>) =>
+  flat(plan.root)
+    .filter((n) => n.k === "text")
+    .map((n) => String(n.st?.text));
+
+const score = {
+  league: "Spanish La Liga",
+  date: "2026-12-02",
+  status: "FT",
+  home: "Barcelona",
+  away: "Atlético Madrid",
+  homeScore: 2,
+  awayScore: 1,
+  source: "TheSportsDB"
+};
+const quake = {
+  mag: 5.7,
+  place: "262 km WSW of Adak, Alaska",
+  lat: 51.16,
+  lon: 179.76,
+  depthKm: 18,
+  time: "2026-12-03T10:59Z",
+  source: "USGS",
+  others: [],
+  landPath: "M10,10 L20,10 L20,20Z"
+};
+
+describe("portadas (planes)", () => {
+  it("las seis variantes existen y cada tamaño es el esperado", () => {
+    expect(COVER_VARIANTS).toEqual(["bold", "split", "neon", "market", "score", "quake"]);
+    expect(COVER_SIZE).toEqual({ wide: { w: 1280, h: 720 }, tall: { w: 1080, h: 1920 } });
+  });
+
+  it("el título se ajusta: más largo, letra más pequeña, con mínimo", () => {
+    expect(titleFont("Corto", 1000, 3, 150, 60)).toBe(150);
+    expect(titleFont("x".repeat(200), 1000, 3, 150, 60)).toBe(60);
+  });
+
+  it("marcador: goles, nombres, iniciales sin escudo, ganador resaltado y título superpuesto", () => {
+    const plan = buildCoverPlan({
+      variant: "score",
+      format: "wide",
+      title: "El Barça gana 2-1",
+      category: "sports",
+      score
+    });
+    const t = texts(plan);
+    expect(t).toEqual(
+      expect.arrayContaining(["2 – 1", "Barcelona", "Atlético Madrid", "BAR", "ATL", "El Barça gana 2-1"])
+    );
+    const winner = flat(plan.root).find((n) => n.k === "text" && n.st?.text === "Barcelona")!;
+    expect(winner.st?.color).not.toBe("#ffffff");
+  });
+
+  it("marcador con escudos usa las imágenes", () => {
+    const plan = buildCoverPlan({
+      variant: "score",
+      format: "tall",
+      title: "x y z",
+      category: "sports",
+      score: { ...score, homeBadgePath: "/tmp/h.png", awayBadgePath: "/tmp/a.png" }
+    });
+    expect(
+      flat(plan.root)
+        .filter((n) => n.k === "img")
+        .map((n) => n.st?.path)
+    ).toEqual(["/tmp/h.png", "/tmp/a.png"]);
+  });
+
+  it("terremoto: magnitud, lugar traducido, mapa con tierra y tres ondas; sin datos no dibuja la variante", () => {
+    const plan = buildCoverPlan({
+      variant: "quake",
+      format: "wide",
+      title: "Terremoto en Alaska",
+      category: "world",
+      quake
+    });
+    expect(texts(plan)).toEqual(expect.arrayContaining(["M 5,7", "a 262 km al OSO de Adak, Alaska"]));
+    expect(flat(plan.root).some((n) => n.k === "svg" && String(n.st?.svg).includes("M10,10 L20,10 L20,20Z"))).toBe(
+      true
+    );
+    expect(
+      flat(plan.root).filter((n) => n.k === "rect" && n.st?.radp === 50 && n.st?.bc).length
+    ).toBeGreaterThanOrEqual(3);
+    const empty = buildCoverPlan({ variant: "quake", format: "wide", title: "x y z" });
+    expect(flat(empty.root).filter((n) => n.k === "svg")).toHaveLength(0);
+  });
+});
+
+describe("mapa que cruza la línea de fecha", () => {
+  it("dibuja la tierra desplazada ±360° solo cuando la ventana se sale de [0, 360]", () => {
+    const style = 'fill="red"';
+    expect(landLayers("M1,1Z", 100, 50, style).match(/<path/g)).toHaveLength(1);
+    expect(landLayers("M1,1Z", 340, 50, style)).toContain("translate(360 0)");
+    expect(landLayers("M1,1Z", -10, 50, style)).toContain("translate(-360 0)");
+    expect(landLayers("M1,1Z", -10, 400, style).match(/<path/g)).toHaveLength(3);
+  });
+});

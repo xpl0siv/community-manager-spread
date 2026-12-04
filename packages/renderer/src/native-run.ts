@@ -13,14 +13,28 @@ const EXE = process.platform === "win32" ? "cms-render.exe" : "cms-render";
 /** Localiza el binario nativo: CMS_RENDER_BIN, `native/bin/` (descargado por el instalador) o la compilación local. */
 export function nativeBinary(explicit?: string): string | undefined {
   const root = path.resolve(HERE, "../../..");
-  const cands = [explicit, process.env.CMS_RENDER_BIN, path.join(root, "native", "bin", EXE), path.join(root, "native", "cms-render", "target", "release", EXE)];
+  const cands = [
+    explicit,
+    process.env.CMS_RENDER_BIN,
+    path.join(root, "native", "bin", EXE),
+    path.join(root, "native", "cms-render", "target", "release", EXE)
+  ];
   return cands.find((c): c is string => !!c && existsSync(c));
 }
 
 export interface NativeRenderOptions {
-  plan: NativePlan; output: string; planPath: string; bin?: string; ffmpeg?: string; encoder?: "x264" | "nvenc"; preset?: string; crf?: number; timeoutMs?: number;
+  plan: NativePlan;
+  output: string;
+  planPath: string;
+  bin?: string;
+  ffmpeg?: string;
+  encoder?: "x264" | "nvenc";
+  preset?: string;
+  crf?: number;
+  timeoutMs?: number;
   /** Instantáneas PNG (segundos) en `snapDir`, sin codificar vídeo. */
-  snap?: number[]; snapDir?: string;
+  snap?: number[];
+  snapDir?: string;
 }
 
 export async function renderNative(o: NativeRenderOptions): Promise<{ stdout: string; stderr: string }> {
@@ -31,18 +45,20 @@ export async function renderNative(o: NativeRenderOptions): Promise<{ stdout: st
     return runOnce(plan);
   };
   const runOnce = async (_plan: NativePlan): Promise<{ stdout: string; stderr: string }> => {
-  const args = [o.planPath];
-  if (o.snap?.length) { args.push("--snap", o.snap.join(","), "--snap-dir", o.snapDir ?? path.dirname(o.planPath)); }
-  else args.push("-o", o.output);
-  if (o.ffmpeg && /[\\/]/.test(o.ffmpeg)) args.push("--ffmpeg", o.ffmpeg);
-  if (o.encoder) args.push("--encoder", o.encoder);
-  if (o.preset) args.push("--preset", o.preset);
-  if (o.crf) args.push("--crf", String(o.crf));
-  const r = await run(bin, args, { timeout: o.timeoutMs ?? 300_000, windowsHide: true, maxBuffer: 20_000_000 });
-  return { stdout: r.stdout, stderr: r.stderr };
+    const args = [o.planPath];
+    if (o.snap?.length) {
+      args.push("--snap", o.snap.join(","), "--snap-dir", o.snapDir ?? path.dirname(o.planPath));
+    } else args.push("-o", o.output);
+    if (o.ffmpeg && /[\\/]/.test(o.ffmpeg)) args.push("--ffmpeg", o.ffmpeg);
+    if (o.encoder) args.push("--encoder", o.encoder);
+    if (o.preset) args.push("--preset", o.preset);
+    if (o.crf) args.push("--crf", String(o.crf));
+    const r = await run(bin, args, { timeout: o.timeoutMs ?? 300_000, windowsHide: true, maxBuffer: 20_000_000 });
+    return { stdout: r.stdout, stderr: r.stderr };
   };
-  try { return await attempt(o.plan); }
-  catch (e) {
+  try {
+    return await attempt(o.plan);
+  } catch (e) {
     // un ffmpeg antiguo puede no soportar la mezcla de efectos (amix normalize): se reintenta sin ellos
     if (o.plan.sfx?.length && !o.snap?.length) return attempt({ ...o.plan, sfx: [] });
     throw e;

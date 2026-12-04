@@ -6,7 +6,11 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 const ledger = read("docs/VERIFIED.md");
-const entries = [...ledger.matchAll(/^### (V-\d+) (.+)\n([\s\S]*?)(?=^### |^## |(?![\s\S]))/gm)].map((m) => ({ id: m[1]!, title: m[2]!, body: m[3]! }));
+const entries = [...ledger.matchAll(/^### (V-\d+) (.+)\n([\s\S]*?)(?=^### |^## |(?![\s\S]))/gm)].map((m) => ({
+  id: m[1]!,
+  title: m[2]!,
+  body: m[3]!
+}));
 const FIELDS = ["requirement", "commit", "environment", "execution", "expected", "observed", "status"];
 const STATUS = new Set(["PASS", "FAIL", "NOT_RUN", "USER_REPORTED"]);
 
