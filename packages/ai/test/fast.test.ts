@@ -44,15 +44,16 @@ describe("modo rápido", () => {
     for (let i = 1; i < L.length; i++) expect(L[i] === L[i - 1] && ["hero", "travel", "duo", "stat"].includes(L[i]!)).toBe(false);
     for (const s of r.analysis.scenes) if (s.label) expect(SCRIPT.toLowerCase() + article.content.toLowerCase()).toContain(s.label.toLowerCase());
   });
-  it("cifra inventada en el guion => revisión humana; falta de contexto (5W) => revisión humana sin inventar nada", async () => {
+  it("cifra inventada en el guion => revisión humana; la falta de contexto (5W) solo avisa, sin inventar nada", async () => {
     const bad = await analyzeArticle(article, opts(plain(SCRIPT.replace("1,2 millones", "9 millones")).f));
     expect(bad.analysis.needsHumanReview).toBe(true);
     expect(bad.analysis.reviewReasons.join(" ")).toMatch(/cifras/);
     const vague = { ...article, title: "Aprueban un carril bici", content: "El pleno aprobó este jueves un carril bici de 4,5 kilómetros. Según el concejal de Movilidad, las obras empezarán en septiembre. La oposición criticó que no se consultara a los comerciantes." };
     const r = await analyzeArticle(vague, opts(plain("El pleno aprobó este jueves un carril bici de 4,5 kilómetros. Según el concejal de Movilidad, las obras empezarán en septiembre. La oposición criticó que no se consultara a los comerciantes.").f));
-    expect(r.analysis.needsHumanReview).toBe(true);
-    expect(r.analysis.reviewReasons.join(" ")).toMatch(/Falta contexto: no se indica el lugar/);
-    expect(r.analysis.reviewReasons.join(" ")).toMatch(/concejal/);
+    // validación laxa: la falta de contexto es un aviso, no bloquea
+    expect(r.analysis.needsHumanReview).toBe(false);
+    expect(r.analysis.notes.join(" ")).toMatch(/Contexto: no se indica el lugar/);
+    expect(r.analysis.notes.join(" ")).toMatch(/concejal/);
     expect(r.analysis.location).toBeUndefined();
   });
   it("guion inútil => un reintento y error claro; ruido del modelo (etiquetas, markdown, comillas) se limpia", async () => {
@@ -77,8 +78,11 @@ describe("modo rápido", () => {
   it("una frase que el artículo no sustenta (invención del modelo) pide revisión humana; las frases fieles no", async () => {
     const inventado = "El Ayuntamiento de Valencia aprobó la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Según Marta Ibáñez, concejala de Movilidad, la medida busca mejorar la movilidad sostenible. Luis Ferrer, portavoz de la oposición, criticó la falta de consulta a los comerciantes de la zona.";
     const r = await analyzeArticle(article, opts(plain(inventado).f));
-    expect(r.analysis.needsHumanReview).toBe(true);
-    expect(r.analysis.reviewReasons.join(" ")).toMatch(/poco respaldada.*medida busca mejorar/);
+    // una sola frase dudosa es un aviso; dos o más bloquean
+    expect(r.analysis.needsHumanReview).toBe(false);
+    expect(r.analysis.notes.join(" ")).toMatch(/poco respaldada.*medida busca mejorar/);
+    const dos = await analyzeArticle(article, opts(plain(inventado + " Fuentes municipales confirman además que la empresa adjudicataria entregará bicicletas eléctricas gratuitas a todos los residentes del distrito.").f));
+    expect(dos.analysis.needsHumanReview).toBe(true);
     // guiones reales de qwen2.5:14b (tandas del usuario) que eran fieles
     for (const s of ["El Ayuntamiento de Valencia aprobó un nuevo carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez. El portavoz de la oposición, Luis Ferrer, cuestionó la falta de consulta a los comerciantes de la zona.",
       "El Ayuntamiento de Valencia aprobó la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez. El portavoz de la oposición, Luis Ferrer, criticó la falta de consulta a los comerciantes de la zona."]) expect(poorlyGrounded(s, article.content)).toEqual([]);
@@ -86,11 +90,16 @@ describe("modo rápido", () => {
     expect(poorlyGrounded("Las obras comenzarán en septiembre con un presupuesto de 1,2 millones de euros, según la concejala de Movilidad, Marta Ibáñez.", article.content)).toEqual([]);
     expect(poorlyGrounded("El portavoz de la oposición, Luis Ferrer, cuestionó la falta de consulta a los comerciantes de la zona.", article.content)).toEqual([]);
   });
-  it("una fuente muy corta (resumen de un feed) exige revisión humana", async () => {
+  it("una fuente mínima exige revisión; una corta solo avisa", async () => {
     const short = { ...article, content: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto." };
     const r = await analyzeArticle(short, opts(plain("El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto, según el Ayuntamiento.").f));
     expect(r.analysis.needsHumanReview).toBe(true);
     expect(r.analysis.reviewReasons.join(" ")).toMatch(/Fuente limitada/);
-    expect((await analyzeArticle(article, opts(plain(SCRIPT).f))).analysis.reviewReasons.join(" ")).not.toMatch(/Fuente limitada/);
+    expect((await analyzeArticle(article, opts(plain(SCRIPT).f))).analysis.notes.join(" ")).not.toMatch(/Fuente limitada/);
+    // y un artículo genérico (guía) sin lugar no genera ningún aviso de contexto
+    const guia = { ...article, title: "10 consejos para crear apps de iOS", content: "Estos diez consejos ayudan a crear aplicaciones para iOS que respetan el tamaño de texto dinámico. Usa estilos de texto del sistema, evita alturas fijas y prueba con los tamaños de accesibilidad más grandes. Comprueba también que los botones no se recorten y que el diseño se adapte con facilidad. " .repeat(2) };
+    const g = await analyzeArticle(guia, opts(plain("Diez consejos para crear aplicaciones de iOS que respetan el tamaño de texto dinámico. Usa estilos de texto del sistema, evita alturas fijas y prueba con los tamaños de accesibilidad más grandes.").f));
+    expect(g.analysis.needsHumanReview).toBe(false);
+    expect(g.analysis.notes.join(" ")).not.toMatch(/lugar/);
   });
 });

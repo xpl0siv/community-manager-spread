@@ -493,6 +493,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: HTML 74-135 ms, RSS 11 ms, Atlas 21 ms; 41 tests de media-search en verde (6 de ellos con límite de tiempo); 7 tests de Rust en verde con los límites (imagen ≤ 8192 px y 256 MiB; GIF ≤ 2048 px y 192 MiB). La atestación de procedencia (`attest-build-provenance`) está en el workflow pero NO se ha ejecutado (solo corre en GitHub Actions). Limitación conocida: la validación anti-SSRF resuelve el DNS antes de conectar (riesgo residual de DNS rebinding).
 - status: PASS
 
+### V-080 Validación editorial laxa (avisos vs bloqueos)
+- requirement: la IA no debe pedir revisión por falta de «lugar» en contenido genérico (p. ej. «10 consejos para apps iOS»); solo lo grave bloquea
+- commit: cambios de esta sesión
+- environment: sandbox, Ollama simulado (mocks); NO se probó con un modelo real
+- execution: `npx vitest run` (ai.test, fast.test): guía sin lugar → sin aviso; noticia sin lugar → aviso `notes`; 1 frase dudosa → aviso, 2+ → bloqueo; cifra inventada → bloqueo; fuente < 120 car. → bloqueo, < 300 → aviso
+- expected: `needsHumanReview` solo por cifras inventadas, sensibilidad, varias frases sin respaldo o fuente mínima
+- observed: 257 tests en verde; el campo nuevo `notes` se muestra en `dev` como «ℹ». Falta ver el comportamiento con qwen real y el modo `full`
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

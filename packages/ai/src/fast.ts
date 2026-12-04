@@ -42,10 +42,13 @@ export function extractLocation(text: string): string | undefined {
 const ROLES = /\b(concejal[a]?|portavoz|ministr[oa]|president[ea]|alcalde(?:sa)?|director[a]?|consejer[oa]|senador[a]?|diputad[oa]|secretari[oa]|fiscal|juez[a]?|jueza|councillor|spokesperson|minister|mayor)\b/gi;
 const PERSON = new RegExp(`[${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+`, "u");
 
-/** Las 5W: devuelve lo que falta en la fuente (lugar, protagonistas con cargo pero sin nombre). */
-export function missingContext(text: string, location?: string): string[] {
+const NEWSY = new Set(["local", "politics", "world", "society", "sports"]);
+
+/** Las 5W (solo aviso, y solo en noticias de actualidad): devuelve lo que falta en la fuente (lugar, protagonistas con cargo pero sin nombre). */
+export function missingContext(text: string, location?: string, category = "other"): string[] {
   const out: string[] = [];
-  if (!location) out.push("no se indica el lugar");
+  // el lugar solo importa en noticias de actualidad; una guía, un tutorial o un artículo técnico no tienen por qué darlo
+  if (!location && NEWSY.has(category)) out.push("no se indica el lugar");
   const nameless = new Set<string>();
   for (const m of text.matchAll(ROLES)) {
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 70);
@@ -236,10 +239,15 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const category = guessCategory(text);
   const source = norm(text);
   const points = extractDataPoints(source, script, lang);
-  const reasons = missingContext(text, location).map((r) => `Falta contexto: ${r}`);
-  // resumen de un feed o página casi vacía: poco material para verificar; se pide revisión humana
-  if (article.content.trim().length < 300) reasons.push(`Fuente limitada: el texto de la noticia es muy corto (${article.content.trim().length} caracteres); comprueba que el guion no añada nada que no diga`);
-  for (const s of poorlyGrounded(script, text)) reasons.push(`Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
+  // Validación laxa: cualquier tipo de contenido es válido (guías, listas, opinión, ciencia…). Solo lo grave bloquea; el resto son avisos.
+  const reasons: string[] = [];
+  const notes = missingContext(text, location, category).map((r) => `Contexto: ${r}`);
+  const len = article.content.trim().length;
+  const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
+  if (len < 120) reasons.push(limited); else if (len < 300) notes.push(limited);
+  // una frase dudosa es un aviso; varias seguidas indican que el modelo se inventó contenido
+  const weak = poorlyGrounded(script, text).map((s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
+  if (weak.length >= 2) reasons.push(...weak); else notes.push(...weak);
   const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))].filter((k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols").slice(0, 2).map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
   const analysis: EditorialAnalysis = {
@@ -253,7 +261,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
     urgency: URGENT.test(text) ? 0.8 : 0.2,
     facts: pickFacts(article, script, location).map((e) => ({ statement: e, excerpt: e })) as EditorialAnalysis["facts"],
-    summary: "", script, needsHumanReview: reasons.length > 0, reviewReasons: reasons
+    summary: "", script, needsHumanReview: reasons.length > 0, reviewReasons: reasons, notes
   };
   return { ...verify(analysis, article), stats, attempts, retryErrors };
 }

@@ -106,6 +106,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       say(`\n  Título: ${item?.title}`);
       out(`  Guion : ${item?.analysis?.script}`);
       if (item?.needs_human_review) out(`  ⚠ Revisión recomendada: ${(item.analysis?.reviewReasons ?? []).join(" · ")}`);
+      for (const n of item?.analysis?.notes ?? []) out(`  \x1b[2mℹ ${n}\x1b[0m`);
       if (!(await yes("\n  ¿Aprobar el guion y generar el vídeo?"))) { out("  No aprobado. Puedes decidirlo luego en el panel."); return; }
       await api(`/v1/articles/${id}/decision`, { method: "POST", body: JSON.stringify({ decision: "approve", decidedBy: "dev" }) });
     }

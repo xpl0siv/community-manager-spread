@@ -29,7 +29,9 @@ describe("ai", () => {
     const bad = { ...good, facts: [...good.facts, { statement: "x", sourceUrl: article.url, excerpt: "frase que no existe" }] };
     const r = await analyzeArticle(article, opts(mock(bad).f));
     expect(r.droppedFacts).toBe(1);
-    expect(r.analysis.needsHumanReview).toBe(true);
+    // si quedan hechos verificables, descartar uno es un aviso (laxo), no un bloqueo
+    expect(r.analysis.needsHumanReview).toBe(false);
+    expect(r.analysis.notes.join(" ")).toMatch(/descartado/);
   });
   it("falla si ningún hecho es verificable", async () => {
     const bad = { ...good, facts: [{ statement: "x", sourceUrl: article.url, excerpt: "inventado" }] };
@@ -85,15 +87,16 @@ describe("ai", () => {
     const r = await analyzeArticle(eco, opts(mock({ ...base, location: { name: "Madrid", excerpt: "en Madrid" }, dataPoints: dp }).f));
     expect(r.analysis.location).toBeUndefined();
     expect(r.analysis.dataPoints.map((d) => d.label)).toEqual(["Bien"]);
-    expect(r.analysis.needsHumanReview).toBe(true);
+    expect(r.analysis.needsHumanReview).toBe(false);
+    expect(r.analysis.notes.join(" ")).toMatch(/dato\(s\) numérico/);
     // un lugar no verificable que el guion NO menciona se descarta sin exigir revisión por sí solo
     expect(r.analysis.reviewReasons.join(" ")).not.toMatch(/Lugar "Madrid"/);
     const solo = await analyzeArticle(eco, opts(mock({ ...base, location: { name: "ciudad no especificada", excerpt: "ciudad no especificada" } }).f));
     expect(solo.analysis.location).toBeUndefined();
     expect(solo.analysis.needsHumanReview).toBe(false);
-    // si el guion afirma ese lugar, sí se pide revisión
+    // si el guion afirma ese lugar, se avisa (aviso no bloqueante)
     const dice = await analyzeArticle(eco, opts(mock({ ...base, script: base.script + " Todo ocurre en Madrid.", location: { name: "Madrid", excerpt: "en Madrid" } }).f));
-    expect(dice.analysis.reviewReasons.join(" ")).toMatch(/Lugar "Madrid"/);
+    expect(dice.analysis.notes.join(" ")).toMatch(/Lugar "Madrid"/);
   });
   it("los campos nuevos son opcionales (compatibilidad con análisis antiguos)", async () => {
     const r = await analyzeArticle(article, opts(mock(good).f));
@@ -186,7 +189,7 @@ describe("ai", () => {
   it("el prompt incluye el oficio del guion (referentes) sin renunciar a las reglas de veracidad", async () => {
     const m = mock(good); await analyzeArticle(article, opts(m.f));
     const sys = m.calls[0].messages[0].content as string;
-    for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "Falta contexto", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
+    for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "notes", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
   });
   it("sourceUrl y summary son opcionales (menos tokens), keep_alive/num_predict y estadísticas de Ollama", async () => {
     const { summary: _s, ...rest } = good as Record<string, unknown>;
