@@ -3,8 +3,10 @@ import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { IncomingArticle, ReviewDecision } from "@cms/contracts";
+import { feedGroups, httpsUrl, isSafeFeedUrl, htmlToText, listFeeds, looksLikeHtml, loadCatalog } from "@cms/media-search";
+import path from "node:path";
 import { isPublicAdminPath, registerAdmin } from "./admin.js";
-import { decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requestReconcile, requeueFailedPublication, withTx } from "@cms/database";
+import { articlesLastHour, getFeedSubscriptions, saveFeedSubscriptions, decideReview, decideVideo, getArticle, listAwaitingReview, listAwaitingVideo, receiveArticle, requestReconcile, requeueFailedPublication, withTx } from "@cms/database";
 
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -36,7 +38,11 @@ export function buildServer(config: Config, pool: Pool) {
   app.post("/v1/articles", async (req, reply) => {
     const parsed = IncomingArticle.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_article", issues: parsed.error.issues });
-    const r = await receiveArticle(pool, parsed.data);
+    // protección: un RSS desbocado no debe saturar a Ollama ni a la cola
+    if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR) return reply.code(429).header("retry-after", "600").send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
+    // los feeds suelen traer HTML (content:encoded): el pipeline trabaja con texto plano
+    const art = { ...parsed.data, title: htmlToText(parsed.data.title).replace(/\s+/g, " ").slice(0, 500) || parsed.data.title, content: looksLikeHtml(parsed.data.content) ? htmlToText(parsed.data.content) : parsed.data.content };
+    const r = await receiveArticle(pool, art);
     return reply.code(r.created ? 202 : 200).send({ status: r.created ? "accepted" : "duplicate", id: r.id, correlationId: r.correlationId });
   });
 
@@ -101,6 +107,36 @@ export function buildServer(config: Config, pool: Pool) {
       return true;
     });
     return ok ? { status: outcome === "published" ? "PUBLISHED" : "FAILED" } : reply.code(409).send({ error: "not_unknown" });
+  });
+
+  // ---- catálogo de feeds y suscripciones (las lee el workflow de n8n) ----
+  process.env.CMS_CATALOG_DIR ??= path.join(config.DATA_ROOT, "catalogs");
+  const q1 = (v: unknown) => (typeof v === "string" && v.length <= 80 ? v : undefined);
+  app.get<{ Querystring: Record<string, string> }>("/v1/feeds/catalog", async (req) => {
+    const subs = new Set((await getFeedSubscriptions(pool)).ids);
+    const all = listFeeds({ group: q1(req.query.group), category: q1(req.query.category), lang: q1(req.query.lang), q: q1(req.query.q), kind: req.query.kind === "country" || req.query.kind === "topic" ? req.query.kind : undefined, includeNonNews: req.query.all !== undefined });
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+    return { total: all.length, items: all.slice(0, limit).map((f) => ({ id: f.id, title: f.title, url: f.url, groups: f.groups, category: f.category, lang: f.lang, country: f.country, source: f.source ?? "base", subscribed: subs.has(f.id) })) };
+  });
+  app.get("/v1/feeds/groups", async () => ({ groups: feedGroups() }));
+  app.get("/v1/feeds/subscriptions", async () => {
+    const s = await getFeedSubscriptions(pool);
+    const byId = new Map(loadCatalog().feeds.map((f) => [f.id, f]));
+    return { maxItems: s.maxItems, items: s.ids.flatMap((id) => { const f = byId.get(id); return f ? [{ id, title: f.title, url: httpsUrl(f.url), lang: f.lang ?? "es", category: f.category }] : []; }) };
+  });
+  app.put<{ Body: { ids?: unknown; maxItems?: unknown } }>("/v1/feeds/subscriptions", async (req, reply) => {
+    const { ids, maxItems } = req.body ?? {};
+    if (!Array.isArray(ids) || ids.length > 200 || ids.some((x) => typeof x !== "string")) return reply.code(400).send({ error: "ids_must_be_an_array_of_at_most_200_strings" });
+    const byId = new Map(loadCatalog().feeds.map((f) => [f.id, f]));
+    const unknown = (ids as string[]).filter((x) => !byId.has(x));
+    if (unknown.length) return reply.code(400).send({ error: "unknown_feed_ids", ids: unknown.slice(0, 10) });
+    const unsafe = (ids as string[]).filter((x) => !isSafeFeedUrl(byId.get(x)!.url));
+    if (unsafe.length) return reply.code(400).send({ error: "unsafe_feed_url", ids: unsafe.slice(0, 10) });
+    const cur = await getFeedSubscriptions(pool);
+    const n = maxItems === undefined ? cur.maxItems : Number(maxItems);
+    if (!Number.isInteger(n) || n < 1 || n > 20) return reply.code(400).send({ error: "maxItems_must_be_1_to_20" });
+    await saveFeedSubscriptions(pool, { ids: [...new Set(ids as string[])], maxItems: n }, "api");
+    return { saved: [...new Set(ids as string[])].length, maxItems: n };
   });
 
   registerAdmin(app, config, pool);

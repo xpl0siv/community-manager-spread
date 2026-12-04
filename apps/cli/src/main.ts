@@ -1,15 +1,15 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { access, constants, readFile, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import readline from "node:readline/promises";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
-import { addAccount, createPool, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
+import { addAccount, createPool, getFeedSubscriptions, saveFeedSubscriptions, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, checkFeeds, feedGroups, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, checkFeeds, feedGroups, importAtlas, reloadCatalog, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -60,6 +60,10 @@ const HELP = `cms <comando>
   news:search "tema" | news:feed <url-rss>   Lista titulares (con resumen) de un tema o de un feed RSS/Atom
   feeds:groups | feeds:list [--group Spain|Science] [--category economy] [--lang es] [--q texto] [--all]
                                      Catálogo de ≈ 830 feeds RSS (awesome-rss-feeds, CC0) por país, tema, categoría e idioma
+  n8n:init                           Crea n8n/.env con una clave de cifrado generada para el n8n propio (Docker) de Media Factory
+  feeds:import-atlas [--dry-run] | feeds:sources   Importa (opcional, uso personal) el directorio Atlas Feed y muestra los catálogos cargados
+  feeds:subscribe [filtros] [--limit 50] [--max-items 3] [--replace] | feeds:subscribe <id…> | feeds:subscriptions | feeds:unsubscribe <id…>|--all
+                                     Elige qué feeds sondea el workflow de n8n (se guardan en la base de datos)
   feeds:check [mismos filtros] [--limit 40]   Comprueba cuáles responden hoy y cuántos traen texto completo
   feeds:export [mismos filtros] [--out feeds.opml]   Exporta la selección como OPML (n8n, lectores RSS…)
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
@@ -221,6 +225,8 @@ async function main() {
   if (cmd === "setup:tts") return setupTts(flags);
   if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
+  // catálogos de feeds extra del usuario (p. ej. Atlas): se leen de DATA_ROOT/catalogs
+  process.env.CMS_CATALOG_DIR ??= path.join(config.DATA_ROOT, "catalogs");
   if (cmd === "dev") return devSession(config, { root: ROOT, demo: "demo" in flags, verbose: "verbose" in flags });
   if (cmd === "ai:test" || cmd === "tts:test" || cmd === "render:test" || cmd === "render:bench") return selfTest(cmd, config, flags);
   const pool = createPool(config.DATABASE_URL);
@@ -301,6 +307,60 @@ async function main() {
         if (!hits.length) { console.log("Sin resultados."); process.exitCode = 1; break; }
         hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.source ? ` — ${h.source}` : ""}${h.content ? "  [texto completo]" : ""}\n   ${h.url}${h.summary ? `\n   ${h.summary.slice(0, 160)}` : ""}`));
         console.log("\nElige una y ejecuta: npm run cms -- article:add <url>   (o usa «dev» → n, que usa el resumen del RSS si la web bloquea la descarga)");
+        break;
+      }
+      case "n8n:init": {
+        const file = path.join(ROOT, "n8n", ".env");
+        const exists = await access(file).then(() => true, () => false);
+        if (exists && !flags.force) { console.log("n8n/.env ya existe: no se modifica (--force lo regenera; los datos cifrados de n8n dejarían de leerse)."); break; }
+        const tpl = await readFile(path.join(ROOT, "n8n", ".env.example"), "utf8");
+        await writeFile(file, tpl.replace(/^N8N_ENCRYPTION_KEY=.*$/m, () => `N8N_ENCRYPTION_KEY=${randomBytes(32).toString("hex")}`), { mode: 0o600 });
+        console.log("Creado n8n/.env con una clave de cifrado generada (no la compartas ni la subas a git).\n\nSiguiente:\n  1) cd n8n ; docker compose up -d\n  2) docker compose run --rm n8n import:workflow --input=/import/media-factory-feeds.json\n  3) abre http://127.0.0.1:5679, crea el usuario propietario y, en Credentials, una «Header Auth» llamada «Media Factory API key» (nombre x-api-key, valor tu API_KEY)\n  4) elige feeds: npm run cms -- feeds:subscribe --group Spain --limit 10\n  5) prueba con «Disparo manual» y activa el workflow\nVer docs/n8n.md (incluye cómo permitir que el contenedor llegue a la API sin abrirla a tu red).");
+        break;
+      }
+      case "feeds:import-atlas": {
+        console.log("Atlas Feed (atlasfeed.saynete.com) no declara licencia de reutilización: sus datos NO se incluyen en el repositorio.\nSe descargan a tu carpeta de datos para uso personal (3 peticiones, con pausa). Para uso intensivo, pide permiso al mantenedor.");
+        const r = await importAtlas({ pauseMs: 2000, onFile: (u, n) => console.log(`  ${u.split("/").pop()}: ${n} entradas`) });
+        const base = loadCatalog().feeds.filter((f) => f.source !== "atlas");
+        const known = new Set(base.map((f) => f.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").toLowerCase()));
+        const dup = r.feeds.filter((f) => known.has(f.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").toLowerCase())).length;
+        console.log(`Atlas: ${r.feeds.length} feeds únicos (${dup} ya estaban en el catálogo base) de ${r.files} archivo(s).`);
+        if ("dry-run" in flags) { console.log("(--dry-run: no se guarda nada)"); break; }
+        const dir = process.env.CMS_CATALOG_DIR!;
+        await mkdir(dir, { recursive: true });
+        await writeFile(path.join(dir, "atlas.json"), JSON.stringify({ source: "https://atlasfeed.saynete.com", license: "sin licencia declarada (uso personal, no redistribuir)", fetchedAt: r.fetchedAt, groupKinds: r.groupKinds, feeds: r.feeds }), "utf8");
+        console.log(`Guardado en ${path.join(dir, "atlas.json")}. Total del catálogo ahora: ${reloadCatalog().feeds.length} feeds.`);
+        break;
+      }
+      case "feeds:sources": {
+        const c = loadCatalog();
+        console.log(`Base : ${c.feeds.filter((f) => f.source !== "atlas").length} feeds · ${c.source} (${c.license})`);
+        for (const e of c.extras) console.log(`Extra: ${e.name} · ${e.count} feeds · licencia: ${e.license}${e.fetchedAt ? ` · descargado ${e.fetchedAt.slice(0, 10)}` : ""}`);
+        if (!c.extras.length) console.log("Extra: ninguno (añade Atlas con `feeds:import-atlas`)");
+        break;
+      }
+      case "feeds:subscribe": case "feeds:subscriptions": case "feeds:unsubscribe": {
+        const cur = await getFeedSubscriptions(pool);
+        const byId = new Map(loadCatalog().feeds.map((f) => [f.id, f]));
+        if (cmd === "feeds:subscriptions") {
+          console.log(`${cur.ids.length} suscripciones · hasta ${cur.maxItems} noticias nuevas por feed y ejecución del workflow de n8n`);
+          for (const id of cur.ids) { const f = byId.get(id); console.log(`  ${id}  ${f ? `${f.title}  [${f.groups.join(", ")}]` : "(ya no está en el catálogo)"}`); }
+          break;
+        }
+        const maxItems = flags["max-items"] ? Number(flags["max-items"]) : cur.maxItems;
+        if (cmd === "feeds:unsubscribe") {
+          const rm = flags.all !== undefined ? new Set(cur.ids) : new Set(pos);
+          await saveFeedSubscriptions(pool, { ids: cur.ids.filter((x) => !rm.has(x)), maxItems }, "cli");
+          console.log(`Quedan ${cur.ids.filter((x) => !rm.has(x)).length} suscripciones.`);
+          break;
+        }
+        const picked = pos.length ? pos.filter((id) => byId.has(id)) : listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: flags.q, includeNonNews: flags.all !== undefined }).map((f) => f.id);
+        if (pos.length && picked.length !== pos.length) throw new Error(`Ids desconocidos: ${pos.filter((id) => !byId.has(id)).join(", ")}`);
+        const limited = picked.slice(0, Number(flags.limit ?? 50));
+        const ids = [...new Set([...(flags.replace !== undefined ? [] : cur.ids), ...limited])].slice(0, 200);
+        if (!limited.length) throw new Error("Ningún feed coincide: usa feeds:list para ver ids y filtros");
+        await saveFeedSubscriptions(pool, { ids, maxItems }, "cli");
+        console.log(`Suscrito a ${limited.length} feeds (total ${ids.length}, máx. ${maxItems} noticias nuevas por feed y ejecución).\nEl workflow de n8n los lee de GET /v1/feeds/subscriptions. Compruébalos antes con: feeds:check --group <…>`);
         break;
       }
       case "feeds:groups": {

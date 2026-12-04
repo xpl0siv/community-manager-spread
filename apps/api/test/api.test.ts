@@ -63,3 +63,42 @@ describe.skipIf(!DB)("api + postgres", () => {
     expect((await app.inject({ url: "/v1/articles/not-a-uuid", headers: h })).statusCode).toBe(400);
   });
 });
+
+describe.skipIf(!DB)("feeds, suscripciones e ingesta (n8n)", () => {
+  const pool = createPool(DB ? assertTestDatabase(DB) : "");
+  const app = buildServer(loadConfig({ ...env, INGEST_MAX_PER_HOUR: "3" }), pool);
+  beforeAll(async () => { await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); await migrate(pool, migrations); });
+  afterAll(async () => { await app.close(); await pool.end(); });
+
+  it("el catálogo y los grupos exigen API key y se pueden filtrar", async () => {
+    expect((await app.inject("/v1/feeds/catalog")).statusCode).toBe(401);
+    const r = (await app.inject({ url: "/v1/feeds/catalog?group=Spain&limit=3", headers: h })).json();
+    expect(r.total).toBeGreaterThan(5); expect(r.items).toHaveLength(3); expect(r.items[0]).toMatchObject({ subscribed: false });
+    expect(JSON.stringify(r)).not.toContain("credentials");
+    const g = (await app.inject({ url: "/v1/feeds/groups", headers: h })).json();
+    expect(g.groups.some((x: { name: string; kind: string }) => x.name === "Spain" && x.kind === "country")).toBe(true);
+  });
+  it("las suscripciones se validan contra el catálogo, se guardan, se auditan y alimentan a n8n con URL https", async () => {
+    const cat = (await app.inject({ url: "/v1/feeds/catalog?group=Spain&limit=2", headers: h })).json().items as { id: string }[];
+    expect((await app.inject({ method: "PUT", url: "/v1/feeds/subscriptions", headers: h, payload: { ids: ["no-existe"] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/v1/feeds/subscriptions", headers: h, payload: { ids: "x" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/v1/feeds/subscriptions", headers: h, payload: { ids: [cat[0]!.id], maxItems: 99 } })).statusCode).toBe(400);
+    const ok = await app.inject({ method: "PUT", url: "/v1/feeds/subscriptions", headers: h, payload: { ids: [cat[0]!.id, cat[1]!.id, cat[0]!.id], maxItems: 2 } });
+    expect(ok.json()).toEqual({ saved: 2, maxItems: 2 });
+    const s = (await app.inject({ url: "/v1/feeds/subscriptions", headers: h })).json();
+    expect(s.maxItems).toBe(2); expect(s.items).toHaveLength(2);
+    expect(s.items.every((x: { url: string }) => x.url.startsWith("https://"))).toBe(true);
+    expect((await app.inject({ url: "/v1/feeds/catalog?group=Spain&limit=2", headers: h })).json().items[0].subscribed).toBe(true);
+    expect((await pool.query("SELECT count(*)::int n FROM audit_logs WHERE action='feeds.subscriptions_saved'")).rows[0].n).toBe(1);
+  });
+  it("la ingesta convierte el HTML del feed en texto plano y se limita por hora (429)", async () => {
+    const post = (n: number, extra: object = {}) => app.inject({ method: "POST", url: "/v1/articles", headers: h, payload: { sourceId: "feed-x", externalId: `g-${n}`, url: `https://e.com/${n}`, title: `T &amp; ${n}`, content: "<p>Primer párrafo con &eacute;xito.</p><script>alert(1)</script><p>Segundo p&aacute;rrafo.</p>", ...extra } });
+    const a = await post(1);
+    expect(a.statusCode).toBe(202);
+    const row = (await pool.query("SELECT title, content FROM articles WHERE id=$1", [a.json().id])).rows[0];
+    expect(row.title).toBe("T & 1"); expect(row.content).toBe("Primer párrafo con éxito.\n\nSegundo párrafo."); expect(row.content).not.toMatch(/[<>]|alert/);
+    expect((await post(2)).statusCode).toBe(202); expect((await post(3)).statusCode).toBe(202);
+    const blocked = await post(4);
+    expect(blocked.statusCode).toBe(429); expect(blocked.json().error).toBe("ingest_rate_limited"); expect(blocked.headers["retry-after"]).toBe("600");
+  });
+});

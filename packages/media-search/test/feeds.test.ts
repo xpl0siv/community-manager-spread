@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFeeds, feedGroups, httpsUrl, listFeeds, loadCatalog, toOpml } from "../src/index.js";
+import { checkFeeds, feedGroups, httpsUrl, isSafeFeedUrl, listFeeds, loadCatalog, toOpml } from "../src/index.js";
 
 describe("catálogo de feeds (awesome-rss-feeds, CC0)", () => {
   const cat = loadCatalog();
@@ -43,4 +43,12 @@ describe("catálogo de feeds (awesome-rss-feeds, CC0)", () => {
     expect(r.some((x) => x.ok && x.fullText === 1)).toBe(true);
     expect(r.some((x) => !x.ok && /403/.test(x.error ?? ""))).toBe(true);
   });
+});
+
+describe("seguridad de las URL de feeds (SSRF)", () => {
+  it("rechaza la red interna, IP literales, credenciales y puertos raros; acepta medios normales", () => {
+    for (const bad of ["http://127.0.0.1/rss", "http://localhost:3100/v1/x", "https://host.docker.internal:3100/", "http://192.168.1.5/feed", "https://intranet/feed", "https://nas.local/rss", "https://user:pass@e.com/f", "https://e.com:8080/f", "ftp://e.com/f", "https://[::1]/f", "https://a.internal/f", "no-es-url"]) expect(isSafeFeedUrl(bad), bad).toBe(false);
+    for (const ok of ["https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", "http://feeds.bbci.co.uk/news/world/rss.xml", "https://e.com:443/f"]) expect(isSafeFeedUrl(ok), ok).toBe(true);
+  });
+  it("todo el catálogo incluido es seguro", () => { expect(loadCatalog().feeds.filter((f) => !isSafeFeedUrl(f.url)).map((f) => f.url)).toEqual([]); });
 });

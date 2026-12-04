@@ -1,10 +1,53 @@
-# Integración con n8n
+# n8n + feeds RSS → vídeos
 
-n8n **no se modifica ni se reinstala**: solo envía noticias a Media Factory.
+```
+catálogo de feeds ──(feeds:subscribe)──▶ suscripciones (PostgreSQL)
+                                              │ GET /v1/feeds/subscriptions
+n8n (Docker propio) ── cada 15 min ──▶ lee cada RSS ──▶ normaliza y limita ──▶ POST /v1/articles ──▶ Media Factory
+                                                                                    │ Ollama (modo rápido) → voz → cms-render (Rust) → aprobación → redes
+```
 
-1. Importa `n8n/workflows/rss-to-media-factory.json` en tu n8n existente (Workflows → Import from file).
-2. Cambia la URL del nodo *Leer RSS*.
-3. En el nodo *Enviar a Media Factory* crea una credencial **Header Auth** con nombre `x-api-key` y como valor la `API_KEY` de tu `.env` (la clave nunca va en el JSON del workflow).
-4. Desde Docker, Media Factory se alcanza en `http://host.docker.internal:3100`. Como la API escucha por defecto en `127.0.0.1`, cámbialo a `API_HOST=0.0.0.0` **solo** si n8n corre en Docker y limita el puerto 3100 con el firewall de Windows a la red de Docker. No lo abras a otras redes.
+n8n **solo orquesta metadatos** (título, enlace, texto del feed). El vídeo nunca pasa por n8n: el render (`cms-render`), Ollama y la voz corren en tu equipo.
 
-> Estado: plantilla **no probada** contra una instancia real de n8n (sí está probado el endpoint `POST /v1/articles` al que llama). El vídeo nunca pasa por n8n: solo viajan metadatos.
+## Dos formas de usarlo
+
+**A) n8n propio de Media Factory en Docker (recomendado)** — aislado de cualquier n8n que ya tengas (otro puerto, volumen y clave):
+
+```powershell
+npm run cms -- n8n:init                       # crea n8n/.env con una clave de cifrado generada
+cd n8n ; docker compose up -d
+docker compose run --rm n8n import:workflow --input=/import/media-factory-feeds.json
+# abre http://127.0.0.1:5679 → crea el usuario propietario
+#   Credentials → Header Auth llamada «Media Factory API key» (Name: x-api-key, Value: tu API_KEY del .env)
+npm run cms -- feeds:subscribe --group Spain --limit 10 --max-items 2    # qué feeds sondea el workflow
+# en n8n: abre el workflow → «Disparo manual» para probarlo → actívalo
+```
+
+**B) Tu n8n existente** (no se modifica ni se reinstala): importa `n8n/workflows/media-factory-feeds.json` (o la plantilla de un solo feed `rss-to-media-factory.json`), crea la credencial igual y, en el nodo *Configuración*, pon la URL de Media Factory (`http://host.docker.internal:3100` desde Docker, `http://127.0.0.1:3100` si n8n corre en el equipo).
+
+## Qué hace el workflow
+
+1. **Cada 15 minutos** (o a mano con *Disparo manual*) lee `GET /v1/feeds/subscriptions` (los feeds que elegiste con `feeds:subscribe`).
+2. Un elemento por feed → nodo **RSS**. Si un feed falla, sigue con los demás (`continueRegularOutput`).
+3. **Normalizar y limitar**: usa el texto completo del feed si lo trae (`content:encoded`), el idioma del feed, solo entradas de las últimas 72 h, descarta las que no tienen material (< 40 caracteres) y se queda con las `maxItems` más recientes por feed (así la primera ejecución no importa el histórico).
+4. **POST /v1/articles**: la API quita el HTML, deduplica por `(feed, guid/enlace)` y aplica el límite `INGEST_MAX_PER_HOUR` (429 si se supera; n8n reintenta).
+5. **Resumen** de la ejecución (aceptadas, duplicadas, rechazadas).
+
+Con `EDITORIAL_MODE=review_all` cada noticia espera tu aprobación del guion y del vídeo (panel `/admin` o `dev.ps1`).
+
+## Elegir los feeds
+
+El catálogo (≈ 830 feeds, CC0, más Atlas Feed si lo importas) se explora con `feeds:groups`, `feeds:list`, `feeds:check` y `feeds:subscribe` (ver [FEEDS.md](FEEDS.md)). Las suscripciones viven en la base de datos y la API (`GET/PUT /v1/feeds/subscriptions`, `GET /v1/feeds/catalog`) las expone; cambiarlas no obliga a tocar el workflow.
+
+## Seguridad (léelo)
+
+- La API **escucha solo en 127.0.0.1**. Para que un contenedor llegue a ella en Windows hace falta `API_HOST=0.0.0.0` en el `.env`; hazlo **solo** si n8n corre en Docker y limita el puerto 3100 a la red de Docker con una regla de Windows Defender Firewall (entrante, TCP 3100, ámbito remoto: la subred de Docker Desktop, p. ej. `172.16.0.0/12` y `192.168.65.0/24`, perfil Privado). Cada petición exige `x-api-key`.
+- La clave de la API vive en una **credencial de n8n** (cifrada con `N8N_ENCRYPTION_KEY`), nunca en el JSON del workflow. `n8n/.env` está en `.gitignore`.
+- El contenedor: solo `127.0.0.1:5679`, `no-new-privileges`, telemetría apagada, **sin nodos de ejecutar comandos, SSH ni ficheros** (`NODES_EXCLUDE`), historial de ejecuciones limitado a 7 días.
+- Las URL de los feeds se validan (nada de IP, `localhost`, `*.internal`, credenciales ni puertos raros) al suscribirse y al importar catálogos de terceros, para que n8n no pueda usarse para llegar a tu red interna.
+- El contenido de los feeds es **dato no confiable**: se convierte a texto plano y el pipeline nunca lo trata como instrucciones; todo lo que sale en el vídeo debe figurar literalmente en la fuente.
+- Usa solo fuentes cuyo contenido puedas reutilizar y respeta su `robots`/términos; muchos feeds solo dan titular + resumen (fuente limitada → revisión humana obligatoria).
+
+## Estado
+
+El workflow, el Docker y los endpoints están probados con simulaciones (estructura del JSON, el código de *Normalizar y limitar* ejecutado con entradas simuladas, la API con PostgreSQL real). **No se ha ejecutado contra un n8n real ni se ha levantado el contenedor** (ver V-078 en [VERIFIED.md](VERIFIED.md)); los tipos y versiones de los nodos son los de n8n 1.x y pueden requerir ajustes menores al importarlo.

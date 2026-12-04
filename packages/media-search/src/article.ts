@@ -16,7 +16,7 @@ export function decodeEntities(s: string): string {
 }
 const text = (html: string) => decodeEntities(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
-async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
+export async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
   const f = o.fetch ?? fetch; const max = o.maxBytes ?? 2 * 1024 * 1024;
   let current = url;
   for (let hop = 0; hop <= 4; hop++) {
@@ -32,9 +32,9 @@ async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: stri
   throw new Error("Demasiadas redirecciones");
 }
 
-function decode(body: Uint8Array, type: string): string {
+export function decode(body: Uint8Array, type: string): string {
   const head = new TextDecoder("latin1").decode(body.subarray(0, 4096));
-  const cs = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? "utf-8";
+  const cs = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? /<\?xml[^>]+encoding=["']([\w-]+)/i.exec(head)?.[1] ?? "utf-8";
   try { return new TextDecoder(cs).decode(body); } catch { return new TextDecoder("utf-8").decode(body); }
 }
 
@@ -136,3 +136,12 @@ export async function articleFromHit(hit: NewsHit, o: FetchDeps = {}): Promise<R
   if (!body || body.length < 40) throw new Error(`No se pudo leer la página (${reason}) y el feed no incluye resumen. Pega el texto con --text o --file.`);
   return { url: hit.url, title: hit.title, content: body, siteName: hit.source, limited: true, reason };
 }
+
+/** HTML (p. ej. `content:encoded` de un feed) → texto plano con párrafos separados por línea en blanco. Sin scripts, estilos ni etiquetas. */
+export function htmlToText(html: string): string {
+  const s = html
+    .replace(/<(script|style|noscript|iframe|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>|<br\s*\/?>/gi, "\n\n");
+  return decodeEntities(s.replace(/<[^>]+>/g, " ")).split(/\n{2,}/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n");
+}
+export const looksLikeHtml = (s: string) => /<\/?[a-z][a-z0-9]*(\s[^>]*)?>/i.test(s);

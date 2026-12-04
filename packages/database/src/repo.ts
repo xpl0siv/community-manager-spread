@@ -313,3 +313,28 @@ export async function dispatchOutbox(pool: Pool, send: (row: { id: string; queue
     return rows.length;
   });
 }
+
+export async function getSetting<T>(pool: Pool, key: string): Promise<T | undefined> {
+  return (await pool.query<{ value: T }>("SELECT value FROM system_settings WHERE key=$1", [key])).rows[0]?.value;
+}
+export async function setSetting(pool: Pool, key: string, value: unknown): Promise<void> {
+  await pool.query("INSERT INTO system_settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()", [key, JSON.stringify(value)]);
+}
+
+/** Suscripciones a feeds (ids del catálogo) que sondea el workflow de n8n. */
+export interface FeedSubscriptions { ids: string[]; maxItems: number }
+export async function getFeedSubscriptions(pool: Pool): Promise<FeedSubscriptions> {
+  const v = await getSetting<Partial<FeedSubscriptions>>(pool, "feed_subscriptions");
+  return { ids: Array.isArray(v?.ids) ? v!.ids!.filter((x) => typeof x === "string") : [], maxItems: Math.min(20, Math.max(1, Number(v?.maxItems ?? 3))) };
+}
+export async function saveFeedSubscriptions(pool: Pool, s: FeedSubscriptions, by = "operator"): Promise<void> {
+  await withTx(pool, async (c) => {
+    await c.query("INSERT INTO system_settings (key, value, updated_at) VALUES ('feed_subscriptions',$1,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()", [JSON.stringify(s)]);
+    await audit(c, by, "feeds.subscriptions_saved", "feed_subscriptions", undefined, { count: s.ids.length, maxItems: s.maxItems });
+  });
+}
+
+/** Noticias aceptadas en la última hora (para el límite de ingesta). */
+export async function articlesLastHour(pool: Pool): Promise<number> {
+  return (await pool.query<{ n: number }>("SELECT count(*)::int n FROM articles WHERE received_at > now() - interval '1 hour'")).rows[0]!.n;
+}

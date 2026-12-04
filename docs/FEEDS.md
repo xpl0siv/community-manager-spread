@@ -23,6 +23,27 @@ npm run cms -- feeds:export --lang es --out es.opml          # OPML para n8n u o
 .\scripts\dev.ps1   →  n  →  f                               # navegar el catálogo, elegir feed y noticia
 ```
 
+## Suscribirse (lo que sondea n8n)
+
+```powershell
+npm run cms -- feeds:subscribe --group Spain --limit 10 --max-items 2    # elige feeds por filtros (o por id)
+npm run cms -- feeds:subscriptions                                       # ver las suscripciones
+npm run cms -- feeds:unsubscribe <id…>                                   # o --all
+```
+
+Se guardan en la base de datos (máx. 200; 1-20 noticias nuevas por feed y ejecución). Antes de suscribirte comprueba qué responde con `feeds:check`. Ver [n8n.md](n8n.md).
+
+## Atlas Feed (opcional, 8 892 feeds más)
+
+[Atlas Feed](https://atlasfeed.saynete.com) es un directorio de feeds por tema y región (edición inglesa: ≈ 8 900 feeds, con categoría, subcategoría y, en la mitad, país). Cotejado con nuestro catálogo: solo 82 URL idénticas (el resto son otros feeds, aunque 3 372 comparten dominio) y poca cobertura en español (≈ 130, 21 de España). **No declara licencia de reutilización**, así que sus datos no se incluyen en el repositorio: se descargan a tu carpeta de datos, para uso personal, con 3 peticiones espaciadas.
+
+```powershell
+npm run cms -- feeds:import-atlas        # descarga y fusiona (--dry-run para ver solo el resumen)
+npm run cms -- feeds:sources             # catálogos cargados y sus licencias
+```
+
+Los feeds importados llevan `source: atlas`; si una URL ya está en el catálogo base se fusionan sus grupos y etiquetas. Si lo usas de forma intensiva, pide permiso al mantenedor.
+
 ## Cosas que conviene saber
 
 - **No están verificados uno a uno**: los feeds cambian y mueren. Ejecuta `feeds:check` en tu equipo (desde el sandbox no hay salida a Internet) y quédate con los que respondan.
