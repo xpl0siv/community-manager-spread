@@ -1,6 +1,6 @@
 # Vincular cuentas de redes con «Conectar» (estudio)
 
-> Estado: **estudio, sin implementar**. Leído de la documentación oficial el 4-dic-2026 (las URL están en cada fila). Lo que no pude comprobar está marcado **«no verificado»**: no se debe dar por cierto.
+> Estado: **implementado** en `/admin → Cuentas` («Conectar con…» para YouTube, Facebook+Instagram, LinkedIn, X y TikTok, y token de bot para Telegram, con guía paso a paso en la propia interfaz; ver V-103). Probado solo con redes simuladas, NO contra las reales. Necesita `CREDENTIALS_ENCRYPTION_KEY`. Estudio original: Leído de la documentación oficial el 4-dic-2026 (las URL están en cada fila). Lo que no pude comprobar está marcado **«no verificado»**: no se debe dar por cierto.
 > Esto corrige dos afirmaciones que hice antes de memoria: en YouTube los vídeos de proyectos sin verificar **no** quedan en privado (ver abajo), y la auditoría de TikTok **sí** hace falta para publicar en público.
 
 ## Idea

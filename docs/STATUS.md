@@ -28,7 +28,7 @@ vídeo de ejemplo (`docs/media`, `tools/make-demo-video.ts`), gestor de feeds y 
 5. **Pixabay/GIPHY**: poner las claves y probar; el **vídeo de fondo de Pixabay no está implementado** (haría falta convertir el clip a fotogramas para el motor nativo).
 6. **Vídeo de ejemplo con voz** (`tools/make-demo-video.ts --voice`) en tu equipo, para sustituir el mudo.
 7. **Instalador en Windows** (`install.ps1 -DryRun` y real) y cambiar la rama por defecto de GitHub a `main`.
-8. **Alta de cuentas con OAuth desde `/admin → Cuentas`** (botón «Conectar con…»): estudiado con las docs oficiales, ver [OAUTH.md](OAUTH.md). Empezaría por YouTube (redirección local oficial, sin auditoría para publicar); exige crear una vez la app de desarrollador de cada red. No implementado: pendiente de tu decisión.
+8. **Alta de cuentas con OAuth desde `/admin → Cuentas`** (botón «Conectar con…»): estudiado con las docs oficiales, ver [OAUTH.md](OAUTH.md). **Implementado** para todas las redes con guía en la interfaz; exige crear una vez la app de desarrollador de cada red. Probado solo con redes simuladas (V-103): falta la prueba real con tus cuentas.
 9. **Producto**: programación a futuro, formatos «resumen diario»/«explicativo», mapas, duplicados semánticos, OAuth guiado desde el panel, métricas por red social (vistas, me gusta) vía sus APIs de analítica.
 10. **Seguridad residual**: DNS rebinding en la comprobación anti-SSRF (se resuelve el DNS antes de conectar), bloqueo por cuenta en refresh tokens de un solo uso, objetos temporales S3/R2 tras un UNKNOWN, y ejecutar en Actions la atestación de procedencia de los binarios.
 

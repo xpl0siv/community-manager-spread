@@ -29,7 +29,7 @@ const keysOn = () => prefs.keys;
 /** Diálogo modal nativo: el navegador atrapa el foco y cierra con Esc; al cerrar se devuelve el foco a quien lo abrió. */
 function dialog(title, build, { wide = false } = {}) {
   const opener = document.activeElement;
-  const d = el("dialog", { class: "dlg", "aria-labelledby": "dlg-t" });
+  const d = el("dialog", { class: `dlg${wide ? " dlg-wide" : ""}`, "aria-labelledby": "dlg-t" });
   const close = (v) => { d.close(); d.dispatchEvent(new CustomEvent("result", { detail: v })); };
   d.append(el("h2", { id: "dlg-t" }, title), build(close));
   d.addEventListener("close", () => { d.remove(); try { opener?.focus?.(); } catch { /* ya no existe */ } });
@@ -685,13 +685,32 @@ const views = {
     return root;
   },
   async cuentas() {
-    const { items } = await api("/v1/admin/accounts");
-    return el("div", { class: "card" }, el("p", { class: "dim" }, "Las credenciales nunca se muestran. Alta y verificación: npm run cms -- accounts:add / accounts:verify."),
-      items.length ? table(["Red", "Cuenta", "Estado", "Acción"], items.map((a) => [a.platform, a.label, el("span", { class: `tag ${a.enabled ? "PUBLISHED" : ""}` }, a.enabled ? "Activa" : "Desactivada"),
-        el("button", { "aria-label": `${a.enabled ? "Desactivar" : "Activar"} la cuenta ${a.platform} ${a.label}`, onclick: async () => {
-          if (a.enabled && !(await confirmDialog("¿Desactivar la cuenta?", `Dejarás de publicar en ${a.platform} · ${a.label} y se cancelarán sus envíos pendientes.`, "Desactivar"))) return;
-          act(() => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }), a.enabled ? "Cuenta desactivada" : "Cuenta activada"); } }, a.enabled ? "Desactivar" : "Activar")]), "Cuentas de redes sociales")
-        : el("div", {}, el("p", {}, "Todavía no hay cuentas conectadas."), el("p", { class: "dim" }, "Añade la primera con npm run cms -- accounts:add (consulta docs/PLATFORMS.md) y vuelve aquí para activarla o desactivarla.")));
+    const [{ providers, keyReady }, { items }] = await Promise.all([api("/v1/admin/oauth/providers"), api("/v1/admin/accounts")]);
+    const root = el("div", {});
+    const byPlatform = { youtube: "youtube", facebook: "meta", instagram: "meta", linkedin: "linkedin", x: "x", tiktok: "tiktok", telegram: "telegram" };
+    const provOf = (platform) => providers.find((p) => p.id === byPlatform[platform]);
+    const soon = (iso) => { if (!iso) return null; const d = Math.round((new Date(iso).getTime() - Date.now()) / 86400000); return d; };
+
+    root.append(
+      !keyReady ? el("div", { class: "rv-warn", role: "alert" }, el("strong", {}, "Falta la clave de cifrado de cuentas. "), "Define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes: openssl rand -base64 32) en .env o docker.env y reinicia; sin ella no se pueden guardar cuentas.") : null,
+      el("div", { class: "card" }, el("h2", {}, "Conectar una cuenta"),
+        el("p", { class: "dim" }, "Elige la red y sigue los pasos: en cada una verás los enlaces exactos y qué copiar. Las cuentas nuevas nacen desactivadas. Las integraciones se han probado con un servidor simulado, todavía no con las redes reales."),
+        el("div", { class: "cn-grid" }, providers.map((p) => el("div", { class: "cn-card" },
+          el("h3", {}, p.name), el("p", { class: "dim" }, p.guide.summary),
+          el("div", { class: "row" }, p.kind === "oauth" ? el("span", { class: `tag ${p.configured ? "PUBLISHED" : ""}` }, p.configured ? "App configurada" : "App sin configurar") : null, el("span", { class: "tag" }, `${p.accounts.length} cuenta(s)`), el("span", { class: "dim" }, `≈ ${p.guide.minutes} min`)),
+          el("button", { class: "on", disabled: keyReady ? null : "", onclick: () => connectWizard(p).then(() => render()) }, p.accounts.length ? "Añadir o reconectar" : "Conectar"))))),
+      el("div", { class: "card" }, el("h2", {}, "Cuentas conectadas"), items.length ? table(["Red", "Cuenta", "Estado", "Caduca", "Acciones"], items.map((a) => {
+        const prov = provOf(a.platform), exp = soon(a.config?.expiresAt);
+        return [a.platform, a.label, el("span", { class: `tag ${a.enabled ? "PUBLISHED" : ""}` }, a.enabled ? "Activa" : "Desactivada"),
+          exp === null ? "—" : el("span", { class: exp < 14 ? "FAILED" : "" }, exp < 0 ? "caducada" : `en ${exp} días`),
+          el("span", { class: "row" },
+            el("button", { "aria-label": `${a.enabled ? "Desactivar" : "Activar"} la cuenta ${a.platform} ${a.label}`, onclick: async () => {
+              if (a.enabled && !(await confirmDialog("¿Desactivar la cuenta?", `Dejarás de publicar en ${a.platform} · ${a.label} y se cancelarán sus envíos pendientes.`, "Desactivar"))) return;
+              act(() => post(`/v1/admin/accounts/${a.id}/enabled`, { enabled: !a.enabled }), a.enabled ? "Cuenta desactivada" : "Cuenta activada"); } }, a.enabled ? "Desactivar" : "Activar"),
+            prov ? el("button", { "aria-label": `Reconectar ${a.platform} ${a.label}`, onclick: () => connectWizard(prov, a.label).then(() => render()) }, "Reconectar") : null,
+            el("button", { class: "no", "aria-label": `Desconectar ${a.platform} ${a.label}`, onclick: async () => { if (await confirmDialog("¿Desconectar la cuenta?", `Se desactivará ${a.platform} · ${a.label} y se BORRARÁN sus credenciales guardadas. Para revocar el acceso del todo, hazlo también en la configuración de la propia red.`, "Desconectar")) act(() => post(`/v1/admin/accounts/${a.id}/disconnect`), "Cuenta desconectada"); } }, "Desconectar"))];
+      }), "Cuentas de redes sociales") : el("p", { class: "dim" }, "Todavía no hay cuentas conectadas. Elige una red arriba.")));
+    return root;
   },
   async auditoria() {
     const { items } = await api("/v1/admin/audit?limit=200");
@@ -702,6 +721,81 @@ const views = {
     return el("div", {}, el("div", { class: "card" }, qin), holder);
   }
 };
+
+/** Asistente «Conectar con…»: guía con enlaces → credenciales de la app → permiso en la red → cuenta creada. */
+function connectWizard(p, reconnectLabel) {
+  let poll = null;
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast("Copiado"); } catch { toast("No se pudo copiar: selecciónalo a mano", true); } };
+  const g = p.guide;
+  const result = dialog(`Conectar ${p.name}`, (close) => {
+    const status = el("div", { "aria-live": "polite", class: "cn-status" });
+    const say = (node, bad) => { status.replaceChildren(...(node ? [el("div", { class: bad ? "rv-warn" : "rv-fix", role: bad ? "alert" : "status" }, node)] : [])); };
+    const stepsList = el("ol", { class: "cn-steps" }, g.steps.map((st) => el("li", {}, st.text, st.link ? [" ", el("a", { href: st.link.url, target: "_blank", rel: "noopener noreferrer" }, `${st.link.label} ↗`)] : null)));
+    const check = el("details", { class: "cn-det" }, el("summary", {}, "Qué está comprobado y qué no"),
+      g.verified.length ? el("div", {}, el("strong", {}, "Comprobado en la documentación oficial"), el("ul", {}, g.verified.map((x) => el("li", {}, `✔ ${x}`)))) : null,
+      g.unverified.length ? el("div", {}, el("strong", {}, "No comprobado (puede requerir ajustes)"), el("ul", {}, g.unverified.map((x) => el("li", {}, `⚠ ${x}`)))) : null,
+      el("p", { class: "dim" }, "Nada de esto se ha probado todavía contra la red real."));
+    const head = el("div", {}, el("p", {}, g.summary), el("p", { class: "dim" }, `Tiempo estimado: ≈ ${g.minutes} min · `, el("a", { href: g.docs.url, target: "_blank", rel: "noopener noreferrer" }, `${g.docs.label} ↗`)),
+      g.warnings.map((w) => el("div", { class: w.level === "warn" ? "rv-warn" : "dim" }, `${w.level === "warn" ? "⚠" : "ℹ"} ${w.text}`)), el("h3", {}, "Pasos"), stepsList, check);
+
+    // ---- Telegram: token de bot, no OAuth ----
+    if (p.kind === "bot") {
+      const tok = el("input", { id: "tg-t", type: "password", autocomplete: "off", placeholder: "123456789:AAH…" }), chat = el("input", { id: "tg-c", type: "text", placeholder: "-1001234567890 o @micanal" }), list = el("div", { role: "radiogroup", "aria-label": "Chats encontrados" });
+      const find = el("button", { onclick: async () => { say("Buscando…"); try { const r = await post("/v1/admin/oauth/telegram/check", { botToken: tok.value.trim() }); say(`Bot @${r.bot} correcto.${r.chats.length ? " Elige el chat:" : " No hay chats recientes: escribe un mensaje en el canal y vuelve a buscar, o pon el id a mano."}`);
+        list.replaceChildren(...r.chats.map((c) => el("label", { class: "rv-t" }, el("input", { type: "radio", name: "tgc", onchange: () => { chat.value = String(c.id); } }), el("strong", {}, c.name), el("span", { class: "dim" }, `${c.type} · ${c.id}`)))); } catch (e) { say(e.message, true); } } }, "Buscar chats");
+      const save = el("button", { class: "on", onclick: async () => { try { const r = await post("/v1/admin/oauth/telegram", { botToken: tok.value.trim(), chatId: chat.value.trim() }); say(`✔ Conectado: ${r.accounts[0].label}. Esta cuenta ya está activa.`); } catch (e) { say(e.message, true); } } }, "Guardar cuenta");
+      return el("div", {}, head, el("div", { class: "vm-f" }, el("label", { for: "tg-t", class: "vm-l" }, "Token del bot"), tok), el("div", { class: "row" }, find), list, el("div", { class: "vm-f" }, el("label", { for: "tg-c", class: "vm-l" }, "Chat (id numérico o @canal)"), chat), status, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), save));
+    }
+
+    // ---- OAuth ----
+    const f = p.fields, idIn = el("input", { id: "cn-id", type: "text", autocomplete: "off", value: p.clientId || "", spellcheck: "false" });
+    const secIn = el("input", { id: "cn-sec", type: "password", autocomplete: "new-password", placeholder: p.hasSecret ? "•••••••• (guardado; escribe uno nuevo para cambiarlo)" : "" });
+    const pub = f.secret === "optional" ? el("input", { id: "cn-pub", type: "checkbox" }) : null;
+    const label = el("input", { id: "cn-label", type: "text", maxlength: 60, value: reconnectLabel || "", placeholder: "(opcional) nombre de la cuenta" });
+    const connectBtn = el("button", { class: "on", disabled: p.configured ? null : "", onclick: () => start() }, `Conectar con ${p.name}`);
+    const saveBtn = el("button", { onclick: async () => {
+      try { const r = await api(`/v1/admin/oauth/apps/${p.id}`, { method: "PUT", body: JSON.stringify({ clientId: idIn.value.trim(), ...(secIn.value.trim() ? { clientSecret: secIn.value.trim() } : {}), ...(pub?.checked ? { clearSecret: true } : {}) }) });
+        secIn.value = ""; p.configured = true; p.hasSecret = r.hasSecret; connectBtn.disabled = false; say("✔ Credenciales guardadas (cifradas). Ya puedes pulsar «Conectar».");
+      } catch (e) { say(e.message, true); } } }, "Guardar credenciales");
+
+    const start = async () => {
+      say("Abriendo la ventana de la red…");
+      try {
+        const r = await post("/v1/admin/oauth/start", { platform: p.id, ...(label.value.trim() ? { label: label.value.trim() } : {}) });
+        window.open(r.url, "_blank", "noopener,noreferrer,width=520,height=760");
+        say(el("span", {}, el("span", { class: "vm-spin" }), " Esperando a que aceptes los permisos en la otra ventana… (si no se abrió, ", el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "ábrela aquí ↗"), ")"));
+        const t0 = Date.now(); clearInterval(poll);
+        poll = setInterval(async () => {
+          if (Date.now() - t0 > 600000) { clearInterval(poll); say("Se agotó el tiempo: vuelve a pulsar «Conectar».", true); return; }
+          try {
+            const s = await api(`/v1/admin/oauth/status/${r.state}`);
+            if (s.status === "done") { clearInterval(poll); say(`✔ Conectado: ${s.accounts.map((a) => a.label).join(", ")}. Nace desactivada: actívala en la lista cuando quieras publicar.`); connectBtn.disabled = true; }
+            else if (s.status === "error") { clearInterval(poll); say(s.error, true); }
+            else if (s.status === "choose") { clearInterval(poll); choose(r.state, s.choices); }
+          } catch (e) { clearInterval(poll); say(e.message, true); }
+        }, 1500);
+      } catch (e) { say(e.message, true); }
+    };
+    const choose = (state, choices) => {
+      const rows = choices.map((c) => { const fb = el("input", { type: "checkbox", id: `fb-${c.pageId}`, checked: "" }), ig = c.instagram ? el("input", { type: "checkbox", id: `ig-${c.pageId}`, checked: "" }) : null;
+        return { c, fb, ig, node: el("div", { class: "rv-t on" }, el("strong", {}, c.name), el("label", { for: `fb-${c.pageId}` }, fb, " Facebook"), c.instagram ? el("label", { for: `ig-${c.pageId}` }, ig, ` Instagram @${c.instagram.username}`) : el("span", { class: "dim" }, "sin Instagram profesional vinculado")) }; });
+      say(el("div", {}, el("strong", {}, "Elige qué vincular"), rows.map((r) => r.node), el("button", { class: "on", onclick: async () => {
+        try { const r = await post(`/v1/admin/oauth/${state}/select`, { selection: rows.filter((x) => x.fb.checked || x.ig?.checked).map((x) => ({ pageId: x.c.pageId, facebook: x.fb.checked, instagram: !!x.ig?.checked })) });
+          say(`✔ Conectado: ${r.accounts.map((a) => a.label).join(", ")}. Nacen desactivadas: actívalas en la lista.`); } catch (e) { say(e.message, true); } } }, "Vincular lo marcado")));
+    };
+    return el("div", {}, head,
+      el("h3", {}, "URL de redirección"), el("p", { class: "dim" }, "Regístrala tal cual (debe coincidir exactamente) en la consola de la red:"),
+      el("div", { class: "row" }, el("code", { class: "fm-url" }, p.redirectUri), el("button", { onclick: () => copy(p.redirectUri) }, "Copiar")),
+      el("h3", {}, "Credenciales de tu app"),
+      el("div", { class: "vm-f" }, el("label", { for: "cn-id", class: "vm-l" }, f.idLabel), idIn),
+      el("div", { class: "vm-f" }, el("label", { for: "cn-sec", class: "vm-l" }, f.secretLabel, f.secret === "optional" ? el("span", { class: "dim" }, " · opcional") : null), secIn),
+      pub ? el("label", { class: "row", for: "cn-pub" }, pub, "Mi app es pública (no tiene secreto): borrar el guardado") : null,
+      el("div", { class: "row" }, saveBtn),
+      el("h3", {}, "Conectar"), el("div", { class: "vm-f" }, el("label", { for: "cn-label", class: "vm-l" }, "Nombre de la cuenta"), label),
+      status, el("div", { class: "dlg-actions" }, el("button", { onclick: () => close(true) }, "Cerrar"), connectBtn));
+  }, { wide: true });
+  return result.then((v) => { clearInterval(poll); return v; });
+}
 
 function table(head, rows, caption) {
   // región con desplazamiento horizontal y foco: en pantallas estrechas la tabla se desliza sin romper la página (WCAG 1.4.10)

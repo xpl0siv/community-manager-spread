@@ -702,6 +702,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: verificado: redirección loopback y PKCE en Google; refresh token de 7 días en «Testing»; **YouTube sin verificar NO fuerza privado** (corrige lo que se afirmó de memoria; `docs/PLATFORMS.md` actualizado); 100 subidas/día; Meta en Desarrollo solo para usuarios con rol y Live con App Review; Instagram exige URL pública para el vídeo; LinkedIn `w_member_social` autoservicio y tokens de 60 días sin refresh; X con PKCE y token de 2 h (refresh con `offline.access`); TikTok: sin auditoría todo queda privado. NO verificado: redirección a localhost en Meta/LinkedIn/X/TikTok, permisos de Páginas, precios de la API de X, tokens de TikTok. NO se ha implementado nada.
 - status: PASS
 
+### V-103 «Conectar con…» en /admin → Cuentas (YouTube, Meta, LinkedIn, X, TikTok y Telegram)
+- requirement: vincular cuentas desde el panel con asistente y pasos/enlaces concretos
+- commit: cambios de esta sesión
+- environment: sandbox; red de las redes SIMULADA en los tests; Chromium (Playwright) para la interfaz
+- execution: `apps/api/test/oauth.test.ts` (13 tests); comprobación en navegador del asistente de YouTube; `npm run a11y:audit` y `npm run a11y:flows`
+- expected: flujo código→token completo por red, `state` de un solo uso y con caducidad, secretos cifrados y ausentes de respuestas/BD/auditoría
+- observed: 13 tests OK con redes simuladas; asistente de YouTube: 6 pasos, 5 enlaces externos, copia de la URL de redirección, credenciales guardadas cifradas y ventana abierta a Google (respondió `invalid_client` al ID falso: la URL está bien formada); a11y 0 incidencias y 19/19 flujos
+- status: PASS
+
+### V-104 «Conectar con…» contra las redes reales
+- requirement: que el botón funcione de verdad con cuentas reales
+- commit: n/a
+- environment: no ejecutado (el sandbox no tiene cuentas ni apps de desarrollador)
+- execution: ninguna
+- expected: conexión completa por red con la app registrada por la persona usuaria
+- observed: sin ejecutar. Sin verificar: que Meta/LinkedIn/X/TikTok acepten `http://127.0.0.1` como redirección; que LinkedIn necesite OpenID Connect para `userinfo`; parámetros de token de TikTok; plan de pago de X para vídeo. Limitaciones conocidas: LinkedIn exige reconectar cada ~60 días; Instagram necesita URL pública (S3/R2); TikTok publica en privado hasta su auditoría
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -1,0 +1,86 @@
+import { createHash, randomBytes } from "node:crypto";
+
+/**
+ * Definición de cada red para «Conectar con…» (OAuth 2.0, flujo de código de autorización con redirección local).
+ * Las URL de autorización/token y los permisos salen de la documentación oficial leída el 4-dic-2026 (ver docs/OAUTH.md); lo que no
+ * se pudo comprobar está marcado en `unverified` y se avisa en la interfaz. NINGUNA se ha probado todavía contra la red real.
+ */
+export type OAuthPlatform = "youtube" | "linkedin" | "x" | "meta" | "tiktok";
+/** Cuentas de publicación (tabla social_accounts) que puede crear cada conexión. */
+export type AccountPlatform = "youtube" | "linkedin" | "x" | "facebook" | "instagram" | "tiktok";
+
+export interface ProviderSpec {
+  id: OAuthPlatform; name: string; authUrl: string; tokenUrl: string; scopes: string[]; scopeSep: " " | ",";
+  pkce: boolean; clientIdParam: "client_id" | "client_key"; clientAuth: "body" | "basic-if-secret";
+  extraAuth: Record<string, string>;
+  /** Qué hay que registrar de aplicación en la consola de la red. */
+  appFields: { id: string; secret: "required" | "optional"; idLabel: string; secretLabel: string };
+}
+
+export const PROVIDERS: Record<OAuthPlatform, ProviderSpec> = {
+  youtube: {
+    id: "youtube", name: "YouTube", authUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"], scopeSep: " ", pkce: true, clientIdParam: "client_id", clientAuth: "body",
+    extraAuth: { access_type: "offline", prompt: "consent" }, appFields: { id: "clientId", secret: "required", idLabel: "ID de cliente", secretLabel: "Secreto del cliente" }
+  },
+  linkedin: {
+    id: "linkedin", name: "LinkedIn", authUrl: "https://www.linkedin.com/oauth/v2/authorization", tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
+    scopes: ["w_member_social", "openid", "profile"], scopeSep: " ", pkce: false, clientIdParam: "client_id", clientAuth: "body", extraAuth: {},
+    appFields: { id: "clientId", secret: "required", idLabel: "Client ID", secretLabel: "Client Secret" }
+  },
+  x: {
+    id: "x", name: "X", authUrl: "https://x.com/i/oauth2/authorize", tokenUrl: "https://api.x.com/2/oauth2/token",
+    scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"], scopeSep: " ", pkce: true, clientIdParam: "client_id", clientAuth: "basic-if-secret", extraAuth: {},
+    appFields: { id: "clientId", secret: "optional", idLabel: "Client ID (OAuth 2.0)", secretLabel: "Client Secret (solo si la app es «confidencial»)" }
+  },
+  meta: {
+    id: "meta", name: "Facebook e Instagram", authUrl: "https://www.facebook.com/v27.0/dialog/oauth", tokenUrl: "https://graph.facebook.com/v27.0/oauth/access_token",
+    scopes: ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "instagram_basic", "instagram_content_publish"], scopeSep: ",", pkce: false, clientIdParam: "client_id", clientAuth: "body", extraAuth: {},
+    appFields: { id: "appId", secret: "required", idLabel: "Identificador de la app (App ID)", secretLabel: "Clave secreta de la app (App Secret)" }
+  },
+  tiktok: {
+    id: "tiktok", name: "TikTok", authUrl: "https://www.tiktok.com/v2/auth/authorize/", tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
+    scopes: ["user.info.basic", "video.publish"], scopeSep: ",", pkce: false, clientIdParam: "client_key", clientAuth: "body", extraAuth: {},
+    appFields: { id: "clientKey", secret: "required", idLabel: "Client key", secretLabel: "Client secret" }
+  }
+};
+export const isOAuthPlatform = (v: unknown): v is OAuthPlatform => typeof v === "string" && Object.hasOwn(PROVIDERS, v);
+
+const b64u = (b: Buffer) => b.toString("base64url");
+export const newState = () => b64u(randomBytes(32));
+export const newVerifier = () => b64u(randomBytes(48)); // 64 caracteres (43–128 exigidos por PKCE)
+export const challengeOf = (verifier: string) => b64u(createHash("sha256").update(verifier).digest());
+
+/** URL a la que se envía a la persona para que dé el permiso. */
+export function buildAuthUrl(p: ProviderSpec, o: { clientId: string; redirectUri: string; state: string; verifier?: string }): string {
+  const u = new URL(p.authUrl);
+  u.searchParams.set("response_type", "code");
+  u.searchParams.set(p.clientIdParam, o.clientId);
+  u.searchParams.set("redirect_uri", o.redirectUri);
+  u.searchParams.set("scope", p.scopes.join(p.scopeSep));
+  u.searchParams.set("state", o.state);
+  if (p.pkce && o.verifier) { u.searchParams.set("code_challenge", challengeOf(o.verifier)); u.searchParams.set("code_challenge_method", "S256"); }
+  for (const [k, v] of Object.entries(p.extraAuth)) u.searchParams.set(k, v);
+  return u.toString();
+}
+
+export interface TokenResponse { access_token?: string; refresh_token?: string; expires_in?: number; open_id?: string; [k: string]: unknown }
+
+/** Cambia el código por tokens (POST application/x-www-form-urlencoded). El secreto viaja en el cuerpo o, en X confidencial, en la cabecera Basic. */
+export async function exchangeCode(p: ProviderSpec, o: { clientId: string; clientSecret?: string; code: string; redirectUri: string; verifier?: string; fetch: typeof fetch }): Promise<TokenResponse> {
+  const body = new URLSearchParams({ grant_type: "authorization_code", code: o.code, redirect_uri: o.redirectUri });
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  if (p.clientAuth === "basic-if-secret" && o.clientSecret) headers.authorization = `Basic ${Buffer.from(`${o.clientId}:${o.clientSecret}`).toString("base64")}`;
+  else { body.set(p.clientIdParam, o.clientId); if (o.clientSecret) body.set("client_secret", o.clientSecret); }
+  if (p.pkce && o.verifier) body.set("code_verifier", o.verifier);
+  const res = await o.fetch(p.tokenUrl, { method: "POST", headers, body, signal: AbortSignal.timeout(20_000) });
+  const text = await res.text();
+  let j: TokenResponse & { error?: string | { message?: string }; error_description?: string; message?: string } = {};
+  try { j = JSON.parse(text); } catch { /* respuesta no JSON */ }
+  if (!res.ok || !j.access_token) {
+    // el mensaje de la red ayuda a diagnosticar (redirect_uri distinta, secreto mal copiado…); nunca incluye nuestros secretos
+    const why = typeof j.error === "string" ? j.error : j.error?.message ?? j.message ?? "";
+    throw new Error(`${p.name} rechazó el código (HTTP ${res.status})${why ? `: ${why}${j.error_description ? ` · ${j.error_description}` : ""}` : ""}`);
+  }
+  return j;
+}
