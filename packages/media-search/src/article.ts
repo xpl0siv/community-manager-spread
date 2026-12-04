@@ -17,17 +17,38 @@ export function decodeEntities(s: string): string {
 }
 const text = (html: string) => decodeEntities(stripTags(html)).replace(/\s+/g, " ").trim();
 
-export async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
+export async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string; /** Si se supera maxBytes, devuelve lo leído en vez de fallar (feeds enormes: las entradas del principio bastan). */ truncate?: boolean }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
   const f = o.fetch ?? fetch; const max = o.maxBytes ?? 2 * 1024 * 1024;
   let current = url;
   for (let hop = 0; hop <= 4; hop++) {
     const u = await assertPublicUrl(current, o.lookup);
     const res = await f(u, { redirect: "manual", headers: { "user-agent": USER_AGENT, accept: o.accept, "accept-language": "es,en;q=0.8" }, signal: AbortSignal.timeout(o.timeoutMs ?? 20_000) });
-    if (res.status >= 300 && res.status < 400) { const loc = res.headers.get("location"); if (!loc) throw new Error("Redirección sin destino"); current = new URL(loc, u).href; continue; }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (Number(res.headers.get("content-length") ?? 0) > max) throw new Error("Página demasiado grande");
-    const body = new Uint8Array(await res.arrayBuffer());
-    if (body.length > max) throw new Error("Página demasiado grande");
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location"); if (!loc) throw new Error("Redirección sin destino");
+      current = new URL(loc, u).href;
+      if (!current.startsWith("https://")) throw new Error("Redirige a una URL que no es https (no se sigue por seguridad)");
+      continue;
+    }
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { retryAfter: Number(res.headers.get("retry-after")) || undefined });
+    if (!o.truncate && Number(res.headers.get("content-length") ?? 0) > max) throw new Error("Página demasiado grande");
+    // lectura en streaming con tope: un servidor que miente (o no declara) el tamaño no puede agotar la memoria
+    const reader = res.body?.getReader();
+    const chunks: Uint8Array[] = []; let total = 0;
+    if (reader) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > max) {
+          await reader.cancel();
+          if (!o.truncate) throw new Error("Página demasiado grande");
+          chunks.push(value.subarray(0, value.byteLength - (total - max))); total = max; break;
+        }
+        chunks.push(value);
+      }
+    }
+    const body = new Uint8Array(total); let off = 0;
+    for (const c of chunks) { body.set(c, off); off += c.byteLength; }
     return { body, type: (res.headers.get("content-type") ?? "").toLowerCase(), finalUrl: u.href };
   }
   throw new Error("Demasiadas redirecciones");
@@ -117,9 +138,9 @@ export async function searchNews(topic: string, o: FetchDeps & { lang?: string; 
 
 /** Feed RSS/Atom de un medio (muchos incluyen el texto completo o un resumen largo y permiten su uso como fuente). */
 export async function fetchFeed(url: string, o: FetchDeps & { limit?: number } = {}): Promise<NewsHit[]> {
-  const r = await get(url, { ...o, accept: "application/rss+xml,application/atom+xml,application/xml,text/xml", maxBytes: 3 * 1024 * 1024 });
+  const r = await get(url, { ...o, accept: "application/rss+xml,application/atom+xml,application/xml,text/xml", maxBytes: 3 * 1024 * 1024, truncate: true });
   const xml = decode(r.body, r.type);
-  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml.slice(0, 2000))) throw new Error("La URL no es un feed RSS/Atom");
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml.slice(0, 8000))) throw new Error(/<html[\s>]|<!doctype html/i.test(xml.slice(0, 2000)) ? "Devuelve una página HTML, no un feed (¿bloqueo anti-bot o URL cambiada?)" : "La URL no es un feed RSS/Atom");
   return parseFeed(xml).slice(0, o.limit ?? 15);
 }
 

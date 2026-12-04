@@ -5,7 +5,7 @@ import type { Config } from "@cms/config";
 import { languageName, needsTranslation } from "@cms/ai";
 import { nativeBinary } from "@cms/renderer";
 import { readFile } from "node:fs/promises";
-import { articleFromHit, feedGroups, fetchArticle, fetchFeed, httpsUrl, listFeeds, searchNews, type CatalogFeed, type NewsHit } from "@cms/media-search";
+import { articleFromHit, feedGroups, feedHealth, fetchArticle, fetchFeed, httpsUrl, listFeeds, searchNews, type CatalogFeed, type NewsHit } from "@cms/media-search";
 import { DEMO_ARTICLE } from "./demo.js";
 import { formatLog } from "./devlog.js";
 import { Screen } from "./screen.js";
@@ -210,7 +210,10 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     let feeds: CatalogFeed[] = listFeeds({ group: q });
     if (!feeds.length) feeds = listFeeds({ q });
     if (!feeds.length) { note(["", E("Sin feeds para esa búsqueda.")]); return; }
-    const i = await pick({ title: "S · SOURCE — feeds", label: "Número del feed:", cols: [{ title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }, { title: "Cat.", width: 11 }], rows: feeds.map((f) => [f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? "", f.category]) });
+    // mejores primero: nota de la validación real (A texto completo · B activo · C flojo · X falla · ? sin validar)
+    const hl = feedHealth().grades, order: Record<string, number> = { A: 0, B: 1, "?": 2, C: 3, X: 4 };
+    feeds = [...feeds].sort((a, b) => order[hl.get(a.id) ?? "?"]! - order[hl.get(b.id) ?? "?"]!);
+    const i = await pick({ title: "S · SOURCE — feeds (nota: A texto completo · B activo · C flojo · X falla)", label: "Número del feed:", cols: [{ title: "Nota", width: 4, align: "center" }, { title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }], rows: feeds.map((f) => [hl.get(f.id) ?? "?", f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? ""]) });
     if (i === undefined) return;
     ui.busy("Leyendo el feed…");
     let hits: NewsHit[] = [];

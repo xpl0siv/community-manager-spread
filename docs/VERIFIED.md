@@ -573,7 +573,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: `npx vitest run packages/media-search apps/cli` (gradeFeed con los cuatro casos; checkFeeds sigue pasando sus tests con fetch simulado); `tsc`
 - expected: —
 - observed: la herramienta (`feeds:check --limit all --out`, `feeds:subscribe --report --grade`) funciona con datos simulados. **La validación REAL de los ≈ 830 feeds NO se ha ejecutado**: aquí no hay red; el resultado depende de tu conexión y del día. Umbrales A/B/C (5 entradas, 30/90 días, texto completo ≥ 50 %) son criterio de diseño, no medición.
-- status: NOT_RUN
+- observed (usuario, Windows, `feeds:check --limit all`): 722 feeds de noticias → A 109, B 309, C 80, X 224 (403: 38, 404: 34, 429: 32, demasiado grande: 27, fetch failed: 23, no RSS: 22, sin entradas: 20, no pública: 10, http tras redirección: 8). Informe del usuario, no reproducido aquí. Tras verlo se corrigió: 429 (espaciado por host + 1 reintento), lectura parcial de feeds enormes (y tope real en streaming en `get`), ventana de detección de RSS a 8 KB y mensajes para HTML/redirección http. NO se ha vuelto a validar con esos cambios.
+- status: USER_REPORTED
 
 ## Entorno de desarrollo (sandbox)
 
