@@ -566,6 +566,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: sale con código 1 y el mensaje (parar el stack Docker, cambiar `API_PORT`, o usar `/admin` con la clave de `docker.env`). Origen del problema: informe del usuario con el stack Docker en el mismo puerto 3100 (síntoma `/v1/articles: unauthorized`).
 - status: PASS
 
+### V-088 Validación de calidad de los feeds (nota A/B/C/X)
+- requirement: saber cuáles de los feeds del catálogo sirven realmente
+- commit: cambios de esta sesión
+- environment: sandbox SIN salida a Internet (`curl` a feeds.bbci.co.uk devuelve 000)
+- execution: `npx vitest run packages/media-search apps/cli` (gradeFeed con los cuatro casos; checkFeeds sigue pasando sus tests con fetch simulado); `tsc`
+- expected: —
+- observed: la herramienta (`feeds:check --limit all --out`, `feeds:subscribe --report --grade`) funciona con datos simulados. **La validación REAL de los ≈ 830 feeds NO se ha ejecutado**: aquí no hay red; el resultado depende de tu conexión y del día. Umbrales A/B/C (5 entradas, 30/90 días, texto completo ≥ 50 %) son criterio de diseño, no medición.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

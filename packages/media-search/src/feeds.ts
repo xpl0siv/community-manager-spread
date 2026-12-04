@@ -103,7 +103,19 @@ export function toOpml(feeds: CatalogFeed[], title = "Media Factory"): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.0"><head><title>${esc(title)}</title></head><body>\n${feeds.map((f) => `  <outline type="rss" text="${esc(f.title)}" title="${esc(f.title)}" xmlUrl="${esc(httpsUrl(f.url))}"${f.description ? ` description="${esc(f.description)}"` : ""}/>`).join("\n")}\n</body></opml>\n`;
 }
 
-export interface FeedCheck { id: string; title: string; url: string; ok: boolean; items?: number; fullText?: number; error?: string; ms: number }
+export interface FeedCheck { id: string; title: string; url: string; ok: boolean; items?: number; fullText?: number; /** Días desde la entrada más reciente (si el feed trae fechas). */ newestDays?: number; grade?: FeedGrade; error?: string; ms: number }
+/**
+ * Calidad para el pipeline: A = texto completo en la mayoría de entradas y activo (≤ 30 d); B = activo (≤ 90 d) con ≥ 5 entradas
+ * (el resumen del RSS basta o se lee la web); C = responde pero con pocas entradas o desactualizado; X = no responde / no es un feed.
+ */
+export type FeedGrade = "A" | "B" | "C" | "X";
+export function gradeFeed(r: { ok: boolean; items?: number; fullText?: number; newestDays?: number }): FeedGrade {
+  if (!r.ok) return "X";
+  const items = r.items ?? 0, fresh = r.newestDays ?? 0; // sin fechas: no se penaliza
+  if (items >= 5 && (r.fullText ?? 0) >= items / 2 && fresh <= 30) return "A";
+  if (items >= 5 && fresh <= 90) return "B";
+  return "C";
+}
 /** Comprueba qué feeds responden y cuántas entradas traen (y cuántas con texto completo). Solo GET públicos, con concurrencia limitada. */
 export async function checkFeeds(feeds: CatalogFeed[], o: FetchDeps & { concurrency?: number; onResult?: (r: FeedCheck) => void } = {}): Promise<FeedCheck[]> {
   const out: FeedCheck[] = []; let next = 0;
@@ -111,8 +123,10 @@ export async function checkFeeds(feeds: CatalogFeed[], o: FetchDeps & { concurre
     while (next < feeds.length) {
       const f = feeds[next++]!; const t0 = Date.now();
       let r: FeedCheck;
-      try { const hits: NewsHit[] = await fetchFeed(httpsUrl(f.url), { ...o, timeoutMs: o.timeoutMs ?? 12_000, limit: 30 }); r = { id: f.id, title: f.title, url: f.url, ok: hits.length > 0, items: hits.length, fullText: hits.filter((h) => (h.content?.length ?? 0) >= 600).length, error: hits.length ? undefined : "sin entradas", ms: Date.now() - t0 }; }
+      try { const hits: NewsHit[] = await fetchFeed(httpsUrl(f.url), { ...o, timeoutMs: o.timeoutMs ?? 12_000, limit: 30 }); const ts = hits.map((h) => Date.parse(h.published ?? "")).filter(Number.isFinite); const newestDays = ts.length ? Math.max(0, Math.round((Date.now() - Math.max(...ts)) / 86_400_000)) : undefined;
+        r = { id: f.id, title: f.title, url: f.url, ok: hits.length > 0, items: hits.length, fullText: hits.filter((h) => (h.content?.length ?? 0) >= 600).length, newestDays, error: hits.length ? undefined : "sin entradas", ms: Date.now() - t0 }; }
       catch (e) { r = { id: f.id, title: f.title, url: f.url, ok: false, error: (e as Error).message.slice(0, 90), ms: Date.now() - t0 }; }
+      r.grade = gradeFeed(r);
       out.push(r); o.onResult?.(r);
     }
   };

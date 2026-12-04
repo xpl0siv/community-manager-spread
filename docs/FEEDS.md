@@ -58,3 +58,18 @@ Los feeds importados llevan `source: atlas`; si una URL ya está en el catálogo
 git clone --depth 1 https://github.com/plenaryapp/awesome-rss-feeds /ruta/al/clon
 node --import tsx tools/build-feed-catalog.ts /ruta/al/clon
 ```
+
+## Validar todo el catálogo (qué feeds sirven de verdad)
+
+Lo que responde hoy cambia con el tiempo (feeds movidos, 403, sin entradas). Valídalos desde TU equipo (necesita Internet; son GET públicos, 6 en paralelo, y tarda unos minutos):
+
+```powershell
+npm run cms -- feeds:check --limit all --out feeds-report.json
+```
+
+Cada feed recibe una nota: **A** texto completo en la mayoría de entradas y activo (≤ 30 días) · **B** activo (≤ 90 días) con ≥ 5 entradas (basta el resumen del RSS o se lee la web) · **C** responde pero con pocas entradas o desactualizado · **X** no responde. Por defecto solo se comprueban los de noticias; `--all` incluye los temáticos poco aptos. Suscribe solo los buenos:
+
+```powershell
+npm run cms -- feeds:subscribe --report feeds-report.json --grade B --group Spain --limit 20
+```
+(`--grade A` es más estricto; sin `--group`/filtros se toman todos los que pasen la nota, hasta `--limit`.) Que un feed responda no garantiza que se pueda reutilizar su contenido: revisa la licencia de cada medio.
