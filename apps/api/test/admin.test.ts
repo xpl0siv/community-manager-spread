@@ -178,6 +178,10 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await app.inject("/v1/admin/overview")).statusCode).toBe(401);
     expect((await call("GET", "/v1/admin/overview")).json().panel.build).toMatch(/^[0-9a-f]{7}$/);
   });
+  it("el logo se sirve sin clave como imagen PNG", async () => {
+    const r = await app.inject("/admin/logo.png");
+    expect(r.statusCode).toBe(200); expect(r.headers["content-type"]).toBe("image/png"); expect(r.rawPayload.subarray(1, 4).toString()).toBe("PNG");
+  });
   it("publicar un vídeo ya aprobado en una cuenta conectada DESPUÉS del render: crea el envío, no duplica y respeta cuentas desactivadas", async () => {
     const V = "55555555-5555-4555-8555-555555555561";
     await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('66666666-6666-4666-8666-666666666667','p','rss','p') ON CONFLICT DO NOTHING");

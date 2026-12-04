@@ -19,7 +19,8 @@ const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
 const STATIC: Record<string, [string, string]> = {
   "/admin": ["index.html", "text/html; charset=utf-8"],
   "/admin/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/admin/app.css": ["app.css", "text/css; charset=utf-8"]
+  "/admin/app.css": ["app.css", "text/css; charset=utf-8"],
+  "/admin/logo.png": ["logo.png", "image/png"]
 };
 /** Huella del panel que sirve ESTE servidor (HTML+JS+CSS): permite saber si el contenedor está al día tras actualizar el repositorio. */
 export const PANEL_BUILD = createHash("sha1").update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n")).digest("hex").slice(0, 7);
