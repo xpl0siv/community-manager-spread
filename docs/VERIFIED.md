@@ -747,6 +747,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: grabó 49 s en mp4 (0,9 MB); los rótulos se ven y el envío a TikTok quedó PENDING en la base de datos. NO probado: autorización y publicación reales en TikTok (las hace la persona usuaria con su cuenta Sandbox); el vídeo de prueba con stub NO sirve como demo
 - status: PASS
 
+### V-108 Rediseño pixel de /admin y enrutamiento por hash
+- requirement: estilo pixelado con los colores del logotipo, compacto, botones homogéneos, animaciones pequeñas y rutas por página
+- commit: cambios de esta sesión
+- environment: sandbox, Chromium (Playwright) contra la API local con datos de prueba
+- execution: `npm run a11y:audit`, `npm run a11y:flows`, `tests/admin-a11y.test.ts`, capturas de Revisión, Vídeos, Cuentas, Panorama y Editor; prueba de navegación
+- expected: 0 incidencias de accesibilidad y rutas funcionales
+- observed: 0 incidencias en las 9 secciones, 19/19 flujos, contrastes de la paleta nueva ≥ 4,5:1 en oscuro y claro; `#/seccion`, `#/videos/<id>`, Atrás, Adelante y enlace directo funcionan. Se corrigió que la animación de entrada creaba un bloque contenedor que desbordaba el cajón de Feeds. No se ha revisado en navegadores reales de la persona usuaria ni en móvil físico
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -16,7 +16,7 @@ const toast = (m, isError = false) => {
   if (isError) { const a = $("#alert"); a.replaceChildren(el("span", {}, m), el("button", { class: "ghost", "aria-label": "Cerrar aviso", onclick: () => a.classList.remove("show") }, "✕")); a.classList.add("show"); return; }
   const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 6000);
 };
-const prefs = (() => { const p = { keys: true, theme: "auto" }; try { Object.assign(p, JSON.parse(localStorage.getItem("cms-prefs") || "{}")); } catch { /* sin almacenamiento */ } return p; })();
+const prefs = (() => { const p = { keys: true, theme: "dark" }; try { Object.assign(p, JSON.parse(localStorage.getItem("cms-prefs") || "{}")); } catch { /* sin almacenamiento */ } return p; })();
 const savePrefs = () => { try { localStorage.setItem("cms-prefs", JSON.stringify(prefs)); } catch { /* sin almacenamiento */ } };
 const applyPrefs = () => {
   if (prefs.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
@@ -92,6 +92,15 @@ const NAV = [["Trabajo", [["revision", "Revisión"], ["nueva", "Nueva publicaci�
 const LABEL = Object.fromEntries(NAV.flatMap(([, it]) => it));
 let tab = "revision";
 const deepLink = { video: null };
+/** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const routeOf = (h) => { const m = String(h).match(new RegExp(`^#/([a-z]+)(?:/(${UUID_RE}))?$`, "i")); return m && Object.hasOwn(LABEL, m[1]) ? { t: m[1], id: m[2] || null } : null; };
+let curHash = "";
+function setRoute(t, id, replace = false) {
+  const h = `#/${t}${id ? `/${id}` : ""}`; if (location.hash === h) { curHash = h; return; }
+  curHash = h; try { history[replace ? "replaceState" : "pushState"](null, "", h); } catch { /* sin historial */ }
+}
+{ const r = routeOf(location.hash); if (r) { tab = r.t; deepLink.video = r.id; } }
 const badges = { revision: 0, publicaciones: 0 };
 const setBadge = (id, n) => { badges[id] = n; const b = document.querySelector(`#side [data-tab="${id}"] .nbadge`); if (b) { b.textContent = n || ""; b.hidden = !n; b.setAttribute("aria-label", n ? `${n} pendientes` : ""); } };
 const badge = (n) => setBadge("revision", n);
@@ -513,7 +522,7 @@ const views = {
     }
 
     async function showEditor(id) {
-      clearInterval(timer);
+      clearInterval(timer); setRoute("videos", id);
       let d = await api(`/v1/admin/videos/${id}`);
       let D; // borrador editable
       const fresh = () => { D = { title: d.title, script: d.script, category: d.category, scenes: d.scenes.map((s) => s.icons.map((i) => i.key)), imageQueries: [...d.imageQueries], mode: d.imagesMode, pinned: d.pinned.map((p) => ({ keep: p.index, own: p.own, thumb: p.thumb, provider: p.provider, creator: p.creator, license: p.license })), overlay: d.overlay ? { file: d.overlay.file, position: d.overlay.position, size: d.overlay.size, opacity: d.overlay.opacity, preview: d.overlay.preview } : null }; };
@@ -643,7 +652,7 @@ const views = {
         const sel = el("select", { disabled: !d.editable }, d.categories.map((c) => el("option", { value: c }, c))); sel.value = D.category; sel.addEventListener("change", () => { D.category = sel.value; paintBar(); });
         const ti = input("title", 100); ti.disabled = !d.editable;
         root.replaceChildren(...[
-          el("div", { class: "row vm-head" }, el("button", { class: "ghost", onclick: () => showList() }, "← Vídeos"), el("h2", {}, d.title), tag(d.status)),
+          el("div", { class: "row vm-head" }, el("button", { class: "ghost", onclick: () => { setRoute("videos", null); showList(); } }, "← Vídeos"), el("h2", {}, d.title), tag(d.status)),
           d.busy ? el("div", { class: "card vm-busy" }, el("span", { class: "vm-spin" }), " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola.") : null,
           d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
           el("div", { class: "vm-cols" },
@@ -724,7 +733,7 @@ const views = {
     const soon = (iso) => { if (!iso) return null; const d = Math.round((new Date(iso).getTime() - Date.now()) / 86400000); return d; };
 
     root.append(
-      !keyReady ? el("div", { class: "rv-warn", role: "alert" }, el("strong", {}, "Falta la clave de cifrado de cuentas. "), "Define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes: openssl rand -base64 32) en .env o docker.env y reinicia; sin ella no se pueden guardar cuentas.") : null,
+      !keyReady ? el("div", { class: "rv-warn", role: "alert" }, el("strong", {}, "Falta la clave de cifrado de cuentas. "), "Define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes: openssl rand -base64 32) en .env o docker.env y reinicia; sin ella no se pueden guardar cuentas.") : "",
       el("div", { class: "card" }, el("h2", {}, "Conectar una cuenta"),
         el("p", { class: "dim" }, "Elige la red y sigue los pasos: en cada una verás los enlaces exactos y qué copiar. Las cuentas nuevas nacen desactivadas. Las integraciones se han probado con un servidor simulado, todavía no con las redes reales."),
         el("div", { class: "cn-grid" }, providers.map((p) => el("div", { class: "cn-card" },
@@ -891,7 +900,7 @@ function openHelp() {
 const cycleTheme = () => { prefs.theme = { auto: "light", light: "dark", dark: "auto" }[prefs.theme]; savePrefs(); applyPrefs(); toast(`Tema: ${{ auto: "automático (el del sistema)", light: "claro", dark: "oscuro" }[prefs.theme]}`); };
 const toggleKeys = () => { prefs.keys = !prefs.keys; savePrefs(); applyPrefs(); toast(prefs.keys ? "Atajos de una tecla activados" : "Atajos de una tecla desactivados"); };
 
-let loginError = "";
+let loginError = "", lastShown = "", firstRender = true;
 async function render({ focus = false } = {}) {
   const view = $("#view"), h1 = $("#h1"), side = $("#side");
   applyPrefs();
@@ -909,6 +918,8 @@ async function render({ focus = false } = {}) {
     return;
   }
   buildNav();
+  setRoute(tab, tab === "videos" ? deepLink.video : null, firstRender); firstRender = false;
+  if (lastShown !== tab) { view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); lastShown = tab; } // animación de entrada solo al cambiar de página
   document.title = `${LABEL[tab]} · Community Manager Spread`; h1.textContent = LABEL[tab];
   api("/v1/admin/queue").then((q) => { badge(q.items.length); setBadge("publicaciones", q.publications ? q.publications.failed + q.publications.unknown : 0); }).catch(() => undefined);
   api("/v1/admin/overview").then((o) => { const b = $("#build"); if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`; }).catch(() => undefined);
@@ -918,6 +929,10 @@ async function render({ focus = false } = {}) {
   view.removeAttribute("aria-busy");
   if (focus) h1.focus(); // al cambiar de sección el foco va al título: el lector de pantalla anuncia dónde estás
 }
+window.addEventListener("hashchange", () => { // Atrás/Adelante o enlace pegado
+  if (location.hash === curHash || !key) return; const r = routeOf(location.hash); if (!r) return;
+  tab = r.t; deepLink.video = r.id; curHash = location.hash; render({ focus: true });
+});
 $("#logout").addEventListener("click", () => { key = ""; store.set(""); loginError = ""; render({ focus: true }); });
 $("#btn-theme").addEventListener("click", cycleTheme); $("#btn-keys").addEventListener("click", toggleKeys); $("#btn-help").addEventListener("click", openHelp); $("#btn-palette").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
