@@ -1306,8 +1306,8 @@ const views = {
                 S.d.backgrounds.map((b) =>
                   el(
                     "figure",
-                    { class: "vm-bgf" },
-                    el("img", { src: b.url, alt: "Fondo" }),
+                    { class: "vm-bgf", title: [b.provider, b.creator].filter(Boolean).join(" · ") || "Fondo usado" },
+                    el("img", { src: b.url, alt: `Fondo usado${b.provider ? ` (${b.provider})` : ""}` }),
                     el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))
                   )
                 )
@@ -4656,20 +4656,29 @@ async function render({ focus = false } = {}) {
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") submit();
     });
+    const form = el(
+      "form",
+      {
+        class: "login",
+        onsubmit: (e) => {
+          e.preventDefault();
+          submit();
+        }
+      },
+      loginError ? el("p", { role: "alert", class: "FAILED login-err" }, loginError) : null,
+      el(
+        "label",
+        { for: "key-in", class: "login-l" },
+        "API KEY ",
+        el("span", { class: "dim" }, "(clave de .env o docker.env)")
+      ),
+      input,
+      el("p", { class: "dim login-hint", id: "key-help" }, "Solo se guarda en esta pestaña."),
+      el("button", { class: "on", type: "submit" }, "Entrar")
+    );
     view.replaceChildren(
       el("img", { src: "/admin/logo.png", alt: "Community Manager Spread", class: "login-logo", width: "300" }),
-      el(
-        "div",
-        { class: "card" },
-        loginError ? el("p", { role: "alert", class: "FAILED" }, loginError) : null,
-        el("div", { class: "vm-f" }, el("label", { for: "key-in", class: "vm-l" }, "API_KEY"), input),
-        el(
-          "p",
-          { class: "dim", id: "key-help" },
-          "Es la clave de tu .env (o docker.env). Solo se guarda en esta pestaña."
-        ),
-        el("button", { class: "on", onclick: submit }, "Entrar")
-      )
+      form
     );
     if (focus || loginError) input.focus();
     return;

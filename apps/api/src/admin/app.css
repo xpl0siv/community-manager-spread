@@ -403,9 +403,6 @@ input {
 }
 
 /* Gestor de feeds (premium) */
-main.wide {
-  max-width: 1480px;
-}
 .fm > * {
   margin-bottom: 14px;
 }
@@ -1550,10 +1547,7 @@ kbd {
   margin: 0 auto;
   outline: none;
 }
-.main.wide {
-  max-width: 1500px;
-}
-kbd {
+.kbd {
   border: 1px solid currentColor;
   border-radius: 5px;
   font-size: 11px;
@@ -2470,4 +2464,122 @@ login,
 .cv-item:hover {
   transform: none;
   box-shadow: 3px 3px 0 var(--sh);
+}
+
+/* ===== v4: ajustes de interfaz ===== */
+
+/* La cabecera heredaba el margen de «.top» del Panorama: pegada arriba, sin hueco */
+.app > .top {
+  margin: 0;
+}
+
+/* Acceso: sin tarjeta, centrado; etiqueta, campo, pista pequeña y solo el botón «Entrar» */
+.login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  margin: 0 auto;
+  text-align: center;
+}
+.login-l {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.login input {
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+}
+.login-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.login-err {
+  margin: 0;
+}
+
+/* Estados y etiquetas siempre en una línea */
+.tag {
+  white-space: nowrap;
+}
+
+/* Buscador de noticias: un respiro por arriba */
+.fm-bar-static {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px 12px;
+}
+
+/* Conectar cuentas: los botones quedan siempre abajo y alineados */
+.cn-card > button {
+  margin-top: auto;
+}
+
+/* Revisión: el vídeo cabe en la pantalla y los fondos usados van en una tira lateral pequeña */
+.rv-two {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.rv-media {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+}
+.rv-media video {
+  width: auto;
+  max-width: none;
+  height: min(62vh, 560px);
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+}
+.rv-bgs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 72px;
+  margin: 0;
+}
+.rv-bgs .vm-bgf img {
+  width: 72px;
+  aspect-ratio: 9 / 16;
+}
+.rv-bgs .vm-bgf figcaption {
+  display: none;
+}
+@media (max-width: 860px) {
+  .rv-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rv-media {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .rv-bgs {
+    flex-direction: row;
+    width: auto;
+  }
+}
+
+/* Feeds: la tabla cabe en el ancho común del contenido (sin desplazamiento lateral en pantallas normales) */
+.fm-t {
+  min-width: 0;
+}
+.fm-t th,
+.fm-t td {
+  padding: 7px 6px;
+}
+.fm-t .c-feed {
+  max-width: 240px;
+}
+.fm-t td:nth-last-child(-n + 2),
+.fm-t th:nth-last-child(-n + 2) {
+  white-space: nowrap;
+}
+.fm-t .meter {
+  width: 44px;
 }
