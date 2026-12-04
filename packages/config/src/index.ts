@@ -110,6 +110,17 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Proxy HTTP de salida (p. ej. el de un contenedor VPN) para TODO lo que se descarga de URLs ajenas: feeds, noticias e imágenes. Vacío = conexión directa. */
+    EGRESS_PROXY_URL: z
+      .string()
+      .default("")
+      .refine((v) => v === "" || /^http:\/\/[^\s/]+(:\d+)?\/?$/.test(v), "debe ser http://[usuario:clave@]host:puerto"),
+    /** Identificación (User-Agent) para URLs ajenas; vacío = una neutra, sin enlace al repositorio ni a tu usuario. */
+    OUTBOUND_USER_AGENT: z.string().max(200).default(""),
+    /** Tope de peticiones salientes a URLs ajenas por hora y proceso. */
+    EGRESS_MAX_PER_HOUR: z.coerce.number().int().min(10).max(100000).default(1500),
+    /** Tope de servidores distintos contactados por hora y proceso. */
+    EGRESS_MAX_NEW_HOSTS_PER_HOUR: z.coerce.number().int().min(5).max(100000).default(400),
     /** Logotipo pequeño como marca de propiedad en los vídeos y las portadas. `WATERMARK_PATH`: PNG propio con transparencia (por defecto, el logotipo del proyecto). */
     WATERMARK: z
       .enum(["true", "false"])

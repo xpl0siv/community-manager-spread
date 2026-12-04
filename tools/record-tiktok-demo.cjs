@@ -4,7 +4,7 @@
  *
  *   $env:CMS_KEY="<tu API_KEY>"; $env:NODE_PATH=$(npm root -g); node tools/record-tiktok-demo.cjs
  *
- * Variables: CMS_URL (por defecto http://127.0.0.1:3100), CMS_KEY (obligatoria), OUT (carpeta de salida, por defecto ./demo-out).
+ * Variables: CMS_URL (por defecto http://127.0.0.1:3100), CMS_KEY (si falta, se lee API_KEY de docker.env o .env), OUT (carpeta de salida, por defecto ./demo-out).
  *
  * IMPORTANTE (honestidad hacia TikTok): el script solo conduce NUESTRA aplicación y pone rótulos explicativos. La pantalla de
  * autorización de TikTok y la publicación son REALES: se abre Chromium con ventana y TÚ inicias sesión y aceptas en tu cuenta de
@@ -19,11 +19,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const base = (process.env.CMS_URL || "http://127.0.0.1:3100").replace(/\/+$/, "");
-const key = process.env.CMS_KEY || "";
+/** Si no defines CMS_KEY, la lee de API_KEY en docker.env o .env (la carpeta actual). Nunca se imprime. */
+function keyFromEnvFiles() {
+  for (const f of ["docker.env", ".env"]) {
+    try {
+      const m = /^\s*API_KEY\s*=\s*(.+?)\s*$/m.exec(fs.readFileSync(path.resolve(f), "utf8"));
+      if (m) return m[1].replace(/^["']|["']$/g, "");
+    } catch {
+      /* ese fichero no existe */
+    }
+  }
+  return "";
+}
+const key = process.env.CMS_KEY || keyFromEnvFiles();
 const out = path.resolve(process.env.OUT || "demo-out");
 const stub = process.env.DEMO_STUB === "1"; // solo para probar el propio script sin TikTok: NO sirve como demo
 if (!key) {
-  console.error("Falta CMS_KEY (la API_KEY de tu .env / docker.env).");
+  console.error(
+    "Falta la clave de la API. Ejecuta el comando desde la carpeta del proyecto (lee API_KEY de docker.env o .env)\n" +
+      'o defínela:  $env:CMS_KEY="<tu API_KEY>"; npm run demo:tiktok'
+  );
   process.exit(1);
 }
 

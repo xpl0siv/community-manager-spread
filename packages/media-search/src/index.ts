@@ -17,6 +17,8 @@ export {
   createPinnedFetch,
   setFetchOverrideForTests
 } from "./shield.js";
+export { egress, egressConfig, outboundUserAgent, NEUTRAL_USER_AGENT, EgressGuard } from "./egress.js";
+import { outboundUserAgent } from "./egress.js";
 import { isPrivateAddress, fetchFollowing } from "./shield.js";
 
 export type Lookup = (host: string) => Promise<string[]>;
@@ -52,7 +54,7 @@ export async function downloadImage(
   const { res } = await fetchFollowing(url, {
     fetch: o.fetch,
     check: (raw) => assertPublicUrl(raw, o.lookup),
-    headers: { "user-agent": USER_AGENT, accept: "image/jpeg,image/png,image/webp" },
+    headers: { "user-agent": outboundUserAgent(), accept: "image/jpeg,image/png,image/webp" },
     timeoutMs: o.timeoutMs ?? 30_000,
     maxHops: o.maxRedirects ?? 3
   });

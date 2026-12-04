@@ -909,6 +909,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el código anterior dejaba pasar `::ffff:7f00:1`, `::ffff:a9fe:a9fe`, `64:ff9b::7f00:1`, `2002:7f00:1::1` y `::127.0.0.1` (ahora bloqueadas); todos los casos de prueba pasan, incluida una conexión TLS real que se niega a conectar a `localhost` por IP privada y otra, con IP permitida de prueba, que devuelve el 302 sin seguirlo. NO probado: contra un DNS rebinding real en Internet ni detrás de un proxy; las IPv6 son comprobaciones de la función, no tráfico real
 - status: PASS
 
+### V-126 Proteger la IP en las descargas de URLs ajenas (proxy de salida, UA neutro, límites)
+- requirement: poder sacar por un proxy/VPN todo lo descargado de URLs ajenas sin perder la protección SSRF, no revelar el repositorio en el `User-Agent` y no actuar como escáner
+- commit: cambios de esta sesión
+- environment: sandbox; proxy HTTP y servidor HTTPS locales simulados (certificado autofirmado de openssl)
+- execution: `packages/media-search/test/egress.test.ts` (configuración, UA, topes, pausas, túnel real por un proxy simulado); suites existentes de feeds, artículos, importación y `apps/api`
+- expected: el proxy recibe el `CONNECT` hacia la IP validada (no el nombre) con su autenticación; una IP privada se rechaza antes de tocar el proxy; un certificado de otro nombre se rechaza; proxy caído o que rechaza = error, nunca conexión directa; UA neutro en URLs ajenas; topes por hora y por hosts; pausa tras dos 403/429 seguidos
+- observed: todo lo anterior se cumple en los tests (un `CONNECT` a `93.184.216.34:443`, cabecera `Proxy-Authorization` correcta, `Host` original conservado, el origen solo recibió la petición hecha por el túnel). Corregí dos fallos míos durante la prueba (la pausa impedía el reintento de cortesía tras un primer 429; `agent:false` ignoraba la conexión por el túnel). NO probado: gluetun ni ninguna VPN real (`docker-compose.vpn.example.yml` es un ejemplo sin ejecutar), ningún proxy comercial, n8n por proxy, ni el efecto del UA neutro en servidores reales que bloqueen UA genéricos
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

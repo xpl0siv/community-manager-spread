@@ -1,0 +1,40 @@
+# EJEMPLO (sin probar): sacar por una VPN todo lo que se descarga de URLs ajenas (feeds, noticias, imágenes) para que esos servidores
+# no vean tu IP. Solo ese tráfico sale por la VPN; Ollama, PostgreSQL, Redis y las redes sociales siguen como siempre.
+#
+#   docker compose -f docker-compose.full.yml -f docker-compose.vpn.example.yml --env-file docker.env up -d
+#
+# En docker.env añade (con los datos de tu proveedor; ver https://github.com/qdm12/gluetun-wiki):
+#   VPN_SERVICE_PROVIDER=mullvad        # o nordvpn, protonvpn, airvpn, ...
+#   VPN_TYPE=wireguard
+#   WIREGUARD_PRIVATE_KEY=...
+#   WIREGUARD_ADDRESSES=10.64.0.2/32    # el que te dé el proveedor
+#   VPN_PROXY_USER=cms
+#   VPN_PROXY_PASSWORD=<una clave larga>
+#
+# Cómo funciona: gluetun abre la VPN y ofrece un proxy HTTP en la red interna (no se publica ningún puerto). La aplicación lo usa con
+# EGRESS_PROXY_URL: resuelve el DNS ella misma, valida la IP (anti-SSRF) y pide al proxy un túnel CONNECT hacia ESA IP.
+# Si la VPN se cae, las descargas de URLs ajenas FALLAN (no se hacen por tu conexión directa): es lo que se busca.
+services:
+  vpn:
+    image: qmcgaw/gluetun:v3
+    restart: unless-stopped
+    cap_add: ["NET_ADMIN"]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    environment:
+      VPN_SERVICE_PROVIDER: ${VPN_SERVICE_PROVIDER:?define VPN_SERVICE_PROVIDER en docker.env}
+      VPN_TYPE: ${VPN_TYPE:-wireguard}
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:-}
+      WIREGUARD_ADDRESSES: ${WIREGUARD_ADDRESSES:-}
+      HTTPPROXY: "on"
+      HTTPPROXY_LISTENING_ADDRESS: ":8888"
+      HTTPPROXY_USER: ${VPN_PROXY_USER:?define VPN_PROXY_USER}
+      HTTPPROXY_PASSWORD: ${VPN_PROXY_PASSWORD:?define VPN_PROXY_PASSWORD}
+      HTTPPROXY_STEALTH: "on"
+  api:
+    depends_on: [vpn]
+    environment:
+      EGRESS_PROXY_URL: http://${VPN_PROXY_USER}:${VPN_PROXY_PASSWORD}@vpn:8888
+  workers:
+    depends_on: [vpn]
+    environment:
+      EGRESS_PROXY_URL: http://${VPN_PROXY_USER}:${VPN_PROXY_PASSWORD}@vpn:8888

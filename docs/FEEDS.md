@@ -135,4 +135,26 @@ Límites: 1 MB y 300 feeds por importación; solo `http`/`https`. El OPML se lee
 4. **Aviso de salto a otro sitio.** Se registra el recorrido; si el feed acaba en otro dominio (señal típica de open redirect) la comprobación lo anota (`⚠ redirige a …`). Nuestras descargas lo siguen con las capas anteriores, pero **n8n sigue redirecciones sin validarlas**: por eso un feed importado que salta a otro sitio **se guarda pero no se suscribe solo** a n8n (puedes revisarlo y suscribirlo a mano).
 5. Ya existentes: tamaño máximo con lectura en streaming, tipos permitidos, tiempo máximo, cuerpo nunca devuelto al cliente y `isSafeFeedUrl` (sin IP literales, `localhost`, `.local`, `.internal`…) antes de guardar o suscribir.
 
-**Límites.** El cliente de conexión propio (`node:https`) no usa `HTTPS_PROXY`: detrás de un proxy corporativo que obligue a usarlo las descargas fallarían (no es el caso de Docker ni de Windows doméstico). Los feeds **ya suscritos** del catálogo no se vuelven a comprobar contra redirecciones al suscribir: se validaron al importarlos o con `feeds:check`.
+**Límites.** El cliente de conexión propio (`node:https`) no usa `HTTPS_PROXY`; para salir por un proxy usa `EGRESS_PROXY_URL` (siguiente sección). Los feeds **ya suscritos** del catálogo no se vuelven a comprobar contra redirecciones al suscribir: se validaron al importarlos o con `feeds:check`.
+
+## Proteger tu IP al comprobar y leer URLs ajenas
+
+Cada servidor al que se le pide un feed, una noticia o una imagen registra **la IP desde la que sale tu servidor** (en casa, la de tu conexión). Medidas, todas en `packages/media-search/src/egress.ts` y `shield.ts`:
+
+| Qué | Cómo se configura | Para qué |
+|---|---|---|
+| **Proxy de salida con la IP fijada** | `EGRESS_PROXY_URL=http://[usuario:clave@]host:puerto` | Todo lo descargado de URLs ajenas sale por ese proxy (el de tu VPN, p. ej.). La aplicación **resuelve y valida la IP ella misma** (anti-SSRF) y pide al proxy un túnel `CONNECT` hacia **esa IP**, no hacia el nombre: el proxy no puede ser engañado por un rebinding. El certificado se verifica contra el nombre original. **Si el proxy está definido y falla, no hay conexión directa de reserva.** |
+| **`User-Agent` neutro** | `OUTBOUND_USER_AGENT` (vacío = `Mozilla/5.0 (compatible; FeedReader/1.0)`) | Ya no se envía el enlace al repositorio ni a tu usuario a servidores ajenos. Las APIs públicas con política de contacto (Wikidata, Wikipedia, MusicBrainz) **conservan** su identificación: la piden y sin ella limitan o bloquean. Algún sitio puede bloquear un UA genérico; no se simula un navegador. |
+| **Tope por hora** | `EGRESS_MAX_PER_HOUR` (1500) | Un OPML o un bucle no pueden convertir tu servidor en un escáner. |
+| **Hosts distintos por hora** | `EGRESS_MAX_NEW_HOSTS_PER_HOUR` (400) | Limita cuántos servidores nuevos se contactan (importar 300 feeds cabe). |
+| **Pausa por rechazos** | automático | Un servidor que responde 403/429 **dos veces seguidas** queda en pausa 10 min (20, 40… hasta 6 h); el primero se tolera porque la lectura reintenta una vez. Un éxito lo perdona. |
+| Ya existente | — | ≥ 700 ms entre peticiones al mismo servidor, lotes de 20, tope de 300 URLs por importación, la comprobación profunda lee solo el HTML de una noticia (ni imágenes ni scripts de terceros), nada de cookies ni `Referer`. |
+
+**VPN en Docker (ejemplo sin probar):** `docker-compose.vpn.example.yml` añade un contenedor [gluetun](https://github.com/qdm12/gluetun) con su proxy HTTP interno y apunta la API y los workers a él. Solo sale por la VPN ese tráfico; Ollama, PostgreSQL, Redis y las redes sociales siguen igual. Si la VPN cae, esas descargas fallan en vez de salir por tu IP.
+
+**Lo que NO cubre (sé consciente):**
+- Las **APIs fijas** (Wikidata, Wikipedia, MusicBrainz, Open-Meteo, USGS, npm, TheSportsDB, Twelve Data, Hacker News, Eurostat/Banco Mundial) se llaman directamente: su operador ve tu IP, y las que piden contacto reciben el `User-Agent` del proyecto.
+- **n8n** lee los feeds suscritos con su propio cliente: no usa `EGRESS_PROXY_URL`. Para que también salga por la VPN define `HTTPS_PROXY`/`NO_PROXY` en su contenedor (sin probar) o no lo expongas a feeds no confiables.
+- Con el proxy, el **DNS** se resuelve en local (hace falta para validar la IP): tu proveedor de DNS ve los nombres consultados. Si importa, usa un resolvedor de confianza en la red.
+- Los contadores están **en memoria y por proceso** (API y workers llevan los suyos; se reinician con el servicio).
+- No se publican puertos del proxy; protege `VPN_PROXY_PASSWORD` como cualquier secreto.

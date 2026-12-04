@@ -29,10 +29,11 @@ Requisitos previos: la app de TikTok guardada en `/admin → Cuentas → TikTok`
 ```powershell
 npm i -g playwright
 npx playwright install chromium
-$env:CMS_KEY = "<tu API_KEY>"
 $env:NODE_PATH = (npm root -g)
 npm run demo:tiktok
 ```
+
+Ejecútalo **desde la carpeta del proyecto**: la clave se lee sola de `API_KEY` en `docker.env` (o `.env`). Si no la encuentra, defínela antes con `$env:CMS_KEY = "<tu API_KEY>"`.
 
 Se genera `demo-out/tiktok-demo.mp4` (necesita `ffmpeg`; sin él deja un `.webm`, que TikTok no acepta).
 

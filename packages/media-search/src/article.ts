@@ -1,4 +1,4 @@
-import { assertPublicUrl, fetchFollowing, USER_AGENT, type FetchDeps } from "./index.js";
+import { assertPublicUrl, fetchFollowing, outboundUserAgent, type FetchDeps } from "./index.js";
 import { attr, blocks, firstBlock, openTags, removeBlocks, removeComments, stripTags } from "./scan.js";
 
 /**
@@ -80,7 +80,7 @@ export async function get(
   const { res, finalUrl, chain, crossSite } = await fetchFollowing(url, {
     fetch: o.fetch,
     check: (raw) => assertPublicUrl(raw, o.lookup),
-    headers: { "user-agent": USER_AGENT, accept: o.accept, "accept-language": "es,en;q=0.8" },
+    headers: { "user-agent": outboundUserAgent(), accept: o.accept, "accept-language": "es,en;q=0.8" },
     timeoutMs: o.timeoutMs ?? 20_000
   });
   o.onFollow?.({ chain, crossSite });
