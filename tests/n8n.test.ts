@@ -89,6 +89,8 @@ describe("todo en 1 (Docker)", () => {
     expect(compose).toMatch(/no-new-privileges/); expect(compose).toMatch(/cap_drop: \["ALL"\]/); expect(compose).toMatch(/read_only: true/);
     expect(compose).not.toMatch(/(API_KEY|PASSWORD|ENCRYPTION_KEY): ["']?[A-Za-z0-9]{20,}/);
     expect(compose).toMatch(/http:\/\/api:3100/); // el workflow importado habla con la API por su nombre interno
+    // la credencial se crea al importar (id fijo, clave desde el entorno del contenedor efímero): el JSON del repositorio no lleva ningún secreto
+    expect(compose).toMatch(/n8n import:credentials/); expect(compose).toMatch(/\$\$API_KEY/); expect(compose).toMatch(/API_KEY: "\$\{API_KEY:\?/);
     const df = readFileSync(path.join(root, "Dockerfile"), "utf8");
     expect(df).toMatch(/USER node/); expect(df).toMatch(/cargo build --release --locked/);
     expect(readFileSync(path.join(root, ".dockerignore"), "utf8")).toMatch(/^\.env$/m);

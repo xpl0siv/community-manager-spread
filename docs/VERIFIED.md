@@ -639,6 +639,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS. Decisiones y límites: (1) lo que escribe el editor NO pasa por la regla «todo texto debe figurar en la fuente»: la persona que aprueba es la autoridad; (2) regenerar rehace voz y vídeo (el texto nuevo cambia la locución) y solo se permite desde «pendiente de aprobar» o «rechazado» y sin publicaciones hechas; (3) las vistas previas de fondos se sirven desde nuestro servidor (la CSP no admite hotlinking; Pixabay lo prohíbe). NO probado: la búsqueda real en Openverse/Pixabay y su vista previa (sin Internet), un regenerado real con voz, ni en Windows ni en móvil.
 - status: PASS
 
+### V-096 n8n: credencial «Media Factory API key» creada y enlazada al importar (todo en 1)
+- requirement: que el workflow importado funcione sin asignar la credencial a mano
+- commit: cambios de esta sesión
+- environment: sandbox SIN Docker ni n8n
+- execution: informe del usuario (n8n real): «InvalidCredentialError: Node "Leer suscripciones" uses invalid credential» (credencial sin asignar tras importar, como diseñado); `tests/n8n.test.ts` comprueba la configuración del compose
+- expected: —
+- observed: el error del usuario queda explicado y documentado (solución manual). El arreglo automático (`n8n import:credentials` con datos en claro y un id fijo, más `sed` del id en el workflow) está escrito pero **NO se ha ejecutado**: depende de que la versión de n8n acepte credenciales con `data` sin cifrar en la importación.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

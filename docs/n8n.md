@@ -69,3 +69,10 @@ docker compose -f docker-compose.full.yml --env-file docker.env --profile import
 - Solo `127.0.0.1:3100` (panel/API) y `127.0.0.1:5679` (n8n) quedan publicados; contenedores sin privilegios (`cap_drop ALL`, `no-new-privileges`, sistema de ficheros de solo lectura).
 - El workflow se importa apuntando a `http://api:3100` (red interna). Crea en n8n la credencial «Media Factory API key» como en la opción A.
 - **Estado: NO ejecutado** (ver V-085 en [VERIFIED.md](VERIFIED.md)): este entorno no tiene Docker.
+
+## Solución de problemas: «InvalidCredentialError: Node "Leer suscripciones" uses invalid credential»
+
+El workflow se entrega **sin** credencial asignada (la clave nunca va en el JSON) y n8n no la enlaza solo al importar. Dos formas de arreglarlo:
+
+- **A mano (cualquier n8n):** *Credentials → Create* → tipo **Header Auth**, nombre «Media Factory API key», *Name* `x-api-key`, *Value* tu `API_KEY`. Abre el workflow, haz doble clic en los nodos **Leer suscripciones** y **Enviar a Media Factory**, elige esa credencial en *Credential for Header Auth* y guarda (Ctrl+S). Después, *Disparo manual*.
+- **Automático (todo en 1):** `docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import` crea la credencial con tu `API_KEY` y enlaza los dos nodos. Si ya habías importado el workflow, **bórralo en n8n antes** (si no, quedaría duplicado) y vuelve a lanzar ese comando. Estado: NO probado en un n8n real (V-096).
