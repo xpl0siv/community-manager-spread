@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { fetchFeed, type FetchDeps, type NewsHit } from "./index.js";
+import { articleFromHit } from "./article.js";
 
 /**
  * Catálogo de feeds RSS/Atom (≈ 830), derivado de https://github.com/plenaryapp/awesome-rss-feeds (CC0 1.0).
@@ -19,7 +20,9 @@ export interface CatalogFeed {
   /** Catálogo de origen cuando no es el incluido (p. ej. «atlas»). */
   source?: string; tags?: string[];
 }
-export interface FeedQuery { kind?: "country" | "topic"; group?: string; category?: string; lang?: string; q?: string; includeNonNews?: boolean }
+export interface FeedQuery { kind?: "country" | "topic"; group?: string; category?: string; lang?: string; q?: string; includeNonNews?: boolean;
+  /** Solo feeds validados como utilizables (nota A/B con texto tratable). Los sin validar quedan fuera salvo `unchecked`. */
+  onlyUsable?: boolean; unchecked?: boolean }
 
 type Catalog = { feeds: CatalogFeed[]; count: number; license: string; source: string; groupKinds: Record<string, "country" | "topic">; extras: { name: string; count: number; license: string; fetchedAt?: string }[] };
 let cache: Catalog | undefined;
@@ -37,7 +40,7 @@ export function loadCatalog(): Catalog {
   const dir = process.env.CMS_CATALOG_DIR;
   if (dir && existsSync(dir)) {
     const byUrl = new Map(out.feeds.map((f) => [normUrl(f.url), f]));
-    for (const name of readdirSync(dir).filter((n) => n.endsWith(".json")).sort()) {
+    for (const name of readdirSync(dir).filter((n) => n.endsWith(".json") && !n.startsWith("feeds-health")).sort()) {
       try {
         const x = JSON.parse(readFileSync(path.join(dir, name), "utf8")) as { feeds: CatalogFeed[]; license?: string; fetchedAt?: string; groupKinds?: Record<string, "country" | "topic"> };
         for (const f of x.feeds) {
@@ -60,7 +63,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 export function listFeeds(q: FeedQuery = {}): CatalogFeed[] {
   const needle = q.q ? fold(q.q) : "";
   return loadCatalog().feeds.filter((f) =>
-    (q.includeNonNews || f.newsy) && (!q.kind || f.kind === q.kind) &&
+    (q.includeNonNews || f.newsy) && (!q.onlyUsable || isUsable(f.id, q.unchecked)) && (!q.kind || f.kind === q.kind) &&
     (!q.group || f.groups.some((g) => fold(g) === fold(q.group!))) && (!q.category || f.category === q.category) &&
     (!q.lang || (f.lang ?? "en") === q.lang) &&
     (!needle || fold(`${f.title} ${f.description ?? ""} ${f.groups.join(" ")} ${(f.tags ?? []).join(" ")} ${f.url}`).includes(needle)));
@@ -68,10 +71,11 @@ export function listFeeds(q: FeedQuery = {}): CatalogFeed[] {
 
 export interface FeedGroup { name: string; kind: "country" | "topic"; count: number; lang?: string }
 /** Países y temas con su número de feeds (por defecto solo los aptos para noticias). */
-export function feedGroups(includeNonNews = false): FeedGroup[] {
+export function feedGroups(includeNonNews = false, onlyUsable = false): FeedGroup[] {
   const m = new Map<string, FeedGroup>();
   for (const f of loadCatalog().feeds) {
     if (!includeNonNews && !f.newsy) continue;
+    if (onlyUsable && !isUsable(f.id)) continue;
     for (const g of f.groups) {
       const k = g;
       const e = m.get(k) ?? { name: g, kind: loadCatalog().groupKinds[g] ?? "topic", count: 0, lang: f.lang };
@@ -103,30 +107,49 @@ export function toOpml(feeds: CatalogFeed[], title = "Media Factory"): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.0"><head><title>${esc(title)}</title></head><body>\n${feeds.map((f) => `  <outline type="rss" text="${esc(f.title)}" title="${esc(f.title)}" xmlUrl="${esc(httpsUrl(f.url))}"${f.description ? ` description="${esc(f.description)}"` : ""}/>`).join("\n")}\n</body></opml>\n`;
 }
 
-/** Estado de salud de cada feed según la última validación real publicada con el catálogo (id → nota). Vacío si no hay datos. */
-export function feedHealth(): { checkedAt?: string; grades: Map<string, FeedGrade> } {
-  try {
-    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds-health.json");
-    const j = JSON.parse(readFileSync(file, "utf8")) as { checkedAt?: string; feeds: Record<string, [FeedGrade]> };
-    return { checkedAt: j.checkedAt, grades: new Map(Object.entries(j.feeds).map(([id, v]) => [id, v[0]])) };
-  } catch { return { grades: new Map() }; }
+/** Nota de cada feed según la validación real: la incluida con el catálogo y la tuya (`feeds:check` la guarda en CMS_CATALOG_DIR; la tuya manda). */
+export function feedHealth(): { checkedAt?: string; grades: Map<string, FeedGrade>; userCheckedAt?: string } {
+  const read = (file: string) => { try { return JSON.parse(readFileSync(file, "utf8")) as { checkedAt?: string; feeds: Record<string, [FeedGrade]> }; } catch { return undefined; } };
+  const bundled = read(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/feeds-health.json"));
+  const dir = process.env.CMS_CATALOG_DIR;
+  const mine = dir ? read(path.join(dir, "feeds-health.local.json")) : undefined;
+  const grades = new Map<string, FeedGrade>();
+  for (const src of [bundled, mine]) for (const [id, v] of Object.entries(src?.feeds ?? {})) grades.set(id, v[0]);
+  return { checkedAt: bundled?.checkedAt, grades, userCheckedAt: mine?.checkedAt };
+}
+/** ¿Se puede usar este feed sin problemas? A/B sí; C/X no; sin validar solo si se pide `unchecked`. */
+export function isUsable(id: string, unchecked = false): boolean {
+  const g = feedHealth().grades.get(id);
+  return g ? g === "A" || g === "B" : unchecked;
+}
+/** Guarda (fusionando con lo anterior) el resultado de un check en tu carpeta de catálogos: a partir de ahí el listado solo ofrece los buenos. */
+export function saveHealth(results: FeedCheck[], dir = process.env.CMS_CATALOG_DIR): string | undefined {
+  if (!dir) return undefined;
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "feeds-health.local.json");
+  let prev: { feeds: Record<string, unknown[]> } = { feeds: {} };
+  try { prev = JSON.parse(readFileSync(file, "utf8")); } catch { /* primera vez */ }
+  for (const r of results) prev.feeds[r.id] = [r.grade ?? "X", r.items ?? 0, r.fullText ?? 0, r.newestDays ?? null, r.text ?? null];
+  writeFileSync(file, JSON.stringify({ checkedAt: new Date().toISOString(), feeds: prev.feeds }));
+  return file;
 }
 
-export interface FeedCheck { id: string; title: string; url: string; ok: boolean; items?: number; fullText?: number; /** Días desde la entrada más reciente (si el feed trae fechas). */ newestDays?: number; grade?: FeedGrade; error?: string; ms: number }
+export interface FeedCheck { id: string; title: string; url: string; ok: boolean; items?: number; fullText?: number; /** Días desde la entrada más reciente (si el feed trae fechas). */ newestDays?: number; /** Tratamiento del texto (solo con `deep`): full = el feed trae el texto; page = se lee la web; summary = solo resumen; none = nada utilizable. */ text?: "full" | "page" | "summary" | "none"; grade?: FeedGrade; error?: string; ms: number }
 /**
  * Calidad para el pipeline: A = texto completo en la mayoría de entradas y activo (≤ 30 d); B = activo (≤ 90 d) con ≥ 5 entradas
  * (el resumen del RSS basta o se lee la web); C = responde pero con pocas entradas o desactualizado; X = no responde / no es un feed.
  */
 export type FeedGrade = "A" | "B" | "C" | "X";
-export function gradeFeed(r: { ok: boolean; items?: number; fullText?: number; newestDays?: number }): FeedGrade {
+export function gradeFeed(r: { ok: boolean; items?: number; fullText?: number; newestDays?: number; text?: "full" | "page" | "summary" | "none" }): FeedGrade {
   if (!r.ok) return "X";
   const items = r.items ?? 0, fresh = r.newestDays ?? 0; // sin fechas: no se penaliza
+  if (r.text === "summary" || r.text === "none") return "C"; // validación profunda: sin texto tratable no es «utilizable sin problemas»
   if (items >= 5 && (r.fullText ?? 0) >= items / 2 && fresh <= 30) return "A";
   if (items >= 5 && fresh <= 90) return "B";
   return "C";
 }
 /** Comprueba qué feeds responden y cuántas entradas traen (y cuántas con texto completo). Solo GET públicos, con concurrencia limitada. */
-export async function checkFeeds(feeds: CatalogFeed[], o: FetchDeps & { concurrency?: number; onResult?: (r: FeedCheck) => void } = {}): Promise<FeedCheck[]> {
+export async function checkFeeds(feeds: CatalogFeed[], o: FetchDeps & { concurrency?: number; onResult?: (r: FeedCheck) => void; /** Además lee la noticia más reciente de cada feed para comprobar que su texto se puede extraer. */ deep?: boolean } = {}): Promise<FeedCheck[]> {
   const out: FeedCheck[] = []; let next = 0;
   // cortesía con cada servidor: ≥ 700 ms entre peticiones al mismo host y un reintento si responde 429 (límite de peticiones)
   const hostNext = new Map<string, number>();
@@ -144,6 +167,17 @@ export async function checkFeeds(feeds: CatalogFeed[], o: FetchDeps & { concurre
       try { const hits: NewsHit[] = await read().catch(async (e: Error & { retryAfter?: number }) => { if (e.message !== "HTTP 429") throw e; await sleep(Math.min(10_000, (e.retryAfter ?? 3) * 1000)); return read(); }); const ts = hits.map((h) => Date.parse(h.published ?? "")).filter(Number.isFinite); const newestDays = ts.length ? Math.max(0, Math.round((Date.now() - Math.max(...ts)) / 86_400_000)) : undefined;
         r = { id: f.id, title: f.title, url: f.url, ok: hits.length > 0, items: hits.length, fullText: hits.filter((h) => (h.content?.length ?? 0) >= 600).length, newestDays, error: hits.length ? undefined : "sin entradas", ms: Date.now() - t0 }; }
       catch (e) { r = { id: f.id, title: f.title, url: f.url, ok: false, error: (e as Error).message.slice(0, 90), ms: Date.now() - t0 }; }
+      if (o.deep && r.ok) {
+        if ((r.fullText ?? 0) >= (r.items ?? 1) / 2) r.text = "full";
+        else {
+          try {
+            const hits = await fetchFeed(httpsUrl(f.url), { ...o, timeoutMs: o.timeoutMs ?? 12_000, limit: 3 });
+            await polite(hits[0]!.url);
+            const art = await articleFromHit(hits[0]!, { fetch: o.fetch, lookup: o.lookup, timeoutMs: o.timeoutMs ?? 12_000 });
+            r.text = !art.limited && art.content.length >= 400 ? "page" : (art.content.length >= 200 ? "summary" : "none");
+          } catch { r.text = "none"; }
+        }
+      }
       r.grade = gradeFeed(r);
       out.push(r); o.onResult?.(r);
     }

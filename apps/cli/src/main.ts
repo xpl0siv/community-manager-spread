@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, getFeedSubscriptions, saveFeedSubscriptions, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, checkFeeds, feedHealth, feedGroups, importAtlas, reloadCatalog, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, checkFeeds, feedHealth, saveHealth, feedGroups, importAtlas, reloadCatalog, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -64,7 +64,7 @@ const HELP = `cms <comando>
   feeds:import-atlas [--dry-run] | feeds:sources   Importa (opcional, uso personal) el directorio Atlas Feed y muestra los catálogos cargados
   feeds:subscribe [filtros] [--report informe.json --grade A|B|C] [--limit 50] [--max-items 3] [--replace] | feeds:subscribe <id…> | feeds:subscriptions | feeds:unsubscribe <id…>|--all
                                      Elige qué feeds sondea el workflow de n8n (se guardan en la base de datos)
-  feeds:check [mismos filtros] [--limit 40|all] [--out informe.json]   Comprueba cuáles responden hoy, cuántos traen texto completo y cuán recientes son (nota A/B/C/X)
+  feeds:check [mismos filtros] [--limit 40|all] [--deep] [--out informe.json]   Comprueba cuáles responden hoy, cuántos traen texto completo y cuán recientes son (nota A/B/C/X)
   feeds:export [mismos filtros] [--out feeds.opml]   Exporta la selección como OPML (n8n, lectores RSS…)
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
@@ -354,7 +354,7 @@ async function main() {
           console.log(`Quedan ${cur.ids.filter((x) => !rm.has(x)).length} suscripciones.`);
           break;
         }
-        const picked = pos.length ? pos.filter((id) => byId.has(id)) : listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: flags.q, includeNonNews: flags.all !== undefined }).map((f) => f.id);
+        const picked = pos.length ? pos.filter((id) => byId.has(id)) : listFeeds({ onlyUsable: flags["all-grades"] === undefined, unchecked: flags.unchecked !== undefined, group: flags.group, category: flags.category, lang: flags.lang, q: flags.q, includeNonNews: flags.all !== undefined }).map((f) => f.id);
         if (pos.length && picked.length !== pos.length) throw new Error(`Ids desconocidos: ${pos.filter((id) => !byId.has(id)).join(", ")}`);
         let pool2 = picked;
         if (flags.report || flags.grade) {
@@ -384,7 +384,9 @@ async function main() {
         break;
       }
       case "feeds:list": case "feeds:check": case "feeds:export": {
-        const sel = listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: (flags.q ?? pos.join(" ")) || undefined, includeNonNews: flags.all !== undefined });
+        // list/export: solo los validados como utilizables (A/B); check: todos (para poder validarlos). --all-grades y --unchecked amplían el listado
+        const only = cmd !== "feeds:check" && flags["all-grades"] === undefined;
+        const sel = listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: (flags.q ?? pos.join(" ")) || undefined, includeNonNews: flags.all !== undefined, onlyUsable: only, unchecked: flags.unchecked !== undefined });
         if (cmd === "feeds:export") {
           const xml = toOpml(sel, flags.group ?? "Media Factory");
           if (flags.out) { await writeFile(flags.out, xml, "utf8"); console.log(`${sel.length} feeds → ${flags.out}`); } else process.stdout.write(xml);
@@ -399,11 +401,13 @@ async function main() {
         const limit = flags.limit === "all" || flags.limit === "0" ? sel.length : Number(flags.limit ?? 40);
         const part = sel.slice(0, limit);
         console.log(`Comprobando ${part.length} de ${sel.length} feeds (GET público, 6 en paralelo)…`);
-        const res = await checkFeeds(part, { onResult: (r) => console.log(`${r.ok ? "OK   " : "FALLA"} ${r.title.slice(0, 44).padEnd(44)} ${r.grade} ${r.ok ? `${r.items} entradas${r.fullText ? `, ${r.fullText} con texto completo` : ""}${r.newestDays !== undefined ? `, última hace ${r.newestDays} d` : ""}` : r.error}  (${r.ms} ms)`) });
+        const res = await checkFeeds(part, { deep: flags.deep !== undefined, onResult: (r) => console.log(`${r.ok ? "OK   " : "FALLA"} ${r.title.slice(0, 44).padEnd(44)} ${r.grade} ${r.ok ? `${r.items} entradas${r.fullText ? `, ${r.fullText} con texto completo` : ""}${r.newestDays !== undefined ? `, última hace ${r.newestDays} d` : ""}` : r.error}  (${r.ms} ms)`) });
         const ok = res.filter((r) => r.ok);
         console.log(`\n${ok.length}/${res.length} responden · ${ok.filter((r) => (r.fullText ?? 0) > 0).length} con texto completo en alguna entrada`);
         const g = (x: string) => res.filter((r) => r.grade === x).length;
         console.log(`Calidad: A (texto completo y activo) ${g("A")} · B (activo, con resumen) ${g("B")} · C (pocas entradas o antiguo) ${g("C")} · X (no responde) ${g("X")}`);
+        const saved = saveHealth(res);
+        if (saved) console.log(`Catálogo filtrado: a partir de ahora feeds:list, feeds:subscribe y dev solo ofrecen los feeds con nota A/B (${feedHealth().grades.size} validados; los demás se ven con --all-grades). Guardado en ${saved}`);
         if (flags.out) { await writeFile(flags.out, JSON.stringify({ checkedAt: new Date().toISOString(), results: res }, null, 1), "utf8"); console.log(`Informe guardado en ${flags.out}. Suscribe solo los buenos con: feeds:subscribe --report ${flags.out} --grade B`); }
         break;
       }

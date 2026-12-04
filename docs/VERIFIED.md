@@ -576,6 +576,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed (usuario, Windows, `feeds:check --limit all`): 722 feeds de noticias → A 109, B 309, C 80, X 224 (403: 38, 404: 34, 429: 32, demasiado grande: 27, fetch failed: 23, no RSS: 22, sin entradas: 20, no pública: 10, http tras redirección: 8). Informe del usuario, no reproducido aquí. Tras verlo se corrigió: 429 (espaciado por host + 1 reintento), lectura parcial de feeds enormes (y tope real en streaming en `get`), ventana de detección de RSS a 8 KB y mensajes para HTML/redirección http. NO se ha vuelto a validar con esos cambios.
 - status: USER_REPORTED
 
+### V-089 Catálogo filtrado a los feeds utilizables (+ validación profunda del texto)
+- requirement: tras el check, el catálogo debe quedarse solo con los feeds que responden y cuyo texto se puede tratar
+- commit: cambios de esta sesión
+- environment: sandbox sin Internet; fetch simulado
+- execution: `npx vitest run packages/media-search apps/cli` (61 tests): `saveHealth` + `isUsable`/`listFeeds({onlyUsable})` con tu validación sobre la incluida, sin validar fuera salvo `unchecked`; `deep`: web legible → B (text=page), web 403 + resumen corto → C; `tsc`
+- expected: —
+- observed: lógica PASS con mocks. NO ejecutado el `--deep` real ni con Atlas: el coste de red (una lectura extra por feed) y qué porcentaje de feeds B sobrevive es desconocido hasta que lo ejecutes. Efecto lateral a tener en cuenta: tras un check, `dev` solo mostrará feeds A/B validados.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
