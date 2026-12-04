@@ -503,7 +503,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(pic, { scale: 1.02, x: -20 * dir, y: 0 }, { scale: 1.16, x: 28 * dir, y: -18, duration: dur, ease: "none" }, start);
     ph.kids!.push(pic); K.push(ph);
   });
-  K.push({ k: "darken", x: 0, y: 0, w: width, h: height, st: { stops: imgs.length ? [[0, 0.6], [0.34, 0.26], [0.52, 0.26], [1, 0.78]] : [[0, 0.55], [0.34, 0.1], [0.52, 0.1], [1, 0.72]] } });
+  // Contraste (accesibilidad): sobre una foto, la banda central —donde van iconos, cifras y lugares— necesita ≥ 3:1 frente a cualquier fondo,
+  // y los subtítulos ≥ 4,5:1. Velo vertical más denso en el centro + «escenario» elíptico oscuro bajo los iconos (coste: 1 nodo estático).
+  K.push({ k: "darken", x: 0, y: 0, w: width, h: height, st: { stops: imgs.length ? [[0, 0.62], [0.3, 0.42], [0.56, 0.42], [1, 0.8]] : [[0, 0.55], [0.34, 0.1], [0.52, 0.1], [1, 0.72]] } });
+  if (imgs.length) K.push({ k: "radial", x: -width * 0.15, y: height * 0.2, w: width * 1.3, h: height * 0.42, st: { fill: { rad: { s: [[0, "rgba(4,8,18,0.5)"], [0.75, "rgba(4,8,18,0.28)"], [1, "rgba(4,8,18,0)"]] } } } });
 
   // subtítulos
   const { chunks, timeline } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, i.template === "news-vertical" ? 70 : 110);

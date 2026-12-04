@@ -520,6 +520,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: lógica PASS con mocks. La calidad real depende del modelo (qwen2.5:14b probado antes solo en español). Los hashtags de categoría siguen en español. Código ISO validado por regex de 2 letras (los nombres se obtienen con `Intl.DisplayNames`).
 - status: NOT_RUN
 
+### V-083 Contraste de iconos y elementos sobre foto
+- requirement: el velo detrás de los subtítulos también debe dar contraste a iconos y demás elementos superpuestos
+- commit: cambios de esta sesión
+- environment: sandbox Linux, `cms-render` compilado, fondo de prueba `testsrc2` (barras saturadas, peor caso)
+- execution: plan con foto → `cms-render --snap 3` y revisión visual de la captura; `npx vitest run packages/renderer`
+- expected: icono, texto y placa legibles sobre cualquier foto
+- observed: velo central 0,26 → 0,42 y «escenario» elíptico oscuro bajo los iconos (1 nodo estático, sin coste por fotograma); icono amarillo, placa y subtítulos legibles sobre el peor fondo. No se midió la relación de contraste numéricamente (3:1/4,5:1 son objetivo de diseño, no una medición).
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
