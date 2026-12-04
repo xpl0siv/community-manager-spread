@@ -10,7 +10,7 @@ Leyenda: ✅ respondió con datos reales · ⚠️ responde pero con límite o c
 |---|---|---|---|
 | **economía** | **Twelve Data** (acciones, ETF, EUR/USD) y **Binance** (cripto): precio y variación de un instrumento | ✅ (Twelve Data: clave gratuita propia; Binance sin clave) | **Hecho:** línea animada con precio, variación, máx/mín y fuente |
 | | **Frankfurter** (cambios del BCE, sin clave): tipo de cambio de una divisa | ✅ | Línea de cambio EUR/USD, EUR/GBP… |
-| | **Eurostat** y **Banco Mundial**: paro, inflación, PIB por país | ✅ ambas, sin clave | Barras animadas «país vs. media UE» |
+| | **Eurostat** y **Banco Mundial**: paro, inflación, PIB por país | ✅ ambas, sin clave | **Hecho:** barras animadas «país vs. media UE» ([MARKET.md](MARKET.md#barras-de-indicadores-paro-inflación-y-pib-eurostat--banco-mundial)) |
 | **política** | **Wikidata** + **Wikipedia (REST)**: quién ocupa un cargo, partido, fechas; resumen de una persona/organización | ✅ | Tarjeta de persona/cargo (nombre, cargo, partido) con la fuente |
 | | Resultados electorales: no hay API gratuita universal (cada país tiene la suya) | ❓ | Hemiciclo de escaños con las cifras **literales** del artículo (no necesita API) |
 | **sociedad** | **INE** (IPC, paro, población de España; sin clave), **Eurostat**, **Banco Mundial** | ✅ | Serie o barras del indicador con la fecha del dato y la fuente |

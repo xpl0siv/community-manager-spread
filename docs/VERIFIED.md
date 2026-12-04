@@ -792,6 +792,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la API real devolvió Barcelona 2-1 Atlético Madrid (La Liga, 2-dic-2026, FT) y la escena se dibuja con goles contando, ganador resaltado, fecha y fuente; el contraste detecta marcador coincidente, distinto y ausente; con la clave de pruebas `eventslast` solo devuelve el último partido de cada club. Escudos reales: con `r2.thesportsdb.com` permitido, `curl` bajó los dos PNG (512×512, `image/png`) y la escena los dibuja bien (Barcelona y Atlético). NO probado: la función `withBadges` de la propia aplicación, porque el sandbox solo sale por proxy y la protección SSRF resuelve el DNS localmente (`ENOTFOUND`); en un equipo con DNS normal debería funcionar, pero no se ha visto. Tampoco un vídeo completo renderizado por el worker con marcador; cobertura limitada a ≈ 50 clubes de fútbol
 - status: PASS
 
+### V-113 Barras de indicadores con datos reales (Eurostat / Banco Mundial)
+- requirement: visual de economía/sociedad con datos reales contrastados (paro, inflación, PIB)
+- commit: cambios de esta sesión
+- environment: sandbox con `ec.europa.eu` y `api.worldbank.org` permitidos
+- execution: `resolveIndicator` contra las APIs reales con 5 titulares; render de una captura con `cms-render`; `packages/indicators/test` y `packages/renderer/test/chart.test.ts`
+- expected: país e indicador inferidos, dato real del último periodo y contraste con la cifra del texto
+- observed: España paro 10,3 % (oct 2026) frente a UE 6,2 %, Alemania 4,1 %, Francia 8,3 %; inflación de Alemania, PIB de España (T3 2026, 2,7 %) desde Eurostat; México y EE. UU. desde el Banco Mundial (anual, 2025); el contraste dio OK para «10,3 %» y «distinto» para «3 %» frente a 3,8 %. Se descubrió que `prc_hicp_manr` está descontinuado y se usa `prc_hicp_minr`. NO probado: un vídeo completo con indicador dentro del worker, ni países/indicadores fuera del catálogo; el Banco Mundial tiene retraso de un año o más
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

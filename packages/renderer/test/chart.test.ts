@@ -52,3 +52,17 @@ describe("escena de marcador con datos reales", () => {
     expect(flat(plan.root).filter((n) => n.k === "img").map((n) => n.st?.path)).toEqual(expect.arrayContaining(["/tmp/h.png", "/tmp/a.png"]));
   });
 });
+
+describe("escena de indicador con datos reales", () => {
+  const indicator = { label: "Tasa de paro", unit: "%", country: "España", period: "oct 2026", source: "Eurostat", rows: [{ label: "España", value: 10.3, main: true }, { label: "Media UE", value: 6.2, main: false }, { label: "Alemania", value: 4.1, main: false }] };
+  it("dibuja la cifra que cuenta, una barra por territorio proporcional al valor y la fuente", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "economy", indicator });
+    expect(result.chart).toBe("indic");
+    const nodes = flat(plan.root);
+    expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 10.3))).toBeTruthy();
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Tasa de paro", "España · oct 2026", "6,2 %", "4,1 %"])); expect(texts.some((t) => /Datos: Eurostat · oct 2026/.test(t))).toBe(true);
+    const bars = nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx")).map((n) => n.w!);
+    expect(bars).toHaveLength(3); expect(bars[0]! / bars[1]!).toBeCloseTo(10.3 / 6.2, 1);
+  });
+});
