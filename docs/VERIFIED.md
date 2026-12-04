@@ -421,6 +421,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la lógica y el dibujo del GIF están probados; **ninguna llamada real a GIPHY** (la clave está en el equipo del usuario) y el contenido real puede incluir personas o marcas (mitigación: apagado por defecto, rating g, stickers, palabras genéricas, atribución, aprobación humana del vídeo). Comprobación en el equipo del usuario: `npm run cms -- giphy:test`
 - status: NOT_RUN
 
+### V-072 Recursos de retención (master class de vídeos virales)
+- requirement: aplicar al vídeo las claves de retención de TikTok/Reels (gancho en 3 s, ritmo/cortes, subtítulos dinámicos, llamada a la acción) sin traicionar la regla de veracidad del proyecto
+- commit: cambios de esta sesión
+- environment: sandbox (motor nativo, ffmpeg 6.1)
+- execution: tests de plan (`packages/renderer/test/native.test.ts`), render real de un vídeo de 15 s con todos los recursos + capturas (gancho a 0,3/0,9/1,6 s, tarjeta final a 14 s) + medición de volumen
+- expected: —
+- observed: gancho cinético de 2,7 s (frase de apertura a gran tamaño, palabra a palabra, cifra resaltada), zoom punch del fondo en cada cambio de escena y cada ~2,6 s, 6 efectos de sonido sintéticos (whoosh/pop/hit; −13 dB bajo la voz; vídeo de 15 s con audio AAC correcto), tarjeta final con pregunta localizada (es/ca/en, por categoría) y «guárdalo · compártelo». Prompt: primera frase ≤ 14 palabras con lo más llamativo y verificable, remate que la resuelve. **Decisión de diseño**: NO se aplica la «indignación/opinión polarizante» de la master class (choca con la neutralidad y la veracidad). Subtítulos palabra a palabra ya existían. **No medido**: su efecto real en retención/alcance (depende del algoritmo y de la audiencia; hace falta comparar métricas reales de plataformas), series «parte 2», selección de temas por interés general y publicación a la hora pico quedan fuera
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

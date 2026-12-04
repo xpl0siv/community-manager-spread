@@ -105,6 +105,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
       sourceLabel: sourceLabel(input.url), images: visuals, sticker,
+      viral: { hook: d.config.VIRAL_HOOK, punch: d.config.VIRAL_PUNCH, sfx: d.config.VIRAL_SFX, cta: d.config.VIRAL_CTA },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
     });

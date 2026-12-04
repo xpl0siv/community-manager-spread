@@ -28,3 +28,13 @@ guion + escenas ─▶ buildNativePlan (TypeScript: diseño, tiempos, animacione
 ## GIPHY (opcional)
 
 `GIPHY_ENABLED=true` + `GIPHY_API_KEY` en el `.env` añaden un sticker animado por vídeo (solo con el motor nativo). Por defecto: stickers, clasificación `g`, búsqueda con palabras genéricas según la categoría (nunca texto de la noticia), atribución «GIF vía GIPHY» en el pie, ficha de licencia en `article_visuals` y aprobación humana del vídeo. Presupuesto en memoria de 90 llamadas/hora. Comprobar la clave: `npm run cms -- giphy:test`.
+
+## Retención (master class de vídeos virales)
+
+Con el motor nativo se añaden, configurables con `VIRAL_HOOK`, `VIRAL_PUNCH`, `VIRAL_SFX` y `VIRAL_CTA` (todos `true` por defecto):
+
+- **Gancho cinético (0-2,7 s):** la frase de apertura del guion, a gran tamaño y palabra a palabra, con la cifra resaltada. El guion ya pide una primera frase de ≤ 14 palabras con lo más llamativo y verificable.
+- **Zoom punch:** un pequeño golpe de cámara en cada cambio de escena y cada ~2,6 s si la escena es larga.
+- **Efectos de sonido sintéticos** (whoosh, pop, hit) generados por ffmpeg y mezclados bajo la voz; sin ficheros externos.
+- **Tarjeta final:** pregunta para abrir el debate (según categoría e idioma) y «Guárdalo · Compártelo».
+- Se mantiene la neutralidad: no se fabrica indignación ni se exagera; el gancho es curiosidad sobre un dato real.

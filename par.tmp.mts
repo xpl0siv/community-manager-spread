@@ -21,5 +21,5 @@ mkdirSync(`${S}/${name}`, { recursive: true });
 const times = (process.argv[3] ?? "1.5,3.5,6,8,11").split(",").map(Number);
 await buildProject({ ...inp, projectDir: `${S}/${name}/proj` });
 const { plan } = buildNativePlan(inp);
-await renderNative({ plan, output: "", planPath: `${S}/${name}/plan.json`, snap: times, snapDir: `${S}/${name}` });
+await renderNative({ plan, output: "", planPath: `${S}/${name}/plan.json`, snap: times, snapDir: `${S}/${name}` }); await renderNative({ plan, output: `${S}/${name}/viral.mp4`, planPath: `${S}/${name}/plan2.json` }); console.log("sfx", plan.sfx?.length);
 console.log("ok", name, times.join(","));

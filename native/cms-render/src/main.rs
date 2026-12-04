@@ -61,13 +61,36 @@ fn main() -> Result<()> {
     cmd.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{w}x{h}"), "-framerate", &fps.to_string(), "-i", "-"]);
     let audio = get("--audio").or(plan.audio.clone());
     if let Some(a) = &audio { cmd.args(["-i", a]); }
+    // efectos de sonido sintetizados (sin ficheros externos ni licencias): una entrada lavfi por efecto
+    let src = |k: &str| match k {
+        "pop" => "sine=f=880:d=0.14,afade=t=out:st=0.04:d=0.1,volume=0.5",
+        "hit" => "sine=f=96:d=0.3,afade=t=out:st=0.04:d=0.26,volume=0.9",
+        _ => "anoisesrc=d=0.45:c=pink:a=0.6,highpass=f=350,lowpass=f=5500,afade=t=in:d=0.18,afade=t=out:st=0.18:d=0.27,volume=0.7",
+    };
+    let sfx: Vec<&ir::Sfx> = if audio.is_some() { plan.sfx.iter().take(24).collect() } else { vec![] };
+    for s in &sfx { cmd.args(["-f", "lavfi", "-i", src(&s.k)]); }
     match encoder.as_str() {
         "nvenc" => { cmd.args(["-c:v", "h264_nvenc", "-preset", "p4", "-cq", &crf]); }
         _ => { cmd.args(["-c:v", "libx264", "-preset", &preset, "-crf", &crf]); }
     }
     cmd.args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
     // la locución dura 1 s menos que el vídeo: se rellena con silencio (sin -shortest, que cortaría el vídeo)
-    if audio.is_some() { cmd.args(["-af", "apad", "-c:a", "aac", "-b:a", "160k", "-t", &format!("{:.3}", plan.duration)]); }
+    if audio.is_some() {
+        if sfx.is_empty() {
+            cmd.args(["-af", "apad"]);
+        } else {
+            let mut f = String::from("[1:a]apad[v];");
+            let mut labels = String::from("[v]");
+            for (i, s) in sfx.iter().enumerate() {
+                let ms = (s.t.max(0.0) * 1000.0) as i64;
+                f.push_str(&format!("[{}:a]adelay={}|{},volume=0.22[s{}];", i + 2, ms, ms, i));
+                labels.push_str(&format!("[s{}]", i));
+            }
+            f.push_str(&format!("{}amix=inputs={}:duration=first:normalize=0[aout]", labels, sfx.len() + 1));
+            cmd.args(["-filter_complex", &f, "-map", "0:v", "-map", "[aout]"]);
+        }
+        cmd.args(["-c:a", "aac", "-b:a", "160k", "-t", &format!("{:.3}", plan.duration)]);
+    }
     cmd.arg(&out);
     let mut child = cmd.stdin(Stdio::piped()).spawn().context("no se pudo ejecutar ffmpeg")?;
     let mut stdin = child.stdin.take().unwrap();

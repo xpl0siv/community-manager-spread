@@ -48,6 +48,8 @@ export interface BuildProjectInput {
   scenes?: SceneInput[]; direction?: DirectionInput;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
+  /** Recursos de retención (solo motor nativo): gancho cinético inicial, zoom punch, efectos de sonido y tarjeta final con pregunta. Por defecto todos activos. */
+  viral?: { hook?: boolean; punch?: boolean; sfx?: boolean; cta?: boolean };
 }
 
 export interface BuildResult {
