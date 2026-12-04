@@ -83,3 +83,14 @@ npm run cms -- feeds:subscribe --grade B --group Spain --limit 20     # usa la v
 npm run cms -- feeds:list --group Spain                               # la 2.ª columna es la nota (? = sin validar)
 ```
 `dev` ordena la tabla de feeds por nota (los mejores primero). Fallos más comunes entre los X: 403 (38) y 404 (34, feed movido o bloqueo), 429 (32, límite de peticiones: ahora se espacian y se reintenta), «página demasiado grande» (27: ahora se leen parcialmente) y respuestas HTML (22, típico de protección anti-bot; el mensaje ahora lo indica). Es una foto de ese día: vuelve a validar de vez en cuando con `feeds:check`.
+
+### El catálogo se queda solo con los feeds buenos
+
+Tras cada `feeds:check`, el resultado se guarda en tu carpeta de catálogos (`feeds-health.local.json`, tu validación manda sobre la incluida) y **desde ese momento `feeds:list`, `feeds:subscribe` y la tabla de `dev` solo ofrecen los feeds con nota A o B**. Los C, los X y los que aún no se han validado quedan ocultos (no se borra nada del catálogo):
+
+```powershell
+npm run cms -- feeds:check --limit all --deep        # --deep: además lee la noticia más reciente de cada feed
+npm run cms -- feeds:list --all-grades               # ver también C/X
+npm run cms -- feeds:list --unchecked                # incluir los sin validar (p. ej. Atlas recién importado)
+```
+Con `--deep`, un feed cuyo texto no se puede tratar (la web bloquea la lectura y el RSS solo trae un resumen corto o nada) baja a **C** y se oculta; así queda lo que da texto utilizable: el propio feed trae el artículo completo, o la web se puede leer. Sin `--deep` solo se mide que responda, tenga entradas y esté activo. Los feeds de Atlas recién importados no aparecen hasta que los valides.

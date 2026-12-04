@@ -85,3 +85,36 @@ describe("validación robusta de feeds", () => {
     expect(h[0]!.error).toMatch(/HTML/);
   });
 });
+
+describe("catálogo filtrado tras validar (solo utilizables)", () => {
+  const lookup = async () => ["93.184.216.34"];
+  it("tras feeds:check solo se ofrecen los A/B; el texto no tratable (deep) los baja a C; --unchecked incluye los sin validar", async () => {
+    const { mkdtempSync } = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+    const { saveHealth, isUsable, listFeeds, reloadCatalog, gradeFeed } = await import("../src/feeds.js");
+    const dir = mkdtempSync(path.join(os.tmpdir(), "cms-health-")); process.env.CMS_CATALOG_DIR = dir;
+    try {
+      reloadCatalog();
+      const [a, b] = listFeeds({ group: "Spain" });
+      expect(a && b).toBeTruthy();
+      saveHealth([{ id: a!.id, title: "", url: "", ok: true, items: 10, grade: "A", ms: 1 }, { id: b!.id, title: "", url: "", ok: false, grade: "X", ms: 1 }], dir);
+      expect(isUsable(a!.id)).toBe(true); expect(isUsable(b!.id)).toBe(false); // tu validación manda sobre la incluida
+      const ids = listFeeds({ group: "Spain", onlyUsable: true }).map((f) => f.id);
+      expect(ids).toContain(a!.id); expect(ids).not.toContain(b!.id);
+      expect(gradeFeed({ ok: true, items: 10, fullText: 0, newestDays: 1, text: "summary" })).toBe("C");
+      expect(gradeFeed({ ok: true, items: 10, fullText: 0, newestDays: 1, text: "page" })).toBe("B");
+      expect(isUsable("id-sin-validar")).toBe(false); expect(isUsable("id-sin-validar", true)).toBe(true);
+    } finally { delete process.env.CMS_CATALOG_DIR; reloadCatalog(); }
+  });
+  it("deep: un feed con resumen y web ilegible queda en C; con web legible, en B", async () => {
+    const { checkFeeds } = await import("../src/feeds.js");
+    const item = (n: number) => `<item><title>T${n}</title><link>https://m.example/a${n}</link><description>resumen corto</description><pubDate>${new Date().toUTCString()}</pubDate></item>`;
+    const feed = `<rss><channel>${[1, 2, 3, 4, 5, 6].map(item).join("")}</channel></rss>`;
+    const page = `<html><body><article>${"<p>Texto de párrafo suficientemente largo para superar el mínimo de extracción. </p>".repeat(8)}</article></body></html>`;
+    const mk = (ok: boolean) => (async (u: URL | string) => String(u).includes("/feed") ? new Response(feed) : ok ? new Response(page, { headers: { "content-type": "text/html" } }) : new Response("no", { status: 403 })) as unknown as typeof fetch;
+    const feedDef = (u: string) => ({ id: u, title: u, url: `https://m.example/${u}`, kind: "country" as const, groups: [], category: "general", newsy: true });
+    const good = await checkFeeds([feedDef("feed")], { fetch: mk(true), lookup, deep: true });
+    expect(good[0]!.text).toBe("page"); expect(good[0]!.grade).toBe("B");
+    const bad = await checkFeeds([feedDef("feed")], { fetch: mk(false), lookup, deep: true });
+    expect(bad[0]!.text).not.toBe("page"); expect(bad[0]!.grade).toBe("C");
+  });
+});

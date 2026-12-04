@@ -201,14 +201,14 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   /** Catálogo de ≈ 830 feeds: país/tema (o texto) → tabla de feeds → tabla de titulares. */
   const browseCatalog = async () => {
     setStage(0);
-    const groups = feedGroups();
+    const groups = feedGroups(false, true);
     const join = (k: string) => groups.filter((g) => g.kind === k).map((g) => `${g.name} ${dim(`(${g.count})`)}`).join(" · ");
     ui.panel(["", E(b("S · SOURCE — catálogo de feeds")), "", ...wrap(`PAÍSES: ${join("country")}`, ui.width - 4, "  ").slice(0, 3), ...wrap(`TEMAS: ${join("topic")}`, ui.width - 4, "  ").slice(0, 3)]);
     hint("escribe un país o tema, o una palabra a buscar · Esc = cancelar");
     const q = await ui.line(" País, tema o palabra:");
     if (!q) return;
-    let feeds: CatalogFeed[] = listFeeds({ group: q });
-    if (!feeds.length) feeds = listFeeds({ q });
+    let feeds: CatalogFeed[] = listFeeds({ group: q, onlyUsable: true });
+    if (!feeds.length) feeds = listFeeds({ q, onlyUsable: true });
     if (!feeds.length) { note(["", E("Sin feeds para esa búsqueda.")]); return; }
     // mejores primero: nota de la validación real (A texto completo · B activo · C flojo · X falla · ? sin validar)
     const hl = feedHealth().grades, order: Record<string, number> = { A: 0, B: 1, "?": 2, C: 3, X: 4 };
