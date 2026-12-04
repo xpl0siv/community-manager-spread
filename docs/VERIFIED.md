@@ -666,6 +666,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS con simulación. La CALIDAD de las correcciones con un modelo real NO está medida. Diseño: Ollama solo propone; los avisos se recalculan con las reglas deterministas (no confía en el modelo para decir que «ya está bien»); editar el guion a mano también recalcula los avisos (antes quedaban obsoletos). El contexto que la fuente no da (p. ej. el nombre de un cargo) no se puede arreglar y queda como aviso.
 - status: NOT_RUN
 
+### V-099 /admin: Nueva publicación (el flujo de la terminal en el navegador)
+- requirement: apartado de publicación individual: elegir un feed principal o URL, elegir una noticia, pasar a Ollama, encolar en el motor, aprobar el vídeo y publicar
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL real, Chromium; `fetch` simulado y hosts por IP (sin DNS/Internet); worker simulado por SQL (sin Ollama ni render reales)
+- execution: `npx vitest run apps/api`: URL de feed → titulares con token → resolver (título, idioma, traducción, extracto) → crear (202, encola `editorial`; repetir = 200 sin duplicar) → seguimiento; URL de noticia suelta; texto propio (validaciones, idioma normalizado); tokens falsos/caducados → 410; ftp/URL inválida → 400; `127.0.0.1` → 502 (SSRF); 401 sin clave. Navegación real: «Mi propio texto» → crear → «Ollama está escribiendo el guion» → (SQL simula a Ollama) aparece la revisión del guion → aprobar → «Generando la voz y el vídeo»
+- expected: —
+- observed: PASS con simulaciones. NO probado: la lectura real de feeds/URLs/temas desde el navegador (sin Internet), el guion con Ollama real, el render y la publicación reales desde este asistente, ni Docker/Windows. El buscador por tema y los feeds del catálogo usan hosts reales: aquí responden 502 controlado.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

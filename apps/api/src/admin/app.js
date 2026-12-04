@@ -52,24 +52,97 @@ function sparkbars(daily) {
 }
 const mins = (m) => (m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
 
-const TABS = [["revision", "Revisión"], ["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
+const TABS = [["revision", "Revisión"], ["nueva", "Nueva publicación"], ["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
 let tab = "revision";
 const deepLink = { video: null };
 let queueBadge = 0;
 const badge = (n) => { queueBadge = n; const b = document.querySelector("#tabs .nbadge"); if (b) { b.textContent = n || ""; b.hidden = !n; } };
 
 const views = {
-  async revision() {
+  async nueva() {
+    const root = el("div", { class: "nw" });
+    const W = { step: "source", mode: "catalog", q: "", feeds: [], items: null, art: null, busy: "", err: "", created: null, child: null };
+    root.cleanup = () => { W.child?.cleanup?.(); };
+    const STEPS = [["S", "Fuente"], ["P", "Guion IA"], ["R", "Revisar"], ["E", "Renderizar"], ["A", "Aprobar"], ["D", "Publicar"]];
+    const cur = () => (W.step === "source" ? 0 : W.step === "pick" ? 0 : W.step === "confirm" ? 0 : 1);
+    const clean = (a) => a.filter((x) => x != null && x !== false);
+    const track = () => el("div", { class: "rv-track" }, STEPS.map(([k, n], i) => el("div", { class: `rv-step ${i === cur() && !W.created ? "on" : ""} ${W.created ? "done" : i < cur() ? "done" : ""}` }, el("span", { class: "rv-k" }, W.created ? "✓" : k), el("span", { class: "rv-n" }, n))));
+    const go = async (fn) => { W.busy = "x"; W.err = ""; paint(); try { await fn(); } catch (e) { W.err = e.message; } W.busy = ""; paint(); };
+    const MODES = [["catalog", "Catálogo de feeds"], ["mine", "Mis feeds"], ["url", "URL"], ["topic", "Tema"], ["text", "Mi propio texto"]];
+
+    const loadFeeds = async () => { const u = new URLSearchParams({ grade: "usable", size: "12", sort: "title" }); if (W.q) u.set("q", W.q); if (W.mode === "mine") { u.set("subscribed", "1"); u.set("grade", "all"); } W.feeds = (await api(`/v1/admin/feeds?${u}`)).items; };
+    const openFeed = (body) => go(async () => { W.items = (await post("/v1/admin/sources/feed", body)).items; W.step = "pick"; if (!W.items.length) throw new Error("El feed no tiene entradas."); });
+    const openArticle = (token) => go(async () => { W.art = await post("/v1/admin/sources/resolve", { token }); W.step = "confirm"; });
+    const create = () => go(async () => { const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null; await startFollow(r.id); });
+    const startFollow = async (id) => { W.created = id; W.step = "follow"; W.child = await views.revision({ focus: id }); };
+
+    const sourceStep = () => {
+      const tabs = el("div", { class: "fm-chips" }, MODES.map(([m, l]) => el("button", { class: `chip ${W.mode === m ? "on" : ""}`, onclick: () => { W.mode = m; W.q = ""; W.err = ""; if (m === "catalog" || m === "mine") go(loadFeeds); else paint(); } }, l)));
+      let body;
+      if (W.mode === "catalog" || W.mode === "mine") {
+        const q = el("input", { type: "search", placeholder: W.mode === "mine" ? "Filtrar tus feeds suscritos…" : "Buscar feed por nombre, país o tema…", value: W.q, class: "fm-search", autocomplete: "off" });
+        let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { W.q = q.value.trim(); go(loadFeeds); }, 280); });
+        body = el("div", {}, el("div", { class: "fm-searchbox" }, q),
+          W.feeds.length ? el("div", { class: "nw-list" }, W.feeds.map((f) => el("button", { class: "nw-item", onclick: () => openFeed({ feedId: f.id }) }, el("span", { class: `gb g-${f.grade || "none"}` }, f.grade || "—"), el("span", { class: "nw-t" }, f.subscribed ? "★ " : "", f.title), el("span", { class: "dim" }, `${f.lang || "?"} · ${f.country || f.groups[0] || ""}`)))) : el("p", { class: "dim" }, W.mode === "mine" ? "Aún no tienes feeds suscritos (pestaña Feeds)." : "Escribe para buscar o pulsa de nuevo «Catálogo de feeds»."));
+      } else if (W.mode === "url") {
+        const u = el("input", { type: "url", placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)", class: "fm-search", autocomplete: "off" });
+        const run = () => go(async () => { const r = await post("/v1/admin/sources/url", { url: u.value.trim() }); if (r.kind === "feed") { W.items = r.items; W.step = "pick"; } else { W.art = r; W.step = "confirm"; } });
+        u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+        body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Cargar"));
+      } else if (W.mode === "topic") {
+        const u = el("input", { type: "search", placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)", class: "fm-search", autocomplete: "off" });
+        const run = () => go(async () => { W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items; W.step = "pick"; if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras."); });
+        u.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+        body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Buscar noticias"));
+      } else {
+        const ti = el("input", { type: "text", maxlength: 300, placeholder: "Título", class: "fm-search" }), ta = el("textarea", { rows: 9, placeholder: "Pega o escribe el texto del vídeo (mínimo 80 caracteres)…" }), lg = el("input", { type: "text", maxlength: 2, placeholder: "es", class: "fm-num", "aria-label": "Idioma ISO" });
+        body = el("div", { class: "nw-text" }, field("Título", ti), field("Texto", ta, "el vídeo usará solo esto"), field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
+          el("button", { class: "on", onclick: () => go(async () => { const r = await post("/v1/admin/sources/text", { title: ti.value, content: ta.value, language: lg.value.trim() }); await startFollow(r.id); }) }, "Crear vídeo con este texto"));
+      }
+      return el("div", { class: "card" }, el("h2", {}, "1 · Elige la fuente"), tabs, el("div", { class: "nw-body" }, body));
+    };
+    const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
+
+    const pickStep = () => el("div", { class: "card" }, el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.step = "source"; paint(); } }, "← Fuente"), el("h2", {}, "2 · Elige la noticia")),
+      el("div", { class: "nw-list" }, W.items.map((h) => el("button", { class: "nw-item", onclick: () => openArticle(h.token) }, el("span", { class: `tag ${h.text === "completo" ? "PUBLISHED" : ""}` }, h.text), el("span", { class: "nw-t" }, h.title), el("span", { class: "dim" }, [h.source, h.published ? new Date(h.published).toLocaleDateString() : ""].filter(Boolean).join(" · "))))));
+
+    const confirmStep = () => { const a = W.art; return el("div", { class: "card" }, el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.step = W.items ? "pick" : "source"; paint(); } }, "← Noticias"), el("h2", {}, "3 · Confirma")),
+      el("h3", { class: "nw-h" }, a.title), el("div", { class: "row" }, a.siteName ? el("span", { class: "tag" }, a.siteName) : null, el("span", { class: "dim" }, `${a.chars} caracteres · idioma ${a.language || "?"}`), el("a", { class: "btn", href: a.url, target: "_blank", rel: "noopener noreferrer" }, "Abrir fuente")),
+      el("p", { class: "nw-ex" }, a.excerpt + (a.chars > 700 ? "…" : "")),
+      a.translate ? el("div", { class: "rv-fix" }, `Traducción: ${a.language || "?"} → ${a.target} (${a.targetName}) con Ollama.`) : el("p", { class: "dim" }, `Sin traducción (la fuente ya está en ${a.target}).`),
+      a.limited ? el("div", { class: "rv-warn" }, `⚠ Fuente limitada: la web no se pudo leer (${a.reason}); solo hay el resumen del RSS.`) : null,
+      el("p", { class: "dim" }, "Usa solo fuentes que permitan reutilizar su contenido; el vídeo cita la fuente en el pie."),
+      el("div", { class: "row" }, el("button", { class: "rv-go", onclick: create }, "Crear vídeo con esta noticia"), el("button", { class: "ghost", onclick: () => { W.step = W.items ? "pick" : "source"; paint(); } }, "Elegir otra"))); };
+
+    const stage = el("div"), head = el("div", { class: "rv-head" });
+    function paint() {
+      head.replaceChildren(...(W.step === "follow" ? [] : [track()]));
+      if (W.step === "follow") { stage.replaceChildren(el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { W.child?.cleanup?.(); W.created = null; W.child = null; W.step = "source"; W.items = null; paint(); } }, "＋ Nueva publicación")), W.child); return; }
+      stage.replaceChildren(...clean([W.busy ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, "Trabajando…")) : null, W.err ? el("div", { class: "rv-warn" }, `⚠ ${W.err}`) : null,
+        W.step === "source" ? sourceStep() : W.step === "pick" ? pickStep() : confirmStep()]));
+    }
+    paint(); if (W.mode === "catalog") go(loadFeeds);
+    root.append(head, stage);
+    return root;
+  },
+  async revision(opts = {}) {
     const root = el("div", { class: "rv" });
-    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null, fix: null, hint: "" };
+    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null, fix: null, hint: "", focus: opts.focus || null, fs: null };
     const head = el("div", { class: "rv-head" }), proc = el("div"), body = el("div", { class: "rv-body" }), keys = el("div", { class: "rv-keys dim" });
     let timer;
     const clean = (a) => a.filter((x) => x != null && x !== false);
     const order = () => { const it = S.q.items; return [...it.filter((x) => !S.skipped.includes(x.id)), ...it.filter((x) => S.skipped.includes(x.id))]; };
     const idxOf = () => Math.max(0, order().findIndex((x) => x.id === S.cur));
-    const stageOf = (it) => (it ? (it.kind === "script" ? 2 : 4) : -1);
+    const FOCUS_STAGE = { RECEIVED: 1, ANALYZING: 1, APPROVED: 3, RENDERING: 3, RENDERED: 5, PUBLISHING: 5, PUBLISHED: 5 };
+    const stageOf = (it) => (it ? (it.kind === "script" ? 2 : 4) : S.focus && S.fs ? (FOCUS_STAGE[S.fs.status] ?? -1) : -1);
 
-    const loadQueue = async () => { S.q = await api("/v1/admin/queue"); badge(S.q.items.length); };
+    const loadQueue = async () => {
+      S.q = await api("/v1/admin/queue"); badge(S.q.items.length);
+      if (S.focus) { // modo «publicación individual»: solo se sigue UNA noticia
+        S.fs = await api(`/v1/articles/${S.focus}`).catch(() => null);
+        S.q = { ...S.q, items: S.q.items.filter((x) => x.id === S.focus), processing: S.q.processing.filter((x) => x.id === S.focus) };
+      }
+    };
     const loadDetail = async () => {
       S.d = await api(`/v1/admin/videos/${S.cur}`);
       S.draft = { title: S.d.title, script: S.d.script, description: S.d.description, hashtags: S.d.hashtags.join(" ") };
@@ -90,9 +163,9 @@ const views = {
     const paintHead = () => {
       const q = S.q, n = q.items.length, sc = q.items.filter((x) => x.kind === "script").length, vd = n - sc, pos = idxOf() + 1;
       head.replaceChildren(...clean([track(),
-        el("div", { class: "row rv-counts" }, el("span", { class: "chip" }, "Guiones", el("span", { class: "chip-n" }, sc)), el("span", { class: "chip" }, "Vídeos", el("span", { class: "chip-n" }, vd)), el("span", { class: "chip" }, "Renderizando", el("span", { class: "chip-n" }, q.processing.length)),
+        el("div", { class: "row rv-counts" }, el("span", { class: "chip" }, "Guiones", el("span", { class: "chip-n" }, sc)), el("span", { class: "chip" }, "Vídeos", el("span", { class: "chip-n" }, vd)), el("span", { class: "chip" }, "En proceso", el("span", { class: "chip-n" }, q.processing.length)),
           n ? el("span", { class: "dim" }, `Pendiente ${Math.min(pos, n)} de ${n}`) : null)]));
-      proc.replaceChildren(...clean([q.processing.length ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, `En proceso: ${q.processing.slice(0, 3).map((x) => x.title).join(" · ")}${q.processing.length > 3 ? ` y ${q.processing.length - 3} más` : ""}`), el("span", { class: "dim" }, "Cuando terminen aparecerán aquí para aprobar.")) : null]));
+      proc.replaceChildren(...clean([q.processing.length && !S.focus ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, `En proceso: ${q.processing.slice(0, 3).map((x) => x.title).join(" · ")}${q.processing.length > 3 ? ` y ${q.processing.length - 3} más` : ""}`), el("span", { class: "dim" }, "Cuando terminen aparecerán aquí para aprobar.")) : null]));
     };
     const platforms = (set) => [...new Set(S.d.targets.filter((t) => set.has(t.accountId)).map((t) => t.platform))].join(", ");
 
@@ -182,6 +255,18 @@ const views = {
 
     const paintBody = () => {
       const it = S.q.items.find((x) => x.id === S.cur);
+      if (!it && S.focus) {
+        const st = S.fs?.status || "RECEIVED", fail = st === "FAILED" || (S.fs?.error && (st === "APPROVED" || st === "RECEIVED"));
+        const phase = { RECEIVED: "Ollama está escribiendo el guion con los hechos de la noticia…", ANALYZING: "Ollama está escribiendo el guion con los hechos de la noticia…", APPROVED: "Generando la voz y el vídeo con el motor nativo…", RENDERING: "Generando la voz y el vídeo con el motor nativo…" }[st];
+        body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+          el("div", { class: "card rv-empty" },
+            phase && !fail ? [el("span", { class: "vm-spin big" }), el("h2", {}, phase), el("p", { class: "dim" }, "Esta pantalla se actualiza sola: en cuanto haya algo que decidir aparecerá aquí.")]
+              : st === "REJECTED" ? [el("div", { class: "rv-big no" }, "✕"), el("h2", {}, "Rechazado"), el("p", { class: "dim" }, "No se publicará.")]
+              : st === "RENDERED" ? [el("div", { class: "rv-big" }, "✔"), el("h2", {}, "Aprobado: en cola de publicación"), el("p", { class: "dim" }, "Los envíos se procesan en segundo plano; el resultado de cada red aparece en «Publicaciones».")]
+              : [el("div", { class: "rv-big no" }, "!"), el("h2", {}, "Algo falló"), el("p", { class: "dim" }, S.fs?.error || "Revisa los registros del servidor.")],
+            phase && !fail ? null : el("div", { class: "row" }, el("button", { onclick: () => { tab = "publicaciones"; render(); } }, "Ver publicaciones"), el("button", { class: "on", onclick: () => { tab = "nueva"; render(); } }, "Nueva publicación")))]));
+        keys.textContent = ""; return;
+      }
       if (!it) {
         body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
           el("div", { class: "card rv-empty" }, el("div", { class: "rv-big" }, "✔"), el("h2", {}, "Todo al día"), el("p", { class: "dim" }, S.q.processing.length ? `Se están procesando ${S.q.processing.length} noticia(s): aparecerán aquí en cuanto estén listas.` : "No hay nada pendiente de aprobar. Las noticias nuevas llegan por n8n, dev.ps1 o la API."),
@@ -210,7 +295,7 @@ const views = {
     await loadQueue();
     if (S.q.items.length) await select(order()[0].id); else { paintBody(); paintHead(); }
     // refresco suave: contadores, «en proceso» y nuevos elementos (sin tocar lo que estás editando)
-    timer = setInterval(async () => { try { const before = S.q.items.length; await loadQueue(); paintHead(); if (!S.cur && S.q.items.length) await select(order()[0].id); else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) { await select(order()[0]?.id || null); } else if (before !== S.q.items.length && !S.cur) paintBody(); } catch { /* reintenta */ } }, 5000);
+    timer = setInterval(async () => { try { const before = S.q.items.length; await loadQueue(); paintHead(); if (!S.cur && S.q.items.length) await select(order()[0].id); else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) { await select(order()[0]?.id || null); } else if (before !== S.q.items.length && !S.cur) paintBody(); } catch { /* reintenta */ } }, S.focus ? 2500 : 5000);
     root.append(head, proc, body, keys);
     return root;
   },
