@@ -8,6 +8,8 @@ import { addAccount, assertTestDatabase, createPool, migrate } from "@cms/databa
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
 import { buildServer } from "../src/server.js";
+import { _thumbs } from "../src/admin-videos.js";
+import { ICON_KEYS } from "@cms/icons";
 
 const DB = process.env.TEST_DATABASE_URL;
 const migrations = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../infra/migrations");
@@ -77,6 +79,65 @@ describe.skipIf(!DB)("panel de administración", () => {
     for (const bad of [{ ids: ["../etc"], action: "add" }, { ids, action: "borrar" }, { ids, action: "add", maxItems: 99 }, { ids: "x", action: "add" }]) expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", headers: h, payload: bad })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/check", headers: h, payload: { ids: [] } })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/v1/admin/feeds/subscribe", payload: { ids, action: "add" } })).statusCode).toBe(401);
+  });
+  it("editor de vídeos: ver, editar texto/categoría/iconos/fondos con validación, y regenerar con guardas", async () => {
+    const A = "22222222-2222-4222-8222-222222222222", B = "33333333-3333-4333-8333-333333333333";
+    const [i0, i1] = [ICON_KEYS[0]!, ICON_KEYS[1]!];
+    const analysis = { title: "Carril bici", description: "d", category: "local", urgency: 0.2, needsHumanReview: false, reviewReasons: [], notes: [], script: "El pleno aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto.", facts: [{ statement: "x", excerpt: "x" }],
+      scenes: [{ layout: "hero", icons: [i0] }, { layout: "stat", icons: [], value: 4.5, unit: "km", label: "Carril" }], imageQueries: ["bike lane"] };
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('44444444-4444-4444-8444-444444444444','t','rss','t') ON CONFLICT DO NOTHING");
+    for (const [id, st] of [[A, "AWAITING_VIDEO_REVIEW"], [B, "AWAITING_VIDEO_REVIEW"]] as const) {
+      await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,status) VALUES ($1::uuid,'44444444-4444-4444-8444-444444444444',$1::text,'https://e.example/x','Fuente',$2)", [id, st]);
+      await pool.query("INSERT INTO editorial_reviews (article_id,model,analysis,needs_human_review) VALUES ($1,'m',$2,false)", [id, JSON.stringify(analysis)]);
+      await pool.query("INSERT INTO scripts (article_id,body) VALUES ($1,$2)", [id, analysis.script]);
+      await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/x.mp4',true,30000)", [id]);
+    }
+    const accId = (await pool.query("SELECT id FROM social_accounts LIMIT 1")).rows[0].id;
+    const assetB = (await pool.query("SELECT id FROM media_assets WHERE article_id=$1", [B])).rows[0].id;
+    await pool.query("INSERT INTO publication_jobs (media_asset_id,account_id,idempotency_key,status) VALUES ($1,$2,'k-b','PUBLISHED')", [assetB, accId]);
+    const call = (method: "GET" | "PATCH" | "POST", url: string, payload?: unknown) => app.inject({ method, url, headers: h, ...(payload ? { payload } : {}) });
+
+    expect((await app.inject("/v1/admin/videos")).statusCode).toBe(401);
+    const list = (await call("GET", "/v1/admin/videos")).json().items.map((v: { id: string }) => v.id);
+    expect(list).toEqual(expect.arrayContaining([A, B]));
+    const d0 = (await call("GET", `/v1/admin/videos/${A}`)).json();
+    expect(d0).toMatchObject({ title: "Carril bici", category: "local", editable: true, canRegenerate: true, imagesMode: "auto" });
+    expect(d0.scenes[0].editable).toBe(true); expect(d0.scenes[0].icons[0].svg).toMatch(/^<svg/); expect(d0.scenes[1].editable).toBe(false);
+    expect(d0.video.url).toMatch(/^\/media\/.*\.mp4\?exp=/);
+
+    // edición válida
+    const ok = await call("PATCH", `/v1/admin/videos/${A}`, { title: "Nuevo título", script: "Texto nuevo del vídeo, escrito a mano por el editor, con datos de la noticia.", category: "politics", scenes: [{ index: 0, icons: [i1, i0] }], imageQueries: ["ciudad"] });
+    expect(ok.json().changed).toEqual(expect.arrayContaining(["title", "script", "category", "scene0.icons", "imageQueries"]));
+    const d1 = (await call("GET", `/v1/admin/videos/${A}`)).json();
+    expect(d1).toMatchObject({ title: "Nuevo título", category: "politics", imageQueries: ["ciudad"] }); expect(d1.scenes[0].icons.map((i: { key: string }) => i.key)).toEqual([i1, i0]);
+    expect((await pool.query("SELECT body FROM scripts WHERE article_id=$1", [A])).rows[0].body).toMatch(/^Texto nuevo/);
+    expect((await pool.query("SELECT detail FROM audit_logs WHERE action='video.edit' AND target=$1", [A])).rows[0].detail.changed).toContain("script");
+    // validaciones
+    for (const bad of [{ scenes: [{ index: 0, icons: ["no-existe"] }] }, { scenes: [{ index: 1, icons: [i0] }] }, { scenes: [{ index: 5, icons: [i0] }] }, { scenes: [{ index: 0, icons: [] }] }, { script: "corto" }, { category: "otra" }, { campo: 1 }, { images: { mode: "pinned", pinned: [] } }, { images: { mode: "pinned", pinned: [{ token: "a".repeat(32) }] } }]) {
+      const r = await call("PATCH", `/v1/admin/videos/${A}`, bad); expect([400, 410]).toContain(r.statusCode);
+    }
+    // fondos: elegidos por token (nunca por URL libre)
+    const tok = "b".repeat(32); _thumbs.set(tok, { cand: { url: "https://cdn.example/foto.jpg", license: "cc0", provider: "pixabay", creator: "Ana" }, at: Date.now() });
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { images: { mode: "pinned", pinned: [{ token: tok }] } })).statusCode).toBe(200);
+    const d2 = (await call("GET", `/v1/admin/videos/${A}`)).json();
+    expect(d2.imagesMode).toBe("pinned"); expect(d2.pinned[0]).toMatchObject({ provider: "pixabay", creator: "Ana" }); expect(d2.pinned[0].thumb).toMatch(/^\/media\/thumb\/[0-9a-f]{32}$/);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { images: { mode: "pinned", pinned: [{ keep: 0 }] } })).statusCode).toBe(200);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { images: { mode: "none" } })).statusCode).toBe(200);
+    expect((await call("GET", `/v1/admin/videos/${A}`)).json().imagesMode).toBe("none");
+    // iconos
+    const ic = (await call("GET", "/v1/admin/icons?q=" + encodeURIComponent("bici"))).json().items;
+    expect(ic.length).toBeGreaterThan(0); expect(ic[0].svg).toMatch(/^<svg/);
+    // miniaturas y fondos: token desconocido 404; fondo sin firma 403
+    expect((await app.inject("/media/thumb/" + "c".repeat(32))).statusCode).toBe(404);
+    expect((await app.inject(`/media/${A}-bg0.jpg`)).statusCode).toBe(403);
+    // regenerar: ok una vez; ya publicado no
+    expect((await call("POST", `/v1/admin/videos/${A}/regenerate`)).statusCode).toBe(200);
+    expect((await pool.query("SELECT status FROM articles WHERE id=$1", [A])).rows[0].status).toBe("APPROVED");
+    expect((await pool.query("SELECT 1 FROM outbox WHERE queue='render' AND payload->>'articleId'=$1", [A])).rows).toHaveLength(1);
+    expect((await call("POST", `/v1/admin/videos/${A}/regenerate`)).statusCode).toBe(409);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { title: "durante el render" })).statusCode).toBe(409); // no se edita mientras se renderiza
+    const rb = await call("POST", `/v1/admin/videos/${B}/regenerate`); expect(rb.statusCode).toBe(409); expect(rb.json().error).toBe("already_published");
+    expect((await call("GET", `/v1/admin/videos/${B}`)).json().canRegenerate).toBe(false);
   });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;

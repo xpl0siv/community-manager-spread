@@ -1,7 +1,7 @@
 import { Worker, type Job } from "bullmq";
 import pino from "pino";
 import { analyzeArticle } from "@cms/ai";
-import { downloadGif, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
+import { downloadGif, downloadImage, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { loadConfig, loadDotEnv } from "@cms/config";
@@ -29,7 +29,7 @@ const q = createQueues(connection);
 
 const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
-  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, lint: lintProject,
+  analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, downloadImage, lint: lintProject,
   renderNative, nativeAvailable: () => !!nativeBinary(),
   fetchGif: config.GIPHY_ENABLED && config.GIPHY_API_KEY ? async ({ category, urgency, seed, dir }) => {
     const pick = [...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);

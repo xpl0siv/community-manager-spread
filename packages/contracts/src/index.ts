@@ -83,6 +83,13 @@ export const Direction = z.object({
 });
 export type Direction = z.infer<typeof Direction>;
 
+/** Fondo elegido a mano en el panel (se descarga con las protecciones SSRF al renderizar; la licencia y el autor se conservan para el crédito). */
+export const PinnedImage = z.object({
+  url: z.string().url().startsWith("https://").max(1000), provider: z.string().max(40).optional(), landingUrl: z.string().url().max(1000).optional(),
+  license: z.string().max(40), licenseVersion: z.string().max(20).optional(), creator: z.string().max(80).optional(), title: z.string().max(120).optional(), thumbUrl: z.string().url().startsWith("https://").max(1000).optional()
+});
+export type PinnedImage = z.infer<typeof PinnedImage>;
+
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
   title: z.string().min(1).max(100),
@@ -108,7 +115,10 @@ export const EditorialAnalysis = z.object({
   summary: z.string().default(""), script: z.string(),
   needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([]),
   /** Avisos NO bloqueantes (contexto que la fuente no da, una frase dudosa…): se muestran, pero no frenan la publicación. */
-  notes: z.array(z.string()).default([])
+  notes: z.array(z.string()).default([]),
+  /** Fondos: automático (consultas), sin fotos, o los elegidos a mano. Los edita el panel; el modelo no los produce. */
+  imagesMode: z.enum(["auto", "none", "pinned"]).optional(),
+  pinnedImages: z.array(PinnedImage).max(3).optional()
 }); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 

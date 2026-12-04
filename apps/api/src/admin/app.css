@@ -70,3 +70,30 @@ a.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(
 button:disabled{opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.fm-drawer,.skel{transition:none;animation:none}}
 .fm-sel[hidden]{display:none}
+
+/* Editor de vídeos */
+.vm>*{margin-bottom:14px}.vm-head{gap:12px}.vm-head h2{margin:0;flex:1;font-size:18px}
+.vm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.vm-card{text-align:left;padding:0;overflow:hidden;border-radius:14px;display:flex;flex-direction:column;background:var(--card)}.vm-card.attn{border-color:var(--warn)}
+.vm-thumb{width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--bg);display:block}.vm-thumb.ph{display:grid;place-items:center;color:var(--dim);font-size:13px}
+.vm-card-b{padding:12px;display:flex;flex-direction:column;gap:6px}.vm-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vm-cols{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:16px;align-items:start}@media (max-width:900px){.vm-cols{grid-template-columns:1fr}}
+.vm-left{position:sticky;top:12px;display:flex;flex-direction:column;gap:12px}.vm-left .card,.vm-right .card{margin:0}.vm-right{display:flex;flex-direction:column;gap:14px}
+.vm-f{display:flex;flex-direction:column;gap:5px;margin:8px 0}.vm-l{font-size:13px;font-weight:600}
+textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;resize:vertical;line-height:1.5}
+textarea:focus,input:focus{outline:2px solid var(--a);outline-offset:1px}
+.vm-scene{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:8px}
+.vm-chips{gap:6px}.vm-ic{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:3px 4px 3px 8px;background:var(--bg);font-size:13px}.vm-ic .ghost{border:0;padding:0 6px}
+.ico{width:22px;height:22px;color:var(--a);flex:none}
+.vm-picker{border:1px dashed var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}.vm-iq{max-width:none;width:100%}
+.vm-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;max-height:220px;overflow:auto}
+.vm-ib{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:11px;border-radius:10px;word-break:break-all}.vm-ib .ico{width:30px;height:30px}
+.vm-bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:8px 0}.vm-bgf{margin:0;display:flex;flex-direction:column;gap:4px}.vm-bgf img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--bg)}.vm-bgf figcaption{font-size:11px;justify-content:space-between}
+.vm-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px}
+.vm-r{position:relative;padding:0;border-radius:10px;overflow:hidden;aspect-ratio:4/3}.vm-r img{width:100%;height:100%;object-fit:cover;display:block}.vm-r.on{outline:3px solid var(--a)}
+.vm-badge{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;border-radius:99px;font-size:10px;padding:1px 7px}.vm-check{position:absolute;right:6px;top:6px;background:var(--a);color:#04201f;border-radius:99px;width:22px;height:22px;display:grid;place-items:center;font-weight:800}
+.vm-skel{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.vm-skel .skel{height:90px;margin:0}
+.vm-bar{position:sticky;bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:6}.vm-dirty{color:var(--warn);font-weight:600}
+.vm-busy{display:flex;align-items:center;gap:10px;border-color:var(--a)}.vm-spin{width:16px;height:16px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--a);animation:sp 1s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.vm-spin{animation:none}}
+.vm-search{display:flex;flex-direction:column;gap:6px;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}

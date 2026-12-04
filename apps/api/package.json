@@ -8,6 +8,7 @@
     "@cms/config": "*",
     "@cms/database": "*",
     "@cms/domain": "*",
+    "@cms/icons": "*",
     "@cms/media-search": "*",
     "@cms/storage": "*",
     "fastify": "^5.2.0",

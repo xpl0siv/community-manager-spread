@@ -630,6 +630,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS. La interfaz carga 834 feeds con nota, barra de texto completo, estrella de suscripción, panel lateral y atajos; el JS sigue sin innerHTML/eval y la CSP no cambia. NO probado: «Validar» desde el panel (necesita Internet), en móvil, modo oscuro ni con miles de feeds de Atlas.
 - status: PASS
 
+### V-095 /admin: editor de vídeos (ver, cambiar y regenerar)
+- requirement: en Vídeos, ver de forma sencilla fondos, título, texto, categoría e iconos; cambiarlos con acceso a los servicios (Openverse/Pixabay) y enviarlo a regenerar
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL 16 real, Chromium (Playwright); vídeo y fondos de prueba reales en disco; SIN Internet (la búsqueda externa no se ejercitó), SIN Edge TTS
+- execution: `npx vitest run apps/api apps/workers`: API (detalle, edición de título/texto/categoría/iconos con validaciones, fondos por token —nunca por URL—, caducidad de la búsqueda, iconos con SVG, 401/403/404, regenerar solo una vez y no si ya está publicado, no editar durante el render, auditoría) y e2e del worker (el render usa el fondo elegido sin volver a buscar, registra autor y licencia, guarda copia para la vista previa, «sin fotos» no descarga nada); capturas del listado y del editor
+- expected: —
+- observed: PASS. Decisiones y límites: (1) lo que escribe el editor NO pasa por la regla «todo texto debe figurar en la fuente»: la persona que aprueba es la autoridad; (2) regenerar rehace voz y vídeo (el texto nuevo cambia la locución) y solo se permite desde «pendiente de aprobar» o «rechazado» y sin publicaciones hechas; (3) las vistas previas de fondos se sirven desde nuestro servidor (la CSP no admite hotlinking; Pixabay lo prohíbe). NO probado: la búsqueda real en Openverse/Pixabay y su vista previa (sin Internet), un regenerado real con voz, ni en Windows ni en móvil.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
