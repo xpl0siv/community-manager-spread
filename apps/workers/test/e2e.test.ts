@@ -36,7 +36,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
     await migrate(pool, migrations);
     const dataRoot = await mkdtemp(path.join(os.tmpdir(), "cms-e2e-"));
-    const config = loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: DB!, REDIS_URL: "x", DATA_ROOT: dataRoot, OLLAMA_MODEL: "m", CREDENTIALS_ENCRYPTION_KEY: key });
+    const config = loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: DB!, REDIS_URL: "x", DATA_ROOT: dataRoot, OLLAMA_MODEL: "m", AI_MODE: "full", CREDENTIALS_ENCRYPTION_KEY: key });
     publishCalls = 0; nextResult = () => ({ status: "PUBLISHED", remoteId: "chat:1" });
     const fakePublisher: Publisher = {
       platform: "telegram", validate: async () => ({ ok: true, problems: [] }), connect: async () => undefined,

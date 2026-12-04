@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { analyzeArticle } from "../src/index.js";
+import { buildScenes, cleanScript, extractDataPoints, extractLocation, guessCategory, missingContext } from "../src/fast.js";
+
+const article = {
+  url: "https://e.com/n", title: "El Ayuntamiento de Valencia aprueba un nuevo carril bici en la avenida del Puerto", language: "es",
+  content: "El pleno del Ayuntamiento de Valencia aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Según la concejala de Movilidad, Marta Ibáñez, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. El portavoz de la oposición, Luis Ferrer, criticó que no se haya consultado a los comerciantes de la zona."
+};
+const SCRIPT = "El Ayuntamiento de Valencia aprobó este jueves un nuevo carril bici de 4,5 kilómetros en la avenida del Puerto. Según la concejala de Movilidad, Marta Ibáñez, las obras empezarán en septiembre y costarán 1,2 millones de euros. El portavoz de la oposición, Luis Ferrer, criticó que no se consultara a los comerciantes.";
+
+const plain = (content: string, extra: Record<string, number> = {}) => {
+  const calls: { body: Record<string, unknown> }[] = [];
+  const f = (async (_u: string, i: RequestInit) => { calls.push({ body: JSON.parse(String(i.body)) }); return new Response(JSON.stringify({ message: { content }, eval_count: 110, eval_duration: 2.7e9, ...extra })); }) as unknown as typeof fetch;
+  return { f, calls };
+};
+const opts = (f: typeof fetch) => ({ baseUrl: "http://127.0.0.1:11434", model: "m", fetch: f, mode: "fast" as const });
+
+describe("modo rápido", () => {
+  it("una sola llamada de texto plano (sin JSON, sin gramática) y todo lo demás sale del código", async () => {
+    const m = plain(SCRIPT);
+    const r = await analyzeArticle(article, opts(m.f));
+    expect(m.calls).toHaveLength(1);
+    expect(m.calls[0]!.body.format).toBeUndefined();
+    expect((m.calls[0]!.body.options as { num_predict: number }).num_predict).toBeLessThanOrEqual(300);
+    expect(r.attempts).toBe(1);
+    const a = r.analysis;
+    expect(a.script).toBe(SCRIPT);
+    expect(a.title).toBe(article.title);
+    expect(a.location?.name).toBe("Valencia");
+    expect(a.category).toBe("local");
+    expect(a.dataPoints.map((d) => [d.label, d.value, d.unit])).toEqual([["Carril bici", 4.5, "km"], ["Presupuesto", 1.2, "M€"]]);
+    expect(a.dataPoints.every((d) => d.excerpt.length > 0)).toBe(true);
+    expect(a.facts.length).toBeGreaterThanOrEqual(2);
+    expect(a.facts.every((x) => x.sourceUrl === article.url)).toBe(true);
+    expect(a.scenes.length).toBeGreaterThanOrEqual(3);
+    expect(a.scenes.map((s) => s.layout)).toContain("stat");
+    expect(a.hashtags).toContain("Valencia");
+    expect(a.imageQueries.length).toBeGreaterThan(0);
+    expect(a.needsHumanReview).toBe(false);
+  });
+  it("las escenas nunca repiten el mismo layout seguido y los textos son literales del guion", async () => {
+    const r = await analyzeArticle(article, opts(plain(SCRIPT).f));
+    const L = r.analysis.scenes.map((s) => s.layout);
+    for (let i = 1; i < L.length; i++) expect(L[i] === L[i - 1] && ["hero", "travel", "duo", "stat"].includes(L[i]!)).toBe(false);
+    for (const s of r.analysis.scenes) if (s.label) expect(SCRIPT.toLowerCase() + article.content.toLowerCase()).toContain(s.label.toLowerCase());
+  });
+  it("cifra inventada en el guion => revisión humana; falta de contexto (5W) => revisión humana sin inventar nada", async () => {
+    const bad = await analyzeArticle(article, opts(plain(SCRIPT.replace("1,2 millones", "9 millones")).f));
+    expect(bad.analysis.needsHumanReview).toBe(true);
+    expect(bad.analysis.reviewReasons.join(" ")).toMatch(/cifras/);
+    const vague = { ...article, title: "Aprueban un carril bici", content: "El pleno aprobó este jueves un carril bici de 4,5 kilómetros. Según el concejal de Movilidad, las obras empezarán en septiembre. La oposición criticó que no se consultara a los comerciantes." };
+    const r = await analyzeArticle(vague, opts(plain("El pleno aprobó este jueves un carril bici de 4,5 kilómetros. Según el concejal de Movilidad, las obras empezarán en septiembre. La oposición criticó que no se consultara a los comerciantes.").f));
+    expect(r.analysis.needsHumanReview).toBe(true);
+    expect(r.analysis.reviewReasons.join(" ")).toMatch(/Falta contexto: no se indica el lugar/);
+    expect(r.analysis.reviewReasons.join(" ")).toMatch(/concejal/);
+    expect(r.analysis.location).toBeUndefined();
+  });
+  it("guion inútil => un reintento y error claro; ruido del modelo (etiquetas, markdown, comillas) se limpia", async () => {
+    await expect(analyzeArticle(article, opts(plain("No puedo ayudar.").f))).rejects.toThrow(/Guion inválido/);
+    expect(cleanScript('**Guion:** "Hola mundo.\n\nSegunda frase."')).toBe("Hola mundo. Segunda frase.");
+    expect(cleanScript("```text\nUna frase.\n```")).toBe("Una frase.");
+  });
+  it("cita solo si la fuente trae comillas con autor (nunca se presenta estilo indirecto como cita)", async () => {
+    const withQuote = { ...article, content: article.content + ' Ferrer dijo: «Es un error no escuchar a los vecinos y comerciantes de la zona». Marta Ibáñez no respondió.' };
+    const a = (await analyzeArticle(withQuote, opts(plain(SCRIPT).f))).analysis;
+    const q = a.scenes.find((s) => s.layout === "quote");
+    if (q) expect(withQuote.content).toContain(q.text!);
+    expect((await analyzeArticle(article, opts(plain(SCRIPT).f))).analysis.scenes.some((s) => s.layout === "quote")).toBe(false);
+  });
+  it("helpers: lugar, categoría, cifras y contexto", () => {
+    expect(extractLocation("Ocurrió en Madrid ayer, y de nuevo en Madrid; también en Septiembre")).toBe("Madrid");
+    expect(extractLocation("sin lugar alguno")).toBeUndefined();
+    expect(guessCategory("El Banco subió los tipos y la inflación bajó. Precio del euro")).toBe("economy");
+    expect(extractDataPoints("la tasa fue del 12,5 por ciento y 2.300 personas", "12,5 por ciento y 2.300 personas", "es").map((d) => d.value)).toEqual([12.5, 2300]);
+    expect(missingContext("El alcalde Juan Pérez habló en Madrid", "Madrid")).toEqual([]);
+  });
+});
