@@ -52,3 +52,14 @@ describe("seguridad de las URL de feeds (SSRF)", () => {
   });
   it("todo el catálogo incluido es seguro", () => { expect(loadCatalog().feeds.filter((f) => !isSafeFeedUrl(f.url)).map((f) => f.url)).toEqual([]); });
 });
+
+describe("calidad de feeds (feeds:check)", () => {
+  it("gradeFeed: A texto completo y activo, B activo con resumen, C pocas entradas/antiguo, X caído", async () => {
+    const { gradeFeed } = await import("../src/feeds.js");
+    expect(gradeFeed({ ok: true, items: 10, fullText: 8, newestDays: 2 })).toBe("A");
+    expect(gradeFeed({ ok: true, items: 10, fullText: 0, newestDays: 40 })).toBe("B");
+    expect(gradeFeed({ ok: true, items: 3, fullText: 3, newestDays: 1 })).toBe("C");
+    expect(gradeFeed({ ok: true, items: 10, fullText: 10, newestDays: 400 })).toBe("C");
+    expect(gradeFeed({ ok: false })).toBe("X");
+  });
+});

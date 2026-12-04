@@ -62,9 +62,9 @@ const HELP = `cms <comando>
                                      Catálogo de ≈ 830 feeds RSS (awesome-rss-feeds, CC0) por país, tema, categoría e idioma
   n8n:init                           Crea n8n/.env con una clave de cifrado generada para el n8n propio (Docker) de Media Factory
   feeds:import-atlas [--dry-run] | feeds:sources   Importa (opcional, uso personal) el directorio Atlas Feed y muestra los catálogos cargados
-  feeds:subscribe [filtros] [--limit 50] [--max-items 3] [--replace] | feeds:subscribe <id…> | feeds:subscriptions | feeds:unsubscribe <id…>|--all
+  feeds:subscribe [filtros] [--report informe.json --grade A|B|C] [--limit 50] [--max-items 3] [--replace] | feeds:subscribe <id…> | feeds:subscriptions | feeds:unsubscribe <id…>|--all
                                      Elige qué feeds sondea el workflow de n8n (se guardan en la base de datos)
-  feeds:check [mismos filtros] [--limit 40]   Comprueba cuáles responden hoy y cuántos traen texto completo
+  feeds:check [mismos filtros] [--limit 40|all] [--out informe.json]   Comprueba cuáles responden hoy, cuántos traen texto completo y cuán recientes son (nota A/B/C/X)
   feeds:export [mismos filtros] [--out feeds.opml]   Exporta la selección como OPML (n8n, lectores RSS…)
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
@@ -356,7 +356,16 @@ async function main() {
         }
         const picked = pos.length ? pos.filter((id) => byId.has(id)) : listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: flags.q, includeNonNews: flags.all !== undefined }).map((f) => f.id);
         if (pos.length && picked.length !== pos.length) throw new Error(`Ids desconocidos: ${pos.filter((id) => !byId.has(id)).join(", ")}`);
-        const limited = picked.slice(0, Number(flags.limit ?? 50));
+        let pool2 = picked;
+        if (flags.report) {
+          // solo feeds con calidad suficiente en un informe de feeds:check (A > B > C)
+          const rep = JSON.parse(await readFile(flags.report, "utf8")) as { results: { id: string; grade?: string }[] };
+          const rank: Record<string, number> = { A: 3, B: 2, C: 1, X: 0 }, min = rank[(flags.grade ?? "B").toUpperCase()] ?? 2;
+          const good = new Set(rep.results.filter((r) => (rank[r.grade ?? "X"] ?? 0) >= min).map((r) => r.id));
+          pool2 = picked.filter((id) => good.has(id));
+          console.log(`Informe ${flags.report}: ${pool2.length} de ${picked.length} feeds con calidad ≥ ${(flags.grade ?? "B").toUpperCase()}.`);
+        }
+        const limited = pool2.slice(0, Number(flags.limit ?? 50));
         const ids = [...new Set([...(flags.replace !== undefined ? [] : cur.ids), ...limited])].slice(0, 200);
         if (!limited.length) throw new Error("Ningún feed coincide: usa feeds:list para ver ids y filtros");
         await saveFeedSubscriptions(pool, { ids, maxItems }, "cli");
@@ -384,12 +393,15 @@ async function main() {
           console.log(`\n${sel.length} feeds`);
           break;
         }
-        const limit = Number(flags.limit ?? 40);
+        const limit = flags.limit === "all" || flags.limit === "0" ? sel.length : Number(flags.limit ?? 40);
         const part = sel.slice(0, limit);
         console.log(`Comprobando ${part.length} de ${sel.length} feeds (GET público, 6 en paralelo)…`);
-        const res = await checkFeeds(part, { onResult: (r) => console.log(`${r.ok ? "OK   " : "FALLA"} ${r.title.slice(0, 44).padEnd(44)} ${r.ok ? `${r.items} entradas${r.fullText ? `, ${r.fullText} con texto completo` : ""}` : r.error}  (${r.ms} ms)`) });
+        const res = await checkFeeds(part, { onResult: (r) => console.log(`${r.ok ? "OK   " : "FALLA"} ${r.title.slice(0, 44).padEnd(44)} ${r.grade} ${r.ok ? `${r.items} entradas${r.fullText ? `, ${r.fullText} con texto completo` : ""}${r.newestDays !== undefined ? `, última hace ${r.newestDays} d` : ""}` : r.error}  (${r.ms} ms)`) });
         const ok = res.filter((r) => r.ok);
         console.log(`\n${ok.length}/${res.length} responden · ${ok.filter((r) => (r.fullText ?? 0) > 0).length} con texto completo en alguna entrada`);
+        const g = (x: string) => res.filter((r) => r.grade === x).length;
+        console.log(`Calidad: A (texto completo y activo) ${g("A")} · B (activo, con resumen) ${g("B")} · C (pocas entradas o antiguo) ${g("C")} · X (no responde) ${g("X")}`);
+        if (flags.out) { await writeFile(flags.out, JSON.stringify({ checkedAt: new Date().toISOString(), results: res }, null, 1), "utf8"); console.log(`Informe guardado en ${flags.out}. Suscribe solo los buenos con: feeds:subscribe --report ${flags.out} --grade B`); }
         break;
       }
       case "news:feed": {
