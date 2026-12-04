@@ -819,6 +819,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 364 tests OK; a11y 0 incidencias y 19/19 flujos tras reformatear el CSS y el JS del panel (los tests estáticos de CSS ahora compactan el texto antes de comprobarlo); las portadas de marcador y terremoto se ven bien en horizontal y vertical y el mapa cruza la línea de fecha. NO probado: un vídeo completo en el worker con motivo de contraste real, ni las portadas de marcador con escudos descargados por la propia aplicación
 - status: PASS
 
+### V-116 Ajustes de interfaz del panel (acceso, revisión, noticias, cuentas, feeds, cabecera)
+- requirement: acceso centrado sin tarjeta; vídeo de la revisión con los fondos en tira lateral; estado en una línea y margen en el buscador; botones de cuentas alineados abajo; Feeds con el ancho común; cabecera pegada arriba
+- commit: cambios de esta sesión
+- environment: sandbox, Chromium (Playwright) a 1280 y 1440 px de ancho
+- execution: capturas de cada pantalla, medición del ancho del contenido, de la altura de la cabecera y de la base de los botones de las tarjetas de cuentas; `npm run a11y:audit` y `a11y:flows`
+- expected: mismo ancho en todas las secciones, cabecera a 0 px, botones a la misma distancia de la base, tabla de Feeds sin desplazamiento lateral
+- observed: ancho 1180 px en Revisión, Noticias, Cuentas y Feeds; cabecera a 0 px (el hueco venía de una regla `.top` del Panorama que colisionaba con la cabecera); botones de las seis tarjetas a 12 px de la base; la tabla de Feeds cabe en 1280 y 1440 px; a11y 0 incidencias y 19/19 flujos. NO probado en móvil físico ni con listas de feeds mucho más largas de lo habitual
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
