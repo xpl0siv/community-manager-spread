@@ -258,6 +258,8 @@ export interface FeedCheck {
     "full" | "page" | "summary" | "none";
   grade?: FeedGrade;
   error?: string;
+  /** Host al que redirige el feed si es OTRO sitio (n8n sigue redirecciones sin validarlas: esos feeds no se suscriben solos). */
+  redirect?: string;
   ms: number;
 }
 /**
@@ -310,9 +312,15 @@ export async function checkFeeds(
       const f = feeds[next++]!;
       const t0 = Date.now();
       let r: FeedCheck;
+      let seen: string | undefined;
       const read = async (): Promise<NewsHit[]> => {
         await polite(f.url);
-        return fetchFeed(httpsUrl(f.url), { ...o, timeoutMs: o.timeoutMs ?? 12_000, limit: 30 });
+        return fetchFeed(httpsUrl(f.url), {
+          ...o,
+          timeoutMs: o.timeoutMs ?? 12_000,
+          limit: 30,
+          onFollow: (x) => void (seen = x.crossSite)
+        });
       };
       try {
         const hits: NewsHit[] = await read().catch(async (e: Error & { retryAfter?: number }) => {
@@ -361,6 +369,7 @@ export async function checkFeeds(
           }
         }
       }
+      if (seen) r.redirect = seen;
       r.grade = gradeFeed(r);
       out.push(r);
       o.onResult?.(r);

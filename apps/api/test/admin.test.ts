@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@cms/config";
 import { idempotencyKey } from "@cms/domain";
 import { addAccount, addReviewFlags, assertTestDatabase, createPool, migrate } from "@cms/database";
+import { setFetchOverrideForTests } from "@cms/media-search";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
 import { buildServer } from "../src/server.js";
@@ -649,7 +650,7 @@ describe.skipIf(!DB)("panel de administración", () => {
     const para = "Texto de párrafo suficientemente largo para superar el mínimo de extracción de la noticia. ";
     const page = `<html lang="en"><head><title>Bike lane approved</title></head><body><article><p>${para.repeat(6)}</p></article></body></html>`;
     const rss = `<rss><channel>${[1, 2, 3].map((n) => `<item><title>Titular ${n}</title><link>https://93.184.216.34/n${n}</link><description>resumen ${n}</description><pubDate>${new Date().toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
-    vi.stubGlobal("fetch", (async (u: URL | string) => {
+    setFetchOverrideForTests((async (u: URL | string) => {
       const url = String(u);
       return url.includes("/rss.xml") || url.includes("news/search")
         ? new Response(rss, { headers: { "content-type": "application/rss+xml" } })
@@ -723,6 +724,7 @@ describe.skipIf(!DB)("panel de administración", () => {
         "es"
       );
     } finally {
+      setFetchOverrideForTests();
       vi.unstubAllGlobals();
     }
   });

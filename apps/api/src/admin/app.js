@@ -624,7 +624,7 @@ function importFeeds(done) {
                   subscribe: sub.checked
                 });
                 toast(
-                  `Importados ${r.imported}${r.subscribed ? ` · suscritos ${r.subscribed}` : ""}${r.skipped ? ` · descartados ${r.skipped}` : ""}`
+                  `Importados ${r.imported}${r.subscribed ? ` · suscritos ${r.subscribed}` : ""}${r.redirected ? ` · ${r.redirected} redirigen a otro sitio (sin suscribir)` : ""}${r.skipped ? ` · descartados ${r.skipped}` : ""}`
                 );
                 close(true);
                 done?.();
@@ -697,15 +697,20 @@ function importFeeds(done) {
                     el(
                       "td",
                       { class: "dim" },
-                      r.error ||
-                        (r.text
-                          ? {
-                              full: "texto en el feed",
-                              page: "se lee la web",
-                              summary: "solo resumen",
-                              none: "sin texto"
-                            }[r.text]
-                          : "")
+                      [
+                        r.error ||
+                          (r.text
+                            ? {
+                                full: "texto en el feed",
+                                page: "se lee la web",
+                                summary: "solo resumen",
+                                none: "sin texto"
+                              }[r.text]
+                            : ""),
+                        r.redirect ? `⚠ redirige a ${r.redirect}: no se suscribe solo` : ""
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
                     )
                   );
                 })

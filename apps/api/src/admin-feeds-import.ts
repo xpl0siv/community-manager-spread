@@ -122,7 +122,8 @@ export function registerFeedImport(app: FastifyInstance, pool: Pool) {
           fullText: r.fullText ?? 0,
           newestDays: r.newestDays ?? null,
           text: r.text ?? null,
-          error: r.error ?? null
+          error: r.error ?? null,
+          redirect: r.redirect ?? null
         };
       });
       return { checked: out.length, results: out };
@@ -166,16 +167,25 @@ export function registerFeedImport(app: FastifyInstance, pool: Pool) {
       let subscribed = 0;
       if (subscribe === true) {
         const cur = await getFeedSubscriptions(pool);
-        const next = [...new Set([...cur.ids, ...ok.map((c) => importId(c.entry.url))])].slice(0, MAX_SUBS);
+        // n8n sigue las redirecciones sin validarlas: un feed que salta a otro sitio se guarda, pero NO se suscribe solo
+        const direct = ok.filter((c) => !c.result.redirect);
+        const next = [...new Set([...cur.ids, ...direct.map((c) => importId(c.entry.url))])].slice(0, MAX_SUBS);
         subscribed = next.length - cur.ids.length;
         await saveFeedSubscriptions(pool, { ids: next, maxItems: cur.maxItems }, "admin-panel");
       }
       await pool.query(
         "INSERT INTO audit_logs (actor, action, target, detail) VALUES ('admin-panel','feeds.import','catalog',$1)",
-        [JSON.stringify({ imported: ok.length, skipped, subscribed })]
+        [
+          JSON.stringify({
+            imported: ok.length,
+            skipped,
+            subscribed,
+            redirected: ok.filter((c) => c.result.redirect).length
+          })
+        ]
       );
       for (const c of ok) checked.delete(normUrl(c.entry.url));
-      return { imported: ok.length, skipped, subscribed };
+      return { imported: ok.length, skipped, subscribed, redirected: ok.filter((c) => c.result.redirect).length };
     }
   );
 }

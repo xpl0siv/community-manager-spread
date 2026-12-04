@@ -1,4 +1,4 @@
-import { assertPublicUrl, USER_AGENT, type FetchDeps } from "./index.js";
+import { assertPublicUrl, fetchFollowing, USER_AGENT, type FetchDeps } from "./index.js";
 import { attr, blocks, firstBlock, openTags, removeBlocks, removeComments, stripTags } from "./scan.js";
 
 /**
@@ -75,25 +75,16 @@ export async function get(
     accept: string;
     /** Si se supera maxBytes, devuelve lo leído en vez de fallar (feeds enormes: las entradas del principio bastan). */ truncate?: boolean;
   }
-): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
-  const f = o.fetch ?? fetch;
+): Promise<{ body: Uint8Array; type: string; finalUrl: string; chain: string[]; crossSite?: string }> {
   const max = o.maxBytes ?? 2 * 1024 * 1024;
-  let current = url;
-  for (let hop = 0; hop <= 4; hop++) {
-    const u = await assertPublicUrl(current, o.lookup);
-    const res = await f(u, {
-      redirect: "manual",
-      headers: { "user-agent": USER_AGENT, accept: o.accept, "accept-language": "es,en;q=0.8" },
-      signal: AbortSignal.timeout(o.timeoutMs ?? 20_000)
-    });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error("Redirección sin destino");
-      current = new URL(loc, u).href;
-      if (!current.startsWith("https://"))
-        throw new Error("Redirige a una URL que no es https (no se sigue por seguridad)");
-      continue;
-    }
+  const { res, finalUrl, chain, crossSite } = await fetchFollowing(url, {
+    fetch: o.fetch,
+    check: (raw) => assertPublicUrl(raw, o.lookup),
+    headers: { "user-agent": USER_AGENT, accept: o.accept, "accept-language": "es,en;q=0.8" },
+    timeoutMs: o.timeoutMs ?? 20_000
+  });
+  o.onFollow?.({ chain, crossSite });
+  {
     if (!res.ok)
       throw Object.assign(new Error(`HTTP ${res.status}`), {
         retryAfter: Number(res.headers.get("retry-after")) || undefined
@@ -124,9 +115,8 @@ export async function get(
       body.set(c, off);
       off += c.byteLength;
     }
-    return { body, type: (res.headers.get("content-type") ?? "").toLowerCase(), finalUrl: u.href };
+    return { body, type: (res.headers.get("content-type") ?? "").toLowerCase(), finalUrl, chain, crossSite };
   }
-  throw new Error("Demasiadas redirecciones");
 }
 
 export function decode(body: Uint8Array, type: string): string {
