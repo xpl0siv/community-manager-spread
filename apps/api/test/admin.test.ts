@@ -49,12 +49,22 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await app.inject("/admin/app.js")).headers["content-type"]).toContain("javascript");
     expect((await app.inject("/admin/otra.js")).statusCode).toBe(401);
   });
+  it("la analítica 360° devuelve embudo, plataformas, serie diaria y atención, sin secretos", async () => {
+    const r = await app.inject({ url: "/v1/admin/analytics?days=7", headers: h });
+    const j = r.json();
+    expect(j.daily).toHaveLength(7);
+    expect(j.funnel.received).toBeGreaterThanOrEqual(0);
+    expect(j.platforms.find((p: { platform: string }) => p.platform === "youtube")).toBeTruthy();
+    expect(Object.keys(j.attention)).toEqual(expect.arrayContaining(["scriptsWaiting", "videosWaiting", "unknown", "stuck"]));
+    expect(r.body).not.toContain("SUPERSECRETO");
+    expect((await app.inject({ url: "/v1/admin/analytics?days=999999", headers: h })).json().daily.length).toBeLessThanOrEqual(90);
+  });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
   });
   it("los endpoints de datos exigen API key", async () => {
-    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles"]) {
+    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles", "/v1/admin/analytics"]) {
       expect((await app.inject(u)).statusCode).toBe(401);
       expect((await app.inject({ url: u, headers: h })).statusCode).toBe(200);
     }
