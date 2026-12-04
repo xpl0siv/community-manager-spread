@@ -129,7 +129,7 @@ export function poorlyGrounded(script: string, sourceText: string): string[] {
   const out: string[] = [];
   for (const s of splitSentences(script)) {
     // solo palabras en minúscula (las que llevan la afirmación); los nombres propios se copian de la fuente y no cuentan
-    const words = [...new Set((s.match(/[\p{Ll}]{5,}/gu) ?? []).filter((w) => !STOP.has(w)))];
+    const words = [...new Set((s.match(/(?<![\p{L}])\p{Ll}{5,}(?![\p{L}])/gu) ?? []).filter((w) => !STOP.has(w)))];
     if (words.length < 3) continue;
     const grounded = words.filter((w) => known.has(stem(w))).length;
     if (grounded / words.length < 0.55) out.push(trimTo(s, 90));
