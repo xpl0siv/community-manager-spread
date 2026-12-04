@@ -267,6 +267,25 @@ describe("escenas de datos reales del worker", () => {
     expect(other.person).toBeUndefined();
   });
 
+  it("tecnología: sin paquete de npm, la historia de la portada de Hacker News da un ranking real", async () => {
+    const fetch = (async () =>
+      json({
+        hits: [
+          { title: "Rust 2.0 released with new borrow checker", points: 900, num_comments: 410 },
+          { title: "Linux 7.0 kernel", points: 500, num_comments: 90 }
+        ]
+      })) as unknown as typeof globalThis.fetch;
+    const r = await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-hn", category: "technology", title: "Rust 2.0 llega con nuevo borrow checker" })
+    );
+    expect(r.rank?.rows[0]).toMatchObject({ rank: 1, points: 900, main: true });
+    expect(r.notes[0]).toMatch(/Portada de Hacker News .* puesto 1 con 900 puntos y 410 comentarios/);
+    const none = await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-hn2", category: "technology", title: "Cocina de otoño" })
+    );
+    expect(none.rank).toBeUndefined();
+  });
+
   it("tecnología: descargas reales de npm con nota; en otra categoría no se piden", async () => {
     const days = Array.from({ length: 30 }, (_, k) => ({
       downloads: 40_000_000 + k * 10_000,

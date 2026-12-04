@@ -275,3 +275,38 @@ describe("escena de persona (política) con datos de Wikidata", () => {
     expect(nodes.some((n) => n.k === "image")).toBe(false);
   });
 });
+
+describe("escena de ranking de Hacker News", () => {
+  const rank = {
+    asOf: "2026-12-04",
+    source: "Hacker News",
+    rows: [
+      { rank: 1, title: "Rust 2.0 released", points: 900, comments: 410, main: true },
+      {
+        rank: 7,
+        title: "Zig compiler gets faster with a very long title indeed",
+        points: 60,
+        comments: 10,
+        main: false
+      }
+    ]
+  };
+  it("dibuja puesto, título (recortado), puntos, comentarios y la fuente", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "technology", rank });
+    expect(result.chart).toBe("rank");
+    const texts = flat(plan.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "HACKER NEWS · PORTADA",
+        "#1",
+        "Rust 2.0 released",
+        "#7",
+        "Zig compiler gets faster with a ver…",
+        "Datos: Hacker News · 2026-12-04"
+      ])
+    );
+    expect(texts.some((t) => /▲ 900 puntos · 410 comentarios/.test(t))).toBe(true);
+  });
+});

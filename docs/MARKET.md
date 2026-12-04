@@ -119,6 +119,8 @@ En noticias de **tecnología** sobre un paquete del catálogo (React, Vue, Angul
 Lodash, Electron, Playwright, Prisma, Zod, Astro) el vídeo usa la **escena de gráfico** con las **descargas diarias** del último mes (media de 7 días, para quitar el efecto del fin de semana),
 la cifra en millones o miles, la variación y la **última versión** del registro de npm. Datos de la API pública de npm, sin clave. Ajuste: `TECH_DATA=true|false`.
 
+**Portada de Hacker News:** si la noticia no es de un paquete de npm, pero habla de una historia que está **ahora** en la portada de Hacker News (API de Algolia, sin clave), el vídeo muestra las 5 primeras historias por puntos con **puntos y comentarios** y la de la noticia **resaltada** (si no está entre las 5, va en último lugar con su puesto real). Se reconoce con al menos **dos palabras o versiones** en común entre el titular y el título inglés; si no se encuentra, no hay escena. Caché de 30 minutos. Se activa con el mismo `TECH_DATA`.
+
 ## Ficha de persona (política, Wikidata)
 
 En noticias de **política** el vídeo puede llevar una **ficha** con el nombre, el **cargo actual** (o el último, con «desde AÑO») y el **partido**, leídos de **Wikidata** (sin clave) y con su identificador visible («Datos: Wikidata (Q…)»).
