@@ -40,6 +40,8 @@ const Schema = z.object({
   RENDER_FPS: z.coerce.number().int().min(12).max(60).default(24),
   /** Codificación por GPU (NVENC). Experimental. */
   RENDER_GPU: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  /** GPU para el propio Chrome: auto (detecta), true o false. */
+  RENDER_BROWSER_GPU: z.enum(["auto", "true", "false"]).default("auto"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),

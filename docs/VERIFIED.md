@@ -373,7 +373,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - environment: sandbox (4 núcleos, sin GPU, Chrome por software); referencia real: 67 s en el equipo del usuario con `-w 1` (USER_REPORTED)
 - execution: HyperFrames 0.10.10 directamente, mismo proyecto: `-w 1` 50,2 s · `-w auto` 32,3 · `-w 4` 28,0 · `-w 4 -q draft` 21,2 · `-w 4 -f 24` 22,6 · `-w 4 -q draft -f 24` 17,7 s. `render:test` con los nuevos valores por defecto (auto, draft, 24 fps): 24,4 s (antes 55). Calidad: SSIM 0,990 y PSNR 44,8 dB de `draft` frente a `looks` (indistinguibles a la vista en la comparación de un fotograma)
 - expected: sin límite conocido; hay ≈ 5,6 s fijos (arranque de Chrome, carga, ffmpeg) y ≈ 1,4 s por segundo de vídeo
-- observed: ≈ 2,3× en el sandbox; **el efecto en el equipo del usuario (8 núcleos, RTX 5060 Ti) NO se ha medido**; `--gpu` (NVENC) y `--browser-gpu` NO se han probado. 50× es inalcanzable con este motor (captura por fotograma en Chrome)
+- observed: en el equipo del usuario (i7-9700K, Windows): `render:test` 67 → **35,9-39,5 s** de render (1,8×; el total 37,5-45,9 s incluía ~6 s de linter, ahora omitido en modo rápido) (USER_REPORTED). En el sandbox `render:bench`: 1 worker 40,0 s · 2 → 23,9 · 4 → 19,5 · 6 → 20,7 · **auto de HyperFrames 26,9 (peor que 4)** → por eso `auto` ahora es min(4, hilos); GPU de Chrome/NVENC sin ganancia aquí (sin GPU). ≈ 2,3× en el sandbox; **el efecto en el equipo del usuario (8 núcleos, RTX 5060 Ti) NO se ha medido**; `--gpu` (NVENC) y `--browser-gpu` NO se han probado. 50× es inalcanzable con este motor (captura por fotograma en Chrome)
 - status: PASS
 
 ## Entorno de desarrollo (sandbox)
