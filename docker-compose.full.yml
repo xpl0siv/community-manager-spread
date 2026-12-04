@@ -41,6 +41,7 @@ x-app: &app
     TECH_DATA: ${TECH_DATA:-true}
     LOCAL_DATA: ${LOCAL_DATA:-true}
     POLITICS_DATA: ${POLITICS_DATA:-true}
+    CULTURE_DATA: ${CULTURE_DATA:-true}
     QUAKES_DATA: ${QUAKES_DATA:-true}
     INDICATORS_DATA: ${INDICATORS_DATA:-true}
     SPORTS_DATA: ${SPORTS_DATA:-true}

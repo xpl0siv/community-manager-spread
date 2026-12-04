@@ -113,6 +113,11 @@ export interface PersonScene {
   description?: string;
   office?: { label: string; sinceYear?: number; current: boolean };
   party?: string;
+  /** Rótulos de la tarjeta principal cuando no es un cargo (p. ej. «ÚLTIMO ÁLBUM» / «Año»); por defecto CARGO ACTUAL / ÚLTIMO CARGO / Desde. */
+  kicker?: string;
+  sinceLabel?: string;
+  /** Icono del catálogo para la placa (por defecto un perfil de persona). */
+  icon?: string;
   source: string;
 }
 export interface PlannedScene {

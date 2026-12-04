@@ -864,6 +864,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: los tests pasan con datos simulados; la instantánea muestra nombre, descripción, tarjeta de cargo «Desde 2018», chip de partido y fuente sin solapes. NO probado: contra la API real de Wikidata (formato de respuesta tomado de su documentación), ni un vídeo completo del worker con ficha
 - status: PASS
 
+### V-121 Ficha de artista (cultura) con MusicBrainz
+- requirement: ficha de artista con país, inicio y último álbum reales para noticias de cultura
+- commit: cambios de esta sesión
+- environment: sandbox; MusicBrainz SIMULADO (el servidor respondió «currently busy» a la petición real desde el sandbox)
+- execution: `packages/culture/test/culture.test.ts` (4), reutiliza la escena de persona ya probada en V-120
+- expected: solo una coincidencia exacta y única; último álbum de estudio sin directos; si la API falla, sin ficha
+- observed: los tests pasan con datos simulados. La instantánea del render con icono de música, país, último álbum y género se ve sin solapes. NO probado: contra la API real de MusicBrainz ni un vídeo completo del worker
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

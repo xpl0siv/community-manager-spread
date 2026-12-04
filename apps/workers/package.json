@@ -10,6 +10,7 @@
     "@cms/database": "*",
     "@cms/domain": "*",
     "@cms/indicators": "*",
+    "@cms/culture": "*",
     "@cms/local": "*",
     "@cms/politics": "*",
     "@cms/market": "*",

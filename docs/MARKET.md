@@ -131,6 +131,11 @@ Cómo se decide, sin que ningún modelo escriba nada:
 
 Si la API falla, el vídeo sale igual sin ficha. Caché de un día. Ajuste: `POLITICS_DATA=true|false`.
 
+## Ficha de artista (cultura, MusicBrainz)
+
+En noticias de **cultura** el vídeo puede llevar la misma ficha que política, pero para un **artista**: nombre, tipo (artista/grupo), país, «desde AÑO», **último álbum de estudio** (sin directos ni recopilatorios) con su año y el género principal, de **MusicBrainz** (sin clave, 1 petición por segundo).
+El nombre sale del titular o del guion y solo se acepta si MusicBrainz tiene **una única** coincidencia exacta (≥ 95 puntos): con homónimos no se adivina y el vídeo sale sin ficha. Sin portadas de disco (licencias). Ajuste: `CULTURE_DATA=true|false`.
+
 ## Marca de propiedad (logotipo en pequeño)
 
 El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`

@@ -1618,7 +1618,7 @@ export function scenesToNodes(
         const px = W * 0.06;
         const top = H * 0.06;
         const plate = c.fs(0.22);
-        c.plate(px + plate / 2, top + plate / 2, plate, c.plateIcon("user-circle"), "", 0.1);
+        c.plate(px + plate / 2, top + plate / 2, plate, c.plateIcon(m.icon ?? "user-circle"), "", 0.1);
         const nameFs = c.fs(m.name.length > 22 ? 0.07 : 0.085);
         const name = c.add({
           k: "text",
@@ -1673,7 +1673,7 @@ export function scenesToNodes(
                 y: ch * 0.12,
                 w: 0,
                 st: {
-                  text: m.office.current ? "CARGO ACTUAL" : "ÚLTIMO CARGO",
+                  text: m.kicker ?? (m.office.current ? "CARGO ACTUAL" : "ÚLTIMO CARGO"),
                   fs: c.fs(0.038),
                   fw: 800,
                   ls: 0.12,
@@ -1695,7 +1695,13 @@ export function scenesToNodes(
                       x: W * 0.04,
                       y: ch * 0.8,
                       w: 0,
-                      st: { text: `Desde ${m.office.sinceYear}`, fs: c.fs(0.044), fw: 700, lh: 1, color: pal.dim }
+                      st: {
+                        text: `${m.sinceLabel ?? "Desde"} ${m.office.sinceYear}`,
+                        fs: c.fs(0.044),
+                        fw: 700,
+                        lh: 1,
+                        color: pal.dim
+                      }
                     } as N
                   ]
                 : [])
@@ -1737,7 +1743,14 @@ export function scenesToNodes(
           x: px,
           y: cy + H * (m.party ? 0.46 : 0.36),
           w: W * 0.88,
-          st: { text: `Datos: ${m.source} (${m.qid})`, fs: c.fs(0.036), fw: 500, lh: 1.2, color: pal.dim, tw: W * 0.88 }
+          st: {
+            text: m.qid ? `Datos: ${m.source} (${m.qid})` : `Datos: ${m.source}`,
+            fs: c.fs(0.036),
+            fw: 500,
+            lh: 1.2,
+            color: pal.dim,
+            tw: W * 0.88
+          }
         });
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.9);
         break;
