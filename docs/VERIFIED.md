@@ -927,6 +927,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: NO ejecutado (no hay `pwsh` ni Windows PowerShell 5.1 aquí); la lógica está escrita con construcciones de 5.1 pero no está probada
 - status: NOT_RUN
 
+### V-128 Buscador de feeds sin bloqueo y vuelta del editor a la revisión
+- requirement: que escribir en el buscador de feeds no bloquee ni repinte la pantalla, y que al pasar de la revisión al editor completo se pueda volver al mismo vídeo sin perder lo escrito
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium (Playwright); las respuestas de la API del panel se SIMULARON en el navegador
+- execution: script de Playwright (escribir «a», esperar, seguir con «bc», respuesta de «a» con 1,2 s de retraso; editar el título en la revisión, abrir el editor y volver); `tests/admin-ux.test.ts` (comprobaciones estáticas)
+- expected: el campo es el mismo elemento y conserva foco y texto, la pantalla no queda ocupada, la respuesta tardía se descarta; el título editado se guarda antes de abrir el editor y el botón vuelve a la revisión
+- observed: el mismo campo (marca conservada), foco conservado, sin estado ocupado, lista final de «abc» (la respuesta tardía de «a» no la pisó); `PATCH {"title":"Título editado"}` enviado antes de abrir el editor, el editor mostró «← Volver a la revisión» y el botón volvió a `#/revision` con la tarjeta. NO probado: con datos reales de un vídeo ni con el flujo de «Nueva publicación» completo (en ese flujo el botón lleva a la Revisión enfocada en ese vídeo, no al asistente), ni lectores de pantalla
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

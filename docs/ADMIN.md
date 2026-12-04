@@ -59,4 +59,6 @@ npm run a11y:flows                                 # 19 flujos con teclado (salt
 - **Movimiento:** entrada de cada página con pasos (`steps()`), pulsación de botones y cursor parpadeante en el título. Se desactiva con «reducir movimiento» del sistema.
 - **Rutas:** cada sección tiene URL (`/admin#/videos`, `#/cuentas`…) y el editor de un vídeo también (`#/videos/<id>`): Atrás/Adelante funcionan y se puede guardar o compartir el enlace (siempre pide la clave).
 
+- **Búsqueda de feeds (Nueva publicación):** escribir no repinta la pantalla: el campo conserva el foco y lo escrito, solo se rehace la lista (pausa de 250 ms, `Intro` busca ya), aparece «Buscando…» y las respuestas que llegan fuera de orden se descartan. Categoría y orden también actualizan solo la lista.
+- **Del editor a la revisión:** «Editor completo» / «Editar y regenerar» guarda antes lo que hayas escrito en la revisión y, en el editor, el botón **← Volver a la revisión** te lleva de nuevo a ese mismo vídeo para aprobarlo, sin pasar por la cola de pendientes.
 - **Feeds → ⬆ Importar lista:** trae un OPML o una lista de URLs, comprueba cada feed de forma segura desde el servidor (notas A/B/C/X) y guarda solo lo que sirve; ver [FEEDS.md](FEEDS.md#importar-tu-propia-lista-opml-o-urls).

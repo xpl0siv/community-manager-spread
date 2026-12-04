@@ -2683,3 +2683,8 @@ login,
   overflow: auto;
   margin: 10px 0;
 }
+.fm-status {
+  display: block;
+  min-height: 1.4em;
+  margin: 0.3rem 0;
+}
