@@ -198,4 +198,15 @@ describe("ai", () => {
     expect(r.stats).toEqual({ totalMs: 12000, loadMs: 1000, promptTokens: 3000, promptMs: 2000, outputTokens: 400, outputMs: 9000, tokensPerSec: 44.4 });
     expect(bodies[0]).toMatchObject({ keep_alive: "30m", options: { num_predict: 1600 } });
   });
+  it("salida mínima: hechos como strings, sin topic/language/relevance, y el prompt pide JSON minificado", async () => {
+    const { topic: _t, language: _l, relevance: _r, summary: _s, ...rest } = good as Record<string, unknown>;
+    const lean = { ...rest, facts: (good.facts as { excerpt: string }[]).map((x) => x.excerpt) };
+    const m = mock(lean);
+    const r = await analyzeArticle(article, opts(m.f));
+    expect(r.analysis.facts[0]).toMatchObject({ sourceUrl: article.url, excerpt: (good.facts as { excerpt: string }[])[0]!.excerpt });
+    expect(r.analysis.language).toBeUndefined();
+    const sys = m.calls[0].messages[0].content as string;
+    expect(sys).toContain("MINIFICADO");
+    expect(sys).not.toMatch(/relevance|topic, language/);
+  });
 });

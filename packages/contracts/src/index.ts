@@ -91,15 +91,17 @@ export const EditorialAnalysis = z.object({
   imageQueries: z.array(z.string().min(2).max(60)).max(3).default([]),
   scenes: z.array(SceneSpec).max(8).default([]),
   direction: Direction.default({ palette: "auto", mood: "auto", background: "auto", transition: "auto" }),
-  topic: z.string(), language: z.string(),
-  relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
-  facts: z.array(z.object({
+  /** topic, language y relevance son opcionales: ahorran tokens y no se usan para decidir nada (el idioma cae al del artículo). */
+  topic: z.string().optional(), language: z.string().optional(),
+  relevance: z.number().min(0).max(1).optional(), urgency: z.number().min(0).max(1),
+  /** El modelo puede dar solo el fragmento literal (string): se convierte en {statement, excerpt}. */
+  facts: z.array(z.preprocess((v) => (typeof v === "string" ? { statement: v, excerpt: v } : v), z.object({
     statement: z.string(),
     /** Opcional en la salida del modelo (ahorra tokens): se completa con la URL del artículo. */
     sourceUrl: z.string().url().optional(),
     excerpt: z.string().min(1),
     attribution: z.string().optional()
-  })).min(1),
+  }))).min(1),
   summary: z.string().default(""), script: z.string(),
   needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([])
 }).strict();
