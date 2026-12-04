@@ -657,6 +657,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: PASS. La huella del panel permite distinguir un contenedor desactualizado (la imagen lleva el panel dentro: hay que reconstruir con `up -d --build`). NO probado: la publicación real a cada red tras la aprobación, la aprobación de un guion que dispara render y voz reales, ni en Windows/Docker.
 - status: PASS
 
+### V-098 Revisión: corregir los avisos con Ollama (propuesta que la persona acepta)
+- requirement: si aparecen warnings en la revisión, enviarlos a Ollama para que los arregle
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL real, Chromium; Ollama SIMULADO (servidor HTTP local y mock de `fetch`); SIN modelo real
+- execution: `npx vitest run packages/ai apps/api` (assessScript: cifras inventadas bloquean, 4.5≈4,5; fixScriptWithOllama: el artículo va como dato no confiable, avisos e indicaciones en el prompt, respuesta validada —palabras— y Ollama remoto rechazado; API: 503 sin OLLAMA_MODEL, 200 con propuesta que NO se guarda, al aceptarla los avisos se recalculan, 401 sin clave, 502 si Ollama cae); navegación real con Ollama simulado: «Corregir con Ollama» → propuesta («resuelve 3 · quedan 3») → «Usar propuesta» rellena el guion
+- expected: —
+- observed: PASS con simulación. La CALIDAD de las correcciones con un modelo real NO está medida. Diseño: Ollama solo propone; los avisos se recalculan con las reglas deterministas (no confía en el modelo para decir que «ya está bien»); editar el guion a mano también recalcula los avisos (antes quedaban obsoletos). El contexto que la fuente no da (p. ej. el nombre de un cargo) no se puede arreglar y queda como aviso.
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

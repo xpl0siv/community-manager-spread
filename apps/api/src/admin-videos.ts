@@ -6,7 +6,8 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import type { Config } from "@cms/config";
 import { Category, EditorialAnalysis, type PinnedImage } from "@cms/contracts";
-import { getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, requestRegenerate, saveVideoEdits } from "@cms/database";
+import { assessScript, fixScriptWithOllama } from "@cms/ai";
+import { getArticleSource, getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, requestRegenerate, saveVideoEdits } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
 import { downloadImage, searchImages, searchPixabay, type ImageCandidate } from "@cms/media-search";
 
@@ -45,6 +46,8 @@ function putThumb(cand: ImageCandidate): string {
   const t = randomBytes(16).toString("hex"); thumbs.set(t, { cand, at: now }); return t;
 }
 export const _thumbs = thumbs; // tests
+/** Solo para tests: sustituye `fetch` en las llamadas a Ollama. */
+export const ollamaFetch: { fn?: typeof fetch } = {};
 
 // ---- iconos ----
 interface IconEntry { key: string; style: "pro" | "emoji"; category: string; names: string[] }
@@ -117,7 +120,12 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     const next = structuredClone(cur.data); const changed: string[] = [];
     const d = p.data;
     if (d.title !== undefined && d.title !== next.title) { next.title = d.title; changed.push("title"); }
-    if (d.script !== undefined && d.script !== next.script) { next.script = d.script; changed.push("script"); }
+    if (d.script !== undefined && d.script !== next.script) {
+      next.script = d.script; changed.push("script");
+      // los avisos dependían del guion anterior: se recalculan con las mismas reglas (si no, quedarían avisos obsoletos)
+      const src = await getArticleSource(pool, req.params.id);
+      if (src) { const a2 = assessScript(src, d.script, { targetLanguage: cur.data.language }); next.reviewReasons = a2.reasons; next.notes = a2.notes; next.needsHumanReview = a2.reasons.length > 0; changed.push("warnings"); }
+    }
     if (d.category !== undefined && d.category !== next.category) { next.category = d.category; changed.push("category"); }
     if (d.description !== undefined && d.description !== next.description) { next.description = d.description; changed.push("description"); }
     if (d.hashtags && JSON.stringify(d.hashtags) !== JSON.stringify(next.hashtags)) { next.hashtags = d.hashtags; changed.push("hashtags"); }
@@ -162,6 +170,35 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     const r = await requestRegenerate(pool, req.params.id, "admin-panel");
     return r.ok ? { ok: true } : reply.code(r.reason === "not_found" ? 404 : 409).send({ error: r.reason });
+  });
+
+  // Pide a Ollama una PROPUESTA de guion que resuelva los avisos actuales. No guarda nada: la persona la acepta (PATCH) o la descarta.
+  const fixing = new Set<string>();
+  app.post<{ Params: { id: string }; Body: { script?: unknown; hint?: unknown } }>("/v1/admin/videos/:id/fix-warnings", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    if (!config.OLLAMA_MODEL) return reply.code(503).send({ error: "ollama_not_configured", message: "Falta OLLAMA_MODEL en la configuración." });
+    const row = await getVideoEditRow(pool, req.params.id);
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    if (row.status !== "AWAITING_REVIEW" && row.status !== "AWAITING_VIDEO_REVIEW" && row.status !== "REJECTED") return reply.code(409).send({ error: `status_${row.status}` });
+    const cur = EditorialAnalysis.safeParse(row.analysis);
+    const src = await getArticleSource(pool, req.params.id);
+    if (!cur.success || !src) return reply.code(422).send({ error: "analysis_not_editable" });
+    const script = typeof req.body?.script === "string" && req.body.script.trim().length >= 20 ? req.body.script.trim().slice(0, 2500) : row.script;
+    const hint = typeof req.body?.hint === "string" ? req.body.hint.trim().slice(0, 300) : "";
+    // lo que ve la persona en pantalla: los avisos guardados (del análisis) más los del texto actual si lo ha editado
+    const now = assessScript(src, script, { targetLanguage: cur.data.language });
+    const before = { reasons: [...new Set([...(script === row.script ? cur.data.reviewReasons : []), ...now.reasons])], notes: [...new Set([...(script === row.script ? cur.data.notes : []), ...now.notes])] };
+    const warnings = [...before.reasons, ...before.notes];
+    if (!warnings.length && !hint) return reply.code(400).send({ error: "no_warnings", message: "No hay avisos que corregir." });
+    if (fixing.has(req.params.id)) return reply.code(409).send({ error: "already_fixing" });
+    fixing.add(req.params.id);
+    try {
+      const out = await fixScriptWithOllama(src, script, warnings.length ? warnings : ["(sin avisos: aplica solo las indicaciones del editor)"], { baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL, numCtx: config.OLLAMA_NUM_CTX, allowRemote: config.ALLOW_REMOTE_OLLAMA, fetch: ollamaFetch.fn, hint, targetLanguage: cur.data.language ?? config.CONTENT_LANGUAGE });
+      const after = assessScript(src, out.script, { targetLanguage: cur.data.language });
+      return { script: out.script, ms: out.ms, before, after, resolved: warnings.filter((w) => ![...after.reasons, ...after.notes].includes(w)).length, remaining: after.reasons.length + after.notes.length };
+    } catch (e) {
+      return reply.code(502).send({ error: "ollama_failed", message: (e as Error).message });
+    } finally { fixing.delete(req.params.id); }
   });
 
   app.get("/v1/admin/queue", async () => listReviewQueue(pool));

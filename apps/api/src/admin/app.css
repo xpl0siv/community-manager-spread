@@ -119,3 +119,6 @@ kbd{margin-left:8px;border:1px solid currentColor;border-radius:5px;font-size:11
 .rv-flash{border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:600;animation:fl .3s}.rv-flash.ok{background:rgba(52,211,153,.16);color:var(--ok)}.rv-flash.no{background:rgba(251,113,133,.16);color:var(--bad)}@keyframes fl{from{opacity:0;transform:translateY(-6px)}}
 .rv-empty{text-align:center;padding:40px}.rv-big{font-size:52px;color:var(--ok);line-height:1}.rv-keys{font-size:12px;text-align:center}
 @media (prefers-reduced-motion:reduce){.rv-body,.rv-flash,.rv-step.work .rv-k{transition:none;animation:none}}
+
+.rv-fix{border:1px dashed var(--a);border-radius:12px;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px}.rv-hint{flex:1;min-width:200px;max-width:none}
+.rv-prop{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;line-height:1.5}.rv-ok{color:var(--ok);font-weight:600}

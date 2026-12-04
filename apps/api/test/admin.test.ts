@@ -8,7 +8,7 @@ import { addAccount, assertTestDatabase, createPool, migrate } from "@cms/databa
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
 import { buildServer } from "../src/server.js";
-import { _thumbs } from "../src/admin-videos.js";
+import { _thumbs, ollamaFetch } from "../src/admin-videos.js";
 import { ICON_KEYS } from "@cms/icons";
 
 const DB = process.env.TEST_DATABASE_URL;
@@ -176,6 +176,37 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await call("GET", "/v1/admin/queue")).json().items.some((i: { id: string }) => i.id === Sx)).toBe(false);
     expect((await app.inject("/v1/admin/overview")).statusCode).toBe(401);
     expect((await call("GET", "/v1/admin/overview")).json().panel.build).toMatch(/^[0-9a-f]{7}$/);
+  });
+  it("corregir avisos con Ollama: propuesta (no se guarda), el avisos se recalculan al aceptar y sin modelo/sin avisos se rechaza", async () => {
+    const F = "77777777-7777-4777-8777-777777777771";
+    const content = "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Según el concejal de Movilidad, las obras empezarán en septiembre con 1,2 millones de euros. La oposición criticó la falta de consulta a los comerciantes de la zona.";
+    const bad = "El pleno de Valencia aprobó un carril bici de 9 kilómetros en la avenida del Puerto. Según el concejal de Movilidad, las obras empezarán en septiembre con 1,2 millones de euros.";
+    const analysis = { title: "Carril", description: "d", category: "local", urgency: 0.1, needsHumanReview: true, reviewReasons: ["El guion contiene cifras que no aparecen en la fuente: 9"], notes: [], script: bad, facts: [{ statement: "x", excerpt: "x" }], scenes: [], imageQueries: [] };
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('88888888-8888-4888-8888-888888888888','f','rss','f') ON CONFLICT DO NOTHING");
+    await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,content,language,status) VALUES ($1::uuid,'88888888-8888-4888-8888-888888888888',$1::text,'https://e.example/f','Carril bici en Valencia',$2,'es','AWAITING_REVIEW')", [F, content]);
+    await pool.query("INSERT INTO editorial_reviews (article_id,model,analysis,needs_human_review) VALUES ($1,'m',$2,true)", [F, JSON.stringify(analysis)]);
+    await pool.query("INSERT INTO scripts (article_id,body) VALUES ($1,$2)", [F, bad]);
+    const cfg = loadConfig({ APP_ENV: "test", API_KEY: "k".repeat(32), DATABASE_URL: "x", REDIS_URL: "y", DATA_ROOT: root, OLLAMA_MODEL: "m" });
+    const app2 = buildServer(cfg, pool);
+    const good = "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Según el concejal de Movilidad, las obras empezarán en septiembre con 1,2 millones de euros. La oposición criticó la falta de consulta a los comerciantes de la zona.";
+    let prompt = ""; ollamaFetch.fn = (async (_u: unknown, init: { body: string }) => { prompt = JSON.parse(init.body).messages[1].content; return new Response(JSON.stringify({ message: { content: good } })); }) as unknown as typeof fetch;
+    try {
+      expect((await app.inject({ method: "POST", url: `/v1/admin/videos/${F}/fix-warnings`, headers: h, payload: {} })).statusCode).toBe(503); // este servidor no tiene OLLAMA_MODEL
+      const r = await app2.inject({ method: "POST", url: `/v1/admin/videos/${F}/fix-warnings`, headers: h, payload: { hint: "cita la fuente" } });
+      expect(r.statusCode).toBe(200); const j = r.json();
+      expect(prompt).toMatch(/cifras que no aparecen[\s\S]*cita la fuente/);
+      expect(j.script).toBe(good); expect(j.resolved).toBeGreaterThanOrEqual(1); expect(j.after.reasons).toEqual([]);
+      // es una propuesta: el guion guardado NO cambia hasta aceptarla
+      expect((await pool.query("SELECT body FROM scripts WHERE article_id=$1", [F])).rows[0].body).toBe(bad);
+      // aceptarla = guardar el guion: los avisos obsoletos se recalculan
+      expect((await app2.inject({ method: "PATCH", url: `/v1/admin/videos/${F}`, headers: h, payload: { script: j.script } })).json().changed).toEqual(expect.arrayContaining(["script", "warnings"]));
+      const d = (await app2.inject({ url: `/v1/admin/videos/${F}`, headers: h })).json();
+      expect(d.reasons).toEqual([]); expect(d.needsReview).toBe(false);
+      expect((await app2.inject({ method: "POST", url: `/v1/admin/videos/${F}/fix-warnings`, payload: {} })).statusCode).toBe(401);
+      // Ollama caído → 502 con mensaje
+      ollamaFetch.fn = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;
+      expect((await app2.inject({ method: "POST", url: `/v1/admin/videos/${F}/fix-warnings`, headers: h, payload: { hint: "más corto" } })).statusCode).toBe(502);
+    } finally { ollamaFetch.fn = undefined; await app2.close(); }
   });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;

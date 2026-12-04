@@ -98,6 +98,8 @@ export function readStats(r: Record<string, number | undefined>): OllamaStats | 
     outputTokens: r.eval_count, outputMs: ms(r.eval_duration), tokensPerSec: r.eval_duration ? Math.round((r.eval_count / r.eval_duration) * 1e10) / 10 : 0 };
 }
 
+export { assessScript, fixScriptWithOllama } from "./fix.js";
+
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
   if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
@@ -151,6 +153,13 @@ export function deriveExcerpt(source: string, value: number): string {
   return "";
 }
 
+/** Cifras del guion que no figuran en la fuente (`sourceNorm` ya normalizada). «4.5» (inglés) y «4,5» (español) son la misma cifra. */
+export function inventedNumbers(sourceNorm: string, script: string): string[] {
+  const known = new Set(numbers(sourceNorm));
+  const knownValues = [...known].flatMap((t) => numberInterpretations(t));
+  return [...new Set(numbers(script))].filter((n) => !known.has(n) && !numberInterpretations(n).some((v) => knownValues.some((k) => Math.abs(k - v) < 1e-9)));
+}
+
 /** Verificaciones deterministas: la IA no es fuente de verdad. */
 export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisResult {
   const source = norm(`${article.title}\n${article.content}`);
@@ -160,10 +169,7 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
   const dropped = a.facts.length - facts.length;
   if (facts.length === 0) throw new AiError("Ningún hecho es verificable contra el texto de la fuente", false);
   if (dropped > 0) notes.push(`${dropped} hecho(s) descartado(s): el fragmento no figura literalmente en la fuente`);
-  const known = new Set(numbers(source));
-  // «4.5» (inglés) y «4,5» (español) son la misma cifra: al traducir cambia el formato, no el valor
-  const knownValues = [...known].flatMap((t) => numberInterpretations(t));
-  const invented = [...new Set(numbers(a.script))].filter((n) => !known.has(n) && !numberInterpretations(n).some((v) => knownValues.some((k) => Math.abs(k - v) < 1e-9)));
+  const invented = inventedNumbers(source, a.script);
   if (invented.length) reasons.push(`El guion contiene cifras que no aparecen en la fuente: ${invented.join(", ")}`);
 
   // Lugar: el nombre y su fragmento deben figurar literalmente en la fuente.

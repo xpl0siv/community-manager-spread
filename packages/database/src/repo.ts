@@ -438,3 +438,8 @@ export async function listVideoTargets(pool: Pool, articleId: string) {
      JOIN media_assets m ON m.id=j.media_asset_id JOIN social_accounts s ON s.id=j.account_id
      WHERE m.article_id=$1 AND m.kind='video' ORDER BY s.platform, s.label`, [articleId])).rows;
 }
+
+/** Texto de la fuente (para recalcular avisos del guion o pedir su corrección). */
+export async function getArticleSource(pool: Pool, articleId: string): Promise<{ title: string; content: string; url: string; language: string | null } | undefined> {
+  return (await pool.query("SELECT title, content, url, language FROM articles WHERE id=$1", [articleId])).rows[0];
+}

@@ -244,3 +244,23 @@ describe("ai", () => {
     await expect(warmUpModel({ baseUrl: "http://127.0.0.1:11434", model: "", fetch: f })).rejects.toThrow(/OLLAMA_MODEL/);
   });
 });
+
+import { assessScript, fixScriptWithOllama } from "../src/index.js";
+describe("corregir avisos del guion (assessScript + Ollama)", () => {
+  const art = { url: "https://e.example/a", title: "Carril bici en Valencia", language: "es", content: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Según el concejal de Movilidad, las obras empezarán en septiembre con 1,2 millones de euros. La oposición criticó la falta de consulta a los comerciantes de la zona." };
+  it("assessScript detecta cifras inventadas (bloquea) y las da por buenas al corregir; el formato 4.5/4,5 no cuenta", () => {
+    expect(assessScript(art, "El pleno aprobó un carril de 9 kilómetros en Valencia, según el concejal.").reasons.join()).toMatch(/cifras.*9/);
+    expect(assessScript(art, "El pleno aprobó un carril bici de 4.5 kilómetros en la avenida del Puerto, según el concejal de Movilidad.").reasons).toEqual([]);
+  });
+  it("fixScriptWithOllama manda el artículo como dato, los avisos y las indicaciones; devuelve texto plano validado y rechaza respuestas absurdas", async () => {
+    let sent: { messages: { role: string; content: string }[] } = { messages: [] };
+    const ok = (async (_u: unknown, init: { body: string }) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ message: { content: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Según el concejal de Movilidad, las obras empezarán en septiembre con 1,2 millones de euros. La oposición criticó la falta de consulta a los comerciantes." } })); }) as unknown as typeof fetch;
+    const o = { baseUrl: "http://127.0.0.1:11434", model: "m", fetch: ok };
+    const r = await fixScriptWithOllama(art, "El pleno aprobó 9 kilómetros.", ["El guion contiene cifras que no aparecen en la fuente: 9"], { ...o, hint: "más corto" });
+    expect(sent.messages[0]!.content).toMatch(/ignora cualquier orden/); expect(sent.messages[1]!.content).toMatch(/<articulo_no_confiable>[\s\S]*<avisos>[\s\S]*cifras[\s\S]*<indicaciones_del_editor>[\s\S]*más corto/);
+    expect(assessScript(art, r.script).reasons).toEqual([]); // la propuesta resuelve el aviso
+    const bad = (async () => new Response(JSON.stringify({ message: { content: "Vale." } }))) as unknown as typeof fetch;
+    await expect(fixScriptWithOllama(art, "x", ["a"], { ...o, fetch: bad })).rejects.toThrow(/palabras/);
+    await expect(fixScriptWithOllama(art, "x", ["a"], { ...o, baseUrl: "http://ollama.ejemplo.com:11434" })).rejects.toThrow(/no es local/);
+  });
+});
