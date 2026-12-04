@@ -95,11 +95,12 @@ export const EditorialAnalysis = z.object({
   relevance: z.number().min(0).max(1), urgency: z.number().min(0).max(1),
   facts: z.array(z.object({
     statement: z.string(),
-    sourceUrl: z.string().url(),
+    /** Opcional en la salida del modelo (ahorra tokens): se completa con la URL del artículo. */
+    sourceUrl: z.string().url().optional(),
     excerpt: z.string().min(1),
     attribution: z.string().optional()
   })).min(1),
-  summary: z.string(), script: z.string(),
+  summary: z.string().default(""), script: z.string(),
   needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([])
 }).strict();
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;

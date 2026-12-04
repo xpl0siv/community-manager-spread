@@ -188,4 +188,14 @@ describe("ai", () => {
     const sys = m.calls[0].messages[0].content as string;
     for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "Falta contexto", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
   });
+  it("sourceUrl y summary son opcionales (menos tokens), keep_alive/num_predict y estadísticas de Ollama", async () => {
+    const { summary: _s, ...rest } = good as Record<string, unknown>;
+    const lean = { ...rest, facts: (good.facts as { statement: string; excerpt: string }[]).map((x) => ({ statement: x.statement, excerpt: x.excerpt })) };
+    const bodies: Record<string, unknown>[] = [];
+    const f = (async (_u: string, i: RequestInit) => { bodies.push(JSON.parse(String(i.body))); return new Response(JSON.stringify({ message: { content: JSON.stringify(lean) }, total_duration: 12e9, load_duration: 1e9, prompt_eval_count: 3000, prompt_eval_duration: 2e9, eval_count: 400, eval_duration: 9e9 })); }) as unknown as typeof fetch;
+    const r = await analyzeArticle(article, opts(f));
+    expect(r.analysis.facts.every((x) => x.sourceUrl === article.url)).toBe(true);
+    expect(r.stats).toEqual({ totalMs: 12000, loadMs: 1000, promptTokens: 3000, promptMs: 2000, outputTokens: 400, outputMs: 9000, tokensPerSec: 44.4 });
+    expect(bodies[0]).toMatchObject({ keep_alive: "30m", options: { num_predict: 1600 } });
+  });
 });
