@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, fetchArticle, fetchIllustrations, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, fetchArticle, fetchFeed, fetchIllustrations, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -57,7 +57,7 @@ const HELP = `cms <comando>
   dev [--demo] [--verbose]           Todo en UNA terminal: API + workers con logs legibles y asistente (n = noticia real, d = demo)
   article:add <url> | --title T --text "..." [--url U] | --file ruta.txt [--title T]
                                      Añade una noticia real (descarga y lee la URL, o usa tu texto)
-  news:search "tema"                  Lista noticias recientes sobre un tema (con su URL) para elegir una
+  news:search "tema" | news:feed <url-rss>   Lista titulares (con resumen) de un tema o de un feed RSS/Atom
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
@@ -295,8 +295,14 @@ async function main() {
         const q = pos.join(" ").trim(); if (!q) throw new Error('Uso: news:search "tema"');
         const hits = await searchNews(q, { lang: flags.lang ?? "es", limit: 10 });
         if (!hits.length) { console.log("Sin resultados."); process.exitCode = 1; break; }
-        hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.source ? ` — ${h.source}` : ""}\n   ${h.url}`));
-        console.log("\nElige una y ejecuta: npm run cms -- article:add <url>");
+        hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.source ? ` — ${h.source}` : ""}${h.content ? "  [texto completo]" : ""}\n   ${h.url}${h.summary ? `\n   ${h.summary.slice(0, 160)}` : ""}`));
+        console.log("\nElige una y ejecuta: npm run cms -- article:add <url>   (o usa «dev» → n, que usa el resumen del RSS si la web bloquea la descarga)");
+        break;
+      }
+      case "news:feed": {
+        if (!pos[0]) throw new Error("Uso: news:feed <url-del-feed-rss>");
+        const hits = await fetchFeed(pos[0], { limit: 20 });
+        hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.content ? "  [texto completo]" : ""}\n   ${h.url}${h.summary ? `\n   ${h.summary.slice(0, 160)}` : ""}`));
         break;
       }
       case "demo:article": {

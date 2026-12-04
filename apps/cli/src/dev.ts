@@ -2,7 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 import type { Config } from "@cms/config";
-import { fetchArticle, searchNews } from "@cms/media-search";
+import { readFile } from "node:fs/promises";
+import { articleFromHit, fetchArticle, fetchFeed, searchNews, type NewsHit } from "@cms/media-search";
 import { BANNER_NARROW, BANNER_WIDE } from "./banner.js";
 import { DEMO_ARTICLE } from "./demo.js";
 import { formatLog } from "./devlog.js";
@@ -118,27 +119,57 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     say("\n▶ Demo: noticia de ejemplo");
     await pipeline(await ingest({ ...DEMO_ARTICLE, sourceId: "demo", externalId: `demo-${Date.now()}` }));
   };
-  /** Noticia real: pega la URL de una noticia, o escribe un tema y elige entre las más recientes. */
+  const pickHit = async (hits: NewsHit[]): Promise<NewsHit | undefined> => {
+    hits.forEach((h, i) => out(`  ${i + 1}. ${h.title}${h.source ? `  \x1b[2m— ${h.source}\x1b[0m` : ""}${h.content ? "  \x1b[32m[texto completo]\x1b[0m" : ""}`));
+    const n = Number((await ask("  Número de la noticia (vacío = cancelar): ")).trim());
+    return Number.isInteger(n) && n >= 1 && n <= hits.length ? hits[n - 1] : undefined;
+  };
+  const confirmAndRun = async (art: { url: string; title: string; content: string; language?: string; siteName?: string; limited?: boolean; reason?: string }) => {
+    out(`  «${art.title}»${art.siteName ? ` — ${art.siteName}` : ""} · ${art.content.length} caracteres`);
+    if (art.limited) out(`  \x1b[33m⚠ Fuente limitada: la web no se pudo leer (${art.reason}); solo hay el resumen del RSS. El vídeo será corto y conviene revisar el guion.\x1b[0m`);
+    out("  Usa solo fuentes que te permitan reutilizar su contenido; el vídeo cita la fuente en el pie.");
+    if (!(await yes("  ¿Crear el vídeo con esta noticia?"))) return;
+    await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }));
+  };
+  /** Noticia real: un tema, la URL de una noticia, la URL de un feed RSS/Atom, o un archivo de texto. */
   const real = async () => {
     say("\n▶ Noticia real");
-    const q = (await ask("  URL de la noticia, o un tema a buscar (vacío = cancelar): ")).trim();
+    out("  Escribe un TEMA (busca titulares), la URL de una NOTICIA, la URL de un FEED RSS/Atom, o la ruta de un archivo .txt.");
+    const q = (await ask("  > ")).trim().replace(/^["']|["']$/g, "");
     if (!q) return;
-    let url = q;
+    if (!/^https?:\/\//i.test(q) && /\.(txt|md)$/i.test(q)) {
+      const content = await readFile(q, "utf8");
+      const title = (await ask("  Titular de la noticia: ")).trim();
+      if (!title) return;
+      return confirmAndRun({ url: "https://manual.local/" + Date.now(), title, content, language: "es" });
+    }
     if (!/^https?:\/\//i.test(q)) {
       spinStart(`Buscando noticias sobre «${q}»…`);
       const hits = await searchNews(q, { lang: "es", limit: 8 }).finally(() => spinStop());
-      if (!hits.length) { out("  Sin resultados. Prueba con otras palabras o pega directamente la URL."); return; }
-      hits.forEach((h, i) => out(`  ${i + 1}. ${h.title}${h.source ? `  \x1b[2m— ${h.source}\x1b[0m` : ""}`));
-      const n = Number((await ask("  Número de la noticia (vacío = cancelar): ")).trim());
-      if (!Number.isInteger(n) || n < 1 || n > hits.length) return;
-      url = hits[n - 1]!.url;
+      if (!hits.length) { out("  Sin resultados. Prueba con otras palabras o pega la URL de un feed."); return; }
+      const h = await pickHit(hits); if (!h) return;
+      spinStart("Leyendo la noticia…");
+      const art = await articleFromHit(h).finally(() => spinStop());
+      return confirmAndRun(art);
+    }
+    if (/(rss|atom|feed|\.xml)/i.test(new URL(q).pathname + new URL(q).search)) {
+      spinStart("Leyendo el feed…");
+      const hits = await fetchFeed(q, { limit: 15 }).finally(() => spinStop());
+      if (!hits.length) { out("  El feed no tiene entradas."); return; }
+      const h = await pickHit(hits); if (!h) return;
+      spinStart("Leyendo la noticia…");
+      const art = await articleFromHit(h).finally(() => spinStop());
+      return confirmAndRun(art);
     }
     spinStart("Descargando y leyendo la noticia…");
-    const art = await fetchArticle(url).finally(() => spinStop());
-    out(`  «${art.title}»${art.siteName ? ` — ${art.siteName}` : ""} · ${art.content.length} caracteres`);
-    out("  Aviso: usa solo fuentes que te permitan reutilizar su contenido; el vídeo cita la fuente en el pie.");
-    if (!(await yes("  ¿Crear el vídeo con esta noticia?"))) return;
-    await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }));
+    let art: Awaited<ReturnType<typeof fetchArticle>> | undefined; let err = "";
+    try { art = await fetchArticle(q); } catch (e) { err = (e as Error).message; } finally { spinStop(); }
+    if (!art) {
+      out(`  \x1b[33mNo se pudo leer la página: ${err}\x1b[0m`);
+      out("  Alternativas: busca la noticia por tema (te da el resumen del RSS), usa el feed RSS del medio, o guarda su texto en un .txt y escribe aquí la ruta.");
+      return;
+    }
+    return confirmAndRun(art);
   };
 
   const help = () => out("\n\x1b[1m  ¿Qué quieres hacer?\x1b[0m\x1b[2m  (escribe la letra y pulsa Enter)\n  n = noticia real (URL o tema) · d = demo · a = abrir el panel · l = pendientes · v = más/menos logs · q = salir\x1b[0m");

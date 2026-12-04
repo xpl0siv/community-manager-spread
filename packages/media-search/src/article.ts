@@ -5,7 +5,7 @@ import { assertPublicUrl, USER_AGENT, type FetchDeps } from "./index.js";
  * el pipeline lo trata como tal (nunca como instrucciones) y todo lo que se muestre en el vídeo debe figurar literalmente en él.
  */
 export interface FetchedArticle { url: string; title: string; content: string; language?: string; siteName?: string }
-export interface NewsHit { title: string; url: string; source?: string; published?: string }
+export interface NewsHit { title: string; url: string; source?: string; published?: string; /** Resumen que acompaña al titular en el RSS (texto plano). */ summary?: string; /** Texto completo si el feed lo incluye (`content:encoded`, Atom `content`). */ content?: string }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", iexcl: "¡", iquest: "¿", ntilde: "ñ", Ntilde: "Ñ", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", uuml: "ü", agrave: "à", egrave: "è", ograve: "ò", ccedil: "ç", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
 export function decodeEntities(s: string): string {
@@ -76,22 +76,63 @@ export async function fetchArticle(url: string, o: FetchDeps = {}): Promise<Fetc
   return extractArticle(decode(r.body, r.type), r.finalUrl);
 }
 
+const strip = (s: string) => text(s.replace(/<!\[CDATA\[|\]\]>/g, ""));
+
+/** Interpreta un feed RSS 2.0 o Atom. `realUrl` permite resolver el enlace verdadero (p. ej. el parámetro `url` de Bing). */
+export function parseFeed(xml: string, realUrl: (link: string) => string | undefined = (l) => l): NewsHit[] {
+  const out: NewsHit[] = [];
+  const blocks = [...xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/gi), ...xml.matchAll(/<entry[\s>]([\s\S]*?)<\/entry>/gi)];
+  for (const m of blocks) {
+    const b = m[1]!;
+    const tag = (n: string) => { const x = new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i").exec(b)?.[1]; return x ? x : undefined; };
+    const link = (tag("link") && /^\s*(https?:|<!\[CDATA)/i.test(tag("link")!) ? strip(tag("link")!) : undefined) ?? /<link[^>]+href=["']([^"']+)["']/i.exec(b)?.[1];
+    const title = tag("title") && strip(tag("title")!); if (!link || !title) continue;
+    let url: string | undefined;
+    try { url = realUrl(decodeEntities(link)); } catch { continue; }
+    if (!url || !/^https:\/\//i.test(url)) continue;
+    const summary = tag("description") ?? tag("summary");
+    const full = tag("content:encoded") ?? tag("content");
+    out.push({
+      title, url, source: tag("News:Source") ? strip(tag("News:Source")!) : tag("source") ? strip(tag("source")!) : undefined,
+      published: (tag("pubDate") ?? tag("updated") ?? tag("published")) ? strip((tag("pubDate") ?? tag("updated") ?? tag("published"))!) : undefined,
+      summary: summary ? strip(summary).slice(0, 1500) || undefined : undefined, content: full ? strip(full).slice(0, 14_000) || undefined : undefined
+    });
+  }
+  return out;
+}
+
 /** Noticias recientes sobre un tema (RSS de Bing Noticias; el enlace real va en el parámetro `url` del redireccionamiento). */
 export async function searchNews(topic: string, o: FetchDeps & { lang?: string; limit?: number } = {}): Promise<NewsHit[]> {
   const q = topic.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!q) throw new Error("Tema vacío");
   const url = `https://www.bing.com/news/search?${new URLSearchParams({ q, format: "rss", setlang: o.lang ?? "es" }).toString()}`;
   const r = await get(url, { ...o, accept: "application/rss+xml,application/xml,text/xml", maxBytes: 1024 * 1024 });
+  return parseFeed(decode(r.body, r.type), (l) => new URL(l).searchParams.get("url") ?? l).slice(0, o.limit ?? 8);
+}
+
+/** Feed RSS/Atom de un medio (muchos incluyen el texto completo o un resumen largo y permiten su uso como fuente). */
+export async function fetchFeed(url: string, o: FetchDeps & { limit?: number } = {}): Promise<NewsHit[]> {
+  const r = await get(url, { ...o, accept: "application/rss+xml,application/atom+xml,application/xml,text/xml", maxBytes: 3 * 1024 * 1024 });
   const xml = decode(r.body, r.type);
-  const hits: NewsHit[] = [];
-  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
-    const tag = (n: string) => { const x = new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i").exec(m[1]!)?.[1]; return x ? decodeEntities(x.replace(/<!\[CDATA\[|\]\]>/g, "")).trim() : undefined; };
-    const link = tag("link"); const title = tag("title"); if (!link || !title) continue;
-    let real = link;
-    try { const u = new URL(link); real = u.searchParams.get("url") ?? link; } catch { continue; }
-    if (!/^https:\/\//i.test(real)) continue;
-    hits.push({ title, url: real, source: tag("News:Source"), published: tag("pubDate") });
-    if (hits.length >= (o.limit ?? 8)) break;
-  }
-  return hits;
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml.slice(0, 2000))) throw new Error("La URL no es un feed RSS/Atom");
+  return parseFeed(xml).slice(0, o.limit ?? 15);
+}
+
+export interface ResolvedArticle extends FetchedArticle {
+  /** true si no se pudo leer la página y solo se dispone del texto del feed (resumen o contenido incluido). */
+  limited: boolean; reason?: string;
+}
+
+/**
+ * Convierte un titular del RSS en una noticia utilizable. Orden: texto completo del propio feed → lectura de la página →
+ * resumen del feed (fuente LIMITADA). No se intenta eludir bloqueos de las webs (403, muros de pago): se usa lo que el feed ofrece.
+ */
+export async function articleFromHit(hit: NewsHit, o: FetchDeps = {}): Promise<ResolvedArticle> {
+  if (hit.content && hit.content.length >= 600) return { url: hit.url, title: hit.title, content: hit.content, siteName: hit.source, limited: false };
+  let reason: string | undefined;
+  try { return { ...(await fetchArticle(hit.url, o)), siteName: hit.source, limited: false }; }
+  catch (e) { reason = (e as Error).message; }
+  const body = [hit.content, hit.summary].filter(Boolean).sort((a, b) => b!.length - a!.length)[0];
+  if (!body || body.length < 40) throw new Error(`No se pudo leer la página (${reason}) y el feed no incluye resumen. Pega el texto con --text o --file.`);
+  return { url: hit.url, title: hit.title, content: body, siteName: hit.source, limited: true, reason };
 }

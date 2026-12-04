@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeEntities, extractArticle, fetchArticle, searchNews } from "../src/index.js";
+import { articleFromHit, decodeEntities, extractArticle, fetchArticle, fetchFeed, parseFeed, searchNews } from "../src/index.js";
 
 const lookup = async () => ["151.101.1.1"];
 const P = "El pleno del Ayuntamiento de Valencia aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto, según informó el consistorio.";
@@ -48,5 +48,40 @@ describe("búsqueda de noticias por tema", () => {
     expect(hits[0]).toMatchObject({ source: "Diario Ejemplo", title: "Valencia aprueba un carril bici" });
     expect(hits[1]!.title).toBe("Otra noticia & más");
     await expect(searchNews("   ", { fetch: f, lookup })).rejects.toThrow(/vacío/);
+  });
+});
+
+describe("feeds y noticias con fuente limitada", () => {
+  const rss = `<rss><channel><item><title>Titular A</title><link>https://diario.example/a</link><description><![CDATA[<p>Resumen de la noticia A con datos: 4,5 kilómetros de carril bici.</p>]]></description><content:encoded><![CDATA[${"<p>Texto largo de la noticia. </p>".repeat(40)}]]></content:encoded><pubDate>Thu, 04 Dec 2026</pubDate></item>
+<item><title>Titular B</title><link>https://diario.example/b</link><description>Resumen B</description></item></channel></rss>`;
+  const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Entrada</title><link href="https://blog.example/e"/><summary>Resumen atom de la entrada con bastante texto para ser útil.</summary><updated>2026-12-04T08:00:00Z</updated></entry></feed>`;
+  const resp = (body: string, status = 200) => (async () => new Response(body, { status, headers: { "content-type": "application/xml" } })) as unknown as typeof fetch;
+
+  it("parsea RSS (resumen y content:encoded) y Atom", () => {
+    const r = parseFeed(rss);
+    expect(r.map((x) => x.title)).toEqual(["Titular A", "Titular B"]);
+    expect(r[0]!.summary).toContain("4,5 kilómetros"); expect(r[0]!.content!.length).toBeGreaterThan(600);
+    const a = parseFeed(atom);
+    expect(a[0]).toMatchObject({ title: "Entrada", url: "https://blog.example/e" });
+    expect(a[0]!.summary).toContain("Resumen atom");
+  });
+  it("fetchFeed exige que sea un feed", async () => {
+    expect((await fetchFeed("https://diario.example/feed", { fetch: resp(rss), lookup })).length).toBe(2);
+    await expect(fetchFeed("https://diario.example/feed", { fetch: resp("<html><body>hola</body></html>"), lookup })).rejects.toThrow(/no es un feed/);
+  });
+  it("articleFromHit: texto completo del feed > página > resumen limitado; un 403 no se esquiva", async () => {
+    const [full, short] = parseFeed(rss);
+    expect(await articleFromHit(full!, { fetch: resp("x", 500), lookup })).toMatchObject({ limited: false });
+    const blocked = (async () => new Response("denied", { status: 403 })) as unknown as typeof fetch;
+    const a = await articleFromHit({ ...short!, summary: "Resumen B con bastante texto como para considerarlo utilizable por el sistema." }, { fetch: blocked, lookup });
+    expect(a.limited).toBe(true); expect(a.reason).toMatch(/403/); expect(a.content).toContain("Resumen B");
+    await expect(articleFromHit({ title: "t", url: "https://x.example/t" }, { fetch: blocked, lookup })).rejects.toThrow(/Pega el texto/);
+    const ok = await articleFromHit({ title: "t", url: "https://e.com/n" }, { fetch: page(html()), lookup });
+    expect(ok.limited).toBe(false); expect(ok.content).toContain("4,5 kilómetros");
+  });
+  it("la búsqueda por tema conserva el resumen del titular", async () => {
+    const bing = `<rss><channel><item><title>T</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fd.example%2fx</link><description>Snippet del titular con datos.</description></item></channel></rss>`;
+    const h = await searchNews("tema", { fetch: resp(bing), lookup });
+    expect(h[0]).toMatchObject({ url: "https://d.example/x", summary: "Snippet del titular con datos." });
   });
 });
