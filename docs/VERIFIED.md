@@ -774,6 +774,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: los 4 estilos se ven bien en horizontal y vertical (se corrigieron título solapado, centrado del estilo Neón y el choque de textos en «Bolsa» vertical); el panel genera, muestra y elige; el publicador llama a `thumbnails.set` tras publicar y, si falla, deja el vídeo PUBLISHED con aviso. NO probado: la subida real de la miniatura a YouTube (exige canal verificado) ni que las portadas se vean bien con fotos reales muy claras
 - status: PASS
 
+### V-111 Sondeo de APIs de contraste por categoría
+- requirement: encontrar, por categoría, una API real de contraste y un visual realizable en el flujo
+- commit: cambios de esta sesión
+- environment: sandbox con los dominios de cada API permitidos (IP compartida del proxy: algunos límites diarios no son representativos)
+- execution: `curl` a Frankfurter, Banco Mundial, Eurostat, INE, Open-Meteo (geocoding, aire, previsión), USGS, NASA, TheSportsDB, npm, Hacker News, MusicBrainz, Wikipedia, Wikidata, GDELT, REST Countries, Open Library y GitHub
+- expected: respuesta con datos reales y formato utilizable
+- observed: ✅ con datos reales: Frankfurter, Banco Mundial, Eurostat, INE (con la ruta correcta `wstempus`), Open-Meteo geocodificación y aire, USGS, TheSportsDB (la clave `3` está desactivada; sirve la de pruebas `123`), npm, Hacker News, MusicBrainz, Wikipedia, Wikidata. ⚠️ Open-Meteo previsión y NASA `DEMO_KEY` devolvieron límite; GDELT limita a 1 petición/5 s. ❓ sin comprobar: REST Countries, Open Library (sin respuesta) y GitHub (bloqueado por el sandbox). No se ha implementado ninguna escena nueva: es un estudio de viabilidad
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

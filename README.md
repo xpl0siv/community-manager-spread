@@ -17,6 +17,19 @@ n8n orquesta; **Media Factory** (este repo) gestiona el ciclo de vida de los con
 > ha ejecutado aún contra las redes reales ni en Windows. No hay versión estable hasta cumplir los criterios de aceptación
 > (ver [Estado y límites](#estado-y-límites) y [docs/STATUS.md](docs/STATUS.md)).
 
+## APIs de confianza
+
+Fuentes de datos reales que el motor usa (o usará) para contrastar y dibujar los vídeos. Los números los pone la API, nunca un modelo, y se cita la fuente en pantalla.
+
+| API | Para qué | Clave | Estado |
+|---|---|---|---|
+| **[Twelve Data](https://twelvedata.com)** | Acciones, ETF y EUR/USD: serie de precios para el gráfico animado de bolsa | gratuita | ✅ en uso |
+| **[Binance](https://developers.binance.com/)** (datos públicos) | Cripto: serie de precios | no | ✅ en uso |
+| [Frankfurter](https://frankfurter.dev) (BCE), [Eurostat](https://ec.europa.eu/eurostat), [Banco Mundial](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392), [INE](https://www.ine.es) | Cambios, paro, inflación, PIB | no | ✅ sondeadas |
+| [Open-Meteo](https://open-meteo.com), [USGS](https://earthquake.usgs.gov/fdsnws/event/1/), [TheSportsDB](https://www.thesportsdb.com), [npm](https://github.com/npm/registry/blob/main/docs/download-counts.md), [Hacker News](https://github.com/HackerNews/API), [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API), [Wikipedia](https://es.wikipedia.org/api/rest_v1/) / [Wikidata](https://www.wikidata.org/w/api.php) | Tiempo, sismos, deportes, tecnología, cultura y contraste de entidades | no (TheSportsDB: clave de pruebas) | ✅ sondeadas |
+
+Qué se puede contrastar y qué visual dibujar **por categoría**, con el estado real de cada una: [docs/APIS.md](docs/APIS.md). Gráficos de bolsa: [docs/MARKET.md](docs/MARKET.md).
+
 ## Vídeo de ejemplo
 
 Generado con el propio software (motor nativo, sin fotos ni servicios externos): explica el flujo en 39 s. Pulsa la imagen para verlo
