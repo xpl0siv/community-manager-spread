@@ -1,7 +1,10 @@
 import { lookup as dnsLookup } from "node:dns";
+import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { Readable } from "node:stream";
+import tls from "node:tls";
+import { egress, egressConfig } from "./egress.js";
 
 /**
  * Escudo SSRF para todo lo que el servidor descarga de una URL ajena (feeds, noticias, imágenes).
@@ -107,43 +110,93 @@ export interface PinnedOptions {
   /** Solo para tests: qué direcciones se aceptan al conectar (por defecto, las públicas). */
   isAllowed?: (ip: string) => boolean;
   ca?: string;
+  /** Solo para tests: resolvedor de nombres para el camino con proxy. */
+  resolve?: Resolver;
+  /** Solo para tests: proxy de salida (por defecto, `EGRESS_PROXY_URL`). */
+  proxy?: URL | null;
 }
-/** `fetch` mínimo (GET, sin seguir redirecciones, sin compresión) cuya conexión valida la IP al conectar. */
+
+type Init = { headers?: Record<string, string>; signal?: AbortSignal };
+
+function toResponse(res: import("node:http").IncomingMessage): Response {
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(res.headers))
+    for (const x of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, x);
+  const status = res.statusCode ?? 502;
+  const nullBody = status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
+  if (nullBody) res.resume();
+  return new Response(nullBody ? null : (Readable.toWeb(res) as ReadableStream), {
+    status: status < 200 ? 502 : status,
+    headers
+  });
+}
+
+/** Abre un túnel CONNECT por el proxy hasta una IP YA VALIDADA (nunca se le pasa el nombre: el proxy no vuelve a resolver). */
+function tunnel(proxy: URL, ip: string, port: string, signal?: AbortSignal): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const target = `${net.isIP(ip) === 6 ? `[${ip}]` : ip}:${port}`;
+    const headers: Record<string, string> = { host: target };
+    if (proxy.username)
+      headers["proxy-authorization"] =
+        `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}`;
+    const req = http.request({
+      host: proxy.hostname,
+      port: proxy.port || 80,
+      method: "CONNECT",
+      path: target,
+      headers,
+      signal
+    });
+    req.on("connect", (res, socket) => {
+      if (res.statusCode === 200) return resolve(socket);
+      socket.destroy();
+      reject(new Error(`El proxy de salida rechazó la conexión (HTTP ${res.statusCode})`));
+    });
+    req.on("error", (e) => reject(new Error(`No se pudo usar el proxy de salida: ${e.message}`)));
+    req.end();
+  });
+}
+
+/**
+ * `fetch` mínimo (GET, sin seguir redirecciones, sin compresión) cuya conexión valida la IP al conectar. Con `EGRESS_PROXY_URL` la conexión
+ * va por el proxy, pero la IP se resuelve y valida AQUÍ y es la que se pide al proxy (no hay ventana de rebinding en el proxy); el certificado
+ * se verifica contra el nombre original. Si el proxy está configurado y falla, no hay conexión directa de reserva.
+ */
 export function createPinnedFetch(p: PinnedOptions = {}): typeof fetch {
+  const isAllowed = p.isAllowed ?? ((ip: string) => !isPrivateAddress(ip));
   const lookup = guardedLookup(p.isAllowed);
-  return ((input: URL | string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) =>
-    new Promise<Response>((resolve, reject) => {
-      const u = new URL(String(input));
-      if (u.protocol !== "https:") return reject(new Error("Solo se permiten URLs https"));
+  const resolve = p.resolve ?? systemResolver;
+  return (async (input: URL | string, init?: Init): Promise<Response> => {
+    const u = new URL(String(input));
+    if (u.protocol !== "https:") throw new Error("Solo se permiten URLs https");
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    const proxy = p.proxy === undefined ? egressConfig().proxy : (p.proxy ?? undefined);
+    let createConnection: (() => net.Socket) | undefined;
+    if (proxy) {
+      const addrs = net.isIP(host) ? [host] : await resolve(host);
+      if (!addrs.length || !addrs.every(isAllowed)) throw new Error("La URL apunta a una dirección no pública");
+      const ip = addrs.find((a) => net.isIP(a) === 4) ?? addrs[0]!;
+      const sock = await tunnel(proxy, ip, u.port || "443", init?.signal);
+      const secure = tls.connect({ socket: sock, servername: net.isIP(host) ? undefined : host, ca: p.ca });
+      createConnection = () => secure;
+    }
+    return new Promise<Response>((res, rej) => {
       const req = https.request(
         {
-          hostname: u.hostname.replace(/^\[|\]$/g, ""),
+          hostname: host,
           port: u.port || 443,
           path: `${u.pathname}${u.search}`,
           method: "GET",
           headers: { ...(init?.headers ?? {}), "accept-encoding": "identity", host: u.host },
-          lookup: lookup as never,
-          signal: init?.signal,
-          ca: p.ca
+          ...(createConnection ? { createConnection } : { lookup: lookup as never, ca: p.ca }),
+          signal: init?.signal
         },
-        (res) => {
-          const headers = new Headers();
-          for (const [k, v] of Object.entries(res.headers))
-            for (const x of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, x);
-          const status = res.statusCode ?? 502;
-          const nullBody = status === 204 || status === 205 || status === 304 || (status >= 300 && status < 400);
-          if (nullBody) res.resume();
-          resolve(
-            new Response(nullBody ? null : (Readable.toWeb(res) as ReadableStream), {
-              status: status < 200 ? 502 : status,
-              headers
-            })
-          );
-        }
+        (r) => res(toResponse(r))
       );
-      req.on("error", reject);
+      req.on("error", rej);
       req.end();
-    })) as unknown as typeof fetch;
+    });
+  }) as unknown as typeof fetch;
 }
 export const pinnedFetch = createPinnedFetch();
 
@@ -195,7 +248,9 @@ export async function fetchFollowing(url: string, o: FollowOptions): Promise<Fol
     if (u.port && u.port !== "443") throw new Error("Puerto no permitido (solo 443)");
     if (chain.includes(u.href)) throw new Error("Bucle de redirecciones");
     chain.push(u.href);
+    egress.before(u.hostname, egressConfig());
     const res = await f(u, { redirect: "manual", headers: o.headers, signal: AbortSignal.timeout(o.timeoutMs) });
+    egress.after(u.hostname, res.status);
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       await res.body?.cancel().catch(() => undefined);
