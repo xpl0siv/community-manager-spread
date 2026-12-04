@@ -76,7 +76,7 @@ Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guio
 
 /** Tiempos que informa Ollama (nanosegundos → ms) para saber dónde se va el tiempo. */
 export interface OllamaStats { totalMs: number; loadMs: number; promptTokens: number; promptMs: number; outputTokens: number; outputMs: number; tokensPerSec: number }
-export interface AnalysisResult { analysis: EditorialAnalysis; droppedFacts: number; stats?: OllamaStats }
+export interface AnalysisResult { analysis: EditorialAnalysis; droppedFacts: number; stats?: OllamaStats; /** Intentos usados y por qué falló cada uno que se repitió (cada reintento duplica el tiempo). */ attempts?: number; retryErrors?: string[] }
 
 function readStats(r: Record<string, number | undefined>): OllamaStats | undefined {
   if (!r.eval_count) return undefined;
@@ -94,6 +94,7 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     { role: "system", content: SYSTEM }, { role: "user", content: user }
   ];
   let lastError = "";
+  const retryErrors: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     let content: string;
     let stats: OllamaStats | undefined;
@@ -115,9 +116,10 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     try { parsed = JSON.parse(content); } catch { lastError = "la respuesta no es JSON"; }
     if (parsed !== undefined) {
       const v = EditorialAnalysis.safeParse(parsed);
-      if (v.success) return { ...verify(v.data, article), stats };
+      if (v.success) return { ...verify(v.data, article), stats, attempts: attempt + 1, retryErrors };
       lastError = v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     }
+    retryErrors.push(lastError.slice(0, 300));
     messages.push({ role: "assistant", content }, { role: "user", content: `Tu respuesta no cumple el formato (${lastError}). Devuelve únicamente el JSON corregido.` });
   }
   throw new AiError(`Salida de la IA inválida tras reintento: ${lastError}`, false);

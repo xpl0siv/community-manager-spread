@@ -104,7 +104,7 @@ export const EditorialAnalysis = z.object({
   }))).min(1),
   summary: z.string().default(""), script: z.string(),
   needsHumanReview: z.boolean(), reviewReasons: z.array(z.string()).default([])
-}).strict();
+}); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 
 export const ArticleStatus = z.enum([

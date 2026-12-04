@@ -346,7 +346,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - environment: sandbox (Ollama simulado); referencia real: 28-30 s en el equipo del usuario (RTX 5060 Ti, ctx 8192) — USER_REPORTED
 - execution: tests de `packages/ai`; cambios: salida más corta (sin `summary`, sin `sourceUrl` por hecho, 2-3 hechos breves, descripción ≤ 200, ≤ 5 hashtags, 3-5 escenas), `keep_alive` 30 min, `num_predict` 1600, y `ai:test` imprime los tiempos reales de Ollama (carga, prompt, tokens/s)
 - expected: ≈ 2× menos solo por la salida; 3× no está garantizado
-- observed: medido por el usuario tras la 1.ª tanda: carga en frío 35 s (la 1.ª llamada), luego prompt 2257 tok en 63 ms (caché), **salida 905-916 tok a 37-39 tok/s = 23-25 s**; el tiempo es casi todo generación de salida (USER_REPORTED). 2.ª tanda (JSON minificado, hechos como strings, sin topic/language/relevance, descripción ≤ 120): tests OK, efecto real sin medir
+- observed: medido por el usuario tras la 1.ª tanda: carga en frío 35 s (la 1.ª llamada), luego prompt 2257 tok en 63 ms (caché), **salida 905-916 tok a 37-39 tok/s = 23-25 s**; el tiempo es casi todo generación de salida (USER_REPORTED). 2.ª tanda (JSON minificado, hechos como strings, sin topic/language/relevance, descripción ≤ 120): tests OK, efecto real: salida 711-847 tok a ~40 tok/s = 17,9-21,4 s por llamada (-20 % de tokens), PERO `ai:test` tardó 35,8 y 38,8 s en total: **hubo un reintento** (2 llamadas) por fallo de formato; causa por confirmar (USER_REPORTED). Además un guion salió con «empezarún/tendrún» (glitch de tildes; sospecha de KV cache q8_0 o JSON minificado, sin confirmar)
 - status: NOT_RUN
 
 ## Entorno de desarrollo (sandbox)
