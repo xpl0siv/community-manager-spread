@@ -720,6 +720,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: sin ejecutar. Sin verificar: que Meta/LinkedIn/X/TikTok acepten `http://127.0.0.1` como redirección; que LinkedIn necesite OpenID Connect para `userinfo`; parámetros de token de TikTok; plan de pago de X para vídeo. Limitaciones conocidas: LinkedIn exige reconectar cada ~60 días; Instagram necesita URL pública (S3/R2); TikTok publica en privado hasta su auditoría
 - status: NOT_RUN
 
+### V-105 Publicar un vídeo ya aprobado en cuentas conectadas después del render
+- requirement: poder publicar en la cuenta/canal elegido un vídeo que ya estaba listo
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL de test
+- execution: test de `apps/api/test/admin.test.ts` (envío creado a posteriori, sin duplicados, cuenta desactivada omitida, solo vídeos aprobados); `node --check` del panel
+- expected: `POST /v1/admin/videos/:id/publish` crea y encola el envío; aprobar desde la cola también crea el envío de cuentas nuevas
+- observed: 313 tests OK. La tarjeta «Publicar en tus cuentas» del editor de vídeos NO se ha revisado en navegador; la subida real a YouTube NO se ha probado
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

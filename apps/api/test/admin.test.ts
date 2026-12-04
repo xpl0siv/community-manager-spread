@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@cms/config";
+import { idempotencyKey } from "@cms/domain";
 import { addAccount, assertTestDatabase, createPool, migrate } from "@cms/database";
 import { encrypt, generateKey, parseKey } from "@cms/secrets";
 import { parseRange } from "../src/admin.js";
@@ -151,7 +152,7 @@ describe.skipIf(!DB)("panel de administración", () => {
     await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/x.mp4',true,20000)", [V]);
     const accs = (await pool.query("INSERT INTO social_accounts (platform,label,credentials_encrypted,enabled) VALUES ('telegram','cola-a','\\x00',true),('telegram','cola-b','\\x00',true) RETURNING id")).rows.map((r: { id: string }) => r.id);
     const asset = (await pool.query("SELECT id FROM media_assets WHERE article_id=$1", [V])).rows[0].id;
-    for (const a of accs) await pool.query("INSERT INTO publication_jobs (media_asset_id,account_id,idempotency_key,status) VALUES ($1,$2,$3,'PENDING')", [asset, a, `q-${a}`]);
+    for (const a of accs) await pool.query("INSERT INTO publication_jobs (media_asset_id,account_id,idempotency_key,status) VALUES ($1,$2,$3,'PENDING')", [asset, a, idempotencyKey(asset, "telegram", a)]);
     const call = (method: "GET" | "PATCH" | "POST", url: string, payload?: unknown) => app.inject({ method, url, headers: h, ...(payload ? { payload } : {}) });
 
     const q = (await call("GET", "/v1/admin/queue")).json();
@@ -176,6 +177,31 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await call("GET", "/v1/admin/queue")).json().items.some((i: { id: string }) => i.id === Sx)).toBe(false);
     expect((await app.inject("/v1/admin/overview")).statusCode).toBe(401);
     expect((await call("GET", "/v1/admin/overview")).json().panel.build).toMatch(/^[0-9a-f]{7}$/);
+  });
+  it("publicar un vídeo ya aprobado en una cuenta conectada DESPUÉS del render: crea el envío, no duplica y respeta cuentas desactivadas", async () => {
+    const V = "55555555-5555-4555-8555-555555555561";
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('66666666-6666-4666-8666-666666666667','p','rss','p') ON CONFLICT DO NOTHING");
+    await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,status) VALUES ($1::uuid,'66666666-6666-4666-8666-666666666667',$1::text,'https://e.example/p','Publicable','RENDERED')", [V]);
+    await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/p.mp4',true,20000)", [V]);
+    const [on, off] = (await pool.query("INSERT INTO social_accounts (platform,label,credentials_encrypted,enabled) VALUES ('youtube','tarde-on','\\x00',true),('youtube','tarde-off','\\x00',false) RETURNING id")).rows.map((r: { id: string }) => r.id);
+    const call = (url: string, payload?: unknown) => app.inject({ method: "POST", url, headers: h, payload: payload as object });
+    const d = (await app.inject({ method: "GET", url: `/v1/admin/videos/${V}`, headers: h })).json();
+    expect(d.canPublish).toBe(true); expect(d.accounts.map((a: { id: string }) => a.id)).toEqual(expect.arrayContaining([on, off]));
+    expect((await call(`/v1/admin/videos/${V}/publish`, { accountIds: [] })).statusCode).toBe(400);
+    const r = (await call(`/v1/admin/videos/${V}/publish`, { accountIds: [on, off] })).json();
+    expect(r.queued).toEqual([on]); expect(r.skipped).toEqual([{ accountId: off, reason: "account_disabled" }]);
+    const jobs = (await pool.query("SELECT j.id, j.account_id, j.status FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id WHERE m.article_id=$1", [V])).rows;
+    expect(jobs).toMatchObject([{ account_id: on, status: "PENDING" }]);
+    expect((await pool.query("SELECT 1 FROM outbox WHERE queue='publish' AND payload->>'jobId'=$1", [jobs[0].id])).rows).toHaveLength(1);
+    // un clic repetido, con el envío ya en curso, no lo duplica
+    await pool.query("UPDATE publication_jobs SET status='PROCESSING' WHERE account_id=$1", [on]);
+    const r2 = (await call(`/v1/admin/videos/${V}/publish`, { accountIds: [on] })).json();
+    expect(r2.queued).toEqual([]); expect(r2.skipped[0].reason).toBe("in_progress");
+    // solo se publica lo aprobado
+    await pool.query("UPDATE articles SET status='AWAITING_VIDEO_REVIEW' WHERE id=$1", [V]);
+    expect((await call(`/v1/admin/videos/${V}/publish`, { accountIds: [on] })).statusCode).toBe(409);
+    // al aprobar desde la cola, una cuenta sin envío previo también recibe el suyo
+    expect((await call(`/v1/articles/${V}/video-decision`, { decision: "approve", decidedBy: "t", accountIds: [on] })).statusCode).toBe(200);
   });
   it("corregir avisos con Ollama: propuesta (no se guarda), el avisos se recalculan al aceptar y sin modelo/sin avisos se rechaza", async () => {
     const F = "77777777-7777-4777-8777-777777777771";

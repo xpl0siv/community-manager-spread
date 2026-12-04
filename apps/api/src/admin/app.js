@@ -285,7 +285,8 @@ const views = {
     const videoCard = (it) => {
       const des = el("textarea", { rows: 3, maxlength: 500 }); des.value = S.draft.description; des.addEventListener("input", () => { S.draft.description = des.value; });
       const hs = el("input", { type: "text", value: S.draft.hashtags, placeholder: "noticias valencia carrilbici" }); hs.addEventListener("input", () => { S.draft.hashtags = hs.value; });
-      const tg = S.d.targets.filter((t) => t.enabled && t.status === "PENDING");
+      const busyJob = (id) => ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(S.d.targets.find((t) => t.accountId === id)?.status);
+      const tg = (S.d.accounts || []).filter((a) => a.enabled && !busyJob(a.id)).map((a) => ({ accountId: a.id, platform: a.platform, label: a.label }));
       return el("div", { class: "rv-two" },
         el("div", { class: "card rv-media" }, S.d.video ? el("video", { controls: "", preload: "metadata", src: S.d.video.url, "aria-label": `Vídeo: ${S.d.title}` }) : el("p", { class: "dim" }, "Sin vídeo"),
           S.d.backgrounds.length ? el("div", { class: "vm-bgs rv-bgs" }, S.d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))))) : null),
@@ -576,6 +577,36 @@ const views = {
         return el("div", { class: "vm-search" }, el("span", { class: "vm-l" }, "Buscar otros fondos", el("span", { class: "dim" }, " · Openverse y Pixabay (Enter)")), el("div", { class: "row" }, q, el("button", { onclick: go }, "Buscar")), S.warn.length ? el("p", { class: "dim" }, S.warn.join(" · ")) : null, res);
       };
 
+      /** Publicar un vídeo ya aprobado en las cuentas que elijas (también las conectadas después). */
+      const PUB_ES = { PUBLISHED: "Publicado", PROCESSING: "Publicando…", UNKNOWN: "Por comprobar", FAILED: "Falló", PENDING: "Pendiente", CANCELLED: "No enviado" };
+      const publishCard = () => {
+        if (!d.video || !["RENDERED", "AWAITING_VIDEO_REVIEW"].includes(d.status)) return null;
+        const accs = d.accounts || [];
+        const stOf = (id) => d.targets.find((t) => t.accountId === id)?.status;
+        const pick = new Set();
+        const go = el("button", { class: "ok", disabled: "" }, "Publicar ahora");
+        const upd = () => { go.disabled = !pick.size; go.textContent = pick.size ? `Publicar ahora en ${pick.size} cuenta(s)` : "Publicar ahora"; };
+        const rows = accs.map((a) => {
+          const st = stOf(a.id), done = ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(st), can = a.enabled && !done && d.canPublish;
+          const cb = el("input", { type: "checkbox", id: `pub-${a.id}`, disabled: can ? null : "" }); cb.addEventListener("change", () => { cb.checked ? pick.add(a.id) : pick.delete(a.id); upd(); });
+          return el("label", { class: "rv-t", for: `pub-${a.id}` }, cb, el("strong", {}, a.platform), el("span", { class: "dim" }, a.label),
+            st ? el("span", { class: `tag ${st}` }, PUB_ES[st] || st) : null, !a.enabled ? el("span", { class: "dim" }, "desactivada: actívala en «Cuentas»") : null);
+        });
+        go.addEventListener("click", async () => {
+          go.disabled = true;
+          try {
+            const r = await post(`/v1/admin/videos/${id}/publish`, { accountIds: [...pick] });
+            d = await api(`/v1/admin/videos/${id}`); fresh();
+            toast(r.queued.length ? `Enviado a ${r.queued.length} cuenta(s). El estado se actualiza en «Publicaciones».` : "No se envió nada (ya estaba publicado o en curso).");
+          } catch (e) { toast(e.message, true); }
+          paint();
+        });
+        return el("div", { class: "card" }, el("h2", {}, "Publicar en tus cuentas"),
+          !d.canPublish ? el("p", { class: "dim" }, "Aprueba el vídeo primero (botón «Aprobar para publicar») y podrás elegir aquí en qué cuentas publicarlo.") : null,
+          accs.length ? el("div", { class: "rv-targets" }, rows) : el("p", { class: "dim" }, "No hay cuentas conectadas. Conéctalas en «Cuentas»."),
+          d.canPublish && accs.length ? go : null);
+      };
+
       const bar = el("div", { class: "vm-bar card" });
       const paintBar = () => {
         const dis = !d.editable || S.busy || d.busy;
@@ -619,6 +650,7 @@ const views = {
             el("div", { class: "vm-left" },
               d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url, "aria-label": `Vídeo: ${d.title}` }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
               d.status === "AWAITING_VIDEO_REVIEW" ? el("div", { class: "row" }, el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"), el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")) : null,
+              publishCard(),
               el("div", { class: "card" }, el("h2", {}, "Fondos del último render"), el("div", { class: "vm-bgs" }, used))),
             el("div", { class: "vm-right" },
               el("div", { class: "card" }, el("h2", {}, "Contenido"), field("Título", ti, "hasta 100 caracteres"), field("Texto del vídeo", ta, ""), counter, field("Categoría", sel, "cambia la paleta y los gráficos")),

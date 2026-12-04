@@ -190,6 +190,14 @@ export async function decideVideo(pool: Pool, articleId: string, decision: "appr
       "UPDATE articles SET status=$2 WHERE id=$1 AND status='AWAITING_VIDEO_REVIEW' RETURNING correlation_id",
       [articleId, decision === "approve" ? "RENDERED" : "REJECTED"]);
     if (!r.rows[0]) return false;
+    if (decision === "approve" && accountIds?.length) {
+      // cuentas conectadas o activadas DESPUÉS del render no tienen envío todavía: se crea ahora (idempotente)
+      const vid = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
+      if (vid.rows[0]) for (const id of accountIds) {
+        const acc = await c.query<{ platform: Platform }>("SELECT platform FROM social_accounts WHERE id=$1 AND enabled", [id]);
+        if (acc.rows[0]) await c.query("INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING", [vid.rows[0].id, id, idempotencyKey(vid.rows[0].id, acc.rows[0].platform, id)]);
+      }
+    }
     const jobs = await c.query<{ id: string; account_id: string }>(
       `SELECT j.id, j.account_id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
        WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING' FOR UPDATE OF j`, [articleId]);
@@ -200,6 +208,47 @@ export async function decideVideo(pool: Pool, articleId: string, decision: "appr
     }
     await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, { jobs: jobs.rows.length, published_to: decision === "approve" ? sent : 0, chosen: accountIds ? accountIds.length : "all" });
     return true;
+  });
+}
+
+export interface PublishNowResult { queued: string[]; skipped: { accountId: string; reason: "already_published" | "in_progress" | "account_disabled" | "unknown_account" }[] }
+
+/**
+ * Publica un vídeo YA aprobado (RENDERED) en las cuentas elegidas, aunque se hayan conectado o activado después del render
+ * (en ese caso no tenían envío). Idempotente: no duplica lo ya publicado o en curso; reactiva envíos cancelados o fallidos.
+ * Devuelve `undefined` si el artículo no está en un estado publicable.
+ */
+export async function publishVideoNow(pool: Pool, articleId: string, accountIds: string[], by: string): Promise<PublishNowResult | { error: string }> {
+  return withTx(pool, async (c) => {
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    if (!a.rows[0]) return { error: "not_found" };
+    if (a.rows[0].status !== "RENDERED") return { error: `status_${a.rows[0].status}` };
+    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
+    if (!m.rows[0]) return { error: "no_video" };
+    const videoId = m.rows[0].id, corr = a.rows[0].correlation_id;
+    const res: PublishNowResult = { queued: [], skipped: [] };
+    for (const accountId of [...new Set(accountIds)]) {
+      const acc = await c.query<{ platform: Platform; enabled: boolean }>("SELECT platform, enabled FROM social_accounts WHERE id=$1", [accountId]);
+      if (!acc.rows[0]) { res.skipped.push({ accountId, reason: "unknown_account" }); continue; }
+      if (!acc.rows[0].enabled) { res.skipped.push({ accountId, reason: "account_disabled" }); continue; }
+      const key = idempotencyKey(videoId, acc.rows[0].platform, accountId);
+      const ins = await c.query<{ id: string }>(
+        `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`, [videoId, accountId, key]);
+      let jobId = ins.rows[0]?.id;
+      if (!jobId) {
+        const ex = await c.query<{ id: string; status: PublicationStatus }>("SELECT id, status FROM publication_jobs WHERE idempotency_key=$1 FOR UPDATE", [key]);
+        const j = ex.rows[0]!;
+        if (j.status === "PUBLISHED") { res.skipped.push({ accountId, reason: "already_published" }); continue; }
+        if (j.status === "PROCESSING" || j.status === "UNKNOWN") { res.skipped.push({ accountId, reason: "in_progress" }); continue; }
+        // PENDING (sin encolar tras el render), CANCELLED o FAILED: se reactiva
+        await c.query("UPDATE publication_jobs SET status='PENDING', last_error=NULL, updated_at=now() WHERE id=$1", [j.id]);
+        jobId = j.id;
+      }
+      await enqueue(c, "publish", { jobId, correlationId: corr });
+      res.queued.push(accountId);
+    }
+    await audit(c, by, "video.publish_now", articleId, corr, { queued: res.queued.length, skipped: res.skipped.length });
+    return res;
   });
 }
 
