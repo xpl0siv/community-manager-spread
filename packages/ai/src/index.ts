@@ -70,6 +70,7 @@ OFICIO DEL GUION (locución de 55-90 palabras, en el idioma del artículo). Apli
 - Tono neutral. NO uses primera persona, ironía, juicios propios ni estructuras no lineales (el estilo subjetivo de Thompson o los juegos de tiempo de Tarantino y Kaufman no valen para noticias).
 - Reescribe con tus palabras: no copies párrafos del artículo; las cifras y las citas se mantienen tal cual.
 - Escenas: no repitas el mismo layout dos veces seguidas; usa quote para una declaración literal, compare para dos magnitudes y place para el lugar.
+- Las 5W: comprueba que el artículo diga quién, qué, cuándo, dónde y por qué. Si falta el lugar o la identidad de los protagonistas (cargos sin nombre, «la oposición» sin portavoz o partido), NO los rellenes ni los supongas: avisa añadiendo a reviewReasons «Falta contexto: …» (qué falta) y pon needsHumanReview=true.
 Reglas: no inventes cifras, citas, fechas ni declaraciones. Cada hecho debe incluir "excerpt" copiado LITERALMENTE del artículo y "sourceUrl" igual a la URL del artículo.
 Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guion es para locución (texto plano, sin marcas). Si el tema es sensible, controvertido o dudoso, pon needsHumanReview=true y explica por qué.`;
 

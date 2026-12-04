@@ -186,6 +186,6 @@ describe("ai", () => {
   it("el prompt incluye el oficio del guion (referentes) sin renunciar a las reglas de veracidad", async () => {
     const m = mock(good); await analyzeArticle(article, opts(m.f));
     const sys = m.calls[0].messages[0].content as string;
-    for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
+    for (const w of ["OFICIO DEL GUION", "Wilder", "Cronkite", "Woodward", "García Márquez", "55-90 palabras", "NO uses primera persona", "Falta contexto", "no inventes cifras", "LITERALMENTE"]) expect(sys, w).toContain(w);
   });
 });
