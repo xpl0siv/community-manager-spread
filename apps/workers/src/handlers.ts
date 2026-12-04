@@ -53,7 +53,8 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
 
 /** Hostname legible de la fuente (sin "www."). */
 export function sourceLabel(url: string): string {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
+  // texto propio (sin web de origen): no se cita una fuente inexistente en el pie del vídeo
+  try { const h = new URL(url).hostname.replace(/^www\./, ""); return h === "manual.local" ? "" : h; } catch { return ""; }
 }
 
 export async function renderHandler(d: Deps, data: { articleId: string }): Promise<void> {

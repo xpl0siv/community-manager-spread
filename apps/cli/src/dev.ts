@@ -110,7 +110,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const hint = (h: string) => ui.set({ hint: h });
 
   /** Tabla con paginación: número = elegir, `>`/`<` = página, Enter/Esc = cancelar. */
-  const pick = async (o2: { title: string; cols: { title: string; width?: number; align?: "left" | "right" | "center" }[]; rows: string[][]; label: string }): Promise<number | undefined> => {
+  const pick = async (o2: { title: string; cols: { title: string; width?: number; align?: "left" | "right" | "center" }[]; rows: string[][]; label: string; /** Si se escribe algo que no es número ni paginación, se devuelve como texto (búsqueda libre). */ allowText?: boolean }): Promise<number | string | undefined> => {
     const per = Math.max(3, ui.panelRows - 5); let page = 0;
     const pages = Math.max(1, Math.ceil(o2.rows.length / per));
     for (;;) {
@@ -122,6 +122,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       if (a === ">" || a === ".") { page = Math.min(pages - 1, page + 1); continue; }
       if (a === "<" || a === ",") { page = Math.max(0, page - 1); continue; }
       const n = Number(a);
+      if (o2.allowText && a && !Number.isInteger(n)) return a;
       return Number.isInteger(n) && n >= 1 && n <= o2.rows.length ? n - 1 : undefined;
     }
   };
@@ -184,7 +185,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
 
   const pickHit = async (hits: NewsHit[]) => {
     const i = await pick({ title: "S · SOURCE — titulares", label: "Número de la noticia:", cols: [{ title: "Titular" }, { title: "Fuente", width: 18 }, { title: "Texto", width: 8 }], rows: hits.map((h) => [h.title, h.source ?? "", h.content ? "completo" : "resumen"]) });
-    return i === undefined ? undefined : hits[i];
+    return typeof i === "number" ? hits[i] : undefined;
   };
   const confirmAndRun = async (art: { url: string; title: string; content: string; language?: string; siteName?: string; limited?: boolean; reason?: string }) => {
     const tr = needsTranslation(art, lang);
@@ -201,12 +202,15 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   /** Catálogo de ≈ 830 feeds: país/tema (o texto) → tabla de feeds → tabla de titulares. */
   const browseCatalog = async () => {
     setStage(0);
-    const groups = feedGroups(false, true);
-    const join = (k: string) => groups.filter((g) => g.kind === k).map((g) => `${g.name} ${dim(`(${g.count})`)}`).join(" · ");
-    ui.panel(["", E(b("S · SOURCE — catálogo de feeds")), "", ...wrap(`PAÍSES: ${join("country")}`, ui.width - 4, "  ").slice(0, 3), ...wrap(`TEMAS: ${join("topic")}`, ui.width - 4, "  ").slice(0, 3)]);
-    hint("escribe un país o tema, o una palabra a buscar · Esc = cancelar");
-    const q = await ui.line(" País, tema o palabra:");
-    if (!q) return;
+    // Tabla catalogada: países y temas con cuántos feeds utilizables tienen (y cuántos traen el texto completo = nota A)
+    const hl0 = feedHealth().grades;
+    const groups = feedGroups(false, true).sort((x, y) => (x.kind === y.kind ? y.count - x.count : x.kind === "country" ? -1 : 1));
+    const rows = groups.map((g) => [g.kind === "country" ? "País" : "Tema", g.name, String(g.count), String(listFeeds({ group: g.name, onlyUsable: true }).filter((f) => hl0.get(f.id) === "A").length)]);
+    hint("número = elegir · o escribe una palabra a buscar · Enter = cancelar");
+    const choice = await pick({ title: "S · SOURCE — catálogo (solo feeds validados A/B)", label: "Número, o palabra a buscar:", allowText: true,
+      cols: [{ title: "Tipo", width: 5 }, { title: "País / tema" }, { title: "Feeds", width: 5, align: "right" }, { title: "A", width: 3, align: "right" }], rows });
+    if (choice === undefined) return;
+    const q = typeof choice === "number" ? groups[choice]!.name : choice;
     let feeds: CatalogFeed[] = listFeeds({ group: q, onlyUsable: true });
     if (!feeds.length) feeds = listFeeds({ q, onlyUsable: true });
     if (!feeds.length) { note(["", E("Sin feeds para esa búsqueda.")]); return; }
@@ -224,7 +228,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const pickFeedAndRun = async (feeds: CatalogFeed[], title: string, subs: Set<string>) => {
     const hl = feedHealth().grades;
     const i = await pick({ title, label: "Número del feed:", cols: [{ title: "★", width: 1, align: "center" }, { title: "Nota", width: 4, align: "center" }, { title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }], rows: feeds.map((f) => [subs.has(f.id) ? "★" : "", hl.get(f.id) ?? "?", f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? ""]) });
-    if (i === undefined) return;
+    if (typeof i !== "number") return;
     ui.busy("Leyendo el feed…");
     let hits: NewsHit[] = [];
     try { hits = await fetchFeed(httpsUrl(feeds[i]!.url), { limit: 40 }); } catch (e) { note(["", E(paint.yellow(st, `No se pudo leer el feed: ${(e as Error).message}`))]); return; } finally { ui.busy(undefined); }
@@ -241,6 +245,24 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     const feeds = [...subs].flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []));
     if (!feeds.length) { note(["", E("Aún no hay feeds suscritos."), E(dim("Suscribe los buenos con:  npm run cms -- feeds:subscribe --grade B --group Spain --limit 20"))]); return; }
     return pickFeedAndRun(feeds, `S · SOURCE — mis feeds suscritos (n8n los lee cada 15 min)`, subs);
+  };
+
+  /** Tu propio texto: título + texto (pegado o escrito) + idioma → guion → vídeo. No se consulta ninguna web. */
+  const ownText = async () => {
+    setStage(0);
+    ui.panel(["", E(`${b("S · SOURCE — tu propio texto")}  ${dim("el vídeo usará solo lo que escribas")}`), "", E("1) Escribe el título."), E("2) Pega o escribe el texto. Para terminar, una línea con solo un punto (.) y Enter."), E("3) Indica el idioma si no es el de tus publicaciones; si es otro, Ollama lo traduce."), "", E(dim("Todo lo que salga en el vídeo debe estar en tu texto; no se añade nada más."))]);
+    hint("Esc = cancelar");
+    const title = await ui.line(" Título:");
+    if (!title) return;
+    ui.panel(["", E(`${b("S · SOURCE — tu propio texto")}`), E(`«${title}»`), "", E("Pega o escribe el texto ahora. Termina con una línea que sea solo un punto (.) y Enter.")]);
+    hint("pegar texto · línea con «.» = terminar · Esc = cancelar");
+    const content = await ui.multiline(" Texto");
+    if (!content) return;
+    if (content.length < 80) { note(["", E(paint.yellow(st, `El texto es muy corto (${content.length} caracteres): escribe al menos unas frases con los datos que quieres contar.`))]); return; }
+    hint("Enter = " + lang);
+    const l = (await ui.line(` Idioma del texto (ISO, Enter = ${lang}):`)).toLowerCase();
+    const language = /^[a-z]{2}$/.test(l) ? l : lang;
+    return confirmAndRun({ url: `https://manual.local/${Date.now()}`, title, content, language, siteName: "Texto propio" });
   };
 
   /** Noticia real: un tema, la URL de una noticia o de un feed, un .txt, o «f» para el catálogo. */
@@ -289,6 +311,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       E(`${paint.cyan(st, "[n]")} Noticia real       tema, URL, feed RSS o archivo .txt`),
       E(`${paint.cyan(st, "[f]")} Catálogo de feeds    solo los validados (A/B), por país y tema`),
       E(`${paint.cyan(st, "[m]")} Mis feeds           los que tienes suscritos para n8n (★)`),
+      E(`${paint.cyan(st, "[t]")} Mi propio texto    escribe o pega el texto del vídeo`),
       E(`${paint.cyan(st, "[d]")} Demo               noticia de ejemplo, sin red`),
       E(`${paint.cyan(st, "[a]")} Panel /admin       se abre en el navegador`),
       E(`${paint.cyan(st, "[l]")} Pendientes         guiones y vídeos por aprobar`),
@@ -300,13 +323,14 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   if (o.demo) { try { await demo(); } catch (e) { ui.log(paint.red(st, `Demo: ${(e as Error).message}`)); } }
   for (;;) {
     menu();
-    const k = await ui.key(" Opción:", "nfmdalq");
+    const k = await ui.key(" Opción:", "nfmtdalq");
     pause = false;
     try {
       if (k === "q") break;
       if (k === "n") await real();
       else if (k === "f") await browseCatalog();
       else if (k === "m") await mySubscriptions();
+      else if (k === "t") await ownText();
       else if (k === "d") await demo();
       else if (k === "a") open(`${base}/admin`);
       else if (k === "l") {

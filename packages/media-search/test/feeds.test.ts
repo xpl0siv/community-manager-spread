@@ -118,3 +118,12 @@ describe("catálogo filtrado tras validar (solo utilizables)", () => {
     expect(bad[0]!.text).not.toBe("page"); expect(bad[0]!.grade).toBe("C");
   });
 });
+
+describe("rendimiento del filtrado", () => {
+  it("filtrar el catálogo por grupo para TODOS los grupos es rápido (la validación está cacheada)", async () => {
+    const { feedGroups, listFeeds } = await import("../src/feeds.js");
+    const t = Date.now();
+    for (const g of feedGroups(false, true)) listFeeds({ group: g.name, onlyUsable: true });
+    expect(Date.now() - t).toBeLessThan(1500);
+  });
+});
