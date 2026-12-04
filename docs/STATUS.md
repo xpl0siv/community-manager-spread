@@ -17,7 +17,7 @@
 
 Seguridad (análisis lineal de HTML/RSS/Atlas, límites de imagen/GIF), validación editorial laxa, traducción por `CONTENT_LANGUAGE`, variedad de imágenes y Pixabay,
 contraste del render, `dev` en pantalla fija con tablas y pista SPREAD, texto propio, catálogo validado y filtrado (A/B/C/X), Docker todo en 1, Panorama 360° en `/admin`,
-vídeo de ejemplo (`docs/media`, `tools/make-demo-video.ts`).
+vídeo de ejemplo (`docs/media`, `tools/make-demo-video.ts`), gestor de feeds y **editor de vídeos** en `/admin` (V-094, V-095).
 
 ## Qué nos queda (en orden de prioridad)
 

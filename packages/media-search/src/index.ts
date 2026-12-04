@@ -81,6 +81,8 @@ export async function downloadImage(url: string, o: FetchDeps & { maxBytes?: num
 export interface ImageCandidate {
   url: string; landingUrl?: string; license: string; licenseVersion?: string; creator?: string; title?: string;
   width?: number; height?: number; provider?: string;
+  /** Miniatura pequeña (para la vista previa del panel; evita descargar la imagen completa). */
+  thumbUrl?: string;
 }
 export interface SearchOptions extends FetchDeps { licenses: LicenseCode[]; apiBase?: string; pageSize?: number }
 
@@ -106,7 +108,8 @@ export async function searchImages(query: string, o: SearchOptions): Promise<Ima
       licenseVersion: typeof r.license_version === "string" ? r.license_version : undefined,
       creator: typeof r.creator === "string" ? r.creator.slice(0, 80) : undefined, title: typeof r.title === "string" ? r.title.slice(0, 120) : undefined,
       width: typeof r.width === "number" ? r.width : undefined, height: typeof r.height === "number" ? r.height : undefined,
-      provider: typeof r.provider === "string" ? r.provider : undefined
+      provider: typeof r.provider === "string" ? r.provider : undefined,
+      thumbUrl: typeof r.thumbnail === "string" && r.thumbnail.startsWith("https://") ? r.thumbnail : undefined
     });
   }
   return out;

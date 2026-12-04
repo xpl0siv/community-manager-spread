@@ -338,3 +338,76 @@ export async function saveFeedSubscriptions(pool: Pool, s: FeedSubscriptions, by
 export async function articlesLastHour(pool: Pool): Promise<number> {
   return (await pool.query<{ n: number }>("SELECT count(*)::int n FROM articles WHERE received_at > now() - interval '1 hour'")).rows[0]!.n;
 }
+
+
+// ---------- edición de un vídeo desde el panel ----------
+export interface VideoEditRow { id: string; status: ArticleStatus; error: string | null; title: string; script: string; language: string | null; analysis: unknown; hasVideo: boolean; durationMs: number | null; updatedAt: string | null }
+
+/** Datos editables de un vídeo: análisis vigente (el último), guion, estado y si existe el MP4. */
+export async function getVideoEditRow(pool: Pool, articleId: string): Promise<VideoEditRow | undefined> {
+  const r = await pool.query(
+    `SELECT a.id, a.status, a.error, COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(s.body, '') AS script, COALESCE(e.analysis->>'language', a.language) AS language,
+            e.analysis, m.id IS NOT NULL AS "hasVideo", m.duration_ms AS "durationMs", m.created_at AS "updatedAt"
+     FROM articles a
+     LEFT JOIN scripts s ON s.article_id=a.id
+     LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
+     LEFT JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
+     WHERE a.id=$1`, [articleId]);
+  return r.rows[0];
+}
+
+/** Estados en los que se puede editar sin pisar un render en curso. */
+const EDITABLE: ArticleStatus[] = ["AWAITING_REVIEW", "AWAITING_VIDEO_REVIEW", "RENDERED", "REJECTED"];
+
+/** Guarda el análisis editado (el último de editorial_reviews) y, si cambió, el guion. `changed` se anota en la auditoría. */
+export async function saveVideoEdits(pool: Pool, articleId: string, analysis: EditorialAnalysis, by: string, changed: string[]): Promise<"ok" | "not_found" | "busy"> {
+  return withTx(pool, async (c) => {
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    if (!a.rows[0]) return "not_found";
+    if (!EDITABLE.includes(a.rows[0].status)) return "busy";
+    const e = await c.query<{ id: string }>("SELECT id FROM editorial_reviews WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE", [articleId]);
+    if (!e.rows[0]) return "not_found";
+    await c.query("UPDATE editorial_reviews SET analysis=$2 WHERE id=$1", [e.rows[0].id, JSON.stringify(analysis)]);
+    await c.query("INSERT INTO scripts (article_id, body) VALUES ($1,$2) ON CONFLICT (article_id) DO UPDATE SET body=EXCLUDED.body", [articleId, analysis.script]);
+    await audit(c, by, "video.edit", articleId, a.rows[0].correlation_id, { changed });
+    return "ok";
+  });
+}
+
+/**
+ * Manda el vídeo a regenerar con los datos actuales. Solo si no hay publicaciones en marcha ni hechas (no se puede «rehacer» algo ya publicado).
+ * Desde REJECTED se reactivan los envíos que se cancelaron al rechazar el vídeo.
+ */
+export async function requestRegenerate(pool: Pool, articleId: string, by: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  return withTx(pool, async (c) => {
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>("SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE", [articleId]);
+    const row = a.rows[0];
+    if (!row) return { ok: false as const, reason: "not_found" };
+    if (row.status !== "AWAITING_VIDEO_REVIEW" && row.status !== "REJECTED") return { ok: false as const, reason: `status_${row.status}` };
+    const m = await c.query<{ id: string }>("SELECT id FROM media_assets WHERE article_id=$1 AND kind='video'", [articleId]);
+    if (!m.rows[0]) return { ok: false as const, reason: "no_video" };
+    const busy = await c.query("SELECT 1 FROM publication_jobs WHERE media_asset_id=$1 AND status IN ('PUBLISHED','PROCESSING','UNKNOWN') LIMIT 1", [m.rows[0].id]);
+    if (busy.rows[0]) return { ok: false as const, reason: "already_published" };
+    if (row.status === "REJECTED") await c.query("UPDATE publication_jobs SET status='PENDING', updated_at=now() WHERE media_asset_id=$1 AND status='CANCELLED'", [m.rows[0].id]);
+    await c.query("UPDATE articles SET status='APPROVED', error=NULL WHERE id=$1", [articleId]);
+    await enqueue(c, "render", { articleId, correlationId: row.correlation_id });
+    await audit(c, by, "video.regenerate", articleId, row.correlation_id, { from: row.status });
+    return { ok: true as const };
+  });
+}
+
+/** Vídeos gestionables desde el panel: con MP4 o pendientes de render. */
+export async function listVideos(pool: Pool, limit = 60) {
+  return (await pool.query(
+    `SELECT a.id, a.status, a.error, COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(e.analysis->>'category', 'other') AS category,
+            m.duration_ms AS "durationMs", COALESCE(m.created_at, a.received_at) AS "updatedAt"
+     FROM articles a
+     LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
+     LEFT JOIN media_assets m ON m.article_id=a.id AND m.kind='video'
+     WHERE m.id IS NOT NULL OR a.status IN ('APPROVED','RENDERING','AWAITING_VIDEO_REVIEW')
+     ORDER BY COALESCE(m.created_at, a.received_at) DESC LIMIT $1`, [limit])).rows;
+}
+
+export async function getVisuals(pool: Pool, articleId: string) {
+  return (await pool.query("SELECT query, provider, source_url AS \"sourceUrl\", landing_url AS \"landingUrl\", license, license_version AS \"licenseVersion\", creator FROM article_visuals WHERE article_id=$1 ORDER BY created_at, id", [articleId])).rows;
+}

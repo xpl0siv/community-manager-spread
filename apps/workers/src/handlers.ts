@@ -1,4 +1,4 @@
-import { mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
@@ -22,6 +22,8 @@ export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
   analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
   renderNative?: typeof renderNative; nativeAvailable?: () => boolean;
+  /** Descarga un fondo elegido a mano en el panel (con las protecciones SSRF). */
+  downloadImage?: typeof import("@cms/media-search").downloadImage;
   /** Busca y descarga un sticker de GIPHY (opcional). Devuelve el archivo local y su ficha de licencia. */
   fetchGif?: (o: { category: string; urgency: number; seed: string; dir: string }) => Promise<{ path: string; width: number; height: number; record: VisualRecord } | undefined>;
   publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>, onRotate?: (patch: Record<string, string>) => Promise<void>): Publisher | undefined;
@@ -79,17 +81,31 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
 
     // Imágenes libres: opcionales. Cualquier fallo (red, licencia, formato) se ignora y se usa el fondo animado.
     const visuals: VisualInput[] = []; const records: VisualRecord[] = [];
-    if (d.config.IMAGES_ENABLED && a?.imageQueries.length) {
+    // Fondos de la edición manual (se guardan una copia en renders/<id>-bgN.jpg para la vista previa del panel)
+    const bgDir = path.dirname(video);
+    for (let n = 0; n < 3; n++) await rm(path.join(bgDir, `${id}-bg${n}.jpg`), { force: true });
+    const imgMode = a?.imagesMode ?? "auto";
+    if (d.config.IMAGES_ENABLED && imgMode !== "none" && ((imgMode === "pinned" && a?.pinnedImages?.length) || a?.imageQueries.length)) {
       await rm(imageDir, { recursive: true, force: true });
       await mkdir(imageDir, { recursive: true });
-      const found = await d.fetchImages(a.imageQueries, { licenses: d.config.IMAGE_LICENSES, seed: id,
-        pixabay: d.config.PIXABAY_ENABLED && d.config.PIXABAY_API_KEY ? { apiKey: d.config.PIXABAY_API_KEY, cacheDir: path.join(root, "cache", "pixabay") } : undefined, onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`) })
-        .catch((e) => { d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`); return []; });
+      let found: Awaited<ReturnType<typeof d.fetchImages>> = [];
+      if (imgMode === "pinned" && a?.pinnedImages?.length && d.downloadImage) {
+        for (const p of a.pinnedImages) {
+          try { const dl = await d.downloadImage(p.url); found.push({ query: "elegida a mano", candidate: { url: p.url, license: p.license, licenseVersion: p.licenseVersion, creator: p.creator, title: p.title, landingUrl: p.landingUrl, provider: p.provider }, data: dl.data, contentType: dl.contentType }); }
+          catch (e) { d.log.warn({ id }, `fondo elegido no descargable (${msg(e)})`); }
+        }
+      }
+      if (!found.length) {
+        found = await d.fetchImages(a?.imageQueries ?? [], { licenses: d.config.IMAGE_LICENSES, seed: id,
+          pixabay: d.config.PIXABAY_ENABLED && d.config.PIXABAY_API_KEY ? { apiKey: d.config.PIXABAY_API_KEY, cacheDir: path.join(root, "cache", "pixabay") } : undefined, onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`) })
+          .catch((e) => { d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`); return []; });
+      }
       for (const [n, ill] of found.entries()) {
         const out = path.join(imageDir, `img${n}.jpg`);
         try {
           await normalizeImage(ill.data, out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
           visuals.push({ path: out, credit: creditLine(ill.candidate) });
+          await copyFile(out, path.join(bgDir, `${id}-bg${n}.jpg`)).catch(() => undefined);
           records.push({ query: ill.query, provider: ill.candidate.provider, sourceUrl: ill.candidate.url, landingUrl: ill.candidate.landingUrl, license: ill.candidate.license, licenseVersion: ill.candidate.licenseVersion, creator: ill.candidate.creator });
         } catch (e) { d.log.warn({ id }, `imágenes: descartada (${msg(e)})`); }
       }

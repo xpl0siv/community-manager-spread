@@ -64,6 +64,7 @@ export async function searchPixabay(query: string, o: PixabayOptions): Promise<I
     hits.push({
       url, license: "pixabay", provider: "pixabay", landingUrl: typeof r.pageURL === "string" ? r.pageURL : undefined,
       creator: typeof r.user === "string" ? r.user.slice(0, 80) : undefined, title: typeof r.tags === "string" ? r.tags.slice(0, 120) : undefined,
+      thumbUrl: typeof r.webformatURL === "string" && r.webformatURL.startsWith("https://") ? r.webformatURL : undefined,
       width: typeof r.imageWidth === "number" ? r.imageWidth : undefined, height: typeof r.imageHeight === "number" ? r.imageHeight : undefined
     });
   }

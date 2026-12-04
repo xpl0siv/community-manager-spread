@@ -195,17 +195,135 @@ const views = {
       decideRow(i.id, "decision"))));
   },
   async videos() {
-    const { items } = await api("/v1/review/videos");
-    if (!items.length) return el("p", { class: "dim" }, "No hay vídeos pendientes de aprobar.");
-    const cards = [];
-    for (const i of items) {
-      const { url } = await post(`/v1/admin/articles/${i.id}/video-link`);
-      cards.push(el("div", { class: "card" }, el("h2", {}, i.title),
-        el("video", { controls: "", preload: "metadata", src: url }),
-        el("p", { class: "dim" }, (i.visuals || []).map((v) => `${v.license}${v.creator ? " · " + v.creator : ""}`).join(" | ") || "Sin fotos externas"),
-        decideRow(i.id, "video-decision")));
+    const root = el("div", { class: "vm" });
+    let timer; root.cleanup = () => clearInterval(timer);
+    const STATUS = { AWAITING_VIDEO_REVIEW: "Pendiente de aprobar", RENDERED: "Listo", REJECTED: "Rechazado", RENDERING: "Renderizando…", APPROVED: "En cola", FAILED: "Fallido" };
+    const svgIcon = (str) => { try { const doc = new DOMParser().parseFromString(str, "image/svg+xml"); if (doc.querySelector("parsererror")) return el("span"); const n = document.importNode(doc.documentElement, true); n.setAttribute("class", "ico"); n.setAttribute("aria-hidden", "true"); return n; } catch { return el("span"); } };
+
+    async function showList() {
+      clearInterval(timer);
+      const { items } = await api("/v1/admin/videos");
+      root.replaceChildren(
+        el("div", { class: "row vm-head" }, el("h2", {}, "Vídeos"), el("span", { class: "dim" }, "Pulsa uno para ver y cambiar su título, texto, categoría, iconos y fondos, y mandarlo a regenerar.")),
+        items.length ? el("div", { class: "vm-grid" }, items.map((v) => el("button", { class: `vm-card ${v.status === "AWAITING_VIDEO_REVIEW" ? "attn" : ""}`, onclick: () => showEditor(v.id) },
+          v.thumb ? el("img", { src: v.thumb, alt: "", loading: "lazy", class: "vm-thumb" }) : el("div", { class: "vm-thumb ph" }, "Sin imagen"),
+          el("div", { class: "vm-card-b" }, el("strong", { class: "vm-t" }, v.title), el("div", { class: "row" }, tag(v.status), el("span", { class: "tag" }, v.category), v.durationMs ? el("span", { class: "dim" }, `${Math.round(v.durationMs / 1000)} s`) : null),
+            el("span", { class: "dim" }, STATUS[v.status] || v.status))))) : el("p", { class: "dim" }, "Aún no hay vídeos."));
     }
-    return el("div", {}, cards);
+
+    async function showEditor(id) {
+      clearInterval(timer);
+      let d = await api(`/v1/admin/videos/${id}`);
+      let D; // borrador editable
+      const fresh = () => { D = { title: d.title, script: d.script, category: d.category, scenes: d.scenes.map((s) => s.icons.map((i) => i.key)), imageQueries: [...d.imageQueries], mode: d.imagesMode, pinned: d.pinned.map((p) => ({ keep: p.index, thumb: p.thumb, provider: p.provider, creator: p.creator, license: p.license })) }; };
+      fresh();
+      const iconSvgs = new Map(d.scenes.flatMap((s) => s.icons.map((i) => [i.key, i.svg])));
+      const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [] };
+      const changes = () => {
+        const c = {};
+        if (D.title !== d.title) c.title = D.title;
+        if (D.script !== d.script) c.script = D.script;
+        if (D.category !== d.category) c.category = D.category;
+        const sc = d.scenes.flatMap((s, i) => (s.editable && JSON.stringify(D.scenes[i]) !== JSON.stringify(s.icons.map((x) => x.key)) ? [{ index: i, icons: D.scenes[i] }] : []));
+        if (sc.length) c.scenes = sc;
+        if (JSON.stringify(D.imageQueries) !== JSON.stringify(d.imageQueries)) c.imageQueries = D.imageQueries;
+        const pinSame = JSON.stringify(D.pinned.map((p) => p.keep ?? p.token)) === JSON.stringify(d.pinned.map((p) => p.index));
+        if (D.mode !== d.imagesMode || (D.mode === "pinned" && !pinSame)) c.images = { mode: D.mode, ...(D.mode === "pinned" ? { pinned: D.pinned.map((p) => (p.token ? { token: p.token } : { keep: p.keep })) } : {}) };
+        return c;
+      };
+      const dirty = () => Object.keys(changes()).length > 0;
+      const save = async (regen) => {
+        const c = changes();
+        if (!Object.keys(c).length && !regen) return toast("No hay cambios");
+        S.busy = true; paint();
+        try {
+          if (Object.keys(c).length) await api(`/v1/admin/videos/${id}`, { method: "PATCH", body: JSON.stringify(c), });
+          if (regen) { await post(`/v1/admin/videos/${id}/regenerate`); toast("Regenerando el vídeo…"); } else toast("Cambios guardados");
+          d = await api(`/v1/admin/videos/${id}`); fresh(); S.results = null; S.openPicker = -1;
+          if (d.busy) poll();
+        } catch (e) { toast(e.message); } finally { S.busy = false; paint(); }
+      };
+      const poll = () => { clearInterval(timer); timer = setInterval(async () => { try { const n = await api(`/v1/admin/videos/${id}`); if (!n.busy) { clearInterval(timer); d = n; fresh(); toast(n.error ? "El render falló: " + n.error : "Vídeo regenerado"); paint(); } else if (!d.busy) { d = n; paint(); } } catch { /* reintenta */ } }, 2500); };
+      const decide = async (decision) => { try { await post(`/v1/articles/${id}/video-decision`, { decision, decidedBy: "admin-panel" }); d = await api(`/v1/admin/videos/${id}`); fresh(); toast(decision === "approve" ? "Vídeo aprobado" : "Vídeo rechazado"); } catch (e) { toast(e.message); } paint(); };
+
+      const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
+      const input = (key, max) => { const i = el("input", { type: "text", maxlength: max, value: D[key] }); i.addEventListener("input", () => { D[key] = i.value; paintBar(); }); return i; };
+      const words = () => D.script.split(/\s+/).filter(Boolean).length;
+
+      const iconPicker = (si) => {
+        const q = el("input", { type: "search", placeholder: "Buscar icono (bici, ciudad, dinero…)", class: "vm-iq", autocomplete: "off" });
+        const grid = el("div", { class: "vm-icons" });
+        const show = (items) => { for (const i of items) iconSvgs.set(i.key, i.svg); grid.replaceChildren(...(items.length ? items.map((i) => el("button", { class: "vm-ib", title: i.key, onclick: () => { if (!D.scenes[si].includes(i.key) && D.scenes[si].length < 5) D.scenes[si].push(i.key); paint(); } }, svgIcon(i.svg), el("span", {}, i.key.replace("emoji:", "")))) : [el("span", { class: "dim" }, "Sin resultados")])); };
+        let t; const run = async () => { try { show((await api(`/v1/admin/icons?q=${encodeURIComponent(q.value)}`)).items); } catch (e) { toast(e.message); } };
+        q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 200); }); run();
+        return el("div", { class: "vm-picker" }, q, grid);
+      };
+
+      const searchBox = () => {
+        const q = el("input", { type: "search", placeholder: "Buscar fondos (p. ej. city street, parlamento…)", value: S.q || D.imageQueries[0] || "", class: "vm-iq", autocomplete: "off" });
+        const go = async () => {
+          S.q = q.value.trim(); if (S.q.length < 2) return; S.results = "loading"; paint();
+          try { const r = await post("/v1/admin/images/search", { q: S.q }); S.results = r.items; S.warn = r.warnings; } catch (e) { S.results = []; S.warn = [e.message]; }
+          paint();
+        };
+        q.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+        const res = S.results === "loading" ? el("div", { class: "fm-skel vm-skel" }, [1, 2, 3, 4].map(() => el("div", { class: "skel" }))) : Array.isArray(S.results) ? el("div", { class: "vm-res" }, S.results.length ? S.results.map((r) => { const on = D.pinned.some((p) => p.token === r.token);
+          return el("button", { class: `vm-r ${on ? "on" : ""}`, title: `${r.title || "Sin título"} — ${r.creator || "autor desconocido"} (${r.license})`, onclick: () => { if (on) D.pinned = D.pinned.filter((p) => p.token !== r.token); else if (D.pinned.length < 3) { D.pinned.push({ token: r.token, thumb: r.thumb, provider: r.provider, creator: r.creator, license: r.license }); D.mode = "pinned"; } else toast("Máximo 3 fondos"); paint(); } },
+            el("img", { src: r.thumb, alt: "", loading: "lazy" }), el("span", { class: "vm-badge" }, r.provider), on ? el("span", { class: "vm-check" }, "✓") : null); }) : el("p", { class: "dim" }, "Sin resultados.")) : null;
+        return el("div", { class: "vm-search" }, el("span", { class: "vm-l" }, "Buscar otros fondos", el("span", { class: "dim" }, " · Openverse y Pixabay (Enter)")), el("div", { class: "row" }, q, el("button", { onclick: go }, "Buscar")), S.warn.length ? el("p", { class: "dim" }, S.warn.join(" · ")) : null, res);
+      };
+
+      const bar = el("div", { class: "vm-bar card" });
+      const paintBar = () => {
+        const dis = !d.editable || S.busy || d.busy;
+        bar.replaceChildren(
+          el("span", { class: dirty() ? "vm-dirty" : "dim" }, dirty() ? "● Cambios sin guardar" : "Sin cambios"),
+          el("div", { class: "row" },
+            el("button", { disabled: !dirty() || dis, onclick: () => { fresh(); S.results = null; paint(); } }, "Descartar"),
+            el("button", { disabled: !dirty() || dis, onclick: () => save(false) }, "Guardar"),
+            el("button", { class: "on", disabled: dis || !d.canRegenerate, title: d.canRegenerate ? "Guarda los cambios y vuelve a generar la voz y el vídeo" : d.regenerateReason, onclick: () => save(true) }, "Guardar y regenerar")));
+      };
+
+      function paint() {
+        const sceneCards = d.scenes.map((s, i) => el("div", { class: "vm-scene" },
+          el("div", { class: "row" }, el("strong", {}, `Escena ${i + 1}`), el("span", { class: "tag" }, s.layout), s.keyword ? el("span", { class: "dim" }, `«${s.keyword}»`) : null),
+          s.editable ? el("div", { class: "row vm-chips" }, D.scenes[i].map((k) => el("span", { class: "vm-ic" }, iconSvgs.has(k) ? svgIcon(iconSvgs.get(k)) : null, el("span", {}, k.replace("emoji:", "")), el("button", { class: "ghost", "aria-label": `Quitar ${k}`, disabled: D.scenes[i].length <= 1 || !d.editable, onclick: () => { D.scenes[i] = D.scenes[i].filter((x) => x !== k); paint(); } }, "✕"))),
+            el("button", { class: "ghost", disabled: D.scenes[i].length >= 5 || !d.editable, onclick: () => { S.openPicker = S.openPicker === i ? -1 : i; paint(); } }, S.openPicker === i ? "Cerrar" : "＋ Icono")) : el("span", { class: "dim" }, "Esta escena muestra una cifra, cita o comparación: no lleva iconos."),
+          S.openPicker === i ? iconPicker(i) : null));
+        const used = d.backgrounds.length ? d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo usado", loading: "lazy" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · ") || "fondo"))) : [el("span", { class: "dim" }, d.imagesMode === "none" ? "Sin fotos (solo fondo animado)." : "Aún no se usaron fotos en el último render.")];
+        const modeBtn = (m, label) => el("button", { class: `chip ${D.mode === m ? "on" : ""}`, disabled: !d.editable || (m === "pinned" && !D.pinned.length), title: m === "pinned" && !D.pinned.length ? "Elige al menos un fondo en la búsqueda" : "", onclick: () => { D.mode = m; paint(); } }, label);
+        const q = el("input", { type: "text", value: D.imageQueries.join(", "), placeholder: "city street, parlamento", disabled: !d.editable }); q.addEventListener("change", () => { D.imageQueries = q.value.split(",").map((x) => x.trim()).filter((x) => x.length >= 2).slice(0, 3); paintBar(); });
+        const ta = el("textarea", { rows: 8, maxlength: 2500, disabled: !d.editable }); ta.value = D.script; ta.addEventListener("input", () => { D.script = ta.value; counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`; paintBar(); });
+        const counter = el("span", { class: "dim" }, `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`);
+        const sel = el("select", { disabled: !d.editable }, d.categories.map((c) => el("option", { value: c }, c))); sel.value = D.category; sel.addEventListener("change", () => { D.category = sel.value; paintBar(); });
+        const ti = input("title", 100); ti.disabled = !d.editable;
+        root.replaceChildren(...[
+          el("div", { class: "row vm-head" }, el("button", { class: "ghost", onclick: () => showList() }, "← Vídeos"), el("h2", {}, d.title), tag(d.status)),
+          d.busy ? el("div", { class: "card vm-busy" }, el("span", { class: "vm-spin" }), " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola.") : null,
+          d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
+          el("div", { class: "vm-cols" },
+            el("div", { class: "vm-left" },
+              d.video ? el("div", { class: "card" }, el("video", { controls: "", preload: "metadata", src: d.video.url }), el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")) : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
+              d.status === "AWAITING_VIDEO_REVIEW" ? el("div", { class: "row" }, el("button", { class: "ok", onclick: () => decide("approve") }, "Aprobar para publicar"), el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")) : null,
+              el("div", { class: "card" }, el("h2", {}, "Fondos del último render"), el("div", { class: "vm-bgs" }, used))),
+            el("div", { class: "vm-right" },
+              el("div", { class: "card" }, el("h2", {}, "Contenido"), field("Título", ti, "hasta 100 caracteres"), field("Texto del vídeo", ta, ""), counter, field("Categoría", sel, "cambia la paleta y los gráficos")),
+              el("div", { class: "card" }, el("h2", {}, "Iconos de las escenas"), d.scenes.length ? sceneCards : el("p", { class: "dim" }, "Este vídeo no tiene escenas propuestas: se infieren del texto al renderizar.")),
+              el("div", { class: "card" }, el("h2", {}, "Fondos"), d.imagesEnabled ? [
+                el("div", { class: "row vm-chips" }, modeBtn("auto", "Automático"), modeBtn("pinned", `Elegidos a mano (${D.pinned.length})`), modeBtn("none", "Sin fotos")),
+                D.mode === "auto" ? field("Búsqueda automática", q, "separa con comas, hasta 3") : null,
+                D.pinned.length ? el("div", { class: "vm-bgs" }, D.pinned.map((p, i) => el("figure", { class: "vm-bgf" }, el("img", { src: p.thumb, alt: "Fondo elegido" }), el("figcaption", { class: "row" }, el("span", { class: "dim" }, [p.provider, p.creator].filter(Boolean).join(" · ")), el("button", { class: "ghost", "aria-label": "Quitar fondo", onclick: () => { D.pinned.splice(i, 1); if (!D.pinned.length && D.mode === "pinned") D.mode = "auto"; paint(); } }, "✕"))))) : null,
+                d.editable ? searchBox() : null,
+                el("p", { class: "dim" }, "Las imágenes vienen de los servicios activos (Openverse, y Pixabay si está activo). Se descargan al regenerar y el vídeo cita su autor y licencia.")] : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")),
+              !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null)),
+          bar].filter((x) => x != null));
+        paintBar();
+      }
+      paint();
+      if (d.busy) poll();
+    }
+    await showList();
+    return root;
   },
   async noticias() {
     const { items } = await api("/v1/admin/articles?limit=100");

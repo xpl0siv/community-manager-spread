@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
-import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, migrate, receiveArticle, requestReconcile } from "@cms/database";
+import { addAccount, assertTestDatabase, createPool, decideReview, decideVideo, dispatchOutbox, getVideoEditRow, migrate, receiveArticle, requestReconcile, requestRegenerate, saveVideoEdits } from "@cms/database";
+import { EditorialAnalysis } from "@cms/contracts";
+import { existsSync } from "node:fs";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
@@ -314,6 +316,38 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const b = await toPublish("g-giphy4", broken);
     expect((await status(b)).status).toBe("RENDERED");
     expect(JSON.stringify(seen)).not.toContain('"k":"gif"');
+  });
+  it("edición desde el panel: fondos elegidos a mano, texto nuevo y regenerar (sin buscar otra vez)", async () => {
+    const downloads: string[] = [];
+    const d2: Deps = { ...deps, downloadImage: (async (url: string) => { downloads.push(url); return { data: jpeg(), contentType: "image/jpeg" }; }) as never };
+    const id = (await receiveArticle(pool, { ...ARTICLE, externalId: "edit1" })).id;
+    await drain("editorial", (x, p) => editorialHandler(d2, p)); await decideReview(pool, id, "approve", "t");
+    await drain("render", (x, p) => renderHandler(d2, p));
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    const bg0 = path.join(deps.config.DATA_ROOT, "renders", `${id}-bg0.jpg`);
+    expect(existsSync(bg0)).toBe(true); // el render automático deja copia del fondo para el panel
+
+    // el editor elige un fondo a mano y cambia el texto
+    const row = (await getVideoEditRow(pool, id))!; const a = EditorialAnalysis.parse(row.analysis);
+    a.script = "Texto editado a mano: el pleno aprobó el carril bici y las obras empiezan en septiembre."; a.category = "politics";
+    a.imagesMode = "pinned"; a.pinnedImages = [{ url: "https://cdn.example/elegida.jpg", provider: "pixabay", license: "pixabay", creator: "Luis" }];
+    expect(await saveVideoEdits(pool, id, a, "admin-panel", ["script", "category", "images"])).toBe("ok");
+    const queriesBefore = imageQueries.length;
+    expect(await requestRegenerate(pool, id, "admin-panel")).toEqual({ ok: true });
+    expect((await status(id)).status).toBe("APPROVED");
+    await drain("render", (x, p) => renderHandler(d2, p));
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    expect(downloads).toEqual(["https://cdn.example/elegida.jpg"]); expect(imageQueries.length).toBe(queriesBefore); // usa lo elegido: no vuelve a buscar
+    expect(existsSync(bg0)).toBe(true);
+    const vis = (await pool.query("SELECT provider, creator, license FROM article_visuals WHERE article_id=$1", [id])).rows;
+    expect(vis).toEqual([{ provider: "pixabay", creator: "Luis", license: "pixabay" }]); // la licencia y el autor del fondo elegido quedan registrados
+    expect((await pool.query("SELECT body FROM scripts WHERE article_id=$1", [id])).rows[0].body).toMatch(/^Texto editado/);
+    // «sin fotos»: no hay descargas ni copia de fondo
+    const a2 = EditorialAnalysis.parse((await getVideoEditRow(pool, id))!.analysis); a2.imagesMode = "none";
+    await saveVideoEdits(pool, id, a2, "admin-panel", ["images"]); await requestRegenerate(pool, id, "admin-panel");
+    await drain("render", (x, p) => renderHandler(d2, p));
+    expect(downloads).toHaveLength(1); expect(existsSync(bg0)).toBe(false);
+    expect((await pool.query("SELECT count(*)::int n FROM article_visuals WHERE article_id=$1", [id])).rows[0].n).toBe(0);
   });
   it("las credenciales nunca aparecen en los logs", () => { expect(JSON.stringify(logs)).not.toContain('"botToken"'); });
 });
