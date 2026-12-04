@@ -1,4 +1,5 @@
 import { assertPublicUrl, USER_AGENT, type FetchDeps } from "./index.js";
+import { attr, blocks, firstBlock, openTags, removeBlocks, removeComments, stripTags } from "./scan.js";
 
 /**
  * Obtener una noticia real a partir de una URL (o buscar noticias sobre un tema). El texto descargado es DATO no confiable:
@@ -14,7 +15,7 @@ export function decodeEntities(s: string): string {
     return ENTITIES[e] ?? m;
   });
 }
-const text = (html: string) => decodeEntities(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const text = (html: string) => decodeEntities(stripTags(html)).replace(/\s+/g, " ").trim();
 
 export async function get(url: string, o: FetchDeps & { maxBytes?: number; accept: string }): Promise<{ body: Uint8Array; type: string; finalUrl: string }> {
   const f = o.fetch ?? fetch; const max = o.maxBytes ?? 2 * 1024 * 1024;
@@ -39,30 +40,35 @@ export function decode(body: Uint8Array, type: string): string {
 }
 
 const meta = (html: string, prop: string) => {
-  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, "i");
-  const tag = re.exec(html)?.[0]; return tag ? decodeEntities(/content=["']([^"']*)["']/i.exec(tag)?.[1] ?? "").trim() : undefined;
+  const want = prop.toLowerCase();
+  for (const a of openTags(html, "meta")) {
+    const key = (attr(a, "property") ?? attr(a, "name"))?.toLowerCase();
+    if (key === want) return decodeEntities(attr(a, "content") ?? "").trim();
+  }
+  return undefined;
 };
 
 /** Extrae título y texto de un HTML de noticia: JSON-LD `articleBody` si existe; si no, los párrafos de <article>/<main>/<body>. */
 export function extractArticle(html: string, url: string): FetchedArticle {
-  const title = decodeEntities(meta(html, "og:title") ?? text(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "") ?? "").trim() || text(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? "");
-  const language = /<html[^>]+lang=["']?([a-zA-Z-]+)/i.exec(html)?.[1]?.slice(0, 2).toLowerCase();
+  const title = decodeEntities(meta(html, "og:title") ?? text(firstBlock(html, "title")?.inner ?? "") ?? "").trim() || text(firstBlock(html, "h1")?.inner ?? "");
+  const language = (() => { for (const a of openTags(html, "html")) return /^[a-zA-Z]{2}/.exec(attr(a, "lang") ?? "")?.[0]?.toLowerCase(); return undefined; })();
   const siteName = meta(html, "og:site_name");
   let content = "";
-  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const sc of blocks(html, "script")) {
+    if (!/application\/ld\+json/i.test(sc.attrs)) continue;
     try {
       const walk = (v: unknown): string | undefined => {
         if (Array.isArray(v)) return v.map(walk).find(Boolean);
         if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.articleBody === "string" && o.articleBody.length > 300) return o.articleBody; return Object.values(o).map(walk).find(Boolean); }
         return undefined;
       };
-      const b = walk(JSON.parse(m[1]!)); if (b) { content = text(b); break; }
+      const b = walk(JSON.parse(sc.inner)); if (b) { content = text(b); break; }
     } catch { /* JSON-LD inválido: se ignora */ }
   }
   if (!content) {
-    const clean = html.replace(/<(script|style|noscript|nav|header|footer|aside|form|iframe|svg|figure)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
-    const scope = /<article[^>]*>([\s\S]*?)<\/article>/i.exec(clean)?.[1] ?? /<main[^>]*>([\s\S]*?)<\/main>/i.exec(clean)?.[1] ?? /<body[^>]*>([\s\S]*)<\/body>/i.exec(clean)?.[1] ?? clean;
-    const paras = [...scope.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => text(m[1]!)).filter((p) => p.length >= 40 && !/^(cookies?|suscr[íi]b|©|copyright)/i.test(p));
+    const clean = removeComments(removeBlocks(html, ["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg", "figure"]));
+    const scope = firstBlock(clean, "article")?.inner ?? firstBlock(clean, "main")?.inner ?? firstBlock(clean, "body")?.inner ?? clean;
+    const paras = [...blocks(scope, "p")].map((m) => text(m.inner)).filter((p) => p.length >= 40 && !/^(cookies?|suscr[íi]b|©|copyright)/i.test(p));
     content = paras.join("\n\n");
   }
   content = content.slice(0, 14_000);
@@ -81,11 +87,10 @@ const strip = (s: string) => text(s.replace(/<!\[CDATA\[|\]\]>/g, ""));
 /** Interpreta un feed RSS 2.0 o Atom. `realUrl` permite resolver el enlace verdadero (p. ej. el parámetro `url` de Bing). */
 export function parseFeed(xml: string, realUrl: (link: string) => string | undefined = (l) => l): NewsHit[] {
   const out: NewsHit[] = [];
-  const blocks = [...xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/gi), ...xml.matchAll(/<entry[\s>]([\s\S]*?)<\/entry>/gi)];
-  for (const m of blocks) {
-    const b = m[1]!;
-    const tag = (n: string) => { const x = new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i").exec(b)?.[1]; return x ? x : undefined; };
-    const link = (tag("link") && /^\s*(https?:|<!\[CDATA)/i.test(tag("link")!) ? strip(tag("link")!) : undefined) ?? /<link[^>]+href=["']([^"']+)["']/i.exec(b)?.[1];
+  for (const m of [...blocks(xml, "item"), ...blocks(xml, "entry")]) {
+    const b = m.inner;
+    const tag = (n: string) => { const x = firstBlock(b, n); return x && !x.selfClosing && x.inner ? x.inner : undefined; };
+    const link = (tag("link") && /^\s*(https?:|<!\[CDATA)/i.test(tag("link")!) ? strip(tag("link")!) : undefined) ?? (() => { for (const a of openTags(b, "link")) { const h = attr(a, "href"); if (h) return h; } return undefined; })();
     const title = tag("title") && strip(tag("title")!); if (!link || !title) continue;
     let url: string | undefined;
     try { url = realUrl(decodeEntities(link)); } catch { continue; }
@@ -139,9 +144,8 @@ export async function articleFromHit(hit: NewsHit, o: FetchDeps = {}): Promise<R
 
 /** HTML (p. ej. `content:encoded` de un feed) → texto plano con párrafos separados por línea en blanco. Sin scripts, estilos ni etiquetas. */
 export function htmlToText(html: string): string {
-  const s = html
-    .replace(/<(script|style|noscript|iframe|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
+  const s = removeComments(removeBlocks(html, ["script", "style", "noscript", "iframe", "svg"]))
     .replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>|<br\s*\/?>/gi, "\n\n");
-  return decodeEntities(s.replace(/<[^>]+>/g, " ")).split(/\n{2,}/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n");
+  return decodeEntities(stripTags(s)).split(/\n{2,}/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n");
 }
 export const looksLikeHtml = (s: string) => /<\/?[a-z][a-z0-9]*(\s[^>]*)?>/i.test(s);
