@@ -18,7 +18,7 @@ Leyenda: ✅ respondió con datos reales · ⚠️ responde pero con límite o c
 | **deportes** | **TheSportsDB** (clave de pruebas `123`, resultados y clasificaciones) | ✅ resultados recientes y tabla de La Liga | **Hecho: marcador animado con escudos** ([MARKET.md](MARKET.md#marcador-de-deportes-thesportsdb)); pendiente: clasificación |
 | | football-data.org / API-Football: más cobertura | ❓ exigen clave | — |
 | **tecnología** | **npm** (descargas diarias), **Hacker News** (ranking), **GitHub** (estrellas, versiones) | ✅ npm y Hacker News · ❓ GitHub (el sandbox lo bloquea; la API pública existe: 60 peticiones/h sin token) | Línea de descargas/estrellas y contador de la última versión |
-| **mundo** | **USGS** (terremotos del mundo, GeoJSON sin clave) | ✅ | Mapa de puntos con la magnitud y el lugar (hace falta un contorno del mundo de dominio público) |
+| **mundo** | **USGS** (terremotos del mundo, GeoJSON sin clave) | ✅ | **Hecho:** mapa del epicentro con ondas, magnitud y sismos recientes ([MARKET.md](MARKET.md#mapa-de-terremotos-usgs)) |
 | | **REST Countries** (bandera, capital, población) | ❓ no respondió; alternativa ya verificada: API de países del Banco Mundial | Tarjeta de país |
 | **cultura** | **MusicBrainz** (artistas, discos, fechas; sin clave, 1 petición/s) | ✅ | Ficha de artista/disco con el año |
 | | **Open Library** (libros) y **TMDB** (cine, clave gratuita) | ❓ | Ficha con portada y año (cuidado con las licencias de las imágenes) |

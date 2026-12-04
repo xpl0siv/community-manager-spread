@@ -801,6 +801,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: España paro 10,3 % (oct 2026) frente a UE 6,2 %, Alemania 4,1 %, Francia 8,3 %; inflación de Alemania, PIB de España (T3 2026, 2,7 %) desde Eurostat; México y EE. UU. desde el Banco Mundial (anual, 2025); el contraste dio OK para «10,3 %» y «distinto» para «3 %» frente a 3,8 %. Se descubrió que `prc_hicp_manr` está descontinuado y se usa `prc_hicp_minr`. NO probado: un vídeo completo con indicador dentro del worker, ni países/indicadores fuera del catálogo; el Banco Mundial tiene retraso de un año o más
 - status: PASS
 
+### V-114 Mapa de terremotos con datos reales (USGS)
+- requirement: visual de mundo/ciencia con datos reales: mapa del terremoto
+- commit: cambios de esta sesión
+- environment: sandbox con `earthquake.usgs.gov` y `raw.githubusercontent.com` (contorno de Natural Earth) accesibles
+- execution: `resolveQuake` contra USGS real con «magnitud 5,7 … Alaska» y «sismo … Japón»; render de capturas con `cms-render`; `packages/quakes/test` y `packages/renderer/test/chart.test.ts`
+- expected: sismo real compatible, mapa con costas reales y epicentro en su sitio
+- observed: Alaska → M5,7 a 262 km al OSO de Adak (3-dic-2026, 18 km) con 30 sismos vecinos; Japón sin magnitud → M5,0 a 36 km al ONO de Naha; el mapa dibuja las costas reales, las ondas y los sismos del recuadro. Al probar sin magnitud salió un sismo de 5 días antes: se limitó a las últimas 48 h. NO probado: un vídeo completo con mapa dentro del worker, noticias con lugares fuera de la lista, sismos cerca de la línea de fecha (el epicentro de Alaska a 179,8° E queda en el borde del mapa)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

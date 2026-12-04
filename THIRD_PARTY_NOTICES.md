@@ -25,3 +25,7 @@ Los iconos se obtuvieron vía los paquetes `@iconify-json/ph@1.2.2` y `@iconify-
 ## Catálogo de feeds RSS
 
 - `packages/media-search/data/feeds.json` deriva de **awesome-rss-feeds** (plenaryapp), licencia **CC0 1.0 Universal** (dominio público): https://github.com/plenaryapp/awesome-rss-feeds. Cada medio conserva sus propios derechos sobre su contenido.
+
+## Natural Earth (contorno del mundo del mapa de terremotos)
+
+`packages/quakes/src/land.ts` contiene tierra firme de Natural Earth 1:110m (https://www.naturalearthdata.com), **dominio público**, simplificada a una cifra decimal. Los sismos son datos del USGS (dominio público de EE. UU.).

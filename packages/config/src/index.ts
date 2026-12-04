@@ -61,6 +61,8 @@ const Schema = z.object({
   SPORTSDB_API_KEY: z.string().default("123"),
   /** Barras de indicadores reales (paro, inflación, PIB) del país de la noticia: Eurostat para la UE y Banco Mundial para el resto; sin clave. */
   INDICATORS_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** Mapa de terremotos reales (USGS) en noticias de mundo/ciencia sobre un sismo; sin clave. */
+  QUAKES_DATA: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   GIPHY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   GIPHY_API_KEY: z.string().default(""),
   GIPHY_KIND: z.enum(["stickers", "gifs"]).default("stickers"),

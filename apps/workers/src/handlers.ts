@@ -14,6 +14,7 @@ import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { buildNativePlan, buildProject, normalizeImage, normalizeOverlay, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { resolveMarketChart } from "@cms/market";
 import { resolveIndicator } from "@cms/indicators";
+import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import { contrastScore, resolveMatch, withBadges } from "@cms/sports";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
@@ -169,11 +170,20 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         else indicator = r.data;
       }
     }
+    // terremoto real (mundo/ciencia): sismo de USGS que coincide con la noticia; si la magnitud del texto CONTRADICE a USGS, no se muestra
+    let quake: BuildProjectInput["quake"];
+    if (d.config.QUAKES_DATA && (a?.category === "world" || a?.category === "science") && !market && !score && !indicator && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+      const r = await resolveQuake(input.title, `${input.script} ${a?.description ?? ""}`, { cacheDir: resolveInside(root, "quakes"), fetch: d.marketFetch, log: (m) => d.log.warn({ id }, m) }).catch(() => undefined);
+      if (r) {
+        if (r.contrast && !r.contrast.ok) d.log.warn({ id, said: r.contrast.said, api: r.data.mag }, `contraste: el texto dice magnitud ${r.contrast.said} pero USGS indica ${r.data.mag} (${r.data.place}); no se muestra el mapa`);
+        else quake = { ...r.data, landPath: LAND_PATH };
+      }
+    }
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay, market, score, indicator,
+      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay, market, score, indicator, quake,
       viral: { hook: d.config.VIRAL_HOOK, punch: d.config.VIRAL_PUNCH, sfx: d.config.VIRAL_SFX, cta: d.config.VIRAL_CTA },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
@@ -223,7 +233,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
-      engine, images: pj.images, chart: pj.chart, market: market?.ticker, indicator: indicator ? `${indicator.label} · ${indicator.country}` : undefined, score: score ? `${score.home} ${score.homeScore}-${score.awayScore} ${score.away}` : undefined, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
+      engine, images: pj.images, chart: pj.chart, market: market?.ticker, quake: quake ? `M${quake.mag} ${quake.place}` : undefined, indicator: indicator ? `${indicator.label} · ${indicator.country}` : undefined, score: score ? `${score.home} ${score.homeScore}-${score.awayScore} ${score.away}` : undefined, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
       ttsTimings: ttsSource, wordLevel: pj.wordLevel, scenes: pj.scenes, sceneLayouts: pj.sceneLayouts, scenesInferred: pj.scenesInferred,
       palette: pj.palette, mood: pj.mood, backdrop: pj.backdrop, transition: pj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
     }, "render: completado y validado");
