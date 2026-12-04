@@ -54,7 +54,7 @@ const HELP = `cms <comando>
   video:list                         Vídeos generados pendientes de aprobación (antes de publicar)
   video:approve <id> | video:reject <id>   Aprobar el VÍDEO (encola la publicación) o rechazarlo
   render:bench                       Prueba varias configuraciones de render en este equipo y recomienda la más rápida
-  dev [--demo] [--verbose]           Todo en UNA terminal: API + workers con logs legibles y asistente (n = noticia real, d = demo)
+  dev [--demo] [--verbose]           Todo en UNA pantalla fija: API + workers + flujo SPREAD (n noticia real, f catálogo, d demo)
   article:add <url> | --title T --text "..." [--url U] | --file ruta.txt [--title T]
                                      Añade una noticia real (descarga y lee la URL, o usa tu texto)
   news:search "tema" | news:feed <url-rss>   Lista titulares (con resumen) de un tema o de un feed RSS/Atom

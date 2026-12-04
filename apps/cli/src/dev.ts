@@ -2,46 +2,33 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 import type { Config } from "@cms/config";
+import { languageName, needsTranslation } from "@cms/ai";
+import { nativeBinary } from "@cms/renderer";
 import { readFile } from "node:fs/promises";
 import { articleFromHit, feedGroups, fetchArticle, fetchFeed, httpsUrl, listFeeds, searchNews, type CatalogFeed, type NewsHit } from "@cms/media-search";
-import { BANNER_NARROW, BANNER_WIDE } from "./banner.js";
 import { DEMO_ARTICLE } from "./demo.js";
 import { formatLog } from "./devlog.js";
+import { Screen } from "./screen.js";
+import { paint, stageOf, statusBar, table, wrap, type StageIndex } from "./tui.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface DevOptions { root: string; demo?: boolean; verbose?: boolean }
 
-/** Una sola terminal: arranca API y workers, muestra sus logs formateados y guía la demo (guion → vídeo → aprobación). */
+/**
+ * Una sola terminal de posición fija: arranca API y workers, muestra sus logs formateados en una franja y guía el flujo SPREAD
+ * (Source → Plan → Review → Encode → Approve → Distribute). Cada decisión se pinta en el mismo sitio: no hay scroll.
+ */
 export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const base = `http://127.0.0.1:${config.API_PORT}`;
   const headers = { "x-api-key": config.API_KEY, "content-type": "application/json" };
-  const color = !!process.stdout.isTTY;
+  const fancy = process.platform !== "win32" || !!process.env.WT_SESSION || !!process.env.TERM_PROGRAM;
+  const ui = new Screen({ color: !!process.stdout.isTTY, fancy });
+  const st = ui.st;
+  const lang = config.CONTENT_LANGUAGE;
   const children: ChildProcess[] = [];
   let quitting = false;
 
-  // indicador de progreso: braille en terminales modernas, ASCII en la consola clásica de Windows
-  const fancy = process.platform !== "win32" || !!process.env.WT_SESSION || !!process.env.TERM_PROGRAM;
-  const FRAMES = fancy ? ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] : ["|", "/", "-", "\\"];
-  let spin: { label: string; t0: number; i: number; timer: NodeJS.Timeout } | undefined;
-  const draw = () => { if (!spin || !color) return; const s = Math.round((Date.now() - spin.t0) / 1000); process.stdout.write(`\r\x1b[2K\x1b[36m${FRAMES[spin.i++ % FRAMES.length]}\x1b[0m ${spin.label} \x1b[2m(${s} s)\x1b[0m`); };
-  const out = (s: string) => { if (spin && color) process.stdout.write("\r\x1b[2K"); process.stdout.write(`${s}\n`); draw(); };
-  const spinStart = (label: string) => { spinStop(); spin = { label, t0: Date.now(), i: 0, timer: setInterval(draw, 90) }; if (!color) process.stdout.write(`  ${label}…\n`); draw(); };
-  const spinStop = (done?: string) => { if (!spin) return; clearInterval(spin.timer); const s = spin; spin = undefined; if (color) process.stdout.write("\r\x1b[2K"); if (done) process.stdout.write(`\x1b[32m✔\x1b[0m ${done} \x1b[2m(${Math.round((Date.now() - s.t0) / 1000)} s)\x1b[0m\n`); };
-  const say = (s: string) => out(`\x1b[1m${s}\x1b[0m`);
-  const pipeLogs = (tag: string, child: ChildProcess) => {
-    for (const stream of [child.stdout, child.stderr]) {
-      if (!stream) continue;
-      const rl = readline.createInterface({ input: stream });
-      rl.on("line", (l) => { const f = formatLog(tag, l, { color, verbose: o.verbose }); if (f) out(f); });
-    }
-    child.on("exit", (code) => { if (!quitting) out(`\x1b[31m${tag} terminó (código ${code}). Cierra con Ctrl+C y revisa el error de arriba.\x1b[0m`); });
-  };
-  const start = (tag: string, script: string) => {
-    // `--import tsx` ejecuta el programa en ESTE proceso hijo (con `tsx cli.mjs` habría un nieto que sobrevive al cierre)
-    const c = spawn(process.execPath, ["--import", "tsx", path.join(o.root, script)], { cwd: o.root, env: { ...process.env, FORCE_COLOR: "0" }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    children.push(c); pipeLogs(tag, c); return c;
-  };
   const stopAll = () => {
     quitting = true;
     for (const c of children) {
@@ -51,187 +38,254 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       } catch { /* ya terminó */ }
     }
   };
-  process.on("SIGINT", () => { stopAll(); process.exit(0); });
-  process.on("SIGTERM", () => { stopAll(); process.exit(0); });
+  const quit = () => { ui.stop(); stopAll(); console.log("Hasta luego. SPREAD the news."); process.exit(0); };
+  ui.onQuit = quit;
+  process.on("SIGINT", quit);
+  process.on("SIGTERM", quit);
 
+  const pipeLogs = (tag: string, child: ChildProcess) => {
+    for (const stream of [child.stdout, child.stderr]) {
+      if (!stream) continue;
+      const rl = readline.createInterface({ input: stream });
+      rl.on("line", (l) => { const f = formatLog(tag, l, { color: st.color, verbose: o.verbose }); if (f) ui.log(f); });
+    }
+    child.on("exit", (code) => { if (!quitting) ui.log(paint.red(st, `${tag} terminó (código ${code}). Pulsa Ctrl+C y revisa el error.`)); });
+  };
+  const start = (tag: string, script: string) => {
+    // `--import tsx` ejecuta el programa en ESTE proceso hijo (con `tsx cli.mjs` habría un nieto que sobrevive al cierre)
+    const c = spawn(process.execPath, ["--import", "tsx", path.join(o.root, script)], { cwd: o.root, env: { ...process.env, FORCE_COLOR: "0" }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    children.push(c); pipeLogs(tag, c); return c;
+  };
   const api = async (p: string, init?: RequestInit) => {
     const r = await fetch(`${base}${p}`, { ...init, headers: { ...headers, ...(init?.headers ?? {}) }, signal: AbortSignal.timeout(15_000) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${p}: ${(j as { error?: string }).error ?? r.status}`);
     return j as any;
   };
-  const healthy = async () => { try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) })).ok; } catch { return false; } };
-
-  const cols = process.stdout.columns ?? 100;
-  const art = cols >= 95 ? BANNER_WIDE : cols >= 56 ? BANNER_NARROW : [];
-  const grad = [36, 36, 36, 36, 35, 35, 35, 35, 95, 95, 95, 95];
-  out("");
-  if (art.length && color) art.forEach((l, i) => out(`\x1b[1;${grad[Math.min(i, grad.length - 1)]}m${l}\x1b[0m`));
-  else say("COMMUNITY MANAGER SPREAD");
-  out(`\x1b[2m  Noticias → IA local → vídeo → redes · modo desarrollo en una sola terminal\x1b[0m\n`);
-  if (await healthy()) out(`La API ya está en marcha en el puerto ${config.API_PORT}: se reutiliza.`);
-  else start("api", "apps/api/src/main.ts");
-  start("workers", "apps/workers/src/main.ts");
-  for (let i = 0; i < 90 && !(await healthy()); i++) await sleep(1000);
-  if (!(await healthy())) { stopAll(); throw new Error("La API no respondió en 90 s: mira el error de arriba."); }
-  out(`API lista en ${base}  ·  panel: ${base}/admin  ·  modo editorial: ${config.EDITORIAL_MODE}`);
-
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const ask = (q: string) => new Promise<string>((res) => rl.question(q, res));
-  const yes = async (q: string) => /^(s|si|sí|y|yes)$/i.test((await ask(`${q} [s/N]: `)).trim());
+  const ping = async (url: string) => { try { return (await fetch(url, { signal: AbortSignal.timeout(2000) })).ok; } catch { return false; } };
+  const healthy = () => ping(`${base}/health`);
   const open = (target: string) => {
     const cmd = process.platform === "win32" ? ["cmd", ["/c", "start", "", target]] as const : process.platform === "darwin" ? ["open", [target]] as const : ["xdg-open", [target]] as const;
     try { spawn(cmd[0], [...cmd[1]], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch { /* sin navegador */ }
   };
 
-  const waitStatus = async (id: string, until: string[], maxSec: number, label: string): Promise<string> => {
-    const end = Date.now() + maxSec * 1000;
-    spinStart(label);
-    try {
-    while (Date.now() < end) {
-      const a = await api(`/v1/articles/${id}`);
-      if (until.includes(a.status) || a.status === "FAILED") { if (a.status === "FAILED") throw new Error(`La noticia falló: ${a.error ?? "sin detalle"}`); spinStop(label.replace(/…$/, "")); return a.status; }
-      await sleep(1500);
+  // ---------- arranque con progreso ----------
+  const dim = (s: string) => paint.dim(st, s), b = (s: string) => paint.bold(st, s), ok = fancy ? "✔" : "+";
+  const engine = config.RENDER_ENGINE === "hyperframes" ? "hyperframes" : nativeBinary() ? "nativo (Rust)" : config.RENDER_ENGINE === "auto" ? "hyperframes (sin binario nativo)" : "NATIVO SIN BINARIO";
+  const items: { name: string; ok: boolean | "wait"; detail?: string }[] = [
+    { name: "API", ok: "wait", detail: `:${config.API_PORT}` }, { name: "WORKERS", ok: "wait" }, { name: "OLLAMA", ok: "wait", detail: config.OLLAMA_MODEL }, { name: "RENDER", ok: !engine.startsWith("NATIVO"), detail: engine }
+  ];
+  const refreshStatus = () => ui.set({ status: statusBar(items, st, ui.spin), urls: `${dim("API")} ${base}  ${dim("panel")} ${base}/admin  ${dim("n8n")} http://127.0.0.1:5679  ${dim("idioma")} ${lang}` });
+  const mode = () => `${dim("modo")} ${config.EDITORIAL_MODE} ${dim("· IA")} ${config.AI_MODE} ${dim("· render")} ${config.RENDER_ENGINE} ${dim("· publicación en")} ${lang}`;
+  const timer = setInterval(refreshStatus, 200); timer.unref();
+  ui.start(); refreshStatus();
+
+  const steps: string[] = [];
+  const loading = (extra?: string) => ui.panel(["", `  ${b("Arrancando")}  ${mode()}`, "", ...steps.map((s) => `  ${s}`), ...(extra ? [`  ${paint.cyan(st, ui.spin)} ${extra}`] : [])]);
+  if (await healthy()) steps.push(`${paint.green(st, ok)} API ya en marcha (se reutiliza)`);
+  else start("api", "apps/api/src/main.ts");
+  start("workers", "apps/workers/src/main.ts"); items[1]!.ok = true;
+  const ollama = ping(`${config.OLLAMA_BASE_URL}/api/tags`).then((r) => { items[2]!.ok = r; steps.push(r ? `${paint.green(st, ok)} Ollama ${config.OLLAMA_BASE_URL} · ${config.OLLAMA_MODEL}` : `${paint.yellow(st, "⚠")} Ollama no responde en ${config.OLLAMA_BASE_URL} (abre la app de Ollama)`); });
+  for (let i = 0; i < 90 && !(await healthy()); i++) { loading("Arrancando la API…"); await sleep(500); }
+  if (!(await healthy())) { ui.stop(); stopAll(); throw new Error("La API no respondió en 45 s: mira el error de los registros (ejecuta con --verbose)."); }
+  items[0]!.ok = true; await ollama;
+  steps.unshift(`${paint.green(st, ok)} API lista en ${base}`);
+  steps.push(`${paint.green(st, ok)} Render: ${engine}`, `${paint.green(st, ok)} Publicaciones en ${b(languageName(lang))} (${lang}); si la fuente está en otro idioma, Ollama la traduce`);
+  loading();
+  await sleep(600);
+
+  // ---------- componentes de interacción ----------
+  const E = (s: string) => `  ${s}`;
+  const yesNo = async (q: string) => (await ui.key(`${q} ${dim("[s/N]")}`, "sn", "n")) === "s";
+  const setStage = (i: StageIndex | -1) => ui.setStage(i);
+  /** Panel informativo que el usuario debe poder leer: el menú espera una tecla antes de volver a pintarse. */
+  let pause = false;
+  const note = (lines: string[]) => { ui.panel(lines); pause = true; };
+  const hint = (h: string) => ui.set({ hint: h });
+
+  /** Tabla con paginación: número = elegir, `>`/`<` = página, Enter/Esc = cancelar. */
+  const pick = async (o2: { title: string; cols: { title: string; width?: number; align?: "left" | "right" | "center" }[]; rows: string[][]; label: string }): Promise<number | undefined> => {
+    const per = Math.max(3, ui.panelRows - 5); let page = 0;
+    const pages = Math.max(1, Math.ceil(o2.rows.length / per));
+    for (;;) {
+      const from = page * per, slice = o2.rows.slice(from, from + per);
+      const t = table([{ title: "#", align: "right" }, ...o2.cols], slice.map((r, i) => [String(from + i + 1), ...r]), { maxWidth: ui.width - 2, fancy, indent: " " });
+      ui.panel(["", E(`${b(o2.title)} ${dim(`· ${o2.rows.length} resultado(s) · página ${page + 1}/${pages}`)}`), ...t]);
+      hint(`${pages > 1 ? "> siguiente · < anterior · " : ""}número = elegir · Enter = cancelar`);
+      const a = await ui.line(` ${o2.label}`);
+      if (a === ">" || a === ".") { page = Math.min(pages - 1, page + 1); continue; }
+      if (a === "<" || a === ",") { page = Math.max(0, page - 1); continue; }
+      const n = Number(a);
+      return Number.isInteger(n) && n >= 1 && n <= o2.rows.length ? n - 1 : undefined;
     }
-    throw new Error(`Tiempo agotado esperando ${until.join("/")}`);
-    } finally { spinStop(); }
   };
 
+  const waitStatus = async (id: string, until: string[], maxSec: number, label: string): Promise<string> => {
+    const end = Date.now() + maxSec * 1000, t0 = Date.now();
+    try {
+      while (Date.now() < end) {
+        const a = await api(`/v1/articles/${id}`);
+        setStage(stageOf(a.status));
+        ui.busy(`${label} ${dim(`${Math.round((Date.now() - t0) / 1000)} s`)}`);
+        if (a.status === "FAILED") throw new Error(`La noticia falló: ${a.error ?? "sin detalle"}`);
+        if (until.includes(a.status)) return a.status;
+        await sleep(1200);
+      }
+      throw new Error(`Tiempo agotado esperando ${until.join("/")}`);
+    } finally { ui.busy(undefined); }
+  };
+
+  /** Pequeña celebración «spread»: la señal se propaga por la terminal. */
+  const burst = async () => { ui.busy(paint.magenta(st, "SPREAD")); await sleep(1400); ui.busy(undefined); };
+
   /** Guion → aprobación → voz y vídeo → aprobación, para una noticia ya insertada. */
-  const pipeline = async (id: string) => {
-    out(`  id ${id.slice(0, 8)}`);
-    const st = await waitStatus(id, ["AWAITING_REVIEW", "APPROVED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED"], 300, "Analizando la noticia con Ollama…");
-    if (st === "AWAITING_REVIEW") {
+  const pipeline = async (id: string, title: string) => {
+    setStage(1);
+    ui.panel(["", E(`${b("P · PLAN")}  ${dim(`id ${id.slice(0, 8)}`)}`), E(title), "", E("Ollama escribe el guion con los hechos de la noticia…")]);
+    const s1 = await waitStatus(id, ["AWAITING_REVIEW", "APPROVED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED"], 300, "Ollama escribe el guion");
+    if (s1 === "AWAITING_REVIEW") {
       const item = (await api("/v1/review")).items.find((x: { id: string }) => x.id === id);
-      say(`\n  Título: ${item?.title}`);
-      out(`  Guion : ${item?.analysis?.script}`);
-      if (item?.needs_human_review) out(`  ⚠ Revisión recomendada: ${(item.analysis?.reviewReasons ?? []).join(" · ")}`);
-      for (const n of item?.analysis?.notes ?? []) out(`  \x1b[2mℹ ${n}\x1b[0m`);
-      if (!(await yes("\n  ¿Aprobar el guion y generar el vídeo?"))) { out("  No aprobado. Puedes decidirlo luego en el panel."); return; }
+      const a = item?.analysis ?? {};
+      const lines = ["", E(`${b("R · REVIEW")}  ${dim("revisa el guion antes de gastar tiempo de vídeo")}`), E(`${dim("Título")} ${item?.title ?? title}`), "", ...wrap(String(a.script ?? ""), ui.width - 4, "  ")];
+      for (const r of a.reviewReasons ?? []) lines.push(E(paint.yellow(st, `⚠ ${r}`)));
+      for (const n of a.notes ?? []) lines.push(E(dim(`ℹ ${n}`)));
+      ui.panel(lines); setStage(2);
+      if (!(await yesNo(" ¿Aprobar el guion y generar el vídeo?"))) { note(["", E("No aprobado. Puedes decidirlo luego en el panel (a).")]); return; }
       await api(`/v1/articles/${id}/decision`, { method: "POST", body: JSON.stringify({ decision: "approve", decidedBy: "dev" }) });
     }
-    const st2 = await waitStatus(id, ["AWAITING_VIDEO_REVIEW", "RENDERED"], 600, "Generando voz y vídeo…");
+    ui.panel(["", E(`${b("E · ENCODE")}  ${dim("voz de Edge TTS + render del vídeo")}`), E(title)]);
+    const s2 = await waitStatus(id, ["AWAITING_VIDEO_REVIEW", "RENDERED"], 600, "Generando voz y vídeo");
     const file = path.join(config.DATA_ROOT, "renders", `${id}.mp4`);
-    say(`\n  ✔ Vídeo listo: ${file}`);
     open(file);
-    if (st2 === "AWAITING_VIDEO_REVIEW") {
-      if (await yes("  ¿Aprobar el vídeo para publicar?")) { await api(`/v1/articles/${id}/video-decision`, { method: "POST", body: JSON.stringify({ decision: "approve", decidedBy: "dev" }) }); out("  Aprobado: se encola la publicación en las cuentas habilitadas."); }
-      else { await api(`/v1/articles/${id}/video-decision`, { method: "POST", body: JSON.stringify({ decision: "reject", decidedBy: "dev" }) }); out("  Rechazado."); }
+    ui.panel(["", E(`${b("A · APPROVE")}  ${paint.green(st, `${ok} vídeo listo`)}`), E(file), E(dim("(se ha abierto en tu reproductor)"))]); setStage(4);
+    if (s2 === "AWAITING_VIDEO_REVIEW") {
+      if (await yesNo(" ¿Aprobar el vídeo para publicar?")) {
+        await api(`/v1/articles/${id}/video-decision`, { method: "POST", body: JSON.stringify({ decision: "approve", decidedBy: "dev" }) });
+        setStage(5); await burst();
+        note(["", E(`${b("D · DISTRIBUTE")}  ${paint.green(st, `${ok} aprobado`)}`), E("Se encola la publicación en las redes configuradas (mira /admin → Publicaciones).")]);
+      } else {
+        await api(`/v1/articles/${id}/video-decision`, { method: "POST", body: JSON.stringify({ decision: "reject", decidedBy: "dev" }) });
+        note(["", E("Vídeo rechazado.")]);
+      }
     }
   };
   const ingest = async (a: { url: string; title: string; content: string; language?: string; sourceId: string; externalId: string }) => {
     const r = await api("/v1/articles", { method: "POST", body: JSON.stringify({ sourceId: a.sourceId, externalId: a.externalId, url: a.url, title: a.title.slice(0, 500), content: a.content, language: a.language }) });
-    if (r.status === "duplicate") out("  (esa noticia ya se había recibido: se reutiliza)");
+    if (r.status === "duplicate") ui.log(dim("(esa noticia ya se había recibido: se reutiliza)"));
     return r.id as string;
   };
-  const demo = async () => {
-    say("\n▶ Demo: noticia de ejemplo");
-    await pipeline(await ingest({ ...DEMO_ARTICLE, sourceId: "demo", externalId: `demo-${Date.now()}` }));
-  };
-  const pickHit = async (hits: NewsHit[]): Promise<NewsHit | undefined> => {
-    hits.forEach((h, i) => out(`  ${i + 1}. ${h.title}${h.source ? `  \x1b[2m— ${h.source}\x1b[0m` : ""}${h.content ? "  \x1b[32m[texto completo]\x1b[0m" : ""}`));
-    const n = Number((await ask("  Número de la noticia (vacío = cancelar): ")).trim());
-    return Number.isInteger(n) && n >= 1 && n <= hits.length ? hits[n - 1] : undefined;
+  const demo = async () => { await pipeline(await ingest({ ...DEMO_ARTICLE, sourceId: "demo", externalId: `demo-${Date.now()}` }), DEMO_ARTICLE.title); };
+
+  const pickHit = async (hits: NewsHit[]) => {
+    const i = await pick({ title: "S · SOURCE — titulares", label: "Número de la noticia:", cols: [{ title: "Titular" }, { title: "Fuente", width: 18 }, { title: "Texto", width: 8 }], rows: hits.map((h) => [h.title, h.source ?? "", h.content ? "completo" : "resumen"]) });
+    return i === undefined ? undefined : hits[i];
   };
   const confirmAndRun = async (art: { url: string; title: string; content: string; language?: string; siteName?: string; limited?: boolean; reason?: string }) => {
-    out(`  «${art.title}»${art.siteName ? ` — ${art.siteName}` : ""} · ${art.content.length} caracteres`);
-    if (art.limited) out(`  \x1b[33m⚠ Fuente limitada: la web no se pudo leer (${art.reason}); solo hay el resumen del RSS. El vídeo será corto y conviene revisar el guion.\x1b[0m`);
-    out("  Usa solo fuentes que te permitan reutilizar su contenido; el vídeo cita la fuente en el pie.");
-    if (!(await yes("  ¿Crear el vídeo con esta noticia?"))) return;
-    await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }));
+    const tr = needsTranslation(art, lang);
+    const lines = ["", E(`${b("S · SOURCE")}  ${dim("confirma la noticia")}`), E(`«${art.title}»${art.siteName ? ` — ${art.siteName}` : ""}`), E(dim(`${art.content.length} caracteres · idioma ${art.language ?? "?"}`))];
+    lines.push(E(tr ? paint.cyan(st, `Traducción: ${art.language ?? "?"} → ${lang} (${languageName(lang)}) con Ollama`) : dim(`Sin traducción (la fuente ya está en ${lang})`)));
+    if (art.limited) lines.push(E(paint.yellow(st, `⚠ Fuente limitada: la web no se pudo leer (${art.reason}); solo hay el resumen del RSS.`)));
+    lines.push("", E(dim("Usa solo fuentes que permitan reutilizar su contenido; el vídeo cita la fuente en el pie.")));
+    ui.panel(lines);
+    if (!(await yesNo(" ¿Crear el vídeo con esta noticia?"))) return;
+    await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }), art.title);
   };
-  /** Navegador del catálogo de ≈ 830 feeds: elige un país/tema (o escribe texto para buscar), un feed y luego una noticia. */
+  const readHit = async (h: NewsHit) => { ui.busy("Leyendo la noticia…"); try { return await articleFromHit(h); } finally { ui.busy(undefined); } };
+
+  /** Catálogo de ≈ 830 feeds: país/tema (o texto) → tabla de feeds → tabla de titulares. */
   const browseCatalog = async () => {
+    setStage(0);
     const groups = feedGroups();
-    out("\n  PAÍSES: " + groups.filter((g) => g.kind === "country").map((g, i) => `${g.name} (${g.count})`).join(" · "));
-    out("  TEMAS : " + groups.filter((g) => g.kind === "topic").map((g) => `${g.name} (${g.count})`).join(" · "));
-    const q = (await ask("  Escribe un país o tema (o una palabra a buscar, p. ej. «economía»; vacío = cancelar): ")).trim();
+    const join = (k: string) => groups.filter((g) => g.kind === k).map((g) => `${g.name} ${dim(`(${g.count})`)}`).join(" · ");
+    ui.panel(["", E(b("S · SOURCE — catálogo de feeds")), "", ...wrap(`PAÍSES: ${join("country")}`, ui.width - 4, "  ").slice(0, 3), ...wrap(`TEMAS: ${join("topic")}`, ui.width - 4, "  ").slice(0, 3)]);
+    hint("escribe un país o tema, o una palabra a buscar · Esc = cancelar");
+    const q = await ui.line(" País, tema o palabra:");
     if (!q) return;
     let feeds: CatalogFeed[] = listFeeds({ group: q });
     if (!feeds.length) feeds = listFeeds({ q });
-    if (!feeds.length) { out("  Sin feeds para esa búsqueda."); return; }
-    const shown = feeds.slice(0, 40);
-    shown.forEach((f, i) => out(`  ${String(i + 1).padStart(2)}. ${f.title}${f.lang ? `  \x1b[2m[${f.lang}]\x1b[0m` : ""}`));
-    if (feeds.length > shown.length) out(`  … y ${feeds.length - shown.length} más (afina la búsqueda)`);
-    const n = Number((await ask("  Número del feed (vacío = cancelar): ")).trim());
-    if (!Number.isInteger(n) || n < 1 || n > shown.length) return;
-    spinStart("Leyendo el feed…");
-    const hits = await fetchFeed(httpsUrl(shown[n - 1]!.url), { limit: 15 }).finally(() => spinStop());
-    if (!hits.length) { out("  El feed no tiene entradas (puede haber cambiado: prueba otro)."); return; }
+    if (!feeds.length) { note(["", E("Sin feeds para esa búsqueda.")]); return; }
+    const i = await pick({ title: "S · SOURCE — feeds", label: "Número del feed:", cols: [{ title: "Feed" }, { title: "Idioma", width: 9 }, { title: "País / tema", width: 20 }, { title: "Cat.", width: 11 }], rows: feeds.map((f) => [f.title, f.lang ? (f.lang === lang ? f.lang : `${f.lang}→${lang}`) : "?", f.country ?? f.groups[0] ?? "", f.category]) });
+    if (i === undefined) return;
+    ui.busy("Leyendo el feed…");
+    let hits: NewsHit[] = [];
+    try { hits = await fetchFeed(httpsUrl(feeds[i]!.url), { limit: 40 }); } catch (e) { note(["", E(paint.yellow(st, `No se pudo leer el feed: ${(e as Error).message}`))]); return; } finally { ui.busy(undefined); }
+    if (!hits.length) { note(["", E("El feed no tiene entradas (puede haber cambiado: prueba otro).")]); return; }
     const h = await pickHit(hits); if (!h) return;
-    spinStart("Leyendo la noticia…");
-    const art = await articleFromHit(h).finally(() => spinStop());
-    return confirmAndRun(art);
+    return confirmAndRun(await readHit(h));
   };
-  /** Noticia real: un tema, la URL de una noticia, la URL de un feed RSS/Atom, o un archivo de texto. */
+
+  /** Noticia real: un tema, la URL de una noticia o de un feed, un .txt, o «f» para el catálogo. */
   const real = async () => {
-    say("\n▶ Noticia real");
-    out("  Escribe un TEMA (busca titulares), la URL de una NOTICIA o de un FEED RSS/Atom, la ruta de un .txt, o «f» para navegar el catálogo de feeds por país/tema.");
-    const q = (await ask("  > ")).trim().replace(/^["']|["']$/g, "");
+    setStage(0);
+    ui.panel(["", E(`${b("S · SOURCE")}  ${dim("¿de dónde sale la noticia?")}`), "", E("Escribe un TEMA (busca titulares), la URL de una NOTICIA o de un FEED RSS/Atom,"), E("la ruta de un .txt, o  f  para navegar el catálogo de feeds por país/tema.")]);
+    hint("Esc = volver");
+    const q = (await ui.line(" >")).replace(/^["']|["']$/g, "");
     if (!q) return;
     if (q.toLowerCase() === "f" || q.toLowerCase() === "feeds") return browseCatalog();
     if (!/^https?:\/\//i.test(q) && /\.(txt|md)$/i.test(q)) {
       const content = await readFile(q, "utf8");
-      const title = (await ask("  Titular de la noticia: ")).trim();
+      const title = await ui.line(" Titular de la noticia:");
       if (!title) return;
-      return confirmAndRun({ url: "https://manual.local/" + Date.now(), title, content, language: "es" });
+      return confirmAndRun({ url: "https://manual.local/" + Date.now(), title, content, language: lang });
     }
     if (!/^https?:\/\//i.test(q)) {
-      spinStart(`Buscando noticias sobre «${q}»…`);
-      const hits = await searchNews(q, { lang: "es", limit: 8 }).finally(() => spinStop());
-      if (!hits.length) { out("  Sin resultados. Prueba con otras palabras o pega la URL de un feed."); return; }
+      ui.busy(`Buscando noticias sobre «${q}»…`);
+      const hits = await searchNews(q, { lang, limit: 10 }).finally(() => ui.busy(undefined));
+      if (!hits.length) { note(["", E("Sin resultados. Prueba con otras palabras o pega la URL de un feed.")]); return; }
       const h = await pickHit(hits); if (!h) return;
-      spinStart("Leyendo la noticia…");
-      const art = await articleFromHit(h).finally(() => spinStop());
-      return confirmAndRun(art);
+      return confirmAndRun(await readHit(h));
     }
     if (/(rss|atom|feed|\.xml)/i.test(new URL(q).pathname + new URL(q).search)) {
-      spinStart("Leyendo el feed…");
-      const hits = await fetchFeed(q, { limit: 15 }).finally(() => spinStop());
-      if (!hits.length) { out("  El feed no tiene entradas."); return; }
+      ui.busy("Leyendo el feed…");
+      const hits = await fetchFeed(q, { limit: 40 }).finally(() => ui.busy(undefined));
+      if (!hits.length) { note(["", E("El feed no tiene entradas.")]); return; }
       const h = await pickHit(hits); if (!h) return;
-      spinStart("Leyendo la noticia…");
-      const art = await articleFromHit(h).finally(() => spinStop());
-      return confirmAndRun(art);
+      return confirmAndRun(await readHit(h));
     }
-    spinStart("Descargando y leyendo la noticia…");
+    ui.busy("Descargando y leyendo la noticia…");
     let art: Awaited<ReturnType<typeof fetchArticle>> | undefined; let err = "";
-    try { art = await fetchArticle(q); } catch (e) { err = (e as Error).message; } finally { spinStop(); }
+    try { art = await fetchArticle(q); } catch (e) { err = (e as Error).message; } finally { ui.busy(undefined); }
     if (!art) {
-      out(`  \x1b[33mNo se pudo leer la página: ${err}\x1b[0m`);
-      out("  Alternativas: busca la noticia por tema (te da el resumen del RSS), usa el feed RSS del medio, o guarda su texto en un .txt y escribe aquí la ruta.");
+      note(["", E(paint.yellow(st, `No se pudo leer la página: ${err}`)), "", E("Alternativas: busca la noticia por tema (usa el resumen del RSS), el feed RSS del medio,"), E("o guarda su texto en un .txt y escribe aquí la ruta.")]);
       return;
     }
     return confirmAndRun(art);
   };
 
-  const help = () => out("\n\x1b[1m  ¿Qué quieres hacer?\x1b[0m\x1b[2m  (escribe la letra y pulsa Enter)\n  n = noticia real (URL o tema) · d = demo · a = abrir el panel · l = pendientes · v = más/menos logs · q = salir\x1b[0m");
-  if (o.demo) { try { await demo(); } catch (e) { out(`\x1b[31m  Demo: ${(e as Error).message}\x1b[0m`); } }
-  help();
-  let verbose = !!o.verbose;
-  rl.setPrompt("> ");
-  rl.prompt();
-  await new Promise<void>((resolve) => {
-    rl.on("line", async (line) => {
-      const k = line.trim().toLowerCase();
-      try {
-        if (k === "q" || k === "salir") return resolve();
-        if (k === "n") await real();
-        else if (k === "d") await demo();
-        else if (k === "a") open(`${base}/admin`);
-        else if (k === "l") { const [s, v] = await Promise.all([api("/v1/review"), api("/v1/review/videos")]); out(`  Guiones pendientes: ${s.items.length} · vídeos pendientes: ${v.items.length}`); }
-        else if (k === "v") { verbose = !verbose; out(`  Logs ${verbose ? "detallados" : "resumidos"} (aplica a los procesos nuevos)`); }
-        else if (k) help();
-      } catch (e) { out(`\x1b[31m  ${(e as Error).message}\x1b[0m`); }
-      rl.prompt();
-    });
-    rl.on("close", () => resolve());
-  });
-  spinStop();
-  stopAll();
-  out("Hasta luego.");
-  rl.close();
-  // salida explícita: no deben quedar temporizadores, lectores de stdin ni tuberías de los hijos reteniendo el proceso
-  setTimeout(() => process.exit(0), 300).unref();
-  process.exit(0);
+  // ---------- menú ----------
+  const menu = () => {
+    setStage(-1);
+    ui.panel([
+      "", E(`${b("¿Qué quieres repartir hoy?")}   ${mode()}`), "",
+      E(`${paint.cyan(st, "[n]")} Noticia real       tema, URL, feed RSS o archivo .txt`),
+      E(`${paint.cyan(st, "[f]")} Catálogo de feeds    ≈ 830 medios por país y tema (tabla)`),
+      E(`${paint.cyan(st, "[d]")} Demo               noticia de ejemplo, sin red`),
+      E(`${paint.cyan(st, "[a]")} Panel /admin       se abre en el navegador`),
+      E(`${paint.cyan(st, "[l]")} Pendientes         guiones y vídeos por aprobar`),
+      E(`${paint.cyan(st, "[q]")} Salir`)
+    ]);
+    hint("pulsa una tecla · Ctrl+C también sale y para todo");
+  };
+
+  if (o.demo) { try { await demo(); } catch (e) { ui.log(paint.red(st, `Demo: ${(e as Error).message}`)); } }
+  for (;;) {
+    menu();
+    const k = await ui.key(" Opción:", "nfdalq");
+    pause = false;
+    try {
+      if (k === "q") break;
+      if (k === "n") await real();
+      else if (k === "f") await browseCatalog();
+      else if (k === "d") await demo();
+      else if (k === "a") open(`${base}/admin`);
+      else if (k === "l") {
+        const [s, v] = await Promise.all([api("/v1/review"), api("/v1/review/videos")]);
+        ui.panel(["", E(b("Pendientes")), "", E(`Guiones por revisar: ${s.items.length}`), E(`Vídeos por aprobar: ${v.items.length}`), "", E(dim("Se resuelven aquí (n) o en el panel (a)."))]);
+        await ui.key(" Pulsa una tecla para volver", "*");
+      }
+    } catch (e) { setStage(-1); note(["", E(paint.red(st, `✗ ${(e as Error).message}`))]); }
+    if (pause) { hint("pulsa una tecla para volver al menú"); await ui.key(" Pulsa una tecla para volver al menú", "*"); }
+  }
+  clearInterval(timer);
+  quit();
 }
