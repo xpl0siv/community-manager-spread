@@ -159,7 +159,12 @@ async function doctor() {
       if (!names.some((n) => n === c.OLLAMA_MODEL || n === `${c.OLLAMA_MODEL}:latest`)) throw new Error(`modelo ${c.OLLAMA_MODEL} no instalado (hay: ${names.join(", ") || "ninguno"})`);
       return `modelo ${c.OLLAMA_MODEL} disponible`;
     });
-    await add("FFmpeg", async () => (await run(c.FFMPEG_PATH, ["-version"])).stdout.split("\n")[0]!);
+    await add("FFmpeg", async () => {
+      const first = (await run(c.FFMPEG_PATH, ["-version"])).stdout.split("\n")[0]!;
+      const major = Number(/version\D*(\d+)/.exec(first)?.[1] ?? 0);
+      if (major && major < 5) throw new Error(`${first} es antiguo: HyperFrames desactiva su captura rápida y el render va mucho más lento. Instala uno reciente (winget install Gyan.FFmpeg) y pon FFMPEG_PATH y FFPROBE_PATH en .env con sus rutas completas`);
+      return `${first} (${c.FFMPEG_PATH})`;
+    });
     await add("FFprobe", async () => (await run(c.FFPROBE_PATH, ["-version"])).stdout.split("\n")[0]!);
     await add("Edge TTS", async () => {
       const v = await tryRun(c.TTS_COMMAND, ["--version"]);
@@ -205,7 +210,7 @@ async function main() {
   if (cmd === "setup:tts") return setupTts(flags);
   if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);
   const config = loadConfig();
-  if (cmd === "ai:test" || cmd === "tts:test" || cmd === "render:test" || cmd === "render:bench") return selfTest(cmd, config);
+  if (cmd === "ai:test" || cmd === "tts:test" || cmd === "render:test" || cmd === "render:bench") return selfTest(cmd, config, flags);
   const pool = createPool(config.DATABASE_URL);
   try {
     switch (cmd) {

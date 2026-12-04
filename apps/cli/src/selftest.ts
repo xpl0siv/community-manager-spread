@@ -16,7 +16,7 @@ const DEMO = {
 const SCRIPT = "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras empezarán en septiembre y costarán 1,2 millones de euros.";
 
 /** Pruebas de extremo a extremo de cada pieza, sin base de datos. Salen con código 1 si algo falla. */
-export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "render:bench", c: Config): Promise<void> {
+export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "render:bench", c: Config, flags: Record<string, string> = {}): Promise<void> {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "cms-selftest-"));
   const t0 = Date.now();
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
@@ -56,7 +56,8 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "re
     console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
     const out = path.join(tmp, "prueba.mp4");
     const tr = Date.now();
-    await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU, browserGpu: c.RENDER_BROWSER_GPU === "auto" ? "auto" : c.RENDER_BROWSER_GPU === "true" });
+    const rr = await renderProject({ ffmpeg: c.FFMPEG_PATH, verbose: "verbose" in flags, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU, browserGpu: c.RENDER_BROWSER_GPU === "auto" ? "auto" : c.RENDER_BROWSER_GPU === "true" });
+    if ("verbose" in flags) for (const l of `${rr.stdout}\n${rr.stderr}`.split(/\r?\n/)) if (/fast capture|falls? back|forceScreenshot":true|psnr|ffmpeg is|\[WARN\]|\[ERROR\]|capture_streaming/i.test(l)) console.log(`  [motor] ${l.trim().slice(0, 160)}`);
     console.log(`Render: ${((Date.now() - tr) / 1000).toFixed(1)} s (workers ${c.RENDER_WORKERS}, calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps${c.RENDER_GPU ? ", GPU" : ""}, GPU Chrome ${c.RENDER_BROWSER_GPU})`);
     const info = await probeMedia(out, c.FFPROBE_PATH);
     const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
@@ -79,7 +80,7 @@ async function bench(c: Config, dir: string, tmp: string, proj: { width: number;
     const out = path.join(tmp, `b${i}.mp4`);
     const t0 = Date.now();
     try {
-      await renderProject({ projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: cfg.workers, quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: cfg.gpu, browserGpu: cfg.browserGpu, timeoutMs: 300_000 });
+      await renderProject({ ffmpeg: c.FFMPEG_PATH, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: cfg.workers, quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: cfg.gpu, browserGpu: cfg.browserGpu, timeoutMs: 300_000 });
       const info = await probeMedia(out, c.FFPROBE_PATH);
       const bad = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
       if (bad.length) throw new Error(bad.join("; "));
