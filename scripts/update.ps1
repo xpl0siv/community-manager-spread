@@ -9,7 +9,7 @@
 .PARAMETER DryRun    Muestra qué haría sin hacer nada.
 #>
 [CmdletBinding()]
-param([switch]$NoBackup, [switch]$DryRun)
+param([switch]$NoBackup, [switch]$NoNative, [switch]$DryRun)
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding } catch { }
@@ -27,6 +27,30 @@ function Do-It([string]$Desc, [scriptblock]$Action) {
 }
 function Has([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Cms([string[]]$a) { & npm run --silent cms -- @a }
+
+# Motor de render nativo (Rust): descarga el binario publicado por CI y comprueba su SHA-256. No es obligatorio: sin él se usa HyperFrames.
+function Install-NativeRenderer {
+  $repo = 'xpl0siv/community-manager-spread'
+  $name = 'cms-render-win-x64.exe'
+  $dir = Join-Path $root 'native\bin'
+  $dest = Join-Path $dir 'cms-render.exe'
+  if ($DryRun) { Say "  [dry-run] descargar $name de github.com/$repo (release native-latest), comprobar SHA-256 y guardar en native\bin" 'Yellow'; return }
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $base = "https://github.com/$repo/releases/download/native-latest"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) $name
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $tmp
+    $shaLine = (Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256").Content
+    $want = ($shaLine -split '\s+')[0].Trim().ToLower()
+    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLower()
+    if ($want -ne $got) { Remove-Item -LiteralPath $tmp -Force; throw "SHA-256 no coincide (esperado $want, obtenido $got)" }
+    Move-Item -LiteralPath $tmp -Destination $dest -Force
+    Say "  Motor nativo instalado: $dest" 'Green'
+  } catch {
+    Say "  No se pudo instalar el motor nativo ($($_.Exception.Message)). Se usará HyperFrames; puedes compilarlo con 'cargo build --release' en native\cms-render." 'Yellow'
+  }
+}
 
 if (-not (Test-Path -LiteralPath (Join-Path $root '.env'))) { throw 'No hay .env: ejecuta primero scripts\install.ps1' }
 Step '1/5 Estado del repositorio'
@@ -51,7 +75,8 @@ if (-not $NoBackup) {
 Step '3/5 Actualizar código'
 Do-It 'git pull --ff-only' { & git pull --ff-only }
 Do-It 'npm install' { & npm install }
-Step '4/5 Migraciones'
+Step '4/5 Migraciones y motor nativo'
+if (-not $NoNative) { Install-NativeRenderer }
 Do-It 'cms migrate' { Cms @('migrate') }
 Step '5/5 Diagnóstico'
 if ($DryRun) { Say '  [dry-run] cms doctor' 'Yellow' } else { Cms @('doctor'); Say "Actualizado: $before -> $(& git rev-parse --short HEAD). Reinicia API y workers." 'Green' }

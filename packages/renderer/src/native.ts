@@ -263,7 +263,9 @@ export function scenesToNodes(scenes: PlannedScene[], stage: { w: number; h: num
           const col = k ? pal.b : pal.a;
           const kidsN: N[] = [];
           let y = ch * 0.5;
-          const labelFs = c.fs(0.062), valFs = c.fs(wide ? 0.12 : 0.105), icoS = cw * 0.26;
+          // el texto más ancho del par (Inter es más ancha que la tipografía del navegador) no debe desbordar la tarjeta
+          const fit = (fs: number, s: string) => Math.min(fs, Math.floor((cw * 0.88) / Math.max(1, s.length * 0.62)));
+          const labelFs = fit(c.fs(0.062), it.label), valFs = it.value ? fit(c.fs(wide ? 0.12 : 0.105), it.value) : c.fs(0.105), icoS = cw * 0.26;
           const blocks: { h: number; mk: (y: number) => N }[] = [];
           if (it.icon) blocks.push({ h: icoS, mk: (yy) => c.icon(it.icon!, (cw - icoS) / 2, yy, icoS, icoS, col) });
           blocks.push({ h: labelFs * 1.21, mk: (yy) => ({ k: "text", x: cw / 2, y: yy, w: cw * 0.9, st: { text: it.label, fs: labelFs, fw: 700, lh: 1.21, color: pal.dim, align: "center", ha: "center", tw: cw * 0.9 } }) });

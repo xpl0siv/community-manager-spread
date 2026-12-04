@@ -16,3 +16,8 @@ El código de este repositorio es MIT (ver `LICENSE`). Incluye o usa lo siguient
 Los vídeos generados contienen iconos de Phosphor, Material Design y, opcionalmente, Noto Emoji; estas licencias permiten su uso
 en obras derivadas sin atribución en pantalla, pero hay que conservar los avisos de licencia al redistribuir el repositorio.
 Los iconos se obtuvieron vía los paquetes `@iconify-json/ph@1.2.2` y `@iconify-json/mdi@1.2.3`.
+
+## Motor de render nativo (`native/cms-render`)
+
+- **Inter** (tipografía incrustada en el binario) — © The Inter Project Authors, licencia SIL Open Font License 1.1 (`native/cms-render/fonts/OFL.txt`).
+- **resvg / usvg / tiny-skia** (rasterizado vectorial) — MPL-2.0 / BSD-3-Clause; **ttf-parser**, **image**, **rayon**, **serde**, **anyhow** — MIT / Apache-2.0.

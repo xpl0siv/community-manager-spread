@@ -40,3 +40,20 @@ jobs:
           path: |
             native/cms-render/target/release/${{ matrix.name }}
             native/cms-render/target/release/${{ matrix.name }}.sha256
+
+  release:
+    # Publica los binarios en la pre-versión móvil «native-latest» (la descarga install.ps1, verificando el SHA-256)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Publicar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          ls -la dist
+          gh release view native-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create native-latest --repo "$GITHUB_REPOSITORY" --prerelease --title "Motor de render nativo (último)" --notes "Binarios de native/cms-render compilados por CI. Los descarga scripts/install.ps1 y comprueba su SHA-256." 
+          gh release upload native-latest dist/* --clobber --repo "$GITHUB_REPOSITORY"

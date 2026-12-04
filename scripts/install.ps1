@@ -9,12 +9,13 @@
 .PARAMETER DataRoot   Carpeta de datos (vídeos, audio...). Por defecto .\data
 .PARAMETER Model      Modelo de Ollama a usar (se descarga con 'ollama pull' si falta).
 .PARAMETER InstallMissing  Ofrece instalar con winget lo que falte (Node LTS, FFmpeg, Python).
+.PARAMETER NoNative   No descarga el motor de render nativo (se usará HyperFrames).
 .PARAMETER DryRun     Muestra qué haría sin hacer nada.
 .EXAMPLE
   .\scripts\install.ps1 -DataRoot D:\MediaEngine\data -Model qwen2.5:14b
 #>
 [CmdletBinding()]
-param([string]$DataRoot = '', [string]$Model = '', [switch]$InstallMissing, [switch]$DryRun)
+param([string]$DataRoot = '', [string]$Model = '', [switch]$InstallMissing, [switch]$NoNative, [switch]$DryRun)
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = [Console]::OutputEncoding } catch { }
@@ -32,6 +33,30 @@ function Do-It([string]$Desc, [scriptblock]$Action) {
 }
 function Has([string]$cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Cms([string[]]$a) { & npm run --silent cms -- @a }
+
+# Motor de render nativo (Rust): descarga el binario publicado por CI y comprueba su SHA-256. No es obligatorio: sin él se usa HyperFrames.
+function Install-NativeRenderer {
+  $repo = 'xpl0siv/community-manager-spread'
+  $name = 'cms-render-win-x64.exe'
+  $dir = Join-Path $root 'native\bin'
+  $dest = Join-Path $dir 'cms-render.exe'
+  if ($DryRun) { Say "  [dry-run] descargar $name de github.com/$repo (release native-latest), comprobar SHA-256 y guardar en native\bin" 'Yellow'; return }
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $base = "https://github.com/$repo/releases/download/native-latest"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) $name
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $tmp
+    $shaLine = (Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256").Content
+    $want = ($shaLine -split '\s+')[0].Trim().ToLower()
+    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLower()
+    if ($want -ne $got) { Remove-Item -LiteralPath $tmp -Force; throw "SHA-256 no coincide (esperado $want, obtenido $got)" }
+    Move-Item -LiteralPath $tmp -Destination $dest -Force
+    Say "  Motor nativo instalado: $dest" 'Green'
+  } catch {
+    Say "  No se pudo instalar el motor nativo ($($_.Exception.Message)). Se usará HyperFrames; puedes compilarlo con 'cargo build --release' en native\cms-render." 'Yellow'
+  }
+}
 
 Step '1/5 Requisitos'
 $missing = @()
@@ -81,7 +106,8 @@ if (-not $DryRun) {
 }
 Do-It 'cms migrate' { Cms @('migrate') }
 
-Step '4/5 Voz (Edge TTS) y modelo'
+Step '4/5 Voz (Edge TTS), modelo y motor de render'
+if (-not $NoNative) { Install-NativeRenderer }
 Do-It 'cms setup:tts --yes' { Cms @('setup:tts', '--yes') }
 if ($Model -and (Has 'ollama')) { Do-It "ollama pull $Model" { & ollama pull $Model } }
 
