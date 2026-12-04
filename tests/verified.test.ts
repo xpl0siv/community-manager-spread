@@ -32,13 +32,13 @@ describe("registro de verificaciones (check.record)", () => {
 });
 
 describe("las versiones fijadas coinciden con lo verificado (si cambian, hay que reevaluar V-001…)", () => {
-  it("HyperFrames 0.10.10", () => {
+  it("HyperFrames 0.10.12", () => {
     const pinned = JSON.parse(read("packages/renderer/package.json")).dependencies.hyperframes as string;
     const installed = JSON.parse(read("node_modules/hyperframes/package.json")) as { version: string; license: string };
-    expect(pinned).toBe("0.10.10");
-    expect(installed.version).toBe("0.10.10");
+    expect(pinned).toBe("0.10.12");
+    expect(installed.version).toBe("0.10.12");
     expect(installed.license).toBe("Apache-2.0");
-    expect(ledger).toContain("hyperframes 0.10.10");
+    expect(ledger).toContain("hyperframes 0.10.12");
   });
   it("Noto Emoji: aviso de licencia presente", () => {
     expect(read("packages/icons/LICENSE-NOTO-EMOJI.txt")).toContain("Apache License");

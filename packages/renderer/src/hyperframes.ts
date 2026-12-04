@@ -23,7 +23,7 @@ function command(cli: string, args: string[]): { file: string; args: string[] } 
 }
 
 /** `ffmpeg` solo se pasa a HyperFrames si es una ruta explícita: un FFmpeg viejo en el PATH (p. ej. el de ImageMagick) le desactiva la captura rápida. */
-const env = (ffmpeg?: string) => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", ...(ffmpeg && /[\\/]/.test(ffmpeg) ? { HYPERFRAMES_FFMPEG_PATH: ffmpeg } : {}) });
+const env = (ffmpeg?: string, fastCapture?: boolean) => ({ ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", ...(fastCapture ? { PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "true" } : {}), ...(ffmpeg && /[\\/]/.test(ffmpeg) ? { HYPERFRAMES_FFMPEG_PATH: ffmpeg } : {}) });
 
 export interface RenderOptions {
   projectDir: string; output: string; cli?: string; timeoutMs?: number;
@@ -38,6 +38,8 @@ export interface RenderOptions {
   browserGpu?: boolean | "auto";
   /** Ruta del FFmpeg a usar (FFMPEG_PATH). */
   ffmpeg?: string;
+  /** Captura rápida experimental de HyperFrames (PRODUCER_EXPERIMENTAL_FAST_CAPTURE). En software (SwiftShader) no aporta nada; puede ayudar con GPU real. */
+  fastCapture?: boolean;
   /** Sin --quiet: devuelve también los mensajes del motor (útil para ver si la captura rápida se desactiva). */
   verbose?: boolean;
 }
@@ -49,7 +51,7 @@ export async function renderProject(o: RenderOptions): Promise<{ stdout: string;
   if (o.gpu) args.push("--gpu");
   if (o.browserGpu === true) args.push("--browser-gpu"); else if (o.browserGpu === false) args.push("--no-browser-gpu");
   const c = command(o.cli ?? "local", args);
-  const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(o.ffmpeg), maxBuffer: 20_000_000 });
+  const r = await run(c.file, c.args, { timeout: o.timeoutMs ?? 600_000, windowsHide: true, env: env(o.ffmpeg, o.fastCapture), maxBuffer: 20_000_000 });
   return { stdout: r.stdout, stderr: r.stderr ?? "" };
 }
 

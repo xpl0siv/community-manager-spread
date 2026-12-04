@@ -29,13 +29,13 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
 
 | Herramienta | Para qué | Comprobación |
 |---|---|---|
-| Node.js ≥ 22 | Runtime | `node -v` |
+| Node.js ≥ 26 | Runtime | `node -v` |
 | Docker Desktop | PostgreSQL y Redis (aislados, solo `127.0.0.1`) | `docker version` |
 | FFmpeg + FFprobe en el `PATH` | Validación y medios | `ffprobe -version` |
 | Python 3 (marca «Add python.exe to PATH») | Para instalar Edge TTS (locución) | `python --version` |
 | Ollama + un modelo descargado | IA editorial | `ollama list` |
 
-HyperFrames **no** hace falta instalarlo aparte: va fijado (v0.10.10) en `package.json`. En el primer render
+HyperFrames **no** hace falta instalarlo aparte: va fijado (v0.10.12) en `package.json`. En el primer render
 puede descargar su Chrome headless.
 
 ## Puesta en marcha

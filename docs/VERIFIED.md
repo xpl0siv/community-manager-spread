@@ -20,7 +20,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 
 ### V-001 CLI de HyperFrames fijada y sus opciones de render
 - requirement: usar una versión fija de HyperFrames y renderizar un proyecto con `render [DIR] -o <salida>`
-- commit: 535c472 (hyperframes 0.10.10)
+- commit: 535c472 (hyperframes 0.10.10; reevaluado en V-068 con 0.10.12, hyperframes 0.10.12)
 - environment: sandbox
 - execution: `npm view hyperframes`; `hyperframes render --help`; render real vía `renderProject` (RUN_RENDER_TESTS=1)
 - expected: versión 0.10.10, flags `-o`, `-w`, `--quiet`, `-q`, `--format`; MP4 h264/aac válido
@@ -384,6 +384,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: —
 - observed: HyperFrames usa **ffmpeg 4.2.3 de ImageMagick** (`C:\Software\ImageMagick-…\ffmpeg.exe`, primero en el PATH) mientras ffprobe es 9.0.2 (winget). HyperFrames documenta que sin un ffmpeg con filtro `psnr` desactiva su «captura rápida» y recurre a capturas por pantallazo. Causa probable, NO confirmada; en el equipo del usuario también: GPU 4-10 % en el render (no es el límite), 2-6 workers sin mejora, Node v26.0.0 (versión no probada), chrome-headless-shell. Cambios: `HYPERFRAMES_FFMPEG_PATH` se fija desde `FFMPEG_PATH` si es una ruta completa, `cms doctor` avisa de FFmpeg < 5, `render:test --verbose` muestra los mensajes del motor. Corregido también un fallo mío: el «auto = min(4, hilos)» no se había aplicado de verdad (HyperFrames usaba su propio auto)
 - status: USER_REPORTED
+
+### V-068 Subida a HyperFrames 0.10.12 y Node 26 (decisión del usuario)
+- requirement: usar la versión más reciente de HyperFrames y Node 26 en todo el proyecto
+- commit: cambios de esta sesión (hyperframes 0.10.12)
+- environment: sandbox con Node 26.14.0 (paquete `node` de npm) + PostgreSQL 16 y Redis reales
+- execution: `npm install` con `hyperframes@0.10.12`, `@types/node@^26`, `engines.node >=26`, CI en Node 26; `tsc` y `vitest run` completos con `RUN_RENDER_TESTS=1` (render real de HyperFrames dentro del e2e) bajo Node 26.14; `render:test` en 0.10.12
+- expected: sin regresiones en lint, render ni validación FFprobe
+- observed: 206 de 207 tests en verde; el único fallo era la guarda de versión fijada (esperaba 0.10.10; actualizada a propósito). `render:test` 19,3 s (igual que en 0.10.10), lint 0 errores. **Reevaluación del resto de entradas V-001…V-067**: las medidas de velocidad y calidad hechas con 0.10.10 no se repitieron salvo el render; el entorno real del usuario (Node 26.0.0 en Windows) NO se ha probado con 0.10.12
+- status: PASS
 
 ## Entorno de desarrollo (sandbox)
 

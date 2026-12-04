@@ -129,7 +129,7 @@ async function doctor() {
     try { checks.push({ name, ok: true, detail: await fn() }); } catch (e) { checks.push({ name, ok: false, detail: (e as Error).message.split("\n")[0]! }); }
   };
   const major = Number(process.versions.node.split(".")[0]);
-  await add("Node >= 22", async () => { if (major < 22) throw new Error(`v${process.versions.node}`); return `v${process.versions.node}`; });
+  await add("Node >= 26", async () => { if (major < 26) throw new Error(`v${process.versions.node}`); return `v${process.versions.node}`; });
   let config: ReturnType<typeof loadConfig> | undefined;
   await add("Configuración (.env)", async () => {
     if (!(await hasEnvFile()) && !process.env.API_KEY) throw new Error(ENV_HINT);

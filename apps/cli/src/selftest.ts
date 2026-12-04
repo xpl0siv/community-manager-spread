@@ -56,7 +56,7 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "re
     console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
     const out = path.join(tmp, "prueba.mp4");
     const tr = Date.now();
-    const rr = await renderProject({ ffmpeg: c.FFMPEG_PATH, verbose: "verbose" in flags, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU, browserGpu: c.RENDER_BROWSER_GPU === "auto" ? "auto" : c.RENDER_BROWSER_GPU === "true" });
+    const rr = await renderProject({ ffmpeg: c.FFMPEG_PATH, verbose: "verbose" in flags, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: c.RENDER_WORKERS === "auto" ? "auto" : Number(c.RENDER_WORKERS), quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: c.RENDER_GPU, fastCapture: c.RENDER_FAST_CAPTURE, browserGpu: c.RENDER_BROWSER_GPU === "auto" ? "auto" : c.RENDER_BROWSER_GPU === "true" });
     if ("verbose" in flags) for (const l of `${rr.stdout}\n${rr.stderr}`.split(/\r?\n/)) if (/fast capture|falls? back|forceScreenshot":true|psnr|ffmpeg is|\[WARN\]|\[ERROR\]|capture_streaming/i.test(l)) console.log(`  [motor] ${l.trim().slice(0, 160)}`);
     console.log(`Render: ${((Date.now() - tr) / 1000).toFixed(1)} s (workers ${c.RENDER_WORKERS}, calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps${c.RENDER_GPU ? ", GPU" : ""}, GPU Chrome ${c.RENDER_BROWSER_GPU})`);
     const info = await probeMedia(out, c.FFPROBE_PATH);
@@ -68,11 +68,12 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "re
 
 /** Prueba varias configuraciones de render en ESTE equipo y recomienda la más rápida. Tarda unos minutos. */
 async function bench(c: Config, dir: string, tmp: string, proj: { width: number; height: number }): Promise<void> {
-  type Cfg = { name: string; workers: number | "auto"; browserGpu?: boolean | "auto"; gpu?: boolean };
+  type Cfg = { name: string; workers: number | "auto"; browserGpu?: boolean | "auto"; gpu?: boolean; fast?: boolean };
   const cfgs: Cfg[] = [
     { name: "1 worker", workers: 1 }, { name: "2 workers", workers: 2 }, { name: "4 workers", workers: 4 }, { name: "6 workers", workers: 6 }, { name: "auto", workers: "auto" },
     { name: "4 workers + GPU de Chrome", workers: 4, browserGpu: true }, { name: "4 workers + sin GPU de Chrome", workers: 4, browserGpu: false },
-    { name: "4 workers + codificación GPU (NVENC)", workers: 4, gpu: true }, { name: "4 workers + ambas GPU", workers: 4, browserGpu: true, gpu: true }
+    { name: "4 workers + codificación GPU (NVENC)", workers: 4, gpu: true }, { name: "4 workers + ambas GPU", workers: 4, browserGpu: true, gpu: true },
+    { name: "1 worker + captura rápida (exp.)", workers: 1, fast: true }, { name: "4 workers + captura rápida (exp.)", workers: 4, fast: true }, { name: "1 worker + captura rápida + GPU Chrome", workers: 1, fast: true, browserGpu: true }
   ];
   console.log(`Equipo: ${os.cpus().length} hilos, ${(os.totalmem() / 2 ** 30).toFixed(0)} GB RAM · calidad ${c.RENDER_QUALITY}, ${c.RENDER_FPS} fps · vídeo de 9 s. Cada prueba tarda de 20 a 60 s...`);
   const rows: { cfg: Cfg; s?: number; err?: string }[] = [];
@@ -80,7 +81,7 @@ async function bench(c: Config, dir: string, tmp: string, proj: { width: number;
     const out = path.join(tmp, `b${i}.mp4`);
     const t0 = Date.now();
     try {
-      await renderProject({ ffmpeg: c.FFMPEG_PATH, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: cfg.workers, quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: cfg.gpu, browserGpu: cfg.browserGpu, timeoutMs: 300_000 });
+      await renderProject({ ffmpeg: c.FFMPEG_PATH, projectDir: dir, output: out, cli: c.HYPERFRAMES_CLI, workers: cfg.workers, quality: c.RENDER_QUALITY, fps: c.RENDER_FPS, gpu: cfg.gpu, browserGpu: cfg.browserGpu, fastCapture: cfg.fast, timeoutMs: 300_000 });
       const info = await probeMedia(out, c.FFPROBE_PATH);
       const bad = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
       if (bad.length) throw new Error(bad.join("; "));
@@ -92,12 +93,12 @@ async function bench(c: Config, dir: string, tmp: string, proj: { width: number;
   const ok = rows.filter((r) => r.s !== undefined).sort((a, b) => a.s! - b.s!);
   if (!ok.length) { console.log("Ninguna configuración funcionó."); process.exitCode = 1; return; }
   // Diferencias de menos del 8 % son ruido de medición: entre las equivalentes se elige la más simple (menos workers, sin GPU).
-  const complexity = (r: { cfg: Cfg }) => (r.cfg.gpu ? 2 : 0) + (r.cfg.browserGpu === true ? 2 : 0) + (r.cfg.workers === "auto" ? 1 : Number(r.cfg.workers) / 10);
+  const complexity = (r: { cfg: Cfg }) => (r.cfg.gpu ? 2 : 0) + (r.cfg.fast ? 2 : 0) + (r.cfg.browserGpu === true ? 2 : 0) + (r.cfg.workers === "auto" ? 1 : Number(r.cfg.workers) / 10);
   const near = ok.filter((r) => r.s! <= ok[0]!.s! * 1.08).sort((a, b) => complexity(a) - complexity(b) || a.s! - b.s!);
   const best = near[0]!.cfg;
   const spread = ((ok.at(-1)!.s! - ok[0]!.s!) / ok[0]!.s!) * 100;
   console.log(`\nMás rápida: ${ok[0]!.cfg.name} (${ok[0]!.s!.toFixed(1)} s). Recomendada (la más simple dentro del 8 %): ${best.name} (${near[0]!.s!.toFixed(1)} s). Pon en .env:`);
   if (near.length > 1 && ok[0]!.s! > 0) console.log(`(${near.length} configuraciones quedaron empatadas dentro del ruido)`);
   if (spread < 25) console.log(`Aviso: de la peor a la mejor solo hay un ${spread.toFixed(0)} %: el cuello de botella no son estos ajustes (CPU de Chrome, disco o antivirus).`);
-  console.log(`RENDER_WORKERS=${best.workers}\nRENDER_GPU=${best.gpu ? "true" : "false"}\nRENDER_BROWSER_GPU=${best.browserGpu === undefined ? "auto" : String(best.browserGpu)}`);
+  console.log(`RENDER_WORKERS=${best.workers}\nRENDER_GPU=${best.gpu ? "true" : "false"}\nRENDER_BROWSER_GPU=${best.browserGpu === undefined ? "auto" : String(best.browserGpu)}\nRENDER_FAST_CAPTURE=${best.fast ? "true" : "false"}`);
 }
