@@ -21,3 +21,7 @@ Los iconos se obtuvieron vía los paquetes `@iconify-json/ph@1.2.2` y `@iconify-
 
 - **Inter** (tipografía incrustada en el binario) — © The Inter Project Authors, licencia SIL Open Font License 1.1 (`native/cms-render/fonts/OFL.txt`).
 - **resvg / usvg / tiny-skia** (rasterizado vectorial) — MPL-2.0 / BSD-3-Clause; **ttf-parser**, **image**, **rayon**, **serde**, **anyhow** — MIT / Apache-2.0.
+
+## Catálogo de feeds RSS
+
+- `packages/media-search/data/feeds.json` deriva de **awesome-rss-feeds** (plenaryapp), licencia **CC0 1.0 Universal** (dominio público): https://github.com/plenaryapp/awesome-rss-feeds. Cada medio conserva sus propios derechos sobre su contenido.

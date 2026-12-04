@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, fetchArticle, fetchFeed, fetchIllustrations, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, checkFeeds, feedGroups, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -58,6 +58,10 @@ const HELP = `cms <comando>
   article:add <url> | --title T --text "..." [--url U] | --file ruta.txt [--title T]
                                      Añade una noticia real (descarga y lee la URL, o usa tu texto)
   news:search "tema" | news:feed <url-rss>   Lista titulares (con resumen) de un tema o de un feed RSS/Atom
+  feeds:groups | feeds:list [--group Spain|Science] [--category economy] [--lang es] [--q texto] [--all]
+                                     Catálogo de ≈ 830 feeds RSS (awesome-rss-feeds, CC0) por país, tema, categoría e idioma
+  feeds:check [mismos filtros] [--limit 40]   Comprueba cuáles responden hoy y cuántos traen texto completo
+  feeds:export [mismos filtros] [--out feeds.opml]   Exporta la selección como OPML (n8n, lectores RSS…)
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
@@ -297,6 +301,35 @@ async function main() {
         if (!hits.length) { console.log("Sin resultados."); process.exitCode = 1; break; }
         hits.forEach((h, i) => console.log(`${i + 1}. ${h.title}${h.source ? ` — ${h.source}` : ""}${h.content ? "  [texto completo]" : ""}\n   ${h.url}${h.summary ? `\n   ${h.summary.slice(0, 160)}` : ""}`));
         console.log("\nElige una y ejecuta: npm run cms -- article:add <url>   (o usa «dev» → n, que usa el resumen del RSS si la web bloquea la descarga)");
+        break;
+      }
+      case "feeds:groups": {
+        const cat = loadCatalog();
+        console.log(`Catálogo: ${cat.feeds.length} feeds · ${cat.source} (${cat.license})\n`);
+        for (const kind of ["country", "topic"] as const) {
+          console.log(kind === "country" ? "PAÍSES (prensa generalista)" : "TEMAS");
+          console.log(feedGroups(flags.all !== undefined).filter((g) => g.kind === kind).map((g) => `  ${g.name} (${g.count})`).join("\n"));
+        }
+        break;
+      }
+      case "feeds:list": case "feeds:check": case "feeds:export": {
+        const sel = listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: (flags.q ?? pos.join(" ")) || undefined, includeNonNews: flags.all !== undefined });
+        if (cmd === "feeds:export") {
+          const xml = toOpml(sel, flags.group ?? "Media Factory");
+          if (flags.out) { await writeFile(flags.out, xml, "utf8"); console.log(`${sel.length} feeds → ${flags.out}`); } else process.stdout.write(xml);
+          break;
+        }
+        if (cmd === "feeds:list") {
+          sel.forEach((f) => console.log(`${f.id}  ${f.title}  [${f.groups.join(", ")}${f.lang ? ` · ${f.lang}` : ""}]\n    ${f.url}`));
+          console.log(`\n${sel.length} feeds`);
+          break;
+        }
+        const limit = Number(flags.limit ?? 40);
+        const part = sel.slice(0, limit);
+        console.log(`Comprobando ${part.length} de ${sel.length} feeds (GET público, 6 en paralelo)…`);
+        const res = await checkFeeds(part, { onResult: (r) => console.log(`${r.ok ? "OK   " : "FALLA"} ${r.title.slice(0, 44).padEnd(44)} ${r.ok ? `${r.items} entradas${r.fullText ? `, ${r.fullText} con texto completo` : ""}` : r.error}  (${r.ms} ms)`) });
+        const ok = res.filter((r) => r.ok);
+        console.log(`\n${ok.length}/${res.length} responden · ${ok.filter((r) => (r.fullText ?? 0) > 0).length} con texto completo en alguna entrada`);
         break;
       }
       case "news:feed": {

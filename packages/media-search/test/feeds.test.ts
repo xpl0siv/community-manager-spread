@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { checkFeeds, feedGroups, httpsUrl, listFeeds, loadCatalog, toOpml } from "../src/index.js";
+
+describe("catálogo de feeds (awesome-rss-feeds, CC0)", () => {
+  const cat = loadCatalog();
+  it("es amplio, sin duplicados y con campos válidos", () => {
+    expect(cat.license).toBe("CC0-1.0");
+    expect(cat.feeds.length).toBeGreaterThan(700);
+    expect(new Set(cat.feeds.map((f) => f.id)).size).toBe(cat.feeds.length);
+    expect(new Set(cat.feeds.map((f) => f.url.replace(/\/$/, "").toLowerCase())).size).toBe(cat.feeds.length);
+    for (const f of cat.feeds) { expect(f.title.length).toBeGreaterThan(0); expect(f.url).toMatch(/^https?:\/\//); expect(f.groups.length).toBeGreaterThan(0); }
+  });
+  it("filtra por país, idioma, categoría y texto (sin tildes ni mayúsculas)", () => {
+    const es = listFeeds({ group: "Spain" });
+    expect(es.length).toBeGreaterThan(5);
+    expect(es.some((f) => /El País|EL PAÍS/i.test(f.title))).toBe(true);
+    expect(listFeeds({ lang: "es", kind: "country" }).every((f) => f.country === "ES" || f.country === "MX")).toBe(true);
+    expect(listFeeds({ q: "elpais" }).length).toBeGreaterThan(0);
+    expect(listFeeds({ category: "economy" }).length).toBeGreaterThan(10);
+    expect(listFeeds({ q: "el pais" }).length).toBeGreaterThan(0);
+  });
+  it("los temas poco aptos para noticias se ocultan por defecto", () => {
+    expect(listFeeds({ group: "Memes" })).toEqual([]);
+    expect(listFeeds({ group: "Memes", includeNonNews: true }).length).toBeGreaterThan(0);
+    expect(feedGroups().some((g) => g.name === "Memes")).toBe(false);
+    expect(feedGroups(true).some((g) => g.name === "Memes")).toBe(true);
+    const groups = feedGroups();
+    expect(groups.find((g) => g.name === "Spain")).toMatchObject({ kind: "country" });
+    expect(groups.find((g) => g.name === "Science")).toMatchObject({ kind: "topic" });
+  });
+  it("exporta OPML válido y sube http a https", () => {
+    const x = toOpml(listFeeds({ group: "Spain" }).slice(0, 3), 'Prueba "x" & <y>');
+    expect(x).toContain("<opml"); expect(x).toContain("&amp;"); expect(x).not.toContain("http://");
+    expect(httpsUrl("http://a.com/f")).toBe("https://a.com/f");
+  });
+  it("checkFeeds informa de los que responden, los que fallan y los que traen texto completo", async () => {
+    const feeds = listFeeds({ group: "Spain" }).slice(0, 3);
+    const ok = `<rss><channel><item><title>T</title><link>https://d.example/a</link><description>r</description><content:encoded>${"x".repeat(700)}</content:encoded></item></channel></rss>`;
+    const f = (async (u: URL) => String(u).includes(feeds[1]!.url.replace(/^http:/, "https:").split("/")[2]!) ? new Response("no", { status: 403 }) : new Response(ok, { status: 200, headers: { "content-type": "application/xml" } })) as unknown as typeof fetch;
+    const seen: string[] = [];
+    const r = await checkFeeds(feeds, { fetch: f, lookup: async () => ["151.101.1.1"], concurrency: 2, onResult: (x) => seen.push(x.id) });
+    expect(r).toHaveLength(3); expect(seen).toHaveLength(3);
+    expect(r.some((x) => x.ok && x.fullText === 1)).toBe(true);
+    expect(r.some((x) => !x.ok && /403/.test(x.error ?? ""))).toBe(true);
+  });
+});

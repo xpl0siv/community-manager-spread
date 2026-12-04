@@ -1,0 +1,39 @@
+# Catálogo de feeds RSS
+
+`packages/media-search/data/feeds.json` cataloga **834 feeds** (256 de prensa generalista de 25 países y 578 de 41 temas), deduplicados y clasificados.
+Procede de [plenaryapp/awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds), publicado bajo **CC0 1.0** (dominio público).
+
+| Campo | Significado |
+|---|---|
+| `kind` | `country` (prensa de un país) o `topic` (lista temática) |
+| `groups` | países/temas a los que pertenece (un feed puede estar en varios) |
+| `category` | categoría del proyecto: `economy`, `technology`, `sports`, `science`, `culture`, `world`, `other` o `general` (prensa generalista) |
+| `lang`, `country` | idioma y país (solo en los feeds de países; los temáticos se tratan como inglés) |
+| `newsy` | `false` = tema poco apto para noticias (memes, belleza, moda, DIY, comida, decoración, fotografía, juegos): catalogado, oculto por defecto (`--all` lo muestra) |
+
+## Uso
+
+```powershell
+npm run cms -- feeds:groups                                  # países y temas con su nº de feeds
+npm run cms -- feeds:list --group Spain                      # un país o tema
+npm run cms -- feeds:list --category economy --lang es       # por categoría e idioma
+npm run cms -- feeds:list --q "el pais"                      # búsqueda (sin tildes ni mayúsculas)
+npm run cms -- feeds:check --group Spain --limit 40          # ¿cuáles responden hoy? ¿cuáles traen texto completo?
+npm run cms -- feeds:export --lang es --out es.opml          # OPML para n8n u otro lector RSS
+.\scripts\dev.ps1   →  n  →  f                               # navegar el catálogo, elegir feed y noticia
+```
+
+## Cosas que conviene saber
+
+- **No están verificados uno a uno**: los feeds cambian y mueren. Ejecuta `feeds:check` en tu equipo (desde el sandbox no hay salida a Internet) y quédate con los que respondan.
+- 145 URL están en `http`; nuestras descargas exigen https, así que se prueba la versión https (`httpsUrl`). Si el medio no la sirve, fallará y se verá en `feeds:check`.
+- Muchos feeds dan solo titular + resumen: en ese caso la noticia es una **fuente limitada** (aviso y revisión humana obligatoria). Los que incluyen `content:encoded` se marcan `[texto completo]` al elegir noticia.
+- Antes de reutilizar contenido de un medio, comprueba sus condiciones de uso. El vídeo cita la fuente en el pie.
+- Para automatizar con n8n: `feeds:export` genera un OPML; el nodo RSS de n8n envía cada entrada a `POST /v1/articles` (ver [n8n.md](n8n.md)).
+
+## Regenerar el catálogo
+
+```bash
+git clone --depth 1 https://github.com/plenaryapp/awesome-rss-feeds /ruta/al/clon
+node --import tsx tools/build-feed-catalog.ts /ruta/al/clon
+```

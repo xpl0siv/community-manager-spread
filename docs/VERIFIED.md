@@ -457,6 +457,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: (actualizado tras el uso real) la búsqueda por tema devuelve titulares, pero **la lectura de las páginas falla con 403 o sin texto extraíble** (bloqueo de bots / muros de pago, USER_REPORTED). Decisión: NO se elude (sería saltarse la decisión del editor); en su lugar se usa lo que ofrece el RSS: texto completo del feed (`content:encoded`) > página > resumen del titular como **fuente limitada** (aviso y revisión humana obligatoria), lectura directa de feeds RSS/Atom de medios, y archivo .txt propio. Pruebas con fixtures; la lógica original: **ninguna descarga real**: la extracción por regex puede fallar en webs con muro de pago, contenido dinámico o maquetación atípica (el error sugiere `--text`/`--file`), y la búsqueda por tema depende de que Bing Noticias siga ofreciendo el RSS y la URL real en el parámetro `url`. El spinner y el degradado del banner solo se ven en una terminal real (en el sandbox no hay TTY). Pendiente de comprobar por el usuario
 - status: NOT_RUN
 
+### V-076 Catálogo de feeds RSS (awesome-rss-feeds)
+- requirement: tener catalogada toda la lista de feeds de awesome-rss-feeds para elegir fuentes por país, tema, categoría e idioma
+- commit: cambios de esta sesión
+- environment: sandbox (clon del repositorio, licencia CC0 1.0; sin salida a Internet hacia los medios)
+- execution: `tools/build-feed-catalog.ts` sobre los 66 OPML (25 países + 41 temas) → 834 feeds únicos (256 países, 578 temas, 112 no aptos para noticias, 145 en http); tests de catálogo (unicidad, filtros, ocultado de temas no noticiosos, OPML, `checkFeeds` con respuestas simuladas); comandos `feeds:groups|list|export` ejecutados; `feeds:check` ejecutado: 0/6 por falta de DNS en el sandbox
+- expected: —
+- observed: el catálogo y sus consultas funcionan; **no se ha verificado cuántos feeds siguen vivos** ni cuántos traen texto completo (hay que ejecutar `feeds:check` en el equipo del usuario); la clasificación por categoría de los temas es nuestra (mapa en la herramienta) y el idioma de los feeds temáticos se asume inglés
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
