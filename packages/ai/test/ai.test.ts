@@ -209,4 +209,13 @@ describe("ai", () => {
     expect(sys).toContain("MINIFICADO");
     expect(sys).not.toMatch(/relevance|topic, language/);
   });
+  it("claves desconocidas no provocan reintento; un reintento real se informa con su motivo", async () => {
+    const a = await analyzeArticle(article, opts(mock({ ...good, inventado: 1 }).f));
+    expect(a.attempts).toBe(1);
+    let n = 0;
+    const f = (async () => new Response(JSON.stringify({ message: { content: JSON.stringify(n++ === 0 ? { ...good, urgency: 7 } : good) } }))) as unknown as typeof fetch;
+    const b = await analyzeArticle(article, opts(f));
+    expect(b.attempts).toBe(2);
+    expect(b.retryErrors?.[0]).toMatch(/urgency/);
+  });
 });
