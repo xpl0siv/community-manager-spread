@@ -121,6 +121,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Tarjeta «dato contrastado» (Wikipedia, sin clave) en noticias de categoría «otras» que nombran una entidad conocida. */
+    FACTS_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Ficha de artista (MusicBrainz, sin clave) en noticias de cultura con un artista reconocido. */
     CULTURE_DATA: z
       .enum(["true", "false"])

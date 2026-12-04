@@ -891,6 +891,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la API real devuelve 5 filas por liga con la clave gratuita (La Liga 2026-2027: Barcelona 42, Real Madrid 36, Atlético 34, Betis 27, Sevilla 22, actualizada el 2026-12-04); los tests (con datos simulados con ese formato) y la instantánea (5 filas, club resaltado, iniciales RM/AM/RB sin escudo) pasan. NO probado: la descarga real de los escudos de la tabla desde la app (DNS del sandbox) ni un vídeo completo del worker
 - status: PASS
 
+### V-124 Dato contrastado (otras) con Wikipedia
+- requirement: tarjeta con el resumen literal de Wikipedia y su fuente para noticias de categoría «otras», sin personas ni páginas ambiguas
+- commit: cambios de esta sesión
+- environment: sandbox con red hacia es.wikipedia.org (con User-Agent descriptivo)
+- execution: `curl` real a `/api/rest_v1/page/summary/Banco_Central_Europeo` (tipo `standard`, `wikibase_item`, `extract`, `content_urls`); `packages/facts/test/facts.test.ts` (5), `apps/workers/test/data-scenes.test.ts`, `packages/renderer/test/chart.test.ts`; instantánea con `cms-render --snap`
+- expected: solo páginas normales de entidades (no personas), resumen cortado en final de frase, fuente y licencia en pantalla
+- observed: la API real responde con los campos que lee el código; los tests (datos simulados con ese formato) y la instantánea (título, tarjeta de 4 líneas, fuente con CC BY-SA, sin solapes; primero el rótulo se cortaba por el borde y lo corregí) pasan. NO probado: la detección de personas contra páginas reales variadas (es una heurística) ni un vídeo completo del worker
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
