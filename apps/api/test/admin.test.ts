@@ -425,6 +425,11 @@ describe.skipIf(!DB)("panel de administración", () => {
         title: "Titular de la portada"
       });
       expect(sel.json().selected).toMatchObject({ variant: "split", format: "wide" });
+      // la miniatura elegida es el «poster» del vídeo: el detalle la devuelve con su formato y una URL firmada que sirve la imagen
+      const withThumb = (await call("GET", `/v1/admin/videos/${V}`)).json();
+      expect(withThumb.thumbnail).toMatchObject({ format: "wide", variant: "split" });
+      expect((await app.inject(withThumb.thumbnail.url)).statusCode).toBe(200);
+
       expect(
         (await pool.query("SELECT path, validated FROM media_assets WHERE article_id=$1 AND kind='thumbnail'", [V]))
           .rows
@@ -432,6 +437,7 @@ describe.skipIf(!DB)("panel de administración", () => {
       const job = await pool.query("SELECT 1 FROM audit_logs WHERE action='video.cover_selected' AND target=$1", [V]);
       expect(job.rows).toHaveLength(1);
       expect((await call("DELETE", `/v1/admin/videos/${V}/covers/selected`)).json().selected).toBeNull();
+      expect((await call("GET", `/v1/admin/videos/${V}`)).json().thumbnail).toBeNull();
       expect(
         (await pool.query("SELECT 1 FROM media_assets WHERE article_id=$1 AND kind='thumbnail'", [V])).rows
       ).toHaveLength(0);

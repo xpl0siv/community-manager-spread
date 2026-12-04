@@ -9,6 +9,7 @@ const market: ChartSeries = {
   source: "Binance",
   points: [100, 104, 98, 110, 120, 115, 130, 128, 140],
   dates: Array.from({ length: 9 }, (_, k) => `2026-11-${String(20 + k).padStart(2, "0")}`),
+  mark: { icon: "currency-btc" },
   first: 100,
   last: 140,
   changePct: 40,
@@ -51,6 +52,8 @@ describe("escena de gráfico con datos reales", () => {
       (n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.f === 100 && t.t === 140)
     );
     expect(counter, "contador de precio de 100 a 140").toBeTruthy();
+    // la moneda: placa con el icono de bitcoin junto al ticker
+    expect(nodes.some((n) => n.k === "svg" && n.st?.color && String(n.st.svg).includes("<svg"))).toBe(true);
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
     expect(texts).toEqual(expect.arrayContaining(["BTC", "Bitcoin"]));
     expect(texts.some((t) => /^▲ \+40,00 %$/.test(t))).toBe(true);

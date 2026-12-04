@@ -14,6 +14,9 @@ export interface MatchResult {
   homeScore: number;
   awayScore: number;
   homeBadge?: string;
+  /** Color principal del club (TheSportsDB), para el fondo del escudo cuando no se pudo descargar. */
+  homeColor?: string;
+  awayColor?: string;
   awayBadge?: string;
   source: string;
   /** Rutas locales de los escudos (descargados con protecciones SSRF); opcionales: sin ellos se dibujan las iniciales. */
@@ -141,6 +144,7 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     }
   }
   let found: MatchResult | undefined;
+  const teamInfo = new Map<string, { idTeam: string; strBadge?: string; strColour1?: string }>();
   for (const [a, b] of [
     [clubs[0], clubs[1]],
     [clubs[1], clubs[0]]
@@ -148,11 +152,13 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     const teams =
       (
         (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(a.name)}`)) as {
-          teams?: { idTeam: string; strTeam: string; strSport?: string }[] | null;
+          teams?:
+            { idTeam: string; strTeam: string; strSport?: string; strBadge?: string; strColour1?: string }[] | null;
         }
       ).teams ?? [];
     const team = teams.find((x) => x.strSport === "Soccer" && same(x.strTeam, a.name)); // nunca «el primero que salga»: podría ser otro club
     if (!team) continue;
+    teamInfo.set(strip(a.name), team);
     const evs =
       ((await getJson(f, `${base}/eventslast.php?id=${encodeURIComponent(team.idTeam)}`)) as { results?: Ev[] | null })
         .results ?? [];
@@ -165,6 +171,7 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     }
     if (found) break;
   }
+  if (found) found = await completeTeamInfo(found, teamInfo, base, f);
   if (cacheFile) {
     try {
       await mkdir(path.dirname(cacheFile), { recursive: true });
@@ -176,6 +183,44 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
   return found;
 }
 
+/** Rellena escudo y color de cada club con los de la búsqueda de equipos (por si el evento no los trae); busca el otro club solo si falta. */
+async function completeTeamInfo(
+  m: MatchResult,
+  info: Map<string, { idTeam: string; strBadge?: string; strColour1?: string }>,
+  base: string,
+  f: typeof fetch
+): Promise<MatchResult> {
+  const look = async (name: string) => {
+    const known = [...info.entries()].find(
+      ([k]) => k === strip(name) || strip(name).includes(k) || k.includes(strip(name))
+    );
+    if (known) return known[1];
+    try {
+      const teams =
+        (
+          (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(name)}`)) as {
+            teams?:
+              { strTeam: string; strSport?: string; idTeam: string; strBadge?: string; strColour1?: string }[] | null;
+          }
+        ).teams ?? [];
+      return teams.find((x) => x.strSport === "Soccer" && same(x.strTeam, name));
+    } catch {
+      return undefined;
+    }
+  };
+  const https = (u?: string) => (u && /^https:\/\//.test(u) ? u : undefined);
+  const color = (c?: string) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : undefined);
+  const home = await look(m.home);
+  const away = await look(m.away);
+  return {
+    ...m,
+    homeBadge: m.homeBadge ?? https(home?.strBadge),
+    awayBadge: m.awayBadge ?? https(away?.strBadge),
+    homeColor: color(home?.strColour1),
+    awayColor: color(away?.strColour1)
+  };
+}
+
 /** Descarga los escudos (best-effort, con protecciones SSRF de media-search). Sin ellos la escena dibuja las iniciales. */
 export async function withBadges(
   m: MatchResult,
@@ -183,26 +228,36 @@ export async function withBadges(
   o: { fetch?: typeof fetch; log?: (m: string) => void } = {}
 ): Promise<MatchResult> {
   await mkdir(dir, { recursive: true });
-  const get = async (url: string | undefined, name: string) => {
+  const slug = (name: string) =>
+    strip(name)
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "club";
+  const EXTS = ["png", "webp", "jpg"];
+  const get = async (url: string | undefined, team: string) => {
+    // un escudo ya descargado se reutiliza: así sigue saliendo aunque luego falle la red
+    for (const ext of EXTS) {
+      const hit = path.join(dir, `${slug(team)}.${ext}`);
+      try {
+        if ((await stat(hit)).size > 0) return hit;
+      } catch {
+        /* no está en caché */
+      }
+    }
     if (!url) return undefined;
     try {
       const { data, contentType } = await downloadImage(url, { fetch: o.fetch, maxBytes: 2 * 1024 * 1024 });
       const file = path.join(
         dir,
-        `${name}.${contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg"}`
+        `${slug(team)}.${contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg"}`
       );
       await writeFile(file, data);
       return file;
     } catch (e) {
-      o.log?.(`escudo omitido (${name}): ${(e as Error).message}`);
+      o.log?.(`escudo omitido (${team}): ${(e as Error).message}`);
       return undefined;
     }
   };
-  return {
-    ...m,
-    homeBadgePath: await get(m.homeBadge, "badge-home"),
-    awayBadgePath: await get(m.awayBadge, "badge-away")
-  };
+  return { ...m, homeBadgePath: await get(m.homeBadge, m.home), awayBadgePath: await get(m.awayBadge, m.away) };
 }
 
 /** Contrasta el marcador que dice el texto con el de la API. `undefined` si el texto no da un marcador reconocible. */

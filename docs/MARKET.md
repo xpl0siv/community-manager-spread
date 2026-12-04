@@ -86,3 +86,19 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 - **Portadas:** además de *Impacto*, *Dividida*, *Neón* y *Bolsa*, hay portadas **Marcador** (escudos, resultado enorme, ganador resaltado) y **Terremoto** (mapa a toda la portada con el
   epicentro y la magnitud), que salen solo si hay datos reales de ese tipo para el vídeo.
 - **Mapa y línea de fecha:** la ventana del mapa ya no se recorta en ±180°: el contorno se repite desplazado 360° y el epicentro queda centrado.
+
+## Portada como previsualización del vídeo
+
+La portada elegida se usa como **«poster»** del reproductor en «Revisión» y en el editor de vídeos: se ve **entera** (ajustada, sin recortar, así que el texto nunca se corta)
+con un botón de reproducir encima a modo de previsualización; al darle al play desaparece. En la tarjeta «Portada (miniatura)» hay además una **previsualización** con
+el botón y la duración, tal como se vería en una lista. Para un reproductor vertical conviene elegir una portada **vertical (9:16)**; una horizontal se muestra con bandas.
+
+El título de la portada se ajusta para que **ninguna palabra se corte**: la letra baja hasta que la palabra más larga cabe entera (mínimo de 24 px) y las líneas no pasan del máximo de cada estilo.
+
+## La moneda y el escudo siempre a la vista
+
+- **Economía:** el gráfico y la portada de bolsa llevan una **placa con la marca del activo** junto al ticker: el icono de la moneda (₿ bitcoin, € euro, $ dólar, monedas para el oro, barril para el petróleo)
+  o, para otras criptomonedas, su ticker (ETH, SOL, ADA…). No son logotipos de empresas (marcas registradas): las acciones usan el símbolo del dólar.
+- **Deportes:** el escudo del club es lo más importante de la escena. Se toma del partido o de la búsqueda de equipos, se descarga con las protecciones SSRF y **se guarda en disco**
+  (`DATA_ROOT/badges`): una vez descargado sale siempre, aunque luego falle la red. Si un escudo no se puede descargar, el club se dibuja con **su color** y sus iniciales,
+  y la revisión recibe una nota («Sin escudo de X: no se pudo descargar»).

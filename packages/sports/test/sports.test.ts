@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrastScore, detectClubs, fetchMatch, resolveMatch, toMatch, CLUBS } from "../src/index.js";
+import { contrastScore, detectClubs, fetchMatch, resolveMatch, toMatch, withBadges, CLUBS } from "../src/index.js";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { "content-type": "application/json" } });
@@ -89,5 +89,51 @@ describe("contraste del marcador", () => {
     expect(contrastScore("El Barça ganó por 3-0", m)).toEqual({ ok: false, said: "3-0" });
     expect(contrastScore("El Barça ganó con un gol de penalti", m)).toBeUndefined();
     expect(contrastScore("Dos a uno, 1-2 visto desde el visitante", m)?.ok).toBe(true);
+  });
+});
+
+describe("escudos y colores", () => {
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+  it("el partido se completa con el escudo y el color del club de la búsqueda de equipos", async () => {
+    const f = (async (u: string) => {
+      if (u.includes("searchteams"))
+        return json({
+          teams: [
+            {
+              idTeam: "1",
+              strTeam: u.includes("Atl") ? "Atlético Madrid" : "Barcelona",
+              strSport: "Soccer",
+              strBadge: `https://r2.thesportsdb.com/${u.includes("Atl") ? "atm" : "fcb"}.png`,
+              strColour1: u.includes("Atl") ? "#cb3524" : "#a50044"
+            }
+          ]
+        });
+      return json({ results: [{ ...ev, strHomeTeamBadge: undefined, strAwayTeamBadge: undefined }] });
+    }) as unknown as typeof fetch;
+    const m = await fetchMatch(detectClubs("Barça y Atlético", "")!, { fetch: f, now: () => NOW });
+    expect(m).toMatchObject({
+      homeBadge: "https://r2.thesportsdb.com/fcb.png",
+      awayBadge: "https://r2.thesportsdb.com/atm.png",
+      homeColor: "#a50044",
+      awayColor: "#cb3524"
+    });
+  });
+  it("un escudo descargado se guarda y se reutiliza aunque luego falle la red", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "bd-"));
+    const m = toMatch(ev, NOW, 10)!;
+    const ok = (async () => new Response(png, { headers: { "content-type": "image/png" } })) as unknown as typeof fetch;
+    const first = await withBadges({ ...m, awayBadge: undefined }, dir, { fetch: ok });
+    expect(first.homeBadgePath).toMatch(/barcelona\.png$/);
+    const msgs: string[] = [];
+    const down = (async () => {
+      throw new Error("sin red");
+    }) as unknown as typeof fetch;
+    const second = await withBadges({ ...m, awayBadge: "https://r2.thesportsdb.com/x.png" }, dir, {
+      fetch: down,
+      log: (x) => msgs.push(x)
+    });
+    expect(second.homeBadgePath).toBe(first.homeBadgePath); // del disco, sin red
+    expect(second.awayBadgePath).toBeUndefined(); // el otro club nunca se descargó
+    expect(msgs[0]).toMatch(/escudo omitido \(Atlético Madrid\)/);
   });
 });

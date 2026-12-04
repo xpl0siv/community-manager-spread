@@ -338,6 +338,37 @@ const setBadge = (id, n) => {
 };
 const badge = (n) => setBadge("revision", n);
 
+/**
+ * Reproductor con «poster»: si hay portada elegida se ve entera (sin recortar) encima del vídeo, con un botón de play en el centro
+ * a modo de previsualización. Al pulsar (o reproducir con los controles) el botón desaparece.
+ */
+const player = ({ src, poster, label }) => {
+  const video = el("video", {
+    controls: "",
+    preload: "metadata",
+    src,
+    poster: poster || null,
+    "aria-label": label
+  });
+  if (!poster) return video;
+  const btn = el(
+    "button",
+    {
+      class: "vplay-btn",
+      type: "button",
+      "aria-label": "Reproducir el vídeo",
+      onclick: () => {
+        video.play().catch(() => undefined);
+      }
+    },
+    el("span", { class: "vplay-tri", "aria-hidden": "true" })
+  );
+  video.addEventListener("play", () => {
+    btn.hidden = true;
+  });
+  return el("div", { class: "vplay" }, video, btn);
+};
+
 const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
@@ -1292,12 +1323,7 @@ const views = {
           "div",
           { class: "card rv-media" },
           S.d.video
-            ? el("video", {
-                controls: "",
-                preload: "metadata",
-                src: S.d.video.url,
-                "aria-label": `Vídeo: ${S.d.title}`
-              })
+            ? player({ src: S.d.video.url, poster: S.d.thumbnail?.url, label: `Vídeo: ${S.d.title}` })
             : el("p", { class: "dim" }, "Sin vídeo"),
           S.d.backgrounds.length
             ? el(
@@ -2934,6 +2960,30 @@ const views = {
             : null,
           field("Título sobre la portada", ti, "máx. 80 caracteres"),
           el("div", { class: "row" }, fmt, bg, gen),
+          c.selected && c.thumbUrl
+            ? el(
+                "figure",
+                { class: `cv-preview ${c.selected.format}` },
+                el(
+                  "div",
+                  { class: "vplay vplay-static" },
+                  el("img", { src: c.thumbUrl, alt: `Previsualización de la miniatura: ${CV.title}` }),
+                  el("span", { class: "vplay-btn", "aria-hidden": "true" }, el("span", { class: "vplay-tri" })),
+                  d.video?.durationSec
+                    ? el(
+                        "span",
+                        { class: "vplay-dur" },
+                        `${Math.floor(d.video.durationSec / 60)}:${String(Math.round(d.video.durationSec % 60)).padStart(2, "0")}`
+                      )
+                    : null
+                ),
+                el(
+                  "figcaption",
+                  { class: "dim" },
+                  "Previsualización: así se ve la miniatura (el texto entero) con el botón de reproducir encima."
+                )
+              )
+            : null,
           c.selected
             ? el(
                 "p",
@@ -3139,6 +3189,16 @@ const views = {
       };
 
       function paint() {
+        // la portada elegida es el «poster» del reproductor de la izquierda
+        if (CV.data) {
+          d.thumbnail = CV.data.thumbUrl
+            ? {
+                url: CV.data.thumbUrl,
+                format: CV.data.selected?.format ?? "wide",
+                variant: CV.data.selected?.variant ?? ""
+              }
+            : null;
+        }
         const sceneCards = d.scenes.map((s, i) =>
           el(
             "div",
@@ -3317,12 +3377,7 @@ const views = {
                   ? el(
                       "div",
                       { class: "card" },
-                      el("video", {
-                        controls: "",
-                        preload: "metadata",
-                        src: d.video.url,
-                        "aria-label": `Vídeo: ${d.title}`
-                      }),
+                      player({ src: d.video.url, poster: d.thumbnail?.url, label: `Vídeo: ${d.title}` }),
                       el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")
                     )
                   : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
