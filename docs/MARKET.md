@@ -37,3 +37,17 @@ pulsa el que quieras para **elegirlo**. Se compone con el mismo motor nativo que
 La elegida se sube como miniatura a **YouTube** justo después de publicar. Es opcional y **nunca hace fallar una publicación ya hecha**; si YouTube la
 rechaza (las miniaturas personalizadas exigen un canal verificado) queda un aviso en el registro. Las demás redes no permiten subir una imagen
 por API en nuestro adaptador y usan un fotograma del vídeo.
+
+## Marcador de deportes (TheSportsDB)
+
+En noticias de **deportes** con **dos clubes** del catálogo ([`packages/sports/src/catalog.ts`](../packages/sports/src/catalog.ts), ≈ 50 clubes de España,
+Inglaterra, Italia, Alemania, Francia y Portugal) el vídeo incluye una escena de **marcador**: escudos, nombres (el ganador resaltado), goles que cuentan de 0 al
+resultado, «FINAL · fecha», la liga y la fuente.
+
+- **Inferencia:** los dos clubes más mencionados (título ×3), por alias literal. Se busca cada equipo en TheSportsDB, se toma su último partido y se exige
+  que el rival sea el otro club, que esté terminado, con marcador entero y de los últimos 10 días.
+- **Contraste:** si el texto trae un marcador («2-1») y **contradice** al de la API, **no se muestra ninguno** y queda un aviso en el registro del worker.
+- **Escudos:** se descargan con las protecciones SSRF; si fallan, se dibujan las iniciales.
+- **Ajustes:** `SPORTS_DATA=true|false` y `SPORTSDB_API_KEY` (por defecto la clave de pruebas `123`, suficiente para el último partido; con tu clave premium hay más cobertura).
+- **Límites:** solo fútbol, solo el último partido de cada club y solo con el motor nativo. La clave gratuita `3` ya no funciona. Los escudos y datos son de TheSportsDB:
+  respeta sus términos y cita la fuente (ya sale en pantalla).

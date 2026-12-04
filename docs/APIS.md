@@ -15,7 +15,7 @@ Leyenda: ✅ respondió con datos reales · ⚠️ responde pero con límite o c
 | | Resultados electorales: no hay API gratuita universal (cada país tiene la suya) | ❓ | Hemiciclo de escaños con las cifras **literales** del artículo (no necesita API) |
 | **sociedad** | **INE** (IPC, paro, población de España; sin clave), **Eurostat**, **Banco Mundial** | ✅ | Serie o barras del indicador con la fecha del dato y la fuente |
 | **local** | **Open-Meteo**: geocodificación de la ciudad, previsión y calidad del aire (sin clave, uso no comercial) | ✅ geocodificación y aire · ⚠️ la previsión devolvió «límite diario» (IP compartida del sandbox) | Tarjeta del tiempo o del aire de la ciudad de la noticia (temperatura, índice, mínimas/máximas) |
-| **deportes** | **TheSportsDB** (clave de pruebas `123`, resultados y clasificaciones) | ✅ resultados recientes y tabla de La Liga | Marcador o clasificación animada con escudos (hay que citar la fuente y respetar su licencia de imágenes) |
+| **deportes** | **TheSportsDB** (clave de pruebas `123`, resultados y clasificaciones) | ✅ resultados recientes y tabla de La Liga | **Hecho: marcador animado con escudos** ([MARKET.md](MARKET.md#marcador-de-deportes-thesportsdb)); pendiente: clasificación |
 | | football-data.org / API-Football: más cobertura | ❓ exigen clave | — |
 | **tecnología** | **npm** (descargas diarias), **Hacker News** (ranking), **GitHub** (estrellas, versiones) | ✅ npm y Hacker News · ❓ GitHub (el sandbox lo bloquea; la API pública existe: 60 peticiones/h sin token) | Línea de descargas/estrellas y contador de la última versión |
 | **mundo** | **USGS** (terremotos del mundo, GeoJSON sin clave) | ✅ | Mapa de puntos con la magnitud y el lugar (hace falta un contorno del mundo de dominio público) |
