@@ -238,7 +238,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const points = extractDataPoints(source, script, lang);
   const reasons = missingContext(text, location).map((r) => `Falta contexto: ${r}`);
   // resumen de un feed o página casi vacía: poco material para verificar; se pide revisión humana
-  if (article.content.trim().length < 400) reasons.push(`Fuente limitada: el texto de la noticia es muy corto (${article.content.trim().length} caracteres); comprueba que el guion no añada nada que no diga`);
+  if (article.content.trim().length < 300) reasons.push(`Fuente limitada: el texto de la noticia es muy corto (${article.content.trim().length} caracteres); comprueba que el guion no añada nada que no diga`);
   for (const s of poorlyGrounded(script, text)) reasons.push(`Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`);
   const concepts = [...new Set(matchIcons(text, lang).map((h) => h.key))].filter((k) => !["chart-up", "chart-down", "pin", "trend-up", "trend-down"].includes(k) && iconCategory(k) !== "symbols").slice(0, 2).map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
