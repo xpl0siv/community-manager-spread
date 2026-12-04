@@ -122,3 +122,17 @@ Nada se guarda hasta que se comprueba la calidad:
    Opcionalmente se **suscriben a n8n** (máx. 200). Se guardan en `CMS_CATALOG_DIR/importados.local.json` (grupo «Importados») y la nota en `feeds-health.local.json`.
 
 Límites: 1 MB y 300 feeds por importación; solo `http`/`https`. El OPML se lee como texto: no se resuelven entidades externas (XXE) ni se ejecuta nada.
+
+## Escudo SSRF: open redirect y DNS rebinding
+
+**Amenaza.** Una URL que parece pública (un RSS importado, una noticia) puede **redirigir** (open redirect) o cambiar su DNS («rebinding») hacia la red interna: `169.254.169.254` (metadatos de la nube), `localhost`, la red de Docker, la base de datos… y hacer que el servidor lea y devuelva lo que no debe.
+
+**Capas** (`packages/media-search/src/shield.ts`, usadas por la lectura de feeds, de noticias y de imágenes, incluidos escudos y fondos):
+
+1. **Direcciones no públicas, completo.** IPv4 (privadas, CGNAT, enlace local, metadatos, documentación, multicast) e **IPv6 expandido**: `::1`, únicas locales, enlace local, **IPv4 mapeada en hexadecimal** (`::ffff:7f00:1`), `::a.b.c.d`, **NAT64**, **6to4** y **Teredo**. El código anterior dejaba pasar `::ffff:7f00:1`, `::ffff:a9fe:a9fe`, `64:ff9b::7f00:1`, `2002:7f00:1::1` y `::127.0.0.1`.
+2. **Validación al conectar (anti-rebinding).** La conexión usa un `lookup` propio que resuelve y valida en el momento de abrir el socket: la IP comprobada es la IP a la que se conecta. Si **una sola** de las respuestas DNS es privada (mezcla pública + privada) se rechaza el nombre entero.
+3. **Redirecciones una a una**, cada salto con la misma validación que la primera URL: solo **https**, solo **puerto 443**, sin credenciales, sin bucles, **máximo 4 saltos**; una redirección a IP, a `http://`, a `file://` o a la red interna falla con un mensaje claro.
+4. **Aviso de salto a otro sitio.** Se registra el recorrido; si el feed acaba en otro dominio (señal típica de open redirect) la comprobación lo anota (`⚠ redirige a …`). Nuestras descargas lo siguen con las capas anteriores, pero **n8n sigue redirecciones sin validarlas**: por eso un feed importado que salta a otro sitio **se guarda pero no se suscribe solo** a n8n (puedes revisarlo y suscribirlo a mano).
+5. Ya existentes: tamaño máximo con lectura en streaming, tipos permitidos, tiempo máximo, cuerpo nunca devuelto al cliente y `isSafeFeedUrl` (sin IP literales, `localhost`, `.local`, `.internal`…) antes de guardar o suscribir.
+
+**Límites.** El cliente de conexión propio (`node:https`) no usa `HTTPS_PROXY`: detrás de un proxy corporativo que obligue a usarlo las descargas fallarían (no es el caso de Docker ni de Windows doméstico). Los feeds **ya suscritos** del catálogo no se vuelven a comprobar contra redirecciones al suscribir: se validaron al importarlos o con `feeds:check`.

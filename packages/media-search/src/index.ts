@@ -8,31 +8,16 @@ export type LicenseCode = "cc0" | "pdm" | "by";
 export const LICENSE_LABEL: Record<string, string> = { cc0: "CC0", pdm: "Dominio público", by: "CC BY" };
 
 // ---------- protección SSRF ----------
-export function isPrivateAddress(ip: string): boolean {
-  const v = net.isIP(ip);
-  if (v === 4) {
-    const [a = 0, b = 0, c = 0] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      a >= 224 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 192 && b === 0 && c === 0) ||
-      (a === 198 && (b === 18 || b === 19))
-    );
-  }
-  if (v === 6) {
-    const l = ip.toLowerCase();
-    const mapped = l.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]!);
-    return l === "::" || l === "::1" || /^f[cd]/.test(l) || /^fe[89ab]/.test(l) || l.startsWith("ff");
-  }
-  return true; // no es una IP válida: se trata como no seguro
-}
+export {
+  isPrivateAddress,
+  fetchFollowing,
+  pinnedFetch,
+  siteOf,
+  guardedLookup,
+  createPinnedFetch,
+  setFetchOverrideForTests
+} from "./shield.js";
+import { isPrivateAddress, fetchFollowing } from "./shield.js";
 
 export type Lookup = (host: string) => Promise<string[]>;
 const defaultLookup: Lookup = async (h) => (await dnsLookup(h, { all: true })).map((r) => r.address);
@@ -52,6 +37,8 @@ export interface FetchDeps {
   fetch?: typeof fetch;
   lookup?: Lookup;
   timeoutMs?: number;
+  /** Se llama con el recorrido de redirecciones de cada descarga (para avisar de saltos a otro sitio). */
+  onFollow?: (f: { chain: string[]; crossSite?: string }) => void;
 }
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -61,23 +48,16 @@ export async function downloadImage(
   url: string,
   o: FetchDeps & { maxBytes?: number; maxRedirects?: number } = {}
 ): Promise<{ data: Buffer; contentType: string }> {
-  const f = o.fetch ?? fetch;
   const max = o.maxBytes ?? 15 * 1024 * 1024;
-  let current = url;
-  for (let hop = 0; hop <= (o.maxRedirects ?? 3); hop++) {
-    const u = await assertPublicUrl(current, o.lookup);
-    const res = await f(u, {
-      redirect: "manual",
-      headers: { "user-agent": USER_AGENT, accept: "image/jpeg,image/png,image/webp" },
-      signal: AbortSignal.timeout(o.timeoutMs ?? 30_000)
-    });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error("Redirección sin destino");
-      current = new URL(loc, u).href;
-      continue;
-    }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const { res } = await fetchFollowing(url, {
+    fetch: o.fetch,
+    check: (raw) => assertPublicUrl(raw, o.lookup),
+    headers: { "user-agent": USER_AGENT, accept: "image/jpeg,image/png,image/webp" },
+    timeoutMs: o.timeoutMs ?? 30_000,
+    maxHops: o.maxRedirects ?? 3
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  {
     const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     if (!ALLOWED_TYPES.has(type)) throw new Error(`Tipo no permitido: ${type || "desconocido"}`);
     const declared = Number(res.headers.get("content-length") ?? 0);
@@ -99,7 +79,6 @@ export async function downloadImage(
     if (total === 0) throw new Error("Imagen vacía");
     return { data: Buffer.concat(chunks), contentType: type };
   }
-  throw new Error("Demasiadas redirecciones");
 }
 
 // ---------- búsqueda (Openverse) ----------

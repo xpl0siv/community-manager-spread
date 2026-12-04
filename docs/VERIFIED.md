@@ -900,6 +900,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la API real responde con los campos que lee el código; los tests (datos simulados con ese formato) y la instantánea (título, tarjeta de 4 líneas, fuente con CC BY-SA, sin solapes; primero el rótulo se cortaba por el borde y lo corregí) pasan. NO probado: la detección de personas contra páginas reales variadas (es una heurística) ni un vídeo completo del worker
 - status: PASS
 
+### V-125 Escudo SSRF contra open redirect y DNS rebinding
+- requirement: que ninguna URL ajena (RSS, noticia, imagen) pueda llevar al servidor a la red interna mediante redirecciones o cambios de DNS
+- commit: cambios de esta sesión
+- environment: sandbox; servidor HTTPS local con certificado autofirmado (openssl) para el test de conexión real
+- execution: `packages/media-search/test/shield.test.ts` (direcciones, redirecciones, rebinding y conexión real), `apps/api/test/feeds-import.test.ts` (feed que salta a otro sitio y feed que redirige a metadatos), suites de `article`, `giphy`, `feeds` e `import` existentes; comparación con la copia literal de la función anterior
+- expected: se rechazan IP privadas en todas sus formas (también IPv6 mapeada en hexadecimal, NAT64, 6to4, Teredo), redirecciones a metadatos/localhost/IP/`http`/otro puerto/credenciales/`file`, cadenas largas o en bucle, y nombres con una sola respuesta DNS privada; las legítimas se siguen y el salto a otro sitio se avisa
+- observed: el código anterior dejaba pasar `::ffff:7f00:1`, `::ffff:a9fe:a9fe`, `64:ff9b::7f00:1`, `2002:7f00:1::1` y `::127.0.0.1` (ahora bloqueadas); todos los casos de prueba pasan, incluida una conexión TLS real que se niega a conectar a `localhost` por IP privada y otra, con IP permitida de prueba, que devuelve el 302 sin seguirlo. NO probado: contra un DNS rebinding real en Internet ni detrás de un proxy; las IPv6 son comprobaciones de la función, no tráfico real
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

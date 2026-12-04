@@ -44,6 +44,12 @@ describe.skipIf(!DB)("importar feeds (OPML / lista)", () => {
     feedImportDeps.fetch = (async (u: URL | string) => {
       const url = String(u);
       requested.push(url);
+      if (url.includes("salta.example"))
+        return new Response(null, { status: 302, headers: { location: "https://cdn.destino.example/rss.xml" } });
+      if (url.includes("interno.example"))
+        return new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data/" } });
+      if (url.includes("destino.example"))
+        return new Response(GOOD, { status: 200, headers: { "content-type": "application/rss+xml" } });
       if (url.includes("bueno.example"))
         return new Response(GOOD, { status: 200, headers: { "content-type": "application/rss+xml" } });
       if (url.includes("resumen.example"))
@@ -151,7 +157,7 @@ describe.skipIf(!DB)("importar feeds (OPML / lista)", () => {
         subscribe: true
       })
     ).json();
-    expect(r).toEqual({ imported: 2, skipped: 2, subscribed: 2 });
+    expect(r).toEqual({ imported: 2, skipped: 2, subscribed: 2, redirected: 0 });
     const saved = JSON.parse(await readFile(path.join(dir, "importados.local.json"), "utf8")) as {
       feeds: { url: string; source: string }[];
     };
@@ -163,8 +169,29 @@ describe.skipIf(!DB)("importar feeds (OPML / lista)", () => {
     expect((await pool.query("SELECT detail FROM audit_logs WHERE action='feeds.import'")).rows[0].detail).toEqual({
       imported: 2,
       skipped: 2,
-      subscribed: 2
+      subscribed: 2,
+      redirected: 0
     });
+  });
+
+  it("escudo: un feed que redirige a otro sitio se avisa y se guarda sin suscribirlo a n8n; uno que redirige a la red interna es X", async () => {
+    const r = (
+      await call("/v1/admin/feeds/import/check", {
+        entries: [{ url: "https://salta.example/rss" }, { url: "https://interno.example/rss" }]
+      })
+    ).json();
+    const by = Object.fromEntries(r.results.map((x: { url: string }) => [new URL(x.url).hostname.split(".")[0], x]));
+    expect(by.salta).toMatchObject({ grade: "A", redirect: "cdn.destino.example" });
+    expect(by.interno.grade).toBe("X");
+    expect(by.interno.error).toMatch(/no pública/);
+    expect(requested.some((u) => u.includes("169.254.169.254"))).toBe(false); // nunca se llegó a pedir
+    const before = (await getFeedSubscriptions(pool)).ids.length;
+    const c = (
+      await call("/v1/admin/feeds/import/commit", { urls: ["https://salta.example/rss"], subscribe: true })
+    ).json();
+    expect(c).toEqual({ imported: 1, skipped: 0, subscribed: 0, redirected: 1 });
+    expect((await getFeedSubscriptions(pool)).ids).toHaveLength(before);
+    expect(feedHealth().grades.get(importId("https://salta.example/rss"))).toBe("A");
   });
 
   it("lo ya importado sale como «exists»; con includeC se guarda también la nota C", async () => {
