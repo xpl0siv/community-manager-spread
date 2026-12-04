@@ -191,6 +191,9 @@ fn img_sprite(n: &Node, w: f32, h: f32) -> Option<Sprite> {
     for (s, d) in im.pixels().zip(src.data_mut().chunks_exact_mut(4)) { let a = s.0[3] as u32; d[0] = (s.0[0] as u32 * a / 255) as u8; d[1] = (s.0[1] as u32 * a / 255) as u8; d[2] = (s.0[2] as u32 * a / 255) as u8; d[3] = s.0[3]; }
     let mut out = pm(w, h);
     out.draw_pixmap(0, 0, src.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_translate((w - iw * sc) / 2.0, (h - ih * sc) / 2.0).pre_scale(sc, sc), None);
+    // velo de cristal esmerilado a pantalla completa: la foto se desenfoca UNA vez al cargar (coste cero por fotograma)
+    let sigma = n.f("blur", 0.0);
+    if sigma > 0.0 { blur(&mut out, sigma); }
     Some(Sprite { pm: out, ox: 0.0, oy: 0.0, sc: 1.0, soft: false })
 }
 
@@ -403,6 +406,39 @@ pub fn fmt_number(v: f32, dec: usize, dsep: &str, gsep: &str) -> String {
 
 pub struct Ctx<'a> { pub w: u32, pub h: u32, pub _p: std::marker::PhantomData<&'a ()> }
 
+/// Cristal esmerilado: desenfoca lo que hay DETRÁS de la caja (lienzo ya dibujado) y le añade un velo oscuro suave, recortado a un rectángulo redondeado.
+/// Mejora la legibilidad de subtítulos, títulos e iconos sobre fondos claros o con movimiento.
+#[allow(clippy::too_many_arguments)]
+fn glass(cv: &mut Pixmap, tf: Transform, x: f32, y: f32, w: f32, h: f32, rad: f32, sigma: f32, tint: Color, alpha: f32, mask: Option<&Mask>) {
+    let mut pts = [Point::from_xy(x, y), Point::from_xy(x + w, y), Point::from_xy(x, y + h), Point::from_xy(x + w, y + h)];
+    tf.map_points(&mut pts);
+    let (cw, ch) = (cv.width() as i32, cv.height() as i32);
+    let fx = |f: fn(f32, f32) -> f32, init: f32, g: fn(&Point) -> f32| pts.iter().map(g).fold(init, f);
+    let (x0, y0) = (fx(f32::min, f32::MAX, |p| p.x).floor().max(0.0) as i32, fx(f32::min, f32::MAX, |p| p.y).floor().max(0.0) as i32);
+    let (x1, y1) = (fx(f32::max, f32::MIN, |p| p.x).ceil().min(cw as f32) as i32, fx(f32::max, f32::MIN, |p| p.y).ceil().min(ch as f32) as i32);
+    if x1 <= x0 || y1 <= y0 || alpha <= 0.01 { return; }
+    // se desenfoca una región ampliada (el borde del desenfoque no debe oscurecerse) y luego se recorta
+    let m = (sigma * 3.0).ceil() as i32;
+    let (rx0, ry0, rx1, ry1) = ((x0 - m).max(0), (y0 - m).max(0), (x1 + m).min(cw), (y1 + m).min(ch));
+    let (rw, rh) = ((rx1 - rx0) as u32, (ry1 - ry0) as u32);
+    let mut reg = match Pixmap::new(rw, rh) { Some(p) => p, None => return };
+    reg.draw_pixmap(-rx0, -ry0, cv.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    let f = if sigma >= 8.0 { 4u32 } else { 2 };
+    let (sw, sh) = ((rw / f).max(1), (rh / f).max(1));
+    let mut small = Pixmap::new(sw, sh).unwrap();
+    small.draw_pixmap(0, 0, reg.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_scale(sw as f32 / rw as f32, sh as f32 / rh as f32), None);
+    blur(&mut small, sigma / f as f32);
+    let mut up = Pixmap::new(rw, rh).unwrap();
+    up.draw_pixmap(0, 0, small.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_scale(rw as f32 / sw as f32, rh as f32 / sh as f32), None);
+    let mut p = Paint::default(); p.set_color(tint);
+    up.fill_rect(Rect::from_xywh(0.0, 0.0, rw as f32, rh as f32).unwrap(), &p, Transform::identity(), None);
+    if let (Some(path), Some(mut mk)) = (rrect_path(x, y, w, h, rad), Mask::new(rw, rh)) {
+        mk.fill_path(&path, FillRule::Winding, true, tf.post_translate(-(rx0 as f32), -(ry0 as f32)));
+        up.apply_mask(&mk);
+        cv.draw_pixmap(rx0, ry0, up.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
+    }
+}
+
 fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>) {
     if alpha <= 0.002 { return; }
     let t = tf.pre_translate(x + sp.ox, y + sp.oy).pre_scale(1.0 / sp.sc, 1.0 / sp.sc);
@@ -459,6 +495,13 @@ pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Opti
 fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mask>, pr: &Props, t: f32) {
     let (w, h) = (cv.width(), cv.height());
     let n = &p.n;
+    if let Some(g) = n.v("glass") {
+        let gf = |k: &str, d: f32| g.get(k).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(d);
+        let pad = gf("pad", 0.0);
+        let rad = g.get("rad").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or_else(|| n.f("rad", 0.0).max(n.f("radp", 0.0) / 100.0 * p.bw.min(p.bh)));
+        let tint = g.get("tint").and_then(|v| v.as_str()).map(parse_color).unwrap_or(Color::from_rgba8(0, 0, 0, 60));
+        glass(cv, tf, p.bx - pad, p.by - pad, p.bw + 2.0 * pad, p.bh + 2.0 * pad, rad, gf("sigma", 12.0), tint, a, mask);
+    }
     match &p.extra {
         Extra::Words(ws) => {
             for wd in ws {

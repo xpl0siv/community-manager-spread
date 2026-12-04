@@ -7,6 +7,7 @@ import path from "node:path";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
+import { warmUpModel } from "@cms/ai";
 import { createPublisher } from "@cms/publishers";
 import { nativeBinary, renderNative } from "@cms/renderer";
 import { uploadForPublicUrl } from "@cms/storage";
@@ -64,6 +65,10 @@ const workers = [
   start("render", config.RENDER_CONCURRENCY, renderHandler, 15 * 60_000),
   start("publish", 3, publishHandler, 10 * 60_000)
 ];
+
+// precarga el modelo en segundo plano: la primera noticia no paga la carga en frío
+void warmUpModel({ baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL, numCtx: config.OLLAMA_NUM_CTX, allowRemote: config.ALLOW_REMOTE_OLLAMA })
+  .then((ms) => log.info({ ms }, "modelo precargado"), (e: Error) => log.warn({ error: e.message }, "no se pudo precargar el modelo"));
 
 let busy = false;
 const tick = async () => {

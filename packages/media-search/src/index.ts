@@ -124,7 +124,8 @@ export async function fetchIllustrations(queries: string[], o: FetchIllustration
     if (out.length >= (o.maxImages ?? 3)) break;
     let candidates: ImageCandidate[];
     try { candidates = await searchImages(query, o); } catch (e) { o.onWarn?.(`búsqueda "${query}": ${(e as Error).message}`); continue; }
-    const usable = candidates.filter((c) => o.licenses.includes(c.license as LicenseCode) && !used.has(c.url) &&
+    // los SVG no se pueden usar como foto (y gastaban los intentos): se descartan antes de descargar
+    const usable = candidates.filter((c) => o.licenses.includes(c.license as LicenseCode) && !used.has(c.url) && !/\.svg(\?|$)/i.test(c.url) &&
       (c.width === undefined || c.height === undefined || Math.min(c.width, c.height) >= minSide));
     for (const c of usable.slice(0, o.maxAttemptsPerQuery ?? 3)) {
       try {

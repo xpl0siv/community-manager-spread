@@ -245,3 +245,21 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
   }
   return out.slice(0, 8);
 }
+
+/**
+ * Precarga el modelo en memoria (keep_alive 30 min) para que la primera noticia no pague la carga en frío (≈ 35 s con un 14B).
+ * No genera texto. Devuelve los milisegundos que tardó o lanza AiError.
+ */
+export async function warmUpModel(opts: Pick<AnalyzeOptions, "baseUrl" | "model" | "numCtx" | "allowRemote" | "fetch">): Promise<number> {
+  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
+  assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
+  const t0 = Date.now();
+  try {
+    const res = await (opts.fetch ?? fetch)(new URL("/api/generate", opts.baseUrl), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: opts.model, keep_alive: "30m", options: { num_ctx: opts.numCtx ?? 12288 } }), signal: AbortSignal.timeout(180_000)
+    });
+    if (!res.ok) throw new AiError(`Ollama respondió ${res.status} al precargar el modelo`);
+  } catch (e) { if (e instanceof AiError) throw e; throw new AiError(`No se pudo precargar el modelo: ${(e as Error).message}`, true); }
+  return Date.now() - t0;
+}

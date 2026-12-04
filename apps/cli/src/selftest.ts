@@ -9,10 +9,7 @@ import { buildNativePlan, buildProject, type BuildProjectInput, lintProject, nat
 import { pickVoice, synthesize } from "@cms/tts";
 
 const run = promisify(execFile);
-const DEMO = {
-  url: "https://example.com/noticia-demo", title: "El Ayuntamiento de Valencia aprueba un nuevo carril bici en la avenida del Puerto", language: "es",
-  content: "El pleno del Ayuntamiento de Valencia aprobó este jueves la construcción de un carril bici de 4,5 kilómetros en la avenida del Puerto. Según la concejala de Movilidad, Marta Ibáñez, las obras empezarán en septiembre y tendrán un presupuesto de 1,2 millones de euros. El portavoz de la oposición, Luis Ferrer, criticó que no se haya consultado a los comerciantes de la zona."
-};
+import { DEMO_ARTICLE as DEMO } from "./demo.js";
 const SCRIPT = "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto. Las obras empezarán en septiembre y costarán 1,2 millones de euros.";
 
 /** Pruebas de extremo a extremo de cada pieza, sin base de datos. Salen con código 1 si algo falla. */
