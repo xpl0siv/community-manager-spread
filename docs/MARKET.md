@@ -65,3 +65,15 @@ En noticias de **economía** o **sociedad** que traten de **paro**, **inflación
 - **Contraste:** si el texto dice «paro del 9 %» junto a la palabra clave y el dato real es 10,3 %, **no se muestra el indicador** y queda un aviso en el registro del worker.
 - Ajuste: `INDICATORS_DATA=true|false`. Prioridad entre escenas de datos: bolsa/cripto → marcador → indicador (solo una por vídeo).
 - Límites: un país y un indicador por vídeo; no se interpreta «paro juvenil», regiones ni comparaciones entre dos países.
+
+## Mapa de terremotos (USGS)
+
+En noticias de **mundo** o **ciencia** sobre un terremoto («terremoto», «sismo», «temblor»…) con un **lugar conocido** (≈ 50 países y regiones sísmicas) o una **magnitud**, el vídeo
+incluye una escena con **mapa**: contorno del mundo centrado en el epicentro, ondas que se expanden, la magnitud contando, el lugar («a 262 km al OSO de Adak, Alaska»),
+profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio de 1.200 km.
+
+- **Datos:** USGS (sin clave). Contorno: Natural Earth 1:110m (dominio público; ver [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
+- **Elección del sismo:** magnitud del texto ±0,3 y lugar compatible (de los últimos 5 días). **Sin magnitud en el texto solo valen sismos de las últimas 48 h**, para no mostrar uno antiguo.
+- **Contraste:** si el texto dice «magnitud 6,5» y el sismo real compatible más cercano no está a ±0,3, **no se muestra el mapa** (aviso en el registro del worker).
+- Ajuste: `QUAKES_DATA=true|false`. Prioridad entre escenas de datos: bolsa → marcador → indicador → terremoto (solo una por vídeo).
+- Límites: un sismo por vídeo; la zona del Pacífico cerca de la línea de fecha se recorta en el borde del mapa; la magnitud de USGS puede diferir de la de los servicios nacionales (IGN, JMA…).

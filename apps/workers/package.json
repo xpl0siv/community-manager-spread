@@ -15,6 +15,7 @@
     "@cms/publisher-core": "*",
     "@cms/publisher-telegram": "*",
     "@cms/publishers": "*",
+    "@cms/quakes": "*",
     "@cms/queue": "*",
     "@cms/renderer": "*",
     "@cms/secrets": "*",

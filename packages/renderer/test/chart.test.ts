@@ -66,3 +66,17 @@ describe("escena de indicador con datos reales", () => {
     expect(bars).toHaveLength(3); expect(bars[0]! / bars[1]!).toBeCloseTo(10.3 / 6.2, 1);
   });
 });
+
+describe("escena de terremoto con datos reales", () => {
+  const quake = { mag: 5.7, place: "262 km WSW of Adak, Alaska", lat: 51.16, lon: 179.76, depthKm: 18, time: "2026-12-03T10:59Z", source: "USGS", others: [{ lat: 52, lon: 178, mag: 3.1 }, { lat: -40, lon: 10, mag: 4 }], landPath: "M10,10 L20,10 L20,20Z" };
+  it("dibuja magnitud que cuenta, lugar traducido, mapa con tierra, epicentro con ondas y solo los sismos del recuadro", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "world", quake });
+    expect(result.chart).toBe("quake");
+    const nodes = flat(plan.root);
+    expect(nodes.find((n) => n.k === "counter" && n.tw?.some((t) => t.p === "val" && t.t === 5.7))).toBeTruthy();
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["TERREMOTO", "a 262 km al OSO de Adak, Alaska"])); expect(texts.some((t) => /Profundidad 18 km · 3 dic 2026, 10:59 UTC/.test(t))).toBe(true); expect(texts.some((t) => /Datos: USGS/.test(t))).toBe(true);
+    expect(nodes.some((n) => n.k === "svg" && String(n.st?.svg).includes('d="M10,10 L20,10 L20,20Z"'))).toBe(true);
+    expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.6))).toHaveLength(3); // tres ondas
+  });
+});

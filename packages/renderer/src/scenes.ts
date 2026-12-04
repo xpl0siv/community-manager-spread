@@ -3,7 +3,7 @@ import type { Mood, Pal, TransitionName } from "./design.js";
 import { seeded } from "./design.js";
 import { esc } from "./util.js";
 
-export type Layout = "hero" | "travel" | "duo" | "crowd" | "rise" | "fall" | "place" | "stat" | "compare" | "steps" | "quote" | "headline" | "orbit" | "alert" | "chart" | "score" | "indic";
+export type Layout = "hero" | "travel" | "duo" | "crowd" | "rise" | "fall" | "place" | "stat" | "compare" | "steps" | "quote" | "headline" | "orbit" | "alert" | "chart" | "score" | "indic" | "quake";
 export interface PlannedItem { label: string; icon?: string; value?: string }
 /** Serie de precios REAL (de @cms/market) para la escena «chart». Solo la dibuja el motor nativo. */
 export interface ChartSeries {
@@ -17,8 +17,12 @@ export interface ScoreData {
 }
 /** Comparación REAL de un indicador económico/social (de @cms/indicators). Solo la dibuja el motor nativo. */
 export interface IndicatorScene { label: string; unit: string; country: string; period: string; source: string; note?: string; rows: { label: string; value: number; main: boolean }[] }
+/** Terremoto REAL (de @cms/quakes) con el contorno del mundo (`landPath`, en grados: x = lon + 180, y = 90 − lat). Solo motor nativo. */
+export interface QuakeScene {
+  mag: number; place: string; lat: number; lon: number; depthKm: number; time: string; source: string; others: { lat: number; lon: number; mag: number }[]; landPath: string;
+}
 export interface PlannedScene {
-  layout: Layout; chart?: ChartSeries; score?: ScoreData; indicator?: IndicatorScene; icons: string[]; keyword?: string; text?: string; by?: string; value?: number; unit?: string; label?: string; items?: PlannedItem[];
+  layout: Layout; chart?: ChartSeries; score?: ScoreData; indicator?: IndicatorScene; quake?: QuakeScene; icons: string[]; keyword?: string; text?: string; by?: string; value?: number; unit?: string; label?: string; items?: PlannedItem[];
   start: number; end: number;
 }
 export interface SceneBuildInput {
