@@ -298,7 +298,7 @@ const NAV = [
 ];
 const LABEL = Object.fromEntries(NAV.flatMap(([, it]) => it));
 let tab = "revision";
-const deepLink = { video: null };
+const deepLink = { video: null, back: null, review: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const routeOf = (h) => {
@@ -889,13 +889,50 @@ const views = {
           class: "fm-search",
           autocomplete: "off"
         });
-        let t;
+        // Búsqueda «en el sitio»: solo se rehace la lista. El campo no se vuelve a crear (no pierde el foco ni lo escrito) y la pantalla no
+        // se bloquea; si llegan respuestas fuera de orden, solo vale la última.
+        const status = el("span", { class: "dim fm-status", role: "status" });
+        const listBox = el("div", {});
+        let t,
+          seq = 0;
+        const draw = () =>
+          listBox.replaceChildren(
+            W.feeds.length
+              ? el("div", { class: "nw-list" }, rowsOf())
+              : el(
+                  "p",
+                  { class: "dim" },
+                  W.mode === "mine"
+                    ? "Aún no tienes feeds suscritos (pestaña Feeds)."
+                    : "Ningún feed coincide: prueba otra categoría o búsqueda."
+                )
+          );
+        const refresh = async () => {
+          const mine = ++seq;
+          status.textContent = "Buscando…";
+          try {
+            await loadFeeds();
+          } catch (e) {
+            if (mine === seq) status.textContent = e.message;
+            return;
+          }
+          if (mine !== seq) return;
+          status.textContent = "";
+          draw();
+        };
         q.addEventListener("input", () => {
           clearTimeout(t);
           t = setTimeout(() => {
             W.q = q.value.trim();
-            go(loadFeeds);
-          }, 280);
+            refresh();
+          }, 250);
+        });
+        q.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            clearTimeout(t);
+            W.q = q.value.trim();
+            refresh();
+          }
         });
         const catSel = el(
           "select",
@@ -906,7 +943,7 @@ const views = {
         catSel.value = W.category;
         catSel.addEventListener("change", () => {
           W.category = catSel.value;
-          go(loadFeeds);
+          refresh();
         });
         const sortSel = el(
           "select",
@@ -916,7 +953,7 @@ const views = {
         sortSel.value = W.sort;
         sortSel.addEventListener("change", () => {
           W.sort = sortSel.value;
-          go(loadFeeds);
+          refresh();
         });
         // ordenado por categoría, la lista se agrupa con un encabezado por categoría
         const rowsOf = () => {
@@ -948,19 +985,13 @@ const views = {
           }
           return out;
         };
+        draw();
         body = el(
           "div",
           {},
           el("div", { class: "row" }, el("div", { class: "fm-searchbox" }, q), catSel, sortSel),
-          W.feeds.length
-            ? el("div", { class: "nw-list", "aria-live": "polite" }, rowsOf())
-            : el(
-                "p",
-                { class: "dim" },
-                W.mode === "mine"
-                  ? "Aún no tienes feeds suscritos (pestaña Feeds)."
-                  : "Ningún feed coincide: prueba otra categoría o búsqueda."
-              )
+          status,
+          listBox
         );
       } else if (W.mode === "url") {
         const u = el("input", {
@@ -1463,10 +1494,20 @@ const views = {
       await select(order()[0].id);
       body.classList.remove("out");
     };
-    const openEditor = () => {
+    // Al pasar al editor completo: primero se guardan los cambios pendientes (no se pierde lo escrito) y se recuerda de dónde vienes
+    // para ofrecer «Volver a la revisión» directamente en este mismo vídeo.
+    const openEditor = async () => {
+      if (!S.d || S.sending) return;
+      const it = S.q.items.find((x) => x.id === S.cur);
+      try {
+        await patch(it?.kind === "script" ? scriptChanges() : videoChanges());
+      } catch (e) {
+        return toast(`No se pudo guardar antes de abrir el editor: ${e.message}`, true);
+      }
       deepLink.video = S.cur;
+      deepLink.back = { id: S.cur };
       tab = "videos";
-      render();
+      render({ focus: true });
     };
 
     const field = (label, node, hint) =>
@@ -2732,6 +2773,8 @@ const views = {
   },
   async videos() {
     const root = el("div", { class: "vm" });
+    const from = deepLink.back; // si vienes de la Revisión, el editor ofrece volver a ese mismo vídeo
+    deepLink.back = null;
     let timer;
     root.cleanup = () => clearInterval(timer);
     const STATUS = {
@@ -3716,6 +3759,20 @@ const views = {
                 },
                 "← Vídeos"
               ),
+              from && from.id === id
+                ? el(
+                    "button",
+                    {
+                      class: "on",
+                      onclick: () => {
+                        deepLink.review = id;
+                        tab = "revision";
+                        render({ focus: true });
+                      }
+                    },
+                    "← Volver a la revisión"
+                  )
+                : null,
               el("h2", {}, d.title),
               tag(d.status)
             ),
@@ -3724,7 +3781,9 @@ const views = {
                   "div",
                   { class: "card vm-busy" },
                   el("span", { class: "vm-spin" }),
-                  " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola."
+                  from && from.id === id
+                    ? " Regenerando el vídeo… (voz + render). Puedes volver a la revisión: te lo mostrará al terminar."
+                    : " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola."
                 )
               : null,
             d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
@@ -5135,7 +5194,9 @@ async function render({ focus = false } = {}) {
   $("#main").classList.toggle("wide", tab === "feeds");
   view.setAttribute("aria-busy", "true");
   try {
-    view.replaceChildren(await views[tab]());
+    const review = tab === "revision" ? deepLink.review : null;
+    deepLink.review = null;
+    view.replaceChildren(await views[tab](review ? { focus: review } : undefined));
   } catch (e) {
     if (!key) return;
     view.replaceChildren(el("p", { class: "FAILED", role: "alert" }, e.message));
