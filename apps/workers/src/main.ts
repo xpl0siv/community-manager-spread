@@ -6,6 +6,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { createPool, dispatchOutbox, setArticleStatus } from "@cms/database";
 import { createConnection, createQueues } from "@cms/queue";
 import { createPublisher } from "@cms/publishers";
+import { nativeBinary, renderNative } from "@cms/renderer";
 import { uploadForPublicUrl } from "@cms/storage";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
@@ -26,6 +27,7 @@ const q = createQueues(connection);
 const deps: Deps = {
   pool, config, log, encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle, tts: synthesize, render: renderProject, probe: probeMedia, fetchImages: fetchIllustrations, lint: lintProject,
+  renderNative, nativeAvailable: () => !!nativeBinary(),
   publisherFor: (platform, cfg, creds, onRotate) => createPublisher(platform, cfg, creds, onRotate),
   uploadPublic: config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
     ? (file, key) => uploadForPublicUrl({ endpoint: config.S3_ENDPOINT, region: config.S3_REGION, bucket: config.S3_BUCKET, accessKeyId: config.S3_ACCESS_KEY_ID,

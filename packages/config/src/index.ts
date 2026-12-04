@@ -44,6 +44,10 @@ const Schema = z.object({
   RENDER_BROWSER_GPU: z.enum(["auto", "true", "false"]).default("auto"),
   /** Captura rápida experimental de HyperFrames (solo con GPU real; mídelo con render:bench). */
   RENDER_FAST_CAPTURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  /** auto = motor nativo (Rust) si el binario está disponible y, si falla, HyperFrames; native = solo nativo; hyperframes = solo HyperFrames. */
+  RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
+  /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
+  RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),

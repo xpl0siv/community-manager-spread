@@ -327,7 +327,11 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             }).collect();
             extra = Extra::Darken(rows);
         }
-        "wedges" => { extra = Extra::Wedges { mask: n.v("mask").and_then(|m| radial_mask(w, h, m)) }; }
+        "wedges" => {
+            // máscara a media resolución (coordenadas del lienzo / 2)
+            let half = n.v("mask").map(|m| { let mut m = m.clone(); for k in ["cx", "cy", "rx", "ry"] { if let Some(v) = m.get(k).and_then(|x| x.as_f64()) { m[k] = serde_json::json!(v / 2.0); } } m });
+            extra = Extra::Wedges { mask: half.and_then(|m| radial_mask((w / 2).max(1), (h / 2).max(1), &m)) };
+        }
         "counter" => {
             let st = tstyle(n);
             let dec = n.f("dec", 0.0) as usize;
@@ -380,7 +384,7 @@ pub struct Ctx<'a> { pub w: u32, pub h: u32, pub _p: std::marker::PhantomData<&'
 fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>) {
     if alpha <= 0.002 { return; }
     let t = tf.pre_translate(x + sp.ox, y + sp.oy).pre_scale(1.0 / sp.sc, 1.0 / sp.sc);
-    let q = if sp.soft || (t.is_translate() && sp.sc == 1.0) { FilterQuality::Nearest } else { FilterQuality::Bilinear };
+    let q = if sp.soft || ((t.is_identity() || t.is_translate()) && sp.sc == 1.0) { FilterQuality::Nearest } else { FilterQuality::Bilinear };
     cv.draw_pixmap(0, 0, sp.pm.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), quality: q, ..Default::default() }, t, mask);
 }
 
@@ -449,6 +453,45 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             if let Some(sp) = map.get(&s) { draw_sprite(cv, sp, tf, p.bx, p.by, a, mask); }
             return;
         }
+        Extra::Pattern { pm, tile, mask: pmask } if pmask.is_some() && (n.s("kind") == Some("grid") || n.s("kind") == Some("dots")) && (tf.is_identity() || tf.is_translate()) && mask.is_none() => {
+            // rejilla/puntos con máscara radial: se pintan solo los píxeles que cubre el patrón (≈ 1-4 % del lienzo)
+            let _ = pm;
+            let m = pmask.as_ref().unwrap();
+            let col = parse_color(n.s("color").unwrap_or("#ffffff"));
+            let (cr, cg, cb, ca) = (col.red(), col.green(), col.blue(), col.alpha() * a);
+            let tile_i = tile.round().max(1.0) as i32;
+            let (sx, sy) = (pr.scx.round() as i32 % tile_i, pr.scy.round() as i32 % tile_i);
+            let (cw, ch) = (cv.width() as i32, cv.height() as i32);
+            let md = m.data();
+            let data = cv.data_mut();
+            let mut put = |x: i32, y: i32, cov: f32| {
+                if x < 0 || y < 0 || x >= cw || y >= ch { return; }
+                let sa = ca * cov * (md[(y * cw + x) as usize] as f32 / 255.0);
+                if sa <= 0.003 { return; }
+                let i = ((y * cw + x) * 4) as usize;
+                let inv = 1.0 - sa;
+                data[i] = (cr * sa * 255.0 + data[i] as f32 * inv) as u8;
+                data[i + 1] = (cg * sa * 255.0 + data[i + 1] as f32 * inv) as u8;
+                data[i + 2] = (cb * sa * 255.0 + data[i + 2] as f32 * inv) as u8;
+                data[i + 3] = (255.0 * sa + data[i + 3] as f32 * inv) as u8;
+            };
+            if n.s("kind") == Some("grid") {
+                let lw = n.f("lw", 2.0) as i32;
+                let ox = p.bx as i32; let oy = p.by as i32;
+                let mut hrows = vec![false; ch as usize];
+                for y in 0..ch { if (y - oy + sy).rem_euclid(tile_i) < lw { hrows[y as usize] = true; for x in 0..cw { put(x, y, 1.0); } } }
+                for x in 0..cw { if (x - ox + sx).rem_euclid(tile_i) < lw { for y in 0..ch { if !hrows[y as usize] { put(x, y, 1.0); } } } }
+            } else {
+                let r = n.f("r", 3.0);
+                let ri = r.ceil() as i32 + 1;
+                let (ox, oy) = (p.bx as i32 - sx, p.by as i32 - sy);
+                let mut cy = oy + tile_i / 2 - tile_i * 2;
+                while cy < ch + tile_i { let mut cx = ox + tile_i / 2 - tile_i * 2; while cx < cw + tile_i {
+                    for dy in -ri..=ri { for dx in -ri..=ri { let d = ((dx * dx + dy * dy) as f32).sqrt(); let cov = (r + 0.5 - d).clamp(0.0, 1.0); if cov > 0.0 { put(cx + dx, cy + dy, cov); } } }
+                    cx += tile_i; } cy += tile_i; }
+            }
+            return;
+        }
         Extra::Pattern { pm, tile, mask: pmask } => {
             let (sx, sy) = (pr.scx.rem_euclid(*tile), pr.scy.rem_euclid(*tile));
             let mut layer = Pixmap::new(w, h).unwrap();
@@ -458,24 +501,25 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             cv.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
             return;
         }
-        Extra::Wedges { mask: wmask } => {
+        Extra::Wedges { .. } => {
+            // cada rayo se rellena con un degradado radial (el desvanecido de la máscara): sin capas ni máscaras por píxel
             let color = parse_color(n.s("color").unwrap_or("#ffffff"));
             let (from, on, period, r) = (n.f("from", 0.0), n.f("on", 7.0), n.f("period", 22.0), n.f("r", 2000.0));
             let (cx, cy) = (p.bx + p.bw / 2.0, p.by + p.bh / 2.0);
-            let mut layer = Pixmap::new(w, h).unwrap();
-            let mut paint = Paint::default(); paint.set_color(color); paint.anti_alias = true;
+            let fade = n.v("mask").and_then(|m| m.get("rx")).and_then(|v| v.as_f64()).unwrap_or(r as f64) as f32;
+            let mut paint = Paint::default();
+            paint.anti_alias = true;
+            if let Some(sh) = RadialGradient::new(Point::from_xy(cx, cy), 0.0, Point::from_xy(cx, cy), fade,
+                vec![GradientStop::new(0.0, with_alpha(color, a)), GradientStop::new(1.0, with_alpha(color, 0.0))], SpreadMode::Pad, Transform::identity()) { paint.shader = sh; } else { return; }
             let k = (360.0 / period).round() as i32;
+            let mut pb = PathBuilder::new();
             for i in 0..k {
                 let a0 = (from + i as f32 * period - 90.0).to_radians();
-                let steps = 3;
-                let mut pb = PathBuilder::new();
                 pb.move_to(cx, cy);
-                for s in 0..=steps { let a1 = a0 + (on.to_radians()) * s as f32 / steps as f32; pb.line_to(cx + r * a1.cos(), cy + r * a1.sin()); }
+                for s in 0..=3 { let a1 = a0 + on.to_radians() * s as f32 / 3.0; pb.line_to(cx + r * a1.cos(), cy + r * a1.sin()); }
                 pb.close();
-                if let Some(path) = pb.finish() { layer.fill_path(&path, &paint, FillRule::Winding, tf, None); }
             }
-            if let Some(m) = wmask { layer.apply_mask(m); }
-            cv.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
+            if let Some(path) = pb.finish() { cv.fill_path(&path, &paint, FillRule::Winding, tf, mask); }
             return;
         }
         Extra::Darken(rows) => {
@@ -497,5 +541,18 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
         // `wp`: anchura animada (barras de progreso): se escala el sprite desde el borde izquierdo
         let tf2 = if (pr.wp - 100.0).abs() > 0.01 { tf.pre_translate(p.bx, 0.0).pre_scale((pr.wp / 100.0).max(0.0001), 1.0).pre_translate(-p.bx, 0.0) } else { tf };
         draw_sprite(cv, sp, tf2, p.bx, p.by, a, mask);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn numeros_con_separadores() {
+        assert_eq!(fmt_number(4.5, 1, ",", "."), "4,5");
+        assert_eq!(fmt_number(1234.0, 0, ",", "."), "1234"); // es-ES no agrupa los de 4 cifras
+        assert_eq!(fmt_number(12345.0, 0, ",", "."), "12.345");
+        assert_eq!(fmt_number(0.0, 1, ",", "."), "0,0");
+        assert_eq!(fmt_number(1.2, 1, ".", ","), "1.2");
     }
 }

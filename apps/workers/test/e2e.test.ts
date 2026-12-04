@@ -270,5 +270,26 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(row.credentials_encrypted.toString("utf8")).not.toContain("NUEVO_REFRESH");
     expect(JSON.stringify((await pool.query("SELECT detail FROM audit_logs WHERE action='account.credentials_rotated'")).rows)).not.toContain("NUEVO_REFRESH");
   });
+  it("motor nativo: se usa si está disponible, y si falla en «auto» se cae a HyperFrames", async () => {
+    let nat = 0, hf = 0;
+    const fakeVideo = (output: string) => ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=4", "-f", "lavfi", "-i", "sine=d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", output);
+    const okNative: Deps = { ...deps, nativeAvailable: () => true,
+      renderNative: async (o) => { nat++; expect(o.plan.width).toBe(1080); expect(o.plan.root.kids?.length).toBeGreaterThan(3); fakeVideo(o.output); return { stdout: "", stderr: "" }; },
+      render: async ({ output }) => { hf++; fakeVideo(output); return { stdout: "", stderr: "" }; } };
+    const before = logs.length;
+    const a = await toPublish("g-native1", okNative);
+    expect((await status(a)).status).toBe("RENDERED");
+    expect({ nat, hf }).toEqual({ nat: 1, hf: 0 });
+    expect(logs.slice(before).find((x: any) => x.engine)).toMatchObject({ engine: "native" });
+    const badNative: Deps = { ...okNative, renderNative: async () => { nat++; throw new Error("binario roto"); } };
+    const b = await toPublish("g-native2", badNative);
+    expect((await status(b)).status).toBe("RENDERED");
+    expect({ nat, hf }).toEqual({ nat: 2, hf: 1 });
+    const only: Deps = { ...badNative, config: { ...badNative.config, RENDER_ENGINE: "native" } };
+    const c = (await receiveArticle(pool, { ...ARTICLE, externalId: "g-native3" })).id;
+    await drain("editorial", (_d, p) => editorialHandler(only, p)); await decideReview(pool, c, "approve", "t");
+    await drain("render", (_d, p) => renderHandler(only, p).catch(() => undefined));
+    expect(hf).toBe(1); // en modo «native» no hay caída a HyperFrames
+  });
   it("las credenciales nunca aparecen en los logs", () => { expect(JSON.stringify(logs)).not.toContain('"botToken"'); });
 });

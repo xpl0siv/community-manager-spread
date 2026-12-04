@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { analyzeArticle } from "@cms/ai";
 import type { Config } from "@cms/config";
-import { buildProject, lintProject, probeMedia, renderProject, validateVideo } from "@cms/renderer";
+import { buildNativePlan, buildProject, type BuildProjectInput, lintProject, nativeBinary, probeMedia, renderNative, renderProject, validateVideo } from "@cms/renderer";
 import { pickVoice, synthesize } from "@cms/tts";
 
 const run = promisify(execFile);
@@ -46,12 +46,26 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "re
     const audio = path.join(tmp, "a.mp3");
     await run(c.FFMPEG_PATH, ["-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=8", "-c:a", "libmp3lame", audio], { windowsHide: true });
     const dir = path.join(tmp, "proj");
-    const proj = await buildProject({
-      template: "news-vertical", projectDir: dir, title: DEMO.title, script: SCRIPT, audioPath: audio, audioDurationSec: 8,
+    const demoInput: BuildProjectInput = {
+      template: "news-vertical" as const, projectDir: dir, title: DEMO.title, script: SCRIPT, audioPath: audio, audioDurationSec: 8,
       cues: [{ start: 0.2, end: 3.8, text: "El pleno de Valencia aprobó un carril bici de 4,5 kilómetros en la avenida del Puerto." }, { start: 4.2, end: 7.8, text: "Las obras empezarán en septiembre y costarán 1,2 millones de euros." }],
       language: "es", category: "local", urgency: 0.2, location: "Valencia", sourceLabel: "example.com", images: []
-    });
-    if (cmd === "render:bench") { await bench(c, dir, tmp, proj); return; }
+    };
+    const proj = await buildProject(demoInput);
+    if (cmd === "render:bench") { await bench(c, dir, tmp, proj, demoInput); return; }
+    if (c.RENDER_ENGINE !== "hyperframes" && nativeBinary()) {
+      const nb = buildNativePlan(demoInput);
+      const out = path.join(tmp, "nativo.mp4");
+      const tn = Date.now();
+      await renderNative({ plan: { ...nb.plan, fps: c.RENDER_FPS }, output: out, planPath: path.join(tmp, "plan.json"), ffmpeg: c.FFMPEG_PATH, encoder: c.RENDER_NATIVE_ENCODER });
+      console.log(`Render NATIVO: ${((Date.now() - tn) / 1000).toFixed(1)} s (${c.RENDER_NATIVE_ENCODER}, ${c.RENDER_FPS} fps)`);
+      const info = await probeMedia(out, c.FFPROBE_PATH);
+      const bad = validateVideo(info, { width: nb.result.width, height: nb.result.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
+      if (bad.length) throw new Error(`Vídeo nativo no válido: ${bad.join("; ")}`);
+      console.log(`OK en ${secs()}: ${info.width}x${info.height} ${info.durationSec.toFixed(1)} s ${((await stat(out)).size / 1024).toFixed(0)} KB (se borra al terminar)`);
+      return;
+    }
+    if (c.RENDER_ENGINE === "native") throw new Error("RENDER_ENGINE=native pero no se encuentra cms-render (compila native/cms-render o define CMS_RENDER_BIN)");
     const lint = await lintProject(dir, c.HYPERFRAMES_CLI);
     console.log(`Proyecto: ${proj.scenes} escenas (${proj.sceneLayouts.join(", ")}) · lint: ${lint.errors} errores, ${lint.warnings} avisos`);
     const out = path.join(tmp, "prueba.mp4");
@@ -67,7 +81,17 @@ export async function selfTest(cmd: "ai:test" | "tts:test" | "render:test" | "re
 }
 
 /** Prueba varias configuraciones de render en ESTE equipo y recomienda la más rápida. Tarda unos minutos. */
-async function bench(c: Config, dir: string, tmp: string, proj: { width: number; height: number }): Promise<void> {
+async function bench(c: Config, dir: string, tmp: string, proj: { width: number; height: number }, demoInput: BuildProjectInput): Promise<void> {
+  if (nativeBinary()) {
+    console.log("Motor nativo (Rust):");
+    const nb = buildNativePlan(demoInput);
+    for (const enc of ["x264", "nvenc"] as const) {
+      const out = path.join(tmp, `n_${enc}.mp4`); const t0 = Date.now();
+      try { await renderNative({ plan: { ...nb.plan, fps: c.RENDER_FPS }, output: out, planPath: path.join(tmp, `plan_${enc}.json`), ffmpeg: c.FFMPEG_PATH, encoder: enc, timeoutMs: 300_000 }); console.log(`  nativo + ${enc.padEnd(34)} ${((Date.now() - t0) / 1000).toFixed(1)} s`); }
+      catch (e) { console.log(`  nativo + ${enc.padEnd(34)} falló: ${(e as Error).message.split("\n")[0]!.slice(0, 70)}`); }
+    }
+    console.log("HyperFrames (Chrome):");
+  }
   type Cfg = { name: string; workers: number | "auto"; browserGpu?: boolean | "auto"; gpu?: boolean; fast?: boolean };
   const cfgs: Cfg[] = [
     { name: "1 worker", workers: 1 }, { name: "2 workers", workers: 2 }, { name: "4 workers", workers: 4 }, { name: "6 workers", workers: 6 }, { name: "auto", workers: "auto" },

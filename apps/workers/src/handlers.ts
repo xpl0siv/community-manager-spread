@@ -11,7 +11,7 @@ import {
   saveAnalysis, saveRender, setArticleStatus, setPublicationStatus, updateAccountCredentials, type VisualRecord
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
-import { buildProject, normalizeImage, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
+import { buildNativePlan, buildProject, normalizeImage, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -21,6 +21,7 @@ export interface Logger { info(o: object, m?: string): void; warn(o: object, m?:
 export interface Deps {
   pool: Pool; config: Config; log: Logger; encryptionKey: Buffer | null;
   analyze: typeof analyzeArticle; tts: typeof synthesize; render: typeof renderProject; probe: typeof probeMedia; fetchImages: typeof fetchIllustrations; lint: typeof lintProject;
+  renderNative?: typeof renderNative; nativeAvailable?: () => boolean;
   publisherFor(platform: Platform, config: Record<string, unknown>, credentials: Record<string, string>, onRotate?: (patch: Record<string, string>) => Promise<void>): Publisher | undefined;
   /** Sube el vídeo y devuelve una URL pública temporal (solo si hay S3/R2 configurado). */
   uploadPublic?(file: string, key: string): Promise<{ url: string; remove: () => Promise<void> }>;
@@ -91,28 +92,48 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     }
 
     await rm(projectDir, { recursive: true, force: true });
-    const build = (planned: boolean) => buildProject({
-      template: "news-vertical", projectDir, title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
+    const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
+      template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
       sourceLabel: sourceLabel(input.url), images: visuals,
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
     });
-    let proj = await build(true);
-    // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
-    // En modo rápido las escenas las compone el código (plantillas probadas): el linter (~6 s) solo se ejecuta cuando las propone el modelo.
-    const lint = d.config.AI_MODE !== "full" ? undefined : await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => { d.log.warn({ id }, `lint no disponible (${msg(e)})`); return undefined; });
+    const build = (planned: boolean) => buildProject({ ...baseInput(planned), projectDir });
+    let proj: BuildResult | undefined;
+    let engine: "native" | "hyperframes" = "hyperframes";
+    let lint: Awaited<ReturnType<typeof lintProject>> | undefined;
     let lintFallback = false;
-    if (lint && lint.errors > 0) {
-      d.log.warn({ id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) }, "lint: la composición del modelo tiene errores; se usa el respaldo");
-      await rm(projectDir, { recursive: true, force: true });
-      proj = await build(false);
-      lintFallback = true;
+    // motor nativo (Rust): mucho más rápido; en «auto» cualquier fallo cae a HyperFrames
+    if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
+      try {
+        const nb = buildNativePlan({ ...baseInput(true), projectDir });
+        await mkdir(projectDir, { recursive: true });
+        await d.renderNative({ plan: { ...nb.plan, fps: d.config.RENDER_FPS }, output: video, planPath: path.join(projectDir, "plan.json"), ffmpeg: d.config.FFMPEG_PATH, encoder: d.config.RENDER_NATIVE_ENCODER });
+        proj = nb.result; engine = "native";
+      } catch (e) {
+        if (d.config.RENDER_ENGINE === "native") throw e;
+        d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);
+        await rm(projectDir, { recursive: true, force: true });
+      }
     }
-    await d.render({ ffmpeg: d.config.FFMPEG_PATH, fastCapture: d.config.RENDER_FAST_CAPTURE, projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU, browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true" });
+    if (engine === "hyperframes") {
+      proj = await build(true);
+      // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
+      // En modo rápido las escenas las compone el código (plantillas probadas): el linter (~6 s) solo se ejecuta cuando las propone el modelo.
+      lint = d.config.AI_MODE !== "full" ? undefined : await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => { d.log.warn({ id }, `lint no disponible (${msg(e)})`); return undefined; });
+      if (lint && lint.errors > 0) {
+        d.log.warn({ id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) }, "lint: la composición del modelo tiene errores; se usa el respaldo");
+        await rm(projectDir, { recursive: true, force: true });
+        proj = await build(false);
+        lintFallback = true;
+      }
+      await d.render({ ffmpeg: d.config.FFMPEG_PATH, fastCapture: d.config.RENDER_FAST_CAPTURE, projectDir, output: video, cli: d.config.HYPERFRAMES_CLI, workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS), quality: d.config.RENDER_QUALITY, fps: d.config.RENDER_FPS, gpu: d.config.RENDER_GPU, browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true" });
+    }
+    const pj = proj!;
     const info = await d.probe(video, d.config.FFPROBE_PATH);
-    const problems = validateVideo(info, { width: proj.width, height: proj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
+    const problems = validateVideo(info, { width: pj.width, height: pj.height, minDurationSec: 3, maxDurationSec: 180, requireAudio: true, videoCodec: "h264" });
     if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
 
     const mode = d.config.EDITORIAL_MODE;
@@ -123,9 +144,9 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
-      images: proj.images, chart: proj.chart, breaking: proj.breaking, captions: proj.captions, cuesUsed: proj.cuesUsed,
-      ttsTimings: ttsSource, wordLevel: proj.wordLevel, scenes: proj.scenes, sceneLayouts: proj.sceneLayouts, scenesInferred: proj.scenesInferred,
-      palette: proj.palette, mood: proj.mood, backdrop: proj.backdrop, transition: proj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
+      engine, images: pj.images, chart: pj.chart, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
+      ttsTimings: ttsSource, wordLevel: pj.wordLevel, scenes: pj.scenes, sceneLayouts: pj.sceneLayouts, scenesInferred: pj.scenesInferred,
+      palette: pj.palette, mood: pj.mood, backdrop: pj.backdrop, transition: pj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
     }, "render: completado y validado");
   } catch (e) {
     await setArticleStatus(d.pool, id, "APPROVED", msg(e));

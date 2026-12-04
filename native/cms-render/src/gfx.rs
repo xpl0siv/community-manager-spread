@@ -157,3 +157,23 @@ pub fn shadow_of(src: &Pixmap, pad: u32, dx: f32, dy: f32, sigma: f32, color: Co
 pub fn over(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32) {
     dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint { opacity, quality: FilterQuality::Nearest, ..Default::default() }, Transform::identity(), None);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn colores_css() {
+        let c = parse_color("#2dd4bf"); assert_eq!((c.red() * 255.0).round() as u8, 0x2d);
+        let c = parse_color("rgba(255,255,255,.5)"); assert!((c.alpha() - 0.5).abs() < 0.01);
+        let c = parse_color("#04201f66"); assert!((c.alpha() - 0.4).abs() < 0.01);
+    }
+    #[test]
+    fn desenfoque_conserva_la_energia() {
+        let mut p = Pixmap::new(64, 64).unwrap();
+        for i in 0..p.data().len() / 4 { if (i % 64 > 28 && i % 64 < 36) && (i / 64 > 28 && i / 64 < 36) { p.data_mut()[i * 4 + 3] = 255; } }
+        let before: u32 = p.data().chunks(4).map(|c| c[3] as u32).sum();
+        blur(&mut p, 4.0);
+        let after: u32 = p.data().chunks(4).map(|c| c[3] as u32).sum();
+        assert!((after as f32 - before as f32).abs() / (before as f32) < 0.08);
+    }
+}
