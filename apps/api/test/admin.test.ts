@@ -139,12 +139,50 @@ describe.skipIf(!DB)("panel de administración", () => {
     const rb = await call("POST", `/v1/admin/videos/${B}/regenerate`); expect(rb.statusCode).toBe(409); expect(rb.json().error).toBe("already_published");
     expect((await call("GET", `/v1/admin/videos/${B}`)).json().canRegenerate).toBe(false);
   });
+  it("cola de revisión: guiones y vídeos por aprobar, publicación solo en las redes elegidas, texto y etiquetas editables", async () => {
+    const V = "55555555-5555-4555-8555-555555555551", Sx = "55555555-5555-4555-8555-555555555552";
+    const analysis = { title: "Vídeo C", description: "desc", hashtags: ["uno"], category: "local", urgency: 0.1, needsHumanReview: true, reviewReasons: ["motivo"], notes: ["nota"], script: "Guion de prueba suficientemente largo para la cola de revisión.", facts: [{ statement: "x", excerpt: "x" }], scenes: [], imageQueries: [] };
+    await pool.query("INSERT INTO sources (id,name,kind,slug) VALUES ('66666666-6666-4666-8666-666666666666','q','rss','q') ON CONFLICT DO NOTHING");
+    for (const [id, st] of [[V, "AWAITING_VIDEO_REVIEW"], [Sx, "AWAITING_REVIEW"]] as const) {
+      await pool.query("INSERT INTO articles (id,source_id,external_id,url,title,status) VALUES ($1::uuid,'66666666-6666-4666-8666-666666666666',$1::text,'https://e.example/q','Fuente',$2)", [id, st]);
+      await pool.query("INSERT INTO editorial_reviews (article_id,model,analysis,needs_human_review) VALUES ($1,'m',$2,true)", [id, JSON.stringify(analysis)]);
+      await pool.query("INSERT INTO scripts (article_id,body) VALUES ($1,$2)", [id, analysis.script]);
+    }
+    await pool.query("INSERT INTO media_assets (article_id,kind,path,validated,duration_ms) VALUES ($1,'video','/x.mp4',true,20000)", [V]);
+    const accs = (await pool.query("INSERT INTO social_accounts (platform,label,credentials_encrypted,enabled) VALUES ('telegram','cola-a','\\x00',true),('telegram','cola-b','\\x00',true) RETURNING id")).rows.map((r: { id: string }) => r.id);
+    const asset = (await pool.query("SELECT id FROM media_assets WHERE article_id=$1", [V])).rows[0].id;
+    for (const a of accs) await pool.query("INSERT INTO publication_jobs (media_asset_id,account_id,idempotency_key,status) VALUES ($1,$2,$3,'PENDING')", [asset, a, `q-${a}`]);
+    const call = (method: "GET" | "PATCH" | "POST", url: string, payload?: unknown) => app.inject({ method, url, headers: h, ...(payload ? { payload } : {}) });
+
+    const q = (await call("GET", "/v1/admin/queue")).json();
+    const mine = q.items.filter((i: { id: string }) => [V, Sx].includes(i.id));
+    expect(mine.map((i: { kind: string }) => i.kind)).toEqual(["video", "script"]); // lo más cercano a publicar, primero
+    expect(q.accounts.map((a: { id: string }) => a.id)).toEqual(expect.arrayContaining(accs));
+    const d = (await call("GET", `/v1/admin/videos/${V}`)).json();
+    expect(d).toMatchObject({ description: "desc", hashtags: ["uno"], reasons: ["motivo"], notes: ["nota"], needsReview: true });
+    expect(d.targets.filter((t: { status: string }) => t.status === "PENDING")).toHaveLength(2);
+    // texto y etiquetas de la publicación
+    expect((await call("PATCH", `/v1/admin/videos/${V}`, { description: "Nuevo texto", hashtags: ["nuevo", "dos"] })).json().changed).toEqual(["description", "hashtags"]);
+    expect((await call("PATCH", `/v1/admin/videos/${V}`, { hashtags: ["mal hecho!"] })).statusCode).toBe(400);
+    // aprobar publicando SOLO en una cuenta
+    expect((await call("POST", `/v1/articles/${V}/video-decision`, { decision: "approve", decidedBy: "t", accountIds: ["x"] })).statusCode).toBe(400);
+    expect((await call("POST", `/v1/articles/${V}/video-decision`, { decision: "approve", decidedBy: "t", accountIds: [accs[0]] })).statusCode).toBe(200);
+    const st = Object.fromEntries((await pool.query("SELECT account_id, status FROM publication_jobs WHERE media_asset_id=$1", [asset])).rows.map((r: { account_id: string; status: string }) => [r.account_id, r.status]));
+    expect(st[accs[0]!]).toBe("PENDING"); expect(st[accs[1]!]).toBe("CANCELLED");
+    expect((await pool.query("SELECT payload FROM outbox WHERE queue='publish'")).rows.filter((r: { payload: { jobId: string } }) => r.payload.jobId).length).toBeGreaterThanOrEqual(1);
+    expect((await pool.query("SELECT detail FROM audit_logs WHERE action='video.approve' AND target=$1", [V])).rows[0].detail).toMatchObject({ chosen: 1, published_to: 1 });
+    // el guion pasa de la cola al render al aprobarlo
+    expect((await call("POST", `/v1/articles/${Sx}/decision`, { decision: "approve", decidedBy: "t" })).statusCode).toBe(200);
+    expect((await call("GET", "/v1/admin/queue")).json().items.some((i: { id: string }) => i.id === Sx)).toBe(false);
+    expect((await app.inject("/v1/admin/overview")).statusCode).toBe(401);
+    expect((await call("GET", "/v1/admin/overview")).json().panel.build).toMatch(/^[0-9a-f]{7}$/);
+  });
   it("el JS del panel no usa innerHTML ni eval", async () => {
     const js = (await app.inject("/admin/app.js")).body;
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
   });
   it("los endpoints de datos exigen API key", async () => {
-    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles", "/v1/admin/analytics", "/v1/admin/feeds"]) {
+    for (const u of ["/v1/admin/overview", "/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/stats", "/v1/admin/calendar", "/v1/admin/articles", "/v1/admin/analytics", "/v1/admin/feeds", "/v1/admin/queue"]) {
       expect((await app.inject(u)).statusCode).toBe(401);
       expect((await app.inject({ url: u, headers: h })).statusCode).toBe(200);
     }

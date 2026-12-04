@@ -648,6 +648,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el error del usuario queda explicado y documentado (solución manual). El arreglo automático (`n8n import:credentials` con datos en claro y un id fijo, más `sed` del id en el workflow) está escrito pero **NO se ha ejecutado**: depende de que la versión de n8n acepte credenciales con `data` sin cifrar en la importación.
 - status: NOT_RUN
 
+### V-097 /admin: Revisión inmersiva (cola de aprobaciones y publicación por redes)
+- requirement: flujo inmersivo para gestionar la publicación con las aprobaciones en cola; y saber si el Docker sirve la versión nueva
+- commit: cambios de esta sesión
+- environment: sandbox, PostgreSQL real, Chromium (Playwright) con una cola sembrada (1 vídeo + 1 guion, 2 cuentas)
+- execution: `npx vitest run apps/api` (cola ordenada —vídeo antes que guion—, detalle con motivos/notas/objetivos, texto y etiquetas de la publicación con validación, aprobar publicando SOLO en las cuentas elegidas: una queda PENDING y encolada, la otra CANCELLED; `accountIds` inválido → 400; auditoría `chosen/published_to`; huella del panel en `/v1/admin/overview`); navegación real: tecla `A` aprobó el vídeo en Telegram (YouTube quedó cancelado) y pasó al guion con aviso de éxito
+- expected: —
+- observed: PASS. La huella del panel permite distinguir un contenedor desactualizado (la imagen lleva el panel dentro: hay que reconstruir con `up -d --build`). NO probado: la publicación real a cada red tras la aprobación, la aprobación de un guion que dispara render y voz reales, ni en Windows/Docker.
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

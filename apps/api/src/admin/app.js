@@ -52,10 +52,144 @@ function sparkbars(daily) {
 }
 const mins = (m) => (m == null ? "—" : m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
 
-const TABS = [["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
-let tab = "panorama";
+const TABS = [["revision", "Revisión"], ["panorama", "Panorama 360°"], ["feeds", "Feeds"], ["resumen", "Resumen"], ["guiones", "Guiones"], ["videos", "Vídeos"], ["noticias", "Noticias"], ["publicaciones", "Publicaciones"], ["calendario", "Calendario"], ["cuentas", "Cuentas"], ["auditoria", "Auditoría"]];
+let tab = "revision";
+const deepLink = { video: null };
+let queueBadge = 0;
+const badge = (n) => { queueBadge = n; const b = document.querySelector("#tabs .nbadge"); if (b) { b.textContent = n || ""; b.hidden = !n; } };
 
 const views = {
+  async revision() {
+    const root = el("div", { class: "rv" });
+    const S = { q: null, cur: null, d: null, draft: null, skipped: [], sending: false, confirmReject: false, targets: new Set(), flash: null };
+    const head = el("div", { class: "rv-head" }), proc = el("div"), body = el("div", { class: "rv-body" }), keys = el("div", { class: "rv-keys dim" });
+    let timer;
+    const clean = (a) => a.filter((x) => x != null && x !== false);
+    const order = () => { const it = S.q.items; return [...it.filter((x) => !S.skipped.includes(x.id)), ...it.filter((x) => S.skipped.includes(x.id))]; };
+    const idxOf = () => Math.max(0, order().findIndex((x) => x.id === S.cur));
+    const stageOf = (it) => (it ? (it.kind === "script" ? 2 : 4) : -1);
+
+    const loadQueue = async () => { S.q = await api("/v1/admin/queue"); badge(S.q.items.length); };
+    const loadDetail = async () => {
+      S.d = await api(`/v1/admin/videos/${S.cur}`);
+      S.draft = { title: S.d.title, script: S.d.script, description: S.d.description, hashtags: S.d.hashtags.join(" ") };
+      S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId)); S.confirmReject = false;
+    };
+    const select = async (id) => { S.cur = id; S.d = null; if (id) { try { await loadDetail(); } catch (e) { toast(e.message); } } paintBody(); paintHead(); };
+    const advance = async (flash) => {
+      body.classList.add("out"); await new Promise((r) => setTimeout(r, 160));
+      await loadQueue(); S.flash = flash || null;
+      const o = order(); await select(o[0]?.id || null); body.classList.remove("out");
+    };
+
+    const track = () => {
+      const cur = stageOf(S.q.items.find((x) => x.id === S.cur)), busy = S.q.processing.length;
+      const steps = [["S", "Fuente"], ["P", "Guion IA"], ["R", "Revisar guion"], ["E", "Renderizar"], ["A", "Aprobar vídeo"], ["D", "Publicar"]];
+      return el("div", { class: "rv-track", role: "list" }, steps.map(([k, name], i) => el("div", { class: `rv-step ${i === cur ? "on" : i < cur ? "done" : ""} ${i === 3 && busy ? "work" : ""}`, role: "listitem" }, el("span", { class: "rv-k" }, i < cur ? "✓" : k), el("span", { class: "rv-n" }, name), i === 3 && busy ? el("span", { class: "rv-bd" }, busy) : null)));
+    };
+    const paintHead = () => {
+      const q = S.q, n = q.items.length, sc = q.items.filter((x) => x.kind === "script").length, vd = n - sc, pos = idxOf() + 1;
+      head.replaceChildren(...clean([track(),
+        el("div", { class: "row rv-counts" }, el("span", { class: "chip" }, "Guiones", el("span", { class: "chip-n" }, sc)), el("span", { class: "chip" }, "Vídeos", el("span", { class: "chip-n" }, vd)), el("span", { class: "chip" }, "Renderizando", el("span", { class: "chip-n" }, q.processing.length)),
+          n ? el("span", { class: "dim" }, `Pendiente ${Math.min(pos, n)} de ${n}`) : null)]));
+      proc.replaceChildren(...clean([q.processing.length ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, `En proceso: ${q.processing.slice(0, 3).map((x) => x.title).join(" · ")}${q.processing.length > 3 ? ` y ${q.processing.length - 3} más` : ""}`), el("span", { class: "dim" }, "Cuando terminen aparecerán aquí para aprobar.")) : null]));
+    };
+    const platforms = (set) => [...new Set(S.d.targets.filter((t) => set.has(t.accountId)).map((t) => t.platform))].join(", ");
+
+    const patch = async (c) => { if (Object.keys(c).length) await api(`/v1/admin/videos/${S.cur}`, { method: "PATCH", body: JSON.stringify(c) }); };
+    const scriptChanges = () => { const c = {}; if (S.draft.title !== S.d.title) c.title = S.draft.title; if (S.draft.script !== S.d.script) c.script = S.draft.script; return c; };
+    const videoChanges = () => { const c = {}; if (S.draft.description !== S.d.description) c.description = S.draft.description; const h = S.draft.hashtags.split(/[\s,#]+/).filter(Boolean); if (JSON.stringify(h) !== JSON.stringify(S.d.hashtags)) c.hashtags = h; return c; };
+
+    const run = async (fn, flash) => { if (S.sending) return; S.sending = true; S.flash = null; paintBody(); try { await fn(); await advance(flash); } catch (e) { toast(e.message); S.sending = false; paintBody(); return; } S.sending = false; paintBody(); };
+    const approve = () => {
+      const it = S.q.items.find((x) => x.id === S.cur); if (!it || !S.d) return;
+      if (it.kind === "script") return run(async () => { await patch(scriptChanges()); await post(`/v1/articles/${S.cur}/decision`, { decision: "approve", decidedBy: "admin-panel" }); }, { ok: true, text: "Guion aprobado: se está generando la voz y el vídeo." });
+      const sel = S.targets, where = platforms(sel);
+      return run(async () => { await patch(videoChanges()); await post(`/v1/articles/${S.cur}/video-decision`, { decision: "approve", decidedBy: "admin-panel", accountIds: [...sel] }); }, { ok: true, text: sel.size ? `Aprobado: se publica en ${where}.` : "Aprobado sin publicar." });
+    };
+    const reject = () => {
+      if (!S.d) return;
+      if (!S.confirmReject) { S.confirmReject = true; paintBody(); return; }
+      const it = S.q.items.find((x) => x.id === S.cur);
+      return run(() => post(`/v1/articles/${S.cur}/${it.kind === "script" ? "decision" : "video-decision"}`, { decision: "reject", decidedBy: "admin-panel" }), { ok: false, text: "Rechazado." });
+    };
+    const skip = async () => { if (S.q.items.length < 2) return; S.skipped = [...S.skipped.filter((x) => x !== S.cur), S.cur]; S.flash = null; body.classList.add("out"); await new Promise((r) => setTimeout(r, 140)); await select(order()[0].id); body.classList.remove("out"); };
+    const openEditor = () => { deepLink.video = S.cur; tab = "videos"; render(); };
+
+    const field = (label, node, hint) => el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, label, hint ? el("span", { class: "dim" }, ` · ${hint}`) : null), node);
+    const actions = (it) => {
+      const dis = S.sending;
+      const videoNoTargets = it.kind === "video" && !S.targets.size;
+      return el("div", { class: "rv-actions" },
+        el("button", { class: "rv-go", disabled: dis, onclick: approve }, it.kind === "script" ? "Aprobar y renderizar" : videoNoTargets ? "Aprobar sin publicar" : `Aprobar y publicar en ${platforms(S.targets) || S.targets.size}`, el("kbd", {}, "A")),
+        el("button", { class: S.confirmReject ? "no on" : "no", disabled: dis, onclick: reject }, S.confirmReject ? "Confirmar: rechazar" : "Rechazar", el("kbd", {}, "R")),
+        el("button", { disabled: dis, onclick: openEditor }, it.kind === "script" ? "Editor completo" : "Editar y regenerar", el("kbd", {}, "E")),
+        el("button", { class: "ghost", disabled: dis || S.q.items.length < 2, onclick: skip }, "Saltar", el("kbd", {}, "→")));
+    };
+
+    const scriptCard = (it) => {
+      const ti = el("input", { type: "text", maxlength: 100, value: S.draft.title, class: "rv-title" }); ti.addEventListener("input", () => { S.draft.title = ti.value; });
+      const ta = el("textarea", { rows: 9, maxlength: 2500 }); ta.value = S.draft.script;
+      const cnt = el("span", { class: "dim" }); const upd = () => { const w = S.draft.script.split(/\s+/).filter(Boolean).length; cnt.textContent = `${w} palabras · ≈ ${Math.round(w / 2.4)} s de voz`; }; upd();
+      ta.addEventListener("input", () => { S.draft.script = ta.value; upd(); });
+      return el("div", { class: "card rv-card" },
+        el("div", { class: "row" }, el("span", { class: "tag" }, S.d.category), it.needsReview ? tag("REVISIÓN RECOMENDADA") : null, S.d.sourceUrl ? el("a", { class: "btn", href: S.d.sourceUrl, target: "_blank", rel: "noopener noreferrer" }, "Ver fuente") : null),
+        field("Título", ti), field("Guion de locución", ta, "puedes editarlo antes de aprobar"), cnt,
+        S.d.reasons.length ? el("div", { class: "rv-warn" }, S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))) : null,
+        S.d.notes.length ? el("div", { class: "dim" }, S.d.notes.map((n) => el("div", {}, `ℹ ${n}`))) : null,
+        el("p", { class: "dim" }, "Al aprobar se genera la voz y el vídeo; después aparecerá aquí para su aprobación final."));
+    };
+    const videoCard = (it) => {
+      const des = el("textarea", { rows: 3, maxlength: 500 }); des.value = S.draft.description; des.addEventListener("input", () => { S.draft.description = des.value; });
+      const hs = el("input", { type: "text", value: S.draft.hashtags, placeholder: "noticias valencia carrilbici" }); hs.addEventListener("input", () => { S.draft.hashtags = hs.value; });
+      const tg = S.d.targets.filter((t) => t.enabled && t.status === "PENDING");
+      return el("div", { class: "rv-two" },
+        el("div", { class: "card rv-media" }, S.d.video ? el("video", { controls: "", preload: "metadata", src: S.d.video.url }) : el("p", { class: "dim" }, "Sin vídeo"),
+          S.d.backgrounds.length ? el("div", { class: "vm-bgs rv-bgs" }, S.d.backgrounds.map((b) => el("figure", { class: "vm-bgf" }, el("img", { src: b.url, alt: "Fondo" }), el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · "))))) : null),
+        el("div", { class: "card rv-card" },
+          el("h2", {}, S.d.title), el("div", { class: "row" }, el("span", { class: "tag" }, S.d.category), S.d.video?.durationSec ? el("span", { class: "dim" }, `${S.d.video.durationSec} s`) : null),
+          el("h3", { class: "rv-h3" }, "Publicación"),
+          tg.length ? el("div", { class: "rv-targets" }, tg.map((t) => { const cb = el("input", { type: "checkbox", id: `t-${t.accountId}` }); cb.checked = S.targets.has(t.accountId); cb.addEventListener("change", () => { cb.checked ? S.targets.add(t.accountId) : S.targets.delete(t.accountId); paintBody(); });
+            return el("label", { class: `rv-t ${cb.checked ? "on" : ""}`, for: `t-${t.accountId}` }, cb, el("strong", {}, t.platform), el("span", { class: "dim" }, t.label)); }))
+            : el("p", { class: "dim" }, "No hay cuentas activas para publicar (se aprobará sin publicar). Añádelas en «Cuentas»."),
+          field("Texto de la publicación", des, "común a todas las redes"), field("Etiquetas", hs, "sin #, separadas por espacios"),
+          S.d.reasons.length ? el("div", { class: "rv-warn" }, S.d.reasons.map((r) => el("div", {}, `⚠ ${r}`))) : null));
+    };
+
+    const paintBody = () => {
+      const it = S.q.items.find((x) => x.id === S.cur);
+      if (!it) {
+        body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+          el("div", { class: "card rv-empty" }, el("div", { class: "rv-big" }, "✔"), el("h2", {}, "Todo al día"), el("p", { class: "dim" }, S.q.processing.length ? `Se están procesando ${S.q.processing.length} noticia(s): aparecerán aquí en cuanto estén listas.` : "No hay nada pendiente de aprobar. Las noticias nuevas llegan por n8n, dev.ps1 o la API."),
+            el("div", { class: "row" }, el("button", { onclick: () => { tab = "publicaciones"; render(); } }, "Ver publicaciones"), el("button", { onclick: () => { tab = "videos"; render(); } }, "Todos los vídeos")))]));
+        keys.textContent = ""; return;
+      }
+      if (!S.d) { body.replaceChildren(el("div", { class: "fm-skel" }, [1, 2, 3].map(() => el("div", { class: "skel" })))); return; }
+      body.replaceChildren(...clean([S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
+        el("div", { class: "rv-kind" }, it.kind === "script" ? "Revisa el guion" : "Aprueba el vídeo final", el("span", { class: "dim" }, it.kind === "script" ? " · lo que apruebes se convierte en voz y vídeo" : " · lo que apruebes se publica en las redes que marques")),
+        it.kind === "script" ? scriptCard(it) : videoCard(it), actions(it)]));
+      keys.textContent = "Atajos: A aprobar · R rechazar (dos veces) · E editor · → saltar · fuera de los campos de texto";
+    };
+
+    const onKey = (e) => {
+      if (e.metaKey && e.key !== "Enter") return;
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); approve(); return; }
+      if (typing || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "a") { e.preventDefault(); approve(); } else if (k === "r") { e.preventDefault(); reject(); } else if (k === "e") { e.preventDefault(); openEditor(); } else if (k === "arrowright" || k === "s") { e.preventDefault(); skip(); }
+      else if (k === "escape" && S.confirmReject) { S.confirmReject = false; paintBody(); }
+    };
+    document.addEventListener("keydown", onKey);
+    root.cleanup = () => { clearInterval(timer); document.removeEventListener("keydown", onKey); };
+
+    await loadQueue();
+    if (S.q.items.length) await select(order()[0].id); else { paintBody(); paintHead(); }
+    // refresco suave: contadores, «en proceso» y nuevos elementos (sin tocar lo que estás editando)
+    timer = setInterval(async () => { try { const before = S.q.items.length; await loadQueue(); paintHead(); if (!S.cur && S.q.items.length) await select(order()[0].id); else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) { await select(order()[0]?.id || null); } else if (before !== S.q.items.length && !S.cur) paintBody(); } catch { /* reintenta */ } }, 5000);
+    root.append(head, proc, body, keys);
+    return root;
+  },
   async feeds() {
     const S = { q: "", grade: "usable", group: "", lang: "", category: "", subscribed: "", sort: "grade", dir: "asc", page: 1, size: 25, selected: new Set(), data: null, open: null };
     const root = el("div", { class: "fm" });
@@ -323,6 +457,7 @@ const views = {
       if (d.busy) poll();
     }
     await showList();
+    if (deepLink.video) { const vid = deepLink.video; deepLink.video = null; await showEditor(vid); }
     return root;
   },
   async noticias() {
@@ -379,7 +514,9 @@ async function render() {
       el("p", {}, el("button", { class: "on", onclick: () => { key = input.value.trim(); store.set(key); render(); } }, "Entrar"))));
     return;
   }
-  for (const [id, label] of TABS) nav.append(el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); } }, label));
+  for (const [id, label] of TABS) nav.append(el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); } }, label, id === "revision" ? el("span", { class: "nbadge", hidden: queueBadge ? null : "" }, queueBadge || "") : null));
+  api("/v1/admin/queue").then((q) => badge(q.items.length)).catch(() => undefined);
+  api("/v1/admin/overview").then((o) => { const b = $("#build"); if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`; }).catch(() => undefined);
   view.firstChild?.cleanup?.(); view.classList.toggle("wide", tab === "feeds");
   try { view.replaceChildren(await views[tab]()); } catch (e) { view.replaceChildren(el("p", { class: "FAILED" }, e.message)); }
 }

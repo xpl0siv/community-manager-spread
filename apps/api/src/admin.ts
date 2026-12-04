@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createReadStream, readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,8 @@ const STATIC: Record<string, [string, string]> = {
   "/admin/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/admin/app.css": ["app.css", "text/css; charset=utf-8"]
 };
+/** Huella del panel que sirve ESTE servidor (HTML+JS+CSS): permite saber si el contenedor está al día tras actualizar el repositorio. */
+export const PANEL_BUILD = createHash("sha1").update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n")).digest("hex").slice(0, 7);
 /** Rutas que no llevan x-api-key: el HTML/JS/CSS (inertes, sin datos) y los vídeos con enlace firmado y caducable. */
 export const isPublicAdminPath = (url: string) => Object.hasOwn(STATIC, url) || url.startsWith("/media/");
 
@@ -48,7 +50,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
     return {
       articles: await q("SELECT status k, count(*)::int n FROM articles GROUP BY status"),
       publications: await q("SELECT status k, count(*)::int n FROM publication_jobs GROUP BY status"),
-      editorialMode: config.EDITORIAL_MODE
+      editorialMode: config.EDITORIAL_MODE, panel: { build: PANEL_BUILD }
     };
   });
 

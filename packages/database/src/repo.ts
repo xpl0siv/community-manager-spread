@@ -183,20 +183,22 @@ export async function listAwaitingVideo(pool: Pool) {
 }
 
 /** Aprobar el vídeo encola las publicaciones pendientes; rechazarlo las cancela. */
-export async function decideVideo(pool: Pool, articleId: string, decision: "approve" | "reject", by: string): Promise<boolean> {
+/** `accountIds` (solo al aprobar): publicar únicamente en esas cuentas; el resto de envíos pendientes se cancelan. Sin él, se publica en todas. */
+export async function decideVideo(pool: Pool, articleId: string, decision: "approve" | "reject", by: string, accountIds?: string[]): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(
       "UPDATE articles SET status=$2 WHERE id=$1 AND status='AWAITING_VIDEO_REVIEW' RETURNING correlation_id",
       [articleId, decision === "approve" ? "RENDERED" : "REJECTED"]);
     if (!r.rows[0]) return false;
-    const jobs = await c.query<{ id: string }>(
-      `SELECT j.id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
+    const jobs = await c.query<{ id: string; account_id: string }>(
+      `SELECT j.id, j.account_id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
        WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING' FOR UPDATE OF j`, [articleId]);
+    let sent = 0;
     for (const j of jobs.rows) {
-      if (decision === "approve") await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id });
+      if (decision === "approve" && (!accountIds || accountIds.includes(j.account_id))) { await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id }); sent++; }
       else await c.query("UPDATE publication_jobs SET status='CANCELLED', updated_at=now() WHERE id=$1", [j.id]);
     }
-    await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, { jobs: jobs.rows.length });
+    await audit(c, by, `video.${decision}`, articleId, r.rows[0].correlation_id, { jobs: jobs.rows.length, published_to: decision === "approve" ? sent : 0, chosen: accountIds ? accountIds.length : "all" });
     return true;
   });
 }
@@ -341,13 +343,13 @@ export async function articlesLastHour(pool: Pool): Promise<number> {
 
 
 // ---------- edición de un vídeo desde el panel ----------
-export interface VideoEditRow { id: string; status: ArticleStatus; error: string | null; title: string; script: string; language: string | null; analysis: unknown; hasVideo: boolean; durationMs: number | null; updatedAt: string | null }
+export interface VideoEditRow { id: string; status: ArticleStatus; error: string | null; title: string; script: string; language: string | null; analysis: unknown; sourceUrl: string | null; hasVideo: boolean; durationMs: number | null; updatedAt: string | null }
 
 /** Datos editables de un vídeo: análisis vigente (el último), guion, estado y si existe el MP4. */
 export async function getVideoEditRow(pool: Pool, articleId: string): Promise<VideoEditRow | undefined> {
   const r = await pool.query(
     `SELECT a.id, a.status, a.error, COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(s.body, '') AS script, COALESCE(e.analysis->>'language', a.language) AS language,
-            e.analysis, m.id IS NOT NULL AS "hasVideo", m.duration_ms AS "durationMs", m.created_at AS "updatedAt"
+            e.analysis, a.url AS "sourceUrl", m.id IS NOT NULL AS "hasVideo", m.duration_ms AS "durationMs", m.created_at AS "updatedAt"
      FROM articles a
      LEFT JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
@@ -410,4 +412,29 @@ export async function listVideos(pool: Pool, limit = 60) {
 
 export async function getVisuals(pool: Pool, articleId: string) {
   return (await pool.query("SELECT query, provider, source_url AS \"sourceUrl\", landing_url AS \"landingUrl\", license, license_version AS \"licenseVersion\", creator FROM article_visuals WHERE article_id=$1 ORDER BY created_at, id", [articleId])).rows;
+}
+
+
+/** Cola de trabajo humano: guiones y vídeos por aprobar (lo más cercano a publicar primero) y lo que se está procesando. */
+export async function listReviewQueue(pool: Pool) {
+  const items = (await pool.query(
+    `SELECT a.id, CASE WHEN a.status='AWAITING_VIDEO_REVIEW' THEN 'video' ELSE 'script' END AS kind, a.status,
+            COALESCE(e.analysis->>'title', a.title) AS title, COALESCE(e.analysis->>'category','other') AS category, COALESCE(e.needs_human_review,false) AS "needsReview", a.received_at AS since
+     FROM articles a LEFT JOIN LATERAL (SELECT analysis, needs_human_review FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
+     WHERE a.status IN ('AWAITING_REVIEW','AWAITING_VIDEO_REVIEW')
+     ORDER BY (a.status='AWAITING_VIDEO_REVIEW') DESC, a.received_at`)).rows;
+  const processing = (await pool.query(
+    `SELECT a.id, a.status, COALESCE(e.analysis->>'title', a.title) AS title FROM articles a
+     LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
+     WHERE a.status IN ('RECEIVED','ANALYZING','APPROVED','RENDERING') ORDER BY a.received_at LIMIT 30`)).rows;
+  const accounts = (await pool.query("SELECT id, platform, label FROM social_accounts WHERE enabled ORDER BY platform, label")).rows;
+  return { items, processing, accounts };
+}
+
+/** Envíos que se harían al aprobar este vídeo (uno por cuenta activa). */
+export async function listVideoTargets(pool: Pool, articleId: string) {
+  return (await pool.query(
+    `SELECT s.id AS "accountId", s.platform, s.label, s.enabled, j.status FROM publication_jobs j
+     JOIN media_assets m ON m.id=j.media_asset_id JOIN social_accounts s ON s.id=j.account_id
+     WHERE m.article_id=$1 AND m.kind='video' ORDER BY s.platform, s.label`, [articleId])).rows;
 }

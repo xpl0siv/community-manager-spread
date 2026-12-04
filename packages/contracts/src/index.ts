@@ -129,6 +129,8 @@ export type ArticleStatus = z.infer<typeof ArticleStatus>;
 
 export const ReviewDecision = z.object({
   decision: z.enum(["approve", "reject"]),
-  decidedBy: z.string().min(1).max(100)
+  decidedBy: z.string().min(1).max(100),
+  /** Solo en la aprobación del vídeo: cuentas en las que publicar (el resto de envíos pendientes se cancelan). Sin él, todas. */
+  accountIds: z.array(z.string().uuid()).max(30).optional()
 }).strict();
 export type ReviewDecision = z.infer<typeof ReviewDecision>;

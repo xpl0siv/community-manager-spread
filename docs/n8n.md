@@ -87,3 +87,13 @@ El workflow se entrega **sin** credencial asignada (la clave nunca va en el JSON
   Si **esto** da 401, la clave no coincide: la API del contenedor usa la de `docker.env`; `dev.ps1` y la CLI usan la de `.env`. Dentro de n8n el 401 significa que la credencial «Media Factory API key» tiene otro valor.
 - **Las suscripciones viven en la base de datos de cada API.** Si las creaste con `feeds:subscribe` (o desde `dev`) en tu equipo, están en la base de datos de `.env`; la API del contenedor tiene la suya, **vacía**. Suscribe en la que use n8n: en `/admin → Feeds` del contenedor (puerto 3100, clave de `docker.env`), o con
   `docker compose -f docker-compose.full.yml --env-file docker.env run --rm api node --import tsx apps/cli/src/main.ts feeds:subscribe --grade B --group Spain --limit 20`.
+
+## Actualizar el stack Docker tras un `git pull`
+
+El panel `/admin`, la API y los workers van **dentro de la imagen**: si haces `git pull` pero no reconstruyes, el contenedor sigue con la versión antigua. Para actualizar (los datos se conservan):
+
+```powershell
+git pull
+docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
+```
+Para comprobar qué versión sirve cada servidor, mira la **huella del panel** en la cabecera de `/admin` («panel a1b2c3d»): si no cambia tras reconstruir, estás viendo otro servidor (p. ej. el de `dev.ps1` en el mismo puerto). Con la última versión, la primera pestaña es **Revisión**: una cola inmersiva donde apruebas guiones (→ render) y vídeos (→ publicación en las redes que marques), con atajos de teclado.
