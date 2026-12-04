@@ -783,6 +783,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: ✅ con datos reales: Frankfurter, Banco Mundial, Eurostat, INE (con la ruta correcta `wstempus`), Open-Meteo geocodificación y aire, USGS, TheSportsDB (la clave `3` está desactivada; sirve la de pruebas `123`), npm, Hacker News, MusicBrainz, Wikipedia, Wikidata. ⚠️ Open-Meteo previsión y NASA `DEMO_KEY` devolvieron límite; GDELT limita a 1 petición/5 s. ❓ sin comprobar: REST Countries, Open Library (sin respuesta) y GitHub (bloqueado por el sandbox). No se ha implementado ninguna escena nueva: es un estudio de viabilidad
 - status: PASS
 
+### V-112 Marcador de deportes con datos reales (TheSportsDB)
+- requirement: marcador de deportes animado con el partido inferido de la noticia y datos reales
+- commit: cambios de esta sesión
+- environment: sandbox; `www.thesportsdb.com` permitido; `r2.thesportsdb.com` (escudos) NO permitido (el usuario denegó abrirlo)
+- execution: `resolveMatch` contra la API real con el titular «El Barça gana 2-1 al Atlético…»; render de capturas con `cms-render` y escudos de prueba locales; `packages/sports/test`, `packages/renderer/test/chart.test.ts`
+- expected: partido real inferido, marcador que cuenta y contraste con el texto
+- observed: la API real devolvió Barcelona 2-1 Atlético Madrid (La Liga, 2-dic-2026, FT) y la escena se dibuja con goles contando, ganador resaltado, fecha y fuente; el contraste detecta marcador coincidente, distinto y ausente; con la clave de pruebas `eventslast` solo devuelve el último partido de cada club. NO probado: la descarga real de escudos (host bloqueado en el sandbox; los tests usan archivos locales) ni un vídeo completo renderizado por el worker con marcador; cobertura limitada a ≈ 50 clubes de fútbol
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

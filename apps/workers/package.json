@@ -17,6 +17,7 @@
     "@cms/queue": "*",
     "@cms/renderer": "*",
     "@cms/secrets": "*",
+    "@cms/sports": "*",
     "@cms/storage": "*",
     "@cms/tts": "*",
     "bullmq": "^5.34.0",

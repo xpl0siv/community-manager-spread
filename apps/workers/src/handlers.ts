@@ -13,6 +13,7 @@ import {
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { buildNativePlan, buildProject, normalizeImage, normalizeOverlay, type BuildProjectInput, type BuildResult, type renderNative, TEMPLATE_VERSION, type lintProject, type probeMedia, type renderProject, validateVideo, type VisualInput } from "@cms/renderer";
 import { resolveMarketChart } from "@cms/market";
+import { contrastScore, resolveMatch, withBadges } from "@cms/sports";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
 import { pickVoice, type synthesize } from "@cms/tts";
@@ -147,11 +148,21 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     if (d.config.MARKET_DATA && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
       market = await resolveMarketChart(input.title, `${input.script} ${a?.description ?? ""}`, { twelveDataKey: d.config.TWELVEDATA_API_KEY || undefined, cacheDir: resolveInside(root, "market"), fetch: d.marketFetch, log: (m) => d.log.warn({ id }, m) }).catch(() => undefined);
     }
+    // marcador real (deportes): clubes inferidos de la noticia; si el marcador del texto CONTRADICE a la API, no se muestra ninguno de los dos
+    let score: BuildProjectInput["score"];
+    if (d.config.SPORTS_DATA && a?.category === "sports" && !market && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+      const match = await resolveMatch(input.title, input.script, { apiKey: d.config.SPORTSDB_API_KEY, cacheDir: resolveInside(root, "sports"), fetch: d.marketFetch, log: (m) => d.log.warn({ id }, m) }).catch(() => undefined);
+      if (match) {
+        const said = contrastScore(`${input.title} ${input.script}`, match);
+        if (said && !said.ok) d.log.warn({ id, said: said.said, api: `${match.homeScore}-${match.awayScore}` }, `contraste: el texto dice ${said.said} pero ${match.source} indica ${match.homeScore}-${match.awayScore} (${match.home} – ${match.away}); no se muestra marcador`);
+        else score = await withBadges(match, imageDir, { fetch: d.marketFetch, log: (m) => d.log.warn({ id }, m) });
+      }
+    }
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical", title: input.title, script: input.script, audioPath: audio, audioDurationSec: audioInfo.durationSec, cues,
       language: input.language, category: a?.category, urgency: a?.urgency, location: a?.location?.name,
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
-      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay, market,
+      sourceLabel: sourceLabel(input.url), images: visuals, sticker, overlay, market, score,
       viral: { hook: d.config.VIRAL_HOOK, punch: d.config.VIRAL_PUNCH, sfx: d.config.VIRAL_SFX, cta: d.config.VIRAL_CTA },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
       scenes: planned ? a?.scenes : undefined, direction: planned ? a?.direction : undefined
@@ -201,7 +212,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     ], Date.now() - t0, { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval });
     d.log.info({
       id, correlationId: article.correlation_id, renderMs: Date.now() - t0, publicationJobs: jobs.length, awaitingVideoReview: requireVideoApproval,
-      engine, images: pj.images, chart: pj.chart, market: market?.ticker, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
+      engine, images: pj.images, chart: pj.chart, market: market?.ticker, score: score ? `${score.home} ${score.homeScore}-${score.awayScore} ${score.away}` : undefined, breaking: pj.breaking, captions: pj.captions, cuesUsed: pj.cuesUsed,
       ttsTimings: ttsSource, wordLevel: pj.wordLevel, scenes: pj.scenes, sceneLayouts: pj.sceneLayouts, scenesInferred: pj.scenesInferred,
       palette: pj.palette, mood: pj.mood, backdrop: pj.backdrop, transition: pj.transition, lintErrors: lint?.errors, lintWarnings: lint?.warnings, lintFallback
     }, "render: completado y validado");

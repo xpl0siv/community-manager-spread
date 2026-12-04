@@ -3,15 +3,20 @@ import type { Mood, Pal, TransitionName } from "./design.js";
 import { seeded } from "./design.js";
 import { esc } from "./util.js";
 
-export type Layout = "hero" | "travel" | "duo" | "crowd" | "rise" | "fall" | "place" | "stat" | "compare" | "steps" | "quote" | "headline" | "orbit" | "alert" | "chart";
+export type Layout = "hero" | "travel" | "duo" | "crowd" | "rise" | "fall" | "place" | "stat" | "compare" | "steps" | "quote" | "headline" | "orbit" | "alert" | "chart" | "score";
 export interface PlannedItem { label: string; icon?: string; value?: string }
 /** Serie de precios REAL (de @cms/market) para la escena «chart». Solo la dibuja el motor nativo. */
 export interface ChartSeries {
   ticker: string; name: string; currency: string; proxy?: string; source: string; points: number[]; dates: string[];
   first: number; last: number; changePct: number; high: number; low: number; asOf: string;
 }
+/** Marcador REAL de un partido terminado (de @cms/sports). Solo lo dibuja el motor nativo. */
+export interface ScoreData {
+  league: string; date: string; status: string; home: string; away: string; homeScore: number; awayScore: number; source: string;
+  homeBadgePath?: string; awayBadgePath?: string;
+}
 export interface PlannedScene {
-  layout: Layout; chart?: ChartSeries; icons: string[]; keyword?: string; text?: string; by?: string; value?: number; unit?: string; label?: string; items?: PlannedItem[];
+  layout: Layout; chart?: ChartSeries; score?: ScoreData; icons: string[]; keyword?: string; text?: string; by?: string; value?: number; unit?: string; label?: string; items?: PlannedItem[];
   start: number; end: number;
 }
 export interface SceneBuildInput {

@@ -33,3 +33,22 @@ describe("escena de gráfico con datos reales", () => {
     expect(buildNativePlan(input).result.sceneLayouts).not.toContain("chart");
   });
 });
+
+describe("escena de marcador con datos reales", () => {
+  const score = { league: "Spanish La Liga", date: "2026-12-02", status: "FT", home: "Barcelona", away: "Atlético Madrid", homeScore: 2, awayScore: 1, source: "TheSportsDB" };
+  it("dibuja goles que cuentan hasta el resultado, nombres, ganador, fecha y fuente; sin escudos usa iniciales", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "sports", score });
+    expect(result.chart).toBe("score"); expect(result.sceneLayouts).toContain("score");
+    const nodes = flat(plan.root);
+    const counters = nodes.filter((n) => n.k === "counter").map((n) => n.tw?.find((t) => t.p === "val")?.t);
+    expect(counters).toEqual(expect.arrayContaining([2, 1]));
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Barcelona", "Atlético Madrid", "BAR", "ATL"])); // iniciales: no hay escudos
+    expect(texts.some((t) => /^FINAL · 2 dic$/.test(t))).toBe(true); expect(texts.some((t) => /Datos: TheSportsDB/.test(t))).toBe(true);
+    const win = nodes.find((n) => n.k === "text" && n.st?.text === "Barcelona")!; expect(win.st?.color).not.toBe("#ffffff"); // el ganador va resaltado
+  });
+  it("con escudos descargados usa las imágenes", () => {
+    const { plan } = buildNativePlan({ ...input, category: "sports", score: { ...score, homeBadgePath: "/tmp/h.png", awayBadgePath: "/tmp/a.png" } });
+    expect(flat(plan.root).filter((n) => n.k === "img").map((n) => n.st?.path)).toEqual(expect.arrayContaining(["/tmp/h.png", "/tmp/a.png"]));
+  });
+});

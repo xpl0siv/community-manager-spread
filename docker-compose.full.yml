@@ -37,6 +37,8 @@ x-app: &app
     PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
     MARKET_DATA: ${MARKET_DATA:-true}
     TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
+    SPORTS_DATA: ${SPORTS_DATA:-true}
+    SPORTSDB_API_KEY: ${SPORTSDB_API_KEY:-123}
     GIPHY_ENABLED: ${GIPHY_ENABLED:-false}
     GIPHY_API_KEY: ${GIPHY_API_KEY:-}
   extra_hosts: ["host.docker.internal:host-gateway"]
