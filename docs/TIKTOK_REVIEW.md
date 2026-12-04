@@ -1,0 +1,47 @@
+# TikTok: revisión de la app (App review)
+
+Guía para rellenar el formulario de TikTok for Developers y grabar el vídeo de demostración. Lo que TikTok hará con la app (auditoría,
+aprobación de `video.publish`) **no está verificado**: depende de su revisión.
+
+## 1. Texto de «Explain how each product and scope works» (máx. 1000 caracteres)
+
+```text
+Community Manager Spread is a self-hosted tool: its owner turns news into short vertical videos and publishes them to their OWN accounts after manual approval. Nothing is posted automatically.
+
+Login Kit / user.info.basic: the owner connects their TikTok account through OAuth. We only read the display name and open_id to show which account is linked in the admin panel.
+
+Content Posting API / video.publish (Direct Post): after reviewing a video, the owner chooses the connected TikTok account and presses "Publish now". The app uploads the video file (FILE_UPLOAD, no URL pulling) and posts it to that account.
+
+We do not use video.upload (drafts): please note we only need Direct Post.
+```
+
+Si quitas `video.upload` en **Scopes** de la consola (TikTok lo pide si no se usa), borra la última frase.
+
+## 2. Vídeo de demostración (mp4/mov, hasta 50 MB)
+
+TikTok exige ver **el flujo completo y real** en el entorno **Sandbox**: autorizar con Login Kit y publicar. Por eso el guion de Playwright
+(`tools/record-tiktok-demo.cjs`) conduce nuestra aplicación y pone rótulos en inglés, pero **la pantalla de TikTok y la publicación son
+reales**: se abre una ventana, tú inicias sesión con tu cuenta Sandbox y aceptas. No simula nada de TikTok.
+
+Requisitos previos: la app de TikTok guardada en `/admin → Cuentas → TikTok` (el secreto no se teclea en el vídeo), tu cuenta añadida como
+«Target user» en Sandbox, la redirección registrada (ver [OAUTH.md](OAUTH.md), relé https) y **un vídeo ya aprobado** (estado RENDERED).
+
+```powershell
+npm i -g playwright
+npx playwright install chromium
+$env:CMS_KEY = "<tu API_KEY>"
+$env:NODE_PATH = (npm root -g)
+npm run demo:tiktok
+```
+
+Se genera `demo-out/tiktok-demo.mp4` (necesita `ffmpeg`; sin él deja un `.webm`, que TikTok no acepta).
+
+Cosas que el guion NO puede hacer por ti:
+
+- **Mostrar la publicación en TikTok**: abre la app o la web de TikTok y graba esa parte (con cualquier grabadora de pantalla); añádela al final.
+- **Dominio de la web**: TikTok pide que el dominio visible en el vídeo coincida con la «Web URL» registrada. Nuestro panel corre en
+  `127.0.0.1`; la Web URL es el sitio de GitHub Pages. Es posible que TikTok lo señale: si pregunta, explica que la app es de uso local y
+  que el sitio solo aloja los términos, la privacidad y la página de redirección.
+- **Directrices de «Direct Post»**: según recuerdo (no verificado), TikTok exige para publicar en directo mostrar al usuario su nombre,
+  elegir privacidad y permisos de comentarios/dúo/stitch, y declarar contenido comercial. Nuestro adaptador **no lo implementa todavía**;
+  puede ser motivo de rechazo en la auditoría. Mientras no se audite, todo se publica en privado.

@@ -1,0 +1,113 @@
+/**
+ * Graba el vídeo de demostración que pide TikTok para revisar la app (flujo completo: Login Kit + Content Posting API).
+ * Playwright no es dependencia del proyecto:  npm i -g playwright && npx playwright install chromium
+ *
+ *   $env:CMS_KEY="<tu API_KEY>"; $env:NODE_PATH=$(npm root -g); node tools/record-tiktok-demo.cjs
+ *
+ * Variables: CMS_URL (por defecto http://127.0.0.1:3100), CMS_KEY (obligatoria), OUT (carpeta de salida, por defecto ./demo-out).
+ *
+ * IMPORTANTE (honestidad hacia TikTok): el script solo conduce NUESTRA aplicación y pone rótulos explicativos. La pantalla de
+ * autorización de TikTok y la publicación son REALES: se abre Chromium con ventana y TÚ inicias sesión y aceptas en tu cuenta de
+ * Sandbox. No simula ninguna pantalla de TikTok. No se escribe nunca el secreto de la app (debe estar ya guardado en «Cuentas»).
+ *
+ * Todo ocurre en una sola pestaña (la ventana de TikTok se abre en la misma), así que sale UN solo vídeo (.webm); se convierte
+ * a .mp4 con ffmpeg si está instalado (TikTok acepta mp4/mov, hasta 50 MB).
+ */
+const { chromium } = require("playwright");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const base = (process.env.CMS_URL || "http://127.0.0.1:3100").replace(/\/+$/, "");
+const key = process.env.CMS_KEY || "";
+const out = path.resolve(process.env.OUT || "demo-out");
+const stub = process.env.DEMO_STUB === "1"; // solo para probar el propio script sin TikTok: NO sirve como demo
+if (!key) { console.error("Falta CMS_KEY (la API_KEY de tu .env / docker.env)."); process.exit(1); }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Rótulo visible en el vídeo (se dibuja con CSSOM: la CSP del panel prohíbe estilos en línea). */
+async function caption(page, text, ms = 3500) {
+  await page.evaluate((t) => {
+    let d = document.getElementById("demo-cap");
+    if (!d) {
+      d = document.createElement("div"); d.id = "demo-cap"; d.setAttribute("aria-hidden", "true");
+      Object.assign(d.style, { position: "fixed", left: "0", right: "0", bottom: "0", zIndex: "2147483647", padding: "14px 24px", background: "rgba(0,0,0,.88)", color: "#fff", font: "600 20px/1.35 system-ui,sans-serif", textAlign: "center", pointerEvents: "none" });
+      document.documentElement.appendChild(d);
+    }
+    d.textContent = t;
+  }, text).catch(() => undefined);
+  await sleep(ms);
+}
+const step = async (label, fn) => { console.log(`▶ ${label}`); await fn(); };
+
+(async () => {
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", slowMo: process.env.HEADLESS === "1" ? 0 : 250 });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: out, size: { width: 1280, height: 720 } } });
+  const page = await ctx.newPage();
+  // el asistente abre la red en una ventana nueva: aquí se abre en la misma pestaña para grabar un único vídeo continuo
+  await page.addInitScript(([k]) => { try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("cms-key", k); sessionStorage.setItem("seeded", "1"); } } catch { /* sin almacenamiento */ } window.open = (u) => { location.href = String(u); return null; }; }, [key]);
+  if (stub) await ctx.route("https://www.tiktok.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>(stub de prueba, no es TikTok)</h1>" }));
+
+  await step("Panel", async () => {
+    await page.goto(`${base}/admin`); await page.waitForSelector("#side button");
+    await caption(page, "Community Manager Spread: self-hosted admin panel that turns news into short videos and publishes them after the owner's approval.", 5000);
+  });
+
+  await step("Cuentas → TikTok (Login Kit)", async () => {
+    await page.click('#side [data-tab="cuentas"]'); await page.waitForSelector(".cn-card");
+    await caption(page, "Step 1 · Accounts: the owner connects their own TikTok account.", 3000);
+    await page.click(".cn-card:has-text('TikTok') button"); await page.waitForSelector("dialog[open] .cn-steps");
+    await caption(page, "The app shows the redirect URI and the permissions it requests: user.info.basic (profile name) and video.publish (post the approved video).", 6000);
+    await page.click("dialog button:has-text('Conectar con TikTok')");
+    await caption(page, "Login Kit: the owner is sent to TikTok to log in and authorize the app.", 3000).catch(() => undefined);
+  });
+
+  if (!stub) {
+    await step("Autorizar en TikTok (manual)", async () => {
+      console.log("   → Inicia sesión en TikTok (cuenta Sandbox) y pulsa «Autorizar». Tienes 5 minutos.");
+      await page.waitForURL(`${base}/oauth/callback/tiktok**`, { timeout: 300_000 });
+      await page.waitForLoadState("domcontentloaded");
+      await caption(page, "TikTok redirects back with an authorization code; the app exchanges it for a token stored encrypted on the owner's server.", 5000);
+    });
+  } else await page.goto(`${base}/admin`);
+
+  await step("Cuenta conectada y activada", async () => {
+    await page.goto(`${base}/admin`); await page.waitForSelector("#side button");
+    await page.click('#side [data-tab="cuentas"]'); await page.waitForSelector(".cn-card");
+    await caption(page, "Step 2 · The connected TikTok account appears here (display name from user.info.basic). It starts disabled.", 4000);
+    const row = page.locator("tr:has-text('tiktok')").first();
+    const btn = row.locator("button:has-text('Activar')");
+    if (await btn.count()) { await btn.first().click(); await sleep(1200); await caption(page, "The owner enables the account to allow publishing.", 2500); }
+  });
+
+  await step("Vídeo aprobado → publicar", async () => {
+    await page.click('#side [data-tab="videos"]'); await page.waitForSelector(".vm-card");
+    await caption(page, "Step 3 · Videos: every generated video is reviewed by the owner before anything is published.", 4000);
+    await page.locator(".vm-card").first().click(); await page.waitForSelector("video");
+    await caption(page, "The owner watches the video, its text and sources.", 4500);
+    const card = page.locator(".card:has-text('Publicar en tus cuentas')");
+    await card.scrollIntoViewIfNeeded();
+    await caption(page, "Step 4 · The owner chooses the TikTok account to post to (video.publish, Direct Post).", 3500);
+    const cb = card.locator("label:has-text('tiktok') input[type=checkbox]:not([disabled])").first();
+    if (await cb.count()) {
+      await cb.check();
+      await caption(page, "Nothing is posted until the owner presses «Publish now».", 3000);
+      await card.locator("button:has-text('Publicar ahora')").click();
+    } else await caption(page, "(No hay cuenta de TikTok activa o el vídeo no está aprobado)", 4000);
+  });
+
+  await step("Resultado", async () => {
+    await page.click('#side [data-tab="publicaciones"]'); await page.waitForSelector("table, .empty, .card");
+    await caption(page, "Step 5 · Publications: the app uploads the file to TikTok and tracks the result.", 4000);
+    if (!stub) { await page.waitForSelector("tr:has-text('PUBLISHED'), tr:has-text('Publicado')", { timeout: 120_000 }).catch(() => console.log("   (aún no figura como publicado)")); }
+    await caption(page, "Done. Open TikTok on the account to show the post (record this part yourself and append it).", 4500);
+  });
+
+  const video = page.video();
+  await ctx.close(); await browser.close();
+  const webm = await video.path(); const mp4 = path.join(out, "tiktok-demo.mp4");
+  const ff = spawnSync("ffmpeg", ["-y", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", "-an", mp4], { stdio: "ignore" });
+  const f = ff.status === 0 ? mp4 : webm;
+  console.log(`\nVídeo: ${f} (${(fs.statSync(f).size / 1048576).toFixed(1)} MB)${ff.status === 0 ? "" : " — instala ffmpeg para convertir a mp4 (TikTok no acepta webm)"}`);
+})().catch((e) => { console.error(e); process.exit(1); });

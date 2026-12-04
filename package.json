@@ -21,7 +21,8 @@
     "cms": "tsx apps/cli/src/main.ts",
     "start:workers": "tsx apps/workers/src/main.ts",
     "a11y:audit": "node tools/a11y-audit.cjs",
-    "a11y:flows": "node tools/a11y-flows.cjs"
+    "a11y:flows": "node tools/a11y-flows.cjs",
+    "demo:tiktok": "node tools/record-tiktok-demo.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
