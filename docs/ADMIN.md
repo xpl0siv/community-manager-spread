@@ -11,7 +11,7 @@
 | **Contenido** | **Vídeos** | Biblioteca y editor de cada vídeo | Cambiar título, texto, categoría, iconos de cada escena y fondos (búsqueda en Openverse/Pixabay); **reordenar iconos y fondos arrastrando o con botones ‹ ›**; **subir una imagen propia** como fondo o **superpuesta** (logotipo/marca, posición, tamaño y transparencia); guardar y **regenerar** |
 | | **Noticias** | El pipeline completo de noticias | Filtrar por estado, buscar, abrir en Revisión o en el editor |
 | **Distribución** | **Publicaciones** | Resultado de cada envío por red (vista Lista o Calendario) | Reintentar, reconciliar, resolver a mano (publicaciones en duda); filtrar por estado y red |
-| | **Cuentas** | Redes conectadas | Activar o desactivar (con confirmación); el alta se hace con `accounts:add` |
+| | **Cuentas** | Redes conectadas | «Conectar una cuenta»: asistente con pasos y enlaces oficiales por red (YouTube, Facebook/Instagram, LinkedIn, X, TikTok, Telegram); Reconectar, Desconectar y Activar/Desactivar (con confirmación). Las cuentas nuevas nacen desactivadas. Requiere `CREDENTIALS_ENCRYPTION_KEY`; la redirección es `http://127.0.0.1:3100/oauth/callback/<red>` (cambiable con `OAUTH_REDIRECT_BASE`) |
 | **Fuentes** | **Feeds** | Catálogo de feeds validados (A/B/C/X) | Buscar, filtrar, ordenar, suscribir a n8n en bloque, validar una selección |
 | **Análisis** | **Panorama 360°** | Embudo SPREAD, rendimiento por plataforma, actividad, fuentes y errores | Solo lectura; los avisos llevan a la sección que los resuelve |
 | **Sistema** | **Auditoría** | Quién hizo qué y cuándo | Filtrar por actor, acción u objetivo |

@@ -68,6 +68,8 @@ const Schema = z.object({
   EDITORIAL_MODE: EditorialMode.default("review_all"),
   STORAGE_PROVIDER: z.literal("local").default("local"),
   CREDENTIALS_ENCRYPTION_KEY: z.string().default(""),
+  /** Base de la URL de redirección OAuth («Conectar con…»). Vacío = http://127.0.0.1:API_PORT. Debe ser la que registras en la consola de cada red. */
+  OAUTH_REDIRECT_BASE: z.string().default(""),
   /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
   S3_ENDPOINT: z.string().default(""),
   S3_REGION: z.string().default("auto"),

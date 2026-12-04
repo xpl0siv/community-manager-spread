@@ -12,6 +12,7 @@ import { analytics } from "./analytics.js";
 import { registerAdminFeeds } from "./admin-feeds.js";
 import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
+import { registerAdminOAuth } from "./admin-oauth.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
@@ -23,7 +24,7 @@ const STATIC: Record<string, [string, string]> = {
 /** Huella del panel que sirve ESTE servidor (HTML+JS+CSS): permite saber si el contenedor está al día tras actualizar el repositorio. */
 export const PANEL_BUILD = createHash("sha1").update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n")).digest("hex").slice(0, 7);
 /** Rutas que no llevan x-api-key: el HTML/JS/CSS (inertes, sin datos) y los vídeos con enlace firmado y caducable. */
-export const isPublicAdminPath = (url: string) => Object.hasOwn(STATIC, url) || url.startsWith("/media/");
+export const isPublicAdminPath = (url: string) => Object.hasOwn(STATIC, url) || url.startsWith("/media/") || url.startsWith("/oauth/callback/");
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const sign = (key: string, id: string, exp: number) => createHmac("sha256", key).update(`media:${id}:${exp}`).digest("hex");
@@ -74,6 +75,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
 
   registerAdminFeeds(app, pool);
   registerAdminSources(app, config, pool);
+  registerAdminOAuth(app, config, pool);
   registerAdminVideos(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));
 
   app.get<{ Querystring: { days?: string } }>("/v1/admin/analytics", async (req) => analytics(pool, Number(req.query.days) || 14));

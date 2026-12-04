@@ -57,14 +57,15 @@ El workflow, el Docker y los endpoints están probados con simulaciones (estruct
 `docker-compose.full.yml` levanta PostgreSQL, Redis, la API (`/admin`), los workers (cms-render nativo, FFmpeg, Edge TTS) y n8n con el workflow ya importado:
 
 ```powershell
-# 1) crea docker.env con API_KEY, POSTGRES_PASSWORD y N8N_ENCRYPTION_KEY generadas (64 hex, generador criptográfico)
-$g={ $b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b|%{$_.ToString("x2")}) -join "" }; (Get-Content docker.env.example) -replace "^API_KEY=.*","API_KEY=$(& $g)" -replace "^POSTGRES_PASSWORD=.*","POSTGRES_PASSWORD=$(& $g)" -replace "^N8N_ENCRYPTION_KEY=.*","N8N_ENCRYPTION_KEY=$(& $g)" | Set-Content docker.env -Encoding ASCII
+# 1) crea docker.env con API_KEY, POSTGRES_PASSWORD, N8N_ENCRYPTION_KEY (64 hex) y CREDENTIALS_ENCRYPTION_KEY (32 bytes en base64)
+$g={ $b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b|%{$_.ToString("x2")}) -join "" }; $c={ $b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }; (Get-Content docker.env.example) -replace "^API_KEY=.*","API_KEY=$(& $g)" -replace "^POSTGRES_PASSWORD=.*","POSTGRES_PASSWORD=$(& $g)" -replace "^N8N_ENCRYPTION_KEY=.*","N8N_ENCRYPTION_KEY=$(& $g)" -replace "^CREDENTIALS_ENCRYPTION_KEY=.*","CREDENTIALS_ENCRYPTION_KEY=$(& $c)" | Set-Content docker.env -Encoding ASCII
 # 2) levanta todo
 docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
 docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
 ```
 
 - **Ejecuta el paso 1 solo una vez**: regenerar `docker.env` cambia `POSTGRES_PASSWORD` y `N8N_ENCRYPTION_KEY`, y con los volúmenes ya creados Postgres no aceptaría la nueva clave ni n8n podría leer sus datos cifrados. La `API_KEY` es la que pide `/admin` (`Select-String '^API_KEY=' docker.env`). Opcional: edita `docker.env` para el modelo, `CONTENT_LANGUAGE` o las claves de Pixabay/GIPHY.
+- **Si ya tenías `docker.env`** (de antes de «Conectar cuentas»): el compose ahora EXIGE `CREDENTIALS_ENCRYPTION_KEY` (cifra los tokens de las redes). Añádela sin tocar lo demás, una sola vez: `$b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); Add-Content docker.env "CREDENTIALS_ENCRYPTION_KEY=$([Convert]::ToBase64String($b))"`. Guarda una copia: si la pierdes, hay que reconectar las cuentas. Opcional: `OAUTH_REDIRECT_BASE` (por defecto `http://127.0.0.1:3100`).
 - Ollama sigue en tu equipo (usa tu GPU): `OLLAMA_BASE_URL=http://host.docker.internal:11434`. Con `--profile ollama` se añade uno en Docker.
 - Solo `127.0.0.1:3100` (panel/API) y `127.0.0.1:5679` (n8n) quedan publicados; contenedores sin privilegios (`cap_drop ALL`, `no-new-privileges`, sistema de ficheros de solo lectura).
 - El workflow se importa apuntando a `http://api:3100` (red interna). Crea en n8n la credencial «Media Factory API key» como en la opción A.

@@ -24,6 +24,8 @@ x-app: &app
     DATABASE_URL: postgresql://media:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/media
     REDIS_URL: redis://redis:6379
     DATA_ROOT: /data
+    CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?define CREDENTIALS_ENCRYPTION_KEY (base64 de 32 bytes) en docker.env}
+    OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-}
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
     AI_MODE: ${AI_MODE:-fast}
