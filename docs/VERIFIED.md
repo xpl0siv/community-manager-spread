@@ -367,6 +367,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: medido por el usuario en `ai:test`: **2,3-2,9 s** (salida 98-112 tok a ~43 tok/s, prompt 410 tok), ~10× menos que los 28 s iniciales (USER_REPORTED). Una de tres ejecuciones inventó «la medida busca mejorar la movilidad sostenible» (no está en la fuente) y NO se marcó: se añadió `poorlyGrounded` (frases con pocas palabras de contenido respaldadas por la fuente → revisión humana). Límites: categoría/lugar/etiquetas por heurística, citas solo con comillas, la detección de invenciones es aproximada (no sustituye la revisión humana)
 - status: USER_REPORTED
 
+### V-066 Velocidad del render (workers, calidad, fps)
+- requirement: acelerar `render:test` (vídeo de 9 s, 1080x1920; 55-67 s al principio)
+- commit: cambios de esta sesión
+- environment: sandbox (4 núcleos, sin GPU, Chrome por software); referencia real: 67 s en el equipo del usuario con `-w 1` (USER_REPORTED)
+- execution: HyperFrames 0.10.10 directamente, mismo proyecto: `-w 1` 50,2 s · `-w auto` 32,3 · `-w 4` 28,0 · `-w 4 -q draft` 21,2 · `-w 4 -f 24` 22,6 · `-w 4 -q draft -f 24` 17,7 s. `render:test` con los nuevos valores por defecto (auto, draft, 24 fps): 24,4 s (antes 55). Calidad: SSIM 0,990 y PSNR 44,8 dB de `draft` frente a `looks` (indistinguibles a la vista en la comparación de un fotograma)
+- expected: sin límite conocido; hay ≈ 5,6 s fijos (arranque de Chrome, carga, ffmpeg) y ≈ 1,4 s por segundo de vídeo
+- observed: ≈ 2,3× en el sandbox; **el efecto en el equipo del usuario (8 núcleos, RTX 5060 Ti) NO se ha medido**; `--gpu` (NVENC) y `--browser-gpu` NO se han probado. 50× es inalcanzable con este motor (captura por fotograma en Chrome)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
