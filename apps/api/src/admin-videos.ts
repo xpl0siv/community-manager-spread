@@ -9,7 +9,7 @@ import type { Config } from "@cms/config";
 import { Category, EditorialAnalysis, UploadName, type PinnedImage } from "@cms/contracts";
 import { resolveInside } from "@cms/storage";
 import { assessScript, fixScriptWithOllama } from "@cms/ai";
-import { getArticleSource, getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, requestRegenerate, saveVideoEdits } from "@cms/database";
+import { getArticleSource, getVideoEditRow, getVisuals, listReviewQueue, listVideos, listVideoTargets, publishVideoNow, requestRegenerate, saveVideoEdits } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
 import { downloadImage, searchImages, searchPixabay, type ImageCandidate } from "@cms/media-search";
 
@@ -124,6 +124,8 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
       id: row.id, status: row.status, error: row.error, title: row.title, script: row.script, language: row.language, category: a?.category ?? "other",
       description: a?.description ?? "", hashtags: a?.hashtags ?? [], reasons: a?.reviewReasons ?? [], notes: a?.notes ?? [], sourceUrl: row.sourceUrl ?? null, needsReview: a?.needsHumanReview ?? false,
       targets: row.hasVideo ? await listVideoTargets(pool, req.params.id) : [],
+      accounts: (await pool.query("SELECT id, platform, label, enabled FROM social_accounts ORDER BY platform, label")).rows,
+      canPublish: row.hasVideo && row.status === "RENDERED",
       editable: !!a && ["AWAITING_REVIEW", "AWAITING_VIDEO_REVIEW", "RENDERED", "REJECTED"].includes(row.status),
       canRegenerate: regenOk, regenerateReason: regenOk ? null : jobs ? "Ya hay publicaciones hechas o en curso: no se puede rehacer." : !row.hasVideo ? "Todavía no hay vídeo." : `El estado ${row.status} no permite regenerar.`,
       busy: row.status === "APPROVED" || row.status === "RENDERING",
@@ -211,6 +213,17 @@ export function registerAdminVideos(app: FastifyInstance, config: Config, pool: 
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     const r = await requestRegenerate(pool, req.params.id, "admin-panel");
     return r.ok ? { ok: true } : reply.code(r.reason === "not_found" ? 404 : 409).send({ error: r.reason });
+  });
+
+  // Publicar un vídeo ya aprobado en las cuentas elegidas (también las conectadas o activadas después del render).
+  const PublishBody = z.object({ accountIds: z.array(z.string().regex(UUID)).min(1).max(20) }).strict();
+  app.post<{ Params: { id: string }; Body: unknown }>("/v1/admin/videos/:id/publish", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const b = PublishBody.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    const r = await publishVideoNow(pool, req.params.id, b.data.accountIds, "admin-panel");
+    if ("error" in r) return reply.code(r.error === "not_found" ? 404 : 409).send({ error: r.error });
+    return r;
   });
 
   // Pide a Ollama una PROPUESTA de guion que resuelva los avisos actuales. No guarda nada: la persona la acepta (PATCH) o la descarta.
