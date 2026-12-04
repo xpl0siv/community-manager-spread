@@ -9,7 +9,7 @@ import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import { addAccount, createPool, getFeedSubscriptions, saveFeedSubscriptions, decideReview, decideVideo, getAccountSecrets, listAccounts, listAwaitingReview, listAwaitingVideo, migrate, receiveArticle, requestReconcile, setAccountEnabled, updateAccountCredentials } from "@cms/database";
 import { ACCOUNT_FIELDS, createPublisher } from "@cms/publishers";
-import { creditLine, defaultBudget, downloadGif, checkFeeds, feedGroups, importAtlas, reloadCatalog, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
+import { creditLine, defaultBudget, downloadGif, checkFeeds, feedHealth, feedGroups, importAtlas, reloadCatalog, fetchArticle, fetchFeed, fetchIllustrations, httpsUrl, listFeeds, loadCatalog, toOpml, reactionQuery, searchGiphy, searchNews } from "@cms/media-search";
 import { hyperframesDoctor } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { DEMO_ARTICLE } from "./demo.js";
@@ -357,13 +357,15 @@ async function main() {
         const picked = pos.length ? pos.filter((id) => byId.has(id)) : listFeeds({ group: flags.group, category: flags.category, lang: flags.lang, q: flags.q, includeNonNews: flags.all !== undefined }).map((f) => f.id);
         if (pos.length && picked.length !== pos.length) throw new Error(`Ids desconocidos: ${pos.filter((id) => !byId.has(id)).join(", ")}`);
         let pool2 = picked;
-        if (flags.report) {
-          // solo feeds con calidad suficiente en un informe de feeds:check (A > B > C)
-          const rep = JSON.parse(await readFile(flags.report, "utf8")) as { results: { id: string; grade?: string }[] };
+        if (flags.report || flags.grade) {
+          // solo feeds con calidad suficiente (A > B > C): de tu informe de feeds:check o, sin --report, de la validación incluida en el catálogo
           const rank: Record<string, number> = { A: 3, B: 2, C: 1, X: 0 }, min = rank[(flags.grade ?? "B").toUpperCase()] ?? 2;
-          const good = new Set(rep.results.filter((r) => (rank[r.grade ?? "X"] ?? 0) >= min).map((r) => r.id));
-          pool2 = picked.filter((id) => good.has(id));
-          console.log(`Informe ${flags.report}: ${pool2.length} de ${picked.length} feeds con calidad ≥ ${(flags.grade ?? "B").toUpperCase()}.`);
+          const grades = flags.report
+            ? new Map((JSON.parse(await readFile(flags.report, "utf8")) as { results: { id: string; grade?: string }[] }).results.map((r) => [r.id, r.grade ?? "X"]))
+            : feedHealth().grades;
+          if (!grades.size) throw new Error("No hay datos de calidad: ejecuta feeds:check --limit all --out informe.json y usa --report informe.json");
+          pool2 = picked.filter((id) => (rank[grades.get(id) ?? ""] ?? -1) >= min);
+          console.log(`${flags.report ? `Informe ${flags.report}` : `Validación incluida (${feedHealth().checkedAt?.slice(0, 10)})`}: ${pool2.length} de ${picked.length} feeds con calidad ≥ ${(flags.grade ?? "B").toUpperCase()}.`);
         }
         const limited = pool2.slice(0, Number(flags.limit ?? 50));
         const ids = [...new Set([...(flags.replace !== undefined ? [] : cur.ids), ...limited])].slice(0, 200);
@@ -389,7 +391,8 @@ async function main() {
           break;
         }
         if (cmd === "feeds:list") {
-          sel.forEach((f) => console.log(`${f.id}  ${f.title}  [${f.groups.join(", ")}${f.lang ? ` · ${f.lang}` : ""}]\n    ${f.url}`));
+          const hl = feedHealth().grades;
+          sel.forEach((f) => console.log(`${f.id}  ${hl.get(f.id) ?? "?"}  ${f.title}  [${f.groups.join(", ")}${f.lang ? ` · ${f.lang}` : ""}]\n    ${f.url}`));
           console.log(`\n${sel.length} feeds`);
           break;
         }

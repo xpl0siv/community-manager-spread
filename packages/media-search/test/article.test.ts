@@ -67,7 +67,7 @@ describe("feeds y noticias con fuente limitada", () => {
   });
   it("fetchFeed exige que sea un feed", async () => {
     expect((await fetchFeed("https://diario.example/feed", { fetch: resp(rss), lookup })).length).toBe(2);
-    await expect(fetchFeed("https://diario.example/feed", { fetch: resp("<html><body>hola</body></html>"), lookup })).rejects.toThrow(/no es un feed/);
+    await expect(fetchFeed("https://diario.example/feed", { fetch: resp("<html><body>hola</body></html>"), lookup })).rejects.toThrow(/no un feed|no es un feed/);
   });
   it("articleFromHit: texto completo del feed > página > resumen limitado; un 403 no se esquiva", async () => {
     const [full, short] = parseFeed(rss);

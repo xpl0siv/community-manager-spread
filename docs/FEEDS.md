@@ -73,3 +73,13 @@ Cada feed recibe una nota: **A** texto completo en la mayoría de entradas y act
 npm run cms -- feeds:subscribe --report feeds-report.json --grade B --group Spain --limit 20
 ```
 (`--grade A` es más estricto; sin `--group`/filtros se toman todos los que pasen la nota, hasta `--limit`.) Que un feed responda no garantiza que se pueda reutilizar su contenido: revisa la licencia de cada medio.
+
+### Resultado de la validación real (4-dic-2026, red del mantenedor en Windows)
+
+722 feeds de noticias comprobados: **A 109 · B 309 · C 80 · X 224**. Quedan incluidos en el catálogo (`packages/media-search/data/feeds-health.json`), así que **no tienes que validar para empezar**:
+
+```powershell
+npm run cms -- feeds:subscribe --grade B --group Spain --limit 20     # usa la validación incluida
+npm run cms -- feeds:list --group Spain                               # la 2.ª columna es la nota (? = sin validar)
+```
+`dev` ordena la tabla de feeds por nota (los mejores primero). Fallos más comunes entre los X: 403 (38) y 404 (34, feed movido o bloqueo), 429 (32, límite de peticiones: ahora se espacian y se reintenta), «página demasiado grande» (27: ahora se leen parcialmente) y respuestas HTML (22, típico de protección anti-bot; el mensaje ahora lo indica). Es una foto de ese día: vuelve a validar de vez en cuando con `feeds:check`.

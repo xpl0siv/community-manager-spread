@@ -63,3 +63,25 @@ describe("calidad de feeds (feeds:check)", () => {
     expect(gradeFeed({ ok: false })).toBe("X");
   });
 });
+
+describe("validación robusta de feeds", () => {
+  const lookup = async () => ["93.184.216.34"];
+  const item = (n: number) => `<item><title>Titular ${n}</title><link>https://m.example/${n}</link><pubDate>${new Date().toUTCString()}</pubDate></item>`;
+  it("un feed enorme se lee parcialmente (en vez de fallar por tamaño) y la lectura tiene tope aunque el servidor no declare el tamaño", async () => {
+    const { fetchFeed } = await import("../src/index.js");
+    const xml = `<rss><channel>${Array.from({ length: 60_000 }, (_, i) => item(i)).join("")}</channel></rss>`; // > 3 MB
+    expect(xml.length).toBeGreaterThan(3 * 1024 * 1024);
+    const f = (async () => new Response(xml, { headers: { "content-type": "application/rss+xml" } })) as unknown as typeof fetch;
+    const hits = await fetchFeed("https://m.example/feed", { fetch: f, lookup, limit: 10 });
+    expect(hits).toHaveLength(10);
+  });
+  it("429: espera y reintenta una vez; el mensaje de una página HTML orienta sobre el bloqueo", async () => {
+    let n = 0;
+    const f = (async () => (n++ === 0 ? new Response("", { status: 429, headers: { "retry-after": "0" } }) : new Response(`<rss><channel>${[1, 2, 3, 4, 5, 6].map(item).join("")}</channel></rss>`))) as unknown as typeof fetch;
+    const r = await checkFeeds([{ id: "x", title: "X", url: "https://m.example/feed", kind: "country", groups: [], category: "general", newsy: true }], { fetch: f, lookup });
+    expect(n).toBe(2); expect(r[0]!.ok).toBe(true); expect(r[0]!.grade).toBe("B");
+    const html = (async () => new Response("<!doctype html><html><body>cf</body></html>")) as unknown as typeof fetch;
+    const h = await checkFeeds([{ id: "y", title: "Y", url: "https://m.example/f2", kind: "country", groups: [], category: "general", newsy: true }], { fetch: html, lookup });
+    expect(h[0]!.error).toMatch(/HTML/);
+  });
+});
