@@ -2,12 +2,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 import type { Config } from "@cms/config";
+import { fetchArticle, searchNews } from "@cms/media-search";
+import { BANNER_NARROW, BANNER_WIDE } from "./banner.js";
 import { DEMO_ARTICLE } from "./demo.js";
 import { formatLog } from "./devlog.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface DevOptions { root: string; noDemo?: boolean; verbose?: boolean }
+export interface DevOptions { root: string; demo?: boolean; verbose?: boolean }
 
 /** Una sola terminal: arranca API y workers, muestra sus logs formateados y guía la demo (guion → vídeo → aprobación). */
 export async function devSession(config: Config, o: DevOptions): Promise<void> {
@@ -18,7 +20,14 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const children: ChildProcess[] = [];
   let quitting = false;
 
-  const out = (s: string) => process.stdout.write(`${s}\n`);
+  // indicador de progreso: braille en terminales modernas, ASCII en la consola clásica de Windows
+  const fancy = process.platform !== "win32" || !!process.env.WT_SESSION || !!process.env.TERM_PROGRAM;
+  const FRAMES = fancy ? ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] : ["|", "/", "-", "\\"];
+  let spin: { label: string; t0: number; i: number; timer: NodeJS.Timeout } | undefined;
+  const draw = () => { if (!spin || !color) return; const s = Math.round((Date.now() - spin.t0) / 1000); process.stdout.write(`\r\x1b[2K\x1b[36m${FRAMES[spin.i++ % FRAMES.length]}\x1b[0m ${spin.label} \x1b[2m(${s} s)\x1b[0m`); };
+  const out = (s: string) => { if (spin && color) process.stdout.write("\r\x1b[2K"); process.stdout.write(`${s}\n`); draw(); };
+  const spinStart = (label: string) => { spinStop(); spin = { label, t0: Date.now(), i: 0, timer: setInterval(draw, 90) }; if (!color) process.stdout.write(`  ${label}…\n`); draw(); };
+  const spinStop = (done?: string) => { if (!spin) return; clearInterval(spin.timer); const s = spin; spin = undefined; if (color) process.stdout.write("\r\x1b[2K"); if (done) process.stdout.write(`\x1b[32m✔\x1b[0m ${done} \x1b[2m(${Math.round((Date.now() - s.t0) / 1000)} s)\x1b[0m\n`); };
   const say = (s: string) => out(`\x1b[1m${s}\x1b[0m`);
   const pipeLogs = (tag: string, child: ChildProcess) => {
     for (const stream of [child.stdout, child.stderr]) {
@@ -44,7 +53,13 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   };
   const healthy = async () => { try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) })).ok; } catch { return false; } };
 
-  say("Media Factory · modo desarrollo (una sola terminal)");
+  const cols = process.stdout.columns ?? 100;
+  const art = cols >= 95 ? BANNER_WIDE : cols >= 56 ? BANNER_NARROW : [];
+  const grad = [36, 36, 36, 36, 35, 35, 35, 35, 95, 95, 95, 95];
+  out("");
+  if (art.length && color) art.forEach((l, i) => out(`\x1b[1;${grad[Math.min(i, grad.length - 1)]}m${l}\x1b[0m`));
+  else say("COMMUNITY MANAGER SPREAD");
+  out(`\x1b[2m  Noticias → IA local → vídeo → redes · modo desarrollo en una sola terminal\x1b[0m\n`);
   if (await healthy()) out(`La API ya está en marcha en el puerto ${config.API_PORT}: se reutiliza.`);
   else start("api", "apps/api/src/main.ts");
   start("workers", "apps/workers/src/main.ts");
@@ -60,23 +75,23 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     try { spawn(cmd[0], [...cmd[1]], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch { /* sin navegador */ }
   };
 
-  const waitStatus = async (id: string, until: string[], maxSec: number, dots = true): Promise<string> => {
+  const waitStatus = async (id: string, until: string[], maxSec: number, label: string): Promise<string> => {
     const end = Date.now() + maxSec * 1000;
+    spinStart(label);
+    try {
     while (Date.now() < end) {
       const a = await api(`/v1/articles/${id}`);
-      if (until.includes(a.status) || a.status === "FAILED") { if (a.status === "FAILED") throw new Error(`La noticia falló: ${a.error ?? "sin detalle"}`); return a.status; }
-      if (dots) process.stdout.write("");
+      if (until.includes(a.status) || a.status === "FAILED") { if (a.status === "FAILED") throw new Error(`La noticia falló: ${a.error ?? "sin detalle"}`); spinStop(label.replace(/…$/, "")); return a.status; }
       await sleep(1500);
     }
     throw new Error(`Tiempo agotado esperando ${until.join("/")}`);
+    } finally { spinStop(); }
   };
 
-  const demo = async () => {
-    say("\n▶ Demo: insertando una noticia de ejemplo");
-    const r = await api("/v1/articles", { method: "POST", body: JSON.stringify({ sourceId: "demo", externalId: `demo-${Date.now()}`, url: DEMO_ARTICLE.url, title: DEMO_ARTICLE.title, content: DEMO_ARTICLE.content, language: DEMO_ARTICLE.language }) });
-    const id: string = r.id;
-    out(`  id ${id.slice(0, 8)} · esperando al análisis de Ollama (máx. 300 s)…`);
-    const st = await waitStatus(id, ["AWAITING_REVIEW", "APPROVED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED"], 300);
+  /** Guion → aprobación → voz y vídeo → aprobación, para una noticia ya insertada. */
+  const pipeline = async (id: string) => {
+    out(`  id ${id.slice(0, 8)}`);
+    const st = await waitStatus(id, ["AWAITING_REVIEW", "APPROVED", "RENDERING", "AWAITING_VIDEO_REVIEW", "RENDERED"], 300, "Analizando la noticia con Ollama…");
     if (st === "AWAITING_REVIEW") {
       const item = (await api("/v1/review")).items.find((x: { id: string }) => x.id === id);
       say(`\n  Título: ${item?.title}`);
@@ -85,8 +100,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       if (!(await yes("\n  ¿Aprobar el guion y generar el vídeo?"))) { out("  No aprobado. Puedes decidirlo luego en el panel."); return; }
       await api(`/v1/articles/${id}/decision`, { method: "POST", body: JSON.stringify({ decision: "approve", decidedBy: "dev" }) });
     }
-    out("  Generando voz y vídeo (máx. 600 s)…");
-    const st2 = await waitStatus(id, ["AWAITING_VIDEO_REVIEW", "RENDERED"], 600);
+    const st2 = await waitStatus(id, ["AWAITING_VIDEO_REVIEW", "RENDERED"], 600, "Generando voz y vídeo…");
     const file = path.join(config.DATA_ROOT, "renders", `${id}.mp4`);
     say(`\n  ✔ Vídeo listo: ${file}`);
     open(file);
@@ -95,9 +109,40 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       else { await api(`/v1/articles/${id}/video-decision`, { method: "POST", body: JSON.stringify({ decision: "reject", decidedBy: "dev" }) }); out("  Rechazado."); }
     }
   };
+  const ingest = async (a: { url: string; title: string; content: string; language?: string; sourceId: string; externalId: string }) => {
+    const r = await api("/v1/articles", { method: "POST", body: JSON.stringify({ sourceId: a.sourceId, externalId: a.externalId, url: a.url, title: a.title.slice(0, 500), content: a.content, language: a.language }) });
+    if (r.status === "duplicate") out("  (esa noticia ya se había recibido: se reutiliza)");
+    return r.id as string;
+  };
+  const demo = async () => {
+    say("\n▶ Demo: noticia de ejemplo");
+    await pipeline(await ingest({ ...DEMO_ARTICLE, sourceId: "demo", externalId: `demo-${Date.now()}` }));
+  };
+  /** Noticia real: pega la URL de una noticia, o escribe un tema y elige entre las más recientes. */
+  const real = async () => {
+    say("\n▶ Noticia real");
+    const q = (await ask("  URL de la noticia, o un tema a buscar (vacío = cancelar): ")).trim();
+    if (!q) return;
+    let url = q;
+    if (!/^https?:\/\//i.test(q)) {
+      spinStart(`Buscando noticias sobre «${q}»…`);
+      const hits = await searchNews(q, { lang: "es", limit: 8 }).finally(() => spinStop());
+      if (!hits.length) { out("  Sin resultados. Prueba con otras palabras o pega directamente la URL."); return; }
+      hits.forEach((h, i) => out(`  ${i + 1}. ${h.title}${h.source ? `  \x1b[2m— ${h.source}\x1b[0m` : ""}`));
+      const n = Number((await ask("  Número de la noticia (vacío = cancelar): ")).trim());
+      if (!Number.isInteger(n) || n < 1 || n > hits.length) return;
+      url = hits[n - 1]!.url;
+    }
+    spinStart("Descargando y leyendo la noticia…");
+    const art = await fetchArticle(url).finally(() => spinStop());
+    out(`  «${art.title}»${art.siteName ? ` — ${art.siteName}` : ""} · ${art.content.length} caracteres`);
+    out("  Aviso: usa solo fuentes que te permitan reutilizar su contenido; el vídeo cita la fuente en el pie.");
+    if (!(await yes("  ¿Crear el vídeo con esta noticia?"))) return;
+    await pipeline(await ingest({ url: art.url, title: art.title, content: art.content, language: art.language, sourceId: "manual", externalId: art.url.slice(0, 500) }));
+  };
 
-  const help = () => out("\n\x1b[2m  d = otra demo · a = abrir el panel · l = pendientes · v = más/menos logs · q = salir\x1b[0m");
-  if (!o.noDemo) { try { await demo(); } catch (e) { out(`\x1b[31m  Demo: ${(e as Error).message}\x1b[0m`); } }
+  const help = () => out("\n\x1b[1m  ¿Qué quieres hacer?\x1b[0m\x1b[2m  (escribe la letra y pulsa Enter)\n  n = noticia real (URL o tema) · d = demo · a = abrir el panel · l = pendientes · v = más/menos logs · q = salir\x1b[0m");
+  if (o.demo) { try { await demo(); } catch (e) { out(`\x1b[31m  Demo: ${(e as Error).message}\x1b[0m`); } }
   help();
   let verbose = !!o.verbose;
   rl.setPrompt("> ");
@@ -107,7 +152,8 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
       const k = line.trim().toLowerCase();
       try {
         if (k === "q" || k === "salir") return resolve();
-        if (k === "d") await demo();
+        if (k === "n") await real();
+        else if (k === "d") await demo();
         else if (k === "a") open(`${base}/admin`);
         else if (k === "l") { const [s, v] = await Promise.all([api("/v1/review"), api("/v1/review/videos")]); out(`  Guiones pendientes: ${s.items.length} · vídeos pendientes: ${v.items.length}`); }
         else if (k === "v") { verbose = !verbose; out(`  Logs ${verbose ? "detallados" : "resumidos"} (aplica a los procesos nuevos)`); }

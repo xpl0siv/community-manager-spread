@@ -448,6 +448,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: funcionó de extremo a extremo (`engine: native`, 6 escenas, render de 19 s incluidos TTS/imágenes, 6 subtítulos con tiempos por palabra, gráfico de barras, foto de Openverse). Feedback: tiempo aceptable (la IA podría ir más rápido: la 1.ª noticia paga la carga en frío del modelo, ≈ 35 s → ahora se precarga al arrancar los workers), animaciones/transiciones/sonido correctos, **legibilidad: pedido un velo de cristal esmerilado oscuro a pantalla completa sobre la foto** (hecho: foto desenfocada σ=6 una sola vez al cargar + sombreado más oscuro cuando hay foto; sin coste por fotograma), GIPHY no se vio (estaba apagado: `GIPHY_ENABLED=false` y clave vacía; es lo esperado), falsa alarma de «frase poco respaldada» con «la concejala… anunció la medida» (mínimo subido a 4 palabras de contenido), Openverse devolvía SVG (ahora se descartan antes de descargar), y `dev.ps1` con 3 terminales era incómodo → una sola terminal (`cms dev`). Pendiente de comprobar por el usuario: el nuevo velo con una foto real, `giphy:test`
 - status: USER_REPORTED
 
+### V-075 Noticias reales por URL o por tema, y terminal con progreso
+- requirement: poder ejecutar el flujo con una noticia real (URL, texto propio o un tema) sin el ejemplo predefinido; cabecera ASCII e indicador de progreso en `dev`
+- commit: cambios de esta sesión
+- environment: sandbox (sin salida a Bing ni a editores reales)
+- execution: tests con HTML/RSS de ejemplo (`packages/media-search/test/article.test.ts`: extracción de título/idioma/párrafos, JSON-LD, SSRF y redirecciones revalidadas, entidades, búsqueda RSS con descarte de enlaces no https/privados); `cms dev` y `article:add --text` ejecutados en el sandbox (menú, banner, cancelar, salir)
+- expected: —
+- observed: la lógica está probada con fixtures; **ninguna descarga real**: la extracción por regex puede fallar en webs con muro de pago, contenido dinámico o maquetación atípica (el error sugiere `--text`/`--file`), y la búsqueda por tema depende de que Bing Noticias siga ofreciendo el RSS y la URL real en el parámetro `url`. El spinner y el degradado del banner solo se ven en una terminal real (en el sandbox no hay TTY). Pendiente de comprobar por el usuario
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
