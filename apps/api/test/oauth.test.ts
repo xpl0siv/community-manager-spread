@@ -7,7 +7,14 @@ import { assertTestDatabase, createPool, getAccountSecrets, migrate } from "@cms
 import { decrypt, generateKey, parseKey } from "@cms/secrets";
 import { oauthFetch, _pending } from "../src/admin-oauth.js";
 import { buildServer } from "../src/server.js";
-import { PROVIDERS, buildAuthUrl, challengeOf, newVerifier } from "../src/oauth/providers.js";
+import {
+  PROVIDERS,
+  buildAuthUrl,
+  challengeOf,
+  clientKeyWarnings,
+  maskKey,
+  newVerifier
+} from "../src/oauth/providers.js";
 
 /** «Conectar con…»: flujo completo por red contra un servidor de redes SIMULADO (nada de esto se ha probado aún contra las redes reales). */
 const DB = process.env.TEST_DATABASE_URL;
@@ -307,6 +314,11 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     expect(r.status.status).toBe("done");
     expect(new URL(r.url).searchParams.get("client_key")).toBe("tt-client-key");
     expect(new URL(r.url).searchParams.get("code_challenge")).toMatch(/^[0-9a-f]{64}$/);
+    // el panel enseña qué clave se envió (enmascarada) para diagnosticar «client_key»
+    const s2 = (await post("/v1/admin/oauth/start", { platform: "tiktok" })).json();
+    expect(s2.clientKeyHint).toBe("tt-c…ey (13 caracteres)");
+    expect(s2.warnings).toEqual([]);
+    expect(JSON.stringify(s2.clientKeyHint)).not.toContain("tt-client-key");
     // el intercambio del código lleva el verificador cuyo SHA-256 (hex) se envió antes
     const tokenCall = calls.find((c) => c.url.startsWith("https://open.tiktokapis.com/v2/oauth/token"))!;
     const verifier = new URLSearchParams(tokenCall.body).get("code_verifier")!;
@@ -454,5 +466,17 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     } finally {
       await app2.close();
     }
+  });
+});
+
+describe("avisos sobre la clave de la app (TikTok «client_key»)", () => {
+  it("enmascara la clave y detecta confusiones habituales", () => {
+    expect(maskKey("awabcdefghij123456")).toBe("awab…56 (18 caracteres)");
+    expect(maskKey("abc")).toBe("ab… (3 caracteres)");
+    expect(clientKeyWarnings("tiktok", "awabcdefghij123456", "S".repeat(32))).toEqual([]);
+    expect(clientKeyWarnings("tiktok", "k1", "k1")[0]).toMatch(/iguales/);
+    expect(clientKeyWarnings("tiktok", "0123456789abcdef0123456789abcdef")[0]).toMatch(/parece un Client secret/);
+    expect(clientKeyWarnings("tiktok", "sbawabcdefghij1234")[0]).toMatch(/SANDBOX/);
+    expect(clientKeyWarnings("youtube", "0123456789abcdef0123456789abcdef")).toEqual([]); // solo para TikTok
   });
 });

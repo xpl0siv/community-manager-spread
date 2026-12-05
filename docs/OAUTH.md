@@ -47,6 +47,8 @@ Si TikTok responde «We couldn't log in with TikTok … code_challenge», es que
 - Redirect URI de escritorio: solo `localhost` o `127.0.0.1`, **con puerto** (admite `*`), estática (sin parámetros ni fragmento), http o https. Por tanto, si tu app usa la pestaña **Desktop**, puedes registrar `http://127.0.0.1:3100/oauth/callback/tiktok` y **no hace falta el relé** (deja `OAUTH_RELAY_URL` vacío).
 - La guía **Web** no menciona PKCE y exige https; si tu app es Web seguirás necesitando el relé.
 
+**Si ahora responde «client_key»:** TikTok no reconoce la clave enviada (el PKCE ya pasó). Causas habituales, sin que yo pueda saber cuál es la tuya: pegaste el Client secret o el App ID en vez de la **Client key**; mezcla de **Sandbox y producción** (cada entorno tiene su clave y en Sandbox hay que añadir tu cuenta como «Target User»); falta el producto **Login Kit** o no se guardaron los cambios; espacios al copiar. Al pulsar «Conectar» el panel muestra la clave enviada enmascarada (primeras letras y longitud) y avisa si parece un secret, si Client key y secret son iguales o si parece de Sandbox.
+
 Estado: corregido en el código (V-136) y probado solo con un TikTok simulado; **no verificado contra el TikTok real**. Un detalle de su documentación: el ejemplo Node escribe `&code_challenge={CODE_VERIFIER}` (envía el verificador en vez del challenge): es un error de la doc, no se debe copiar.
 
 ## TikTok: redirección https mediante la página «relé»
