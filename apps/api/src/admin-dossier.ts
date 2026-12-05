@@ -179,8 +179,19 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
         );
       if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
         return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
+      // El informe es lo que manda: datos verificados (series, fechas de las fuentes, contraste) + el CONTEXTO de las noticias leídas, que sirve para
+      // explicar el porqué con palabras propias pero NO para sacar cifras ni fechas (esas solo valen si están en el informe).
+      const contexto = e.hits
+        .filter((h) => h.text.trim())
+        .slice(0, 6)
+        .map((h) => `- ${h.source || "Fuente"}: ${h.title}. ${h.text.replace(/\s+/g, " ").trim().slice(0, 600)}`)
+        .join("\n");
       const content = full
-        ? `${dossierFacts(d)}\n\nFuentes:\n${d.sources.map((s) => `- ${s.source}: ${s.title}`).join("\n")}`
+        ? `INFORME VERIFICADO (series de precios reales y fuentes contrastadas).\n\n${dossierFacts(d)}${
+            contexto
+              ? `\n\nCONTEXTO DE LAS NOTICIAS (solo para entender el porqué; NO uses cifras ni fechas de esta parte, solo las del informe):\n${contexto}`
+              : ""
+          }\n\nFuentes:\n${d.sources.map((s) => `- ${s.source}: ${s.title}`).join("\n")}`
         : fallbackContent(d, e.hits);
       const key = createHash("sha256")
         .update(`${full ? "d" : "n"}|${d.topic}|${d.asOf}|${d.tickers.map((x) => x.id).join(",")}`)

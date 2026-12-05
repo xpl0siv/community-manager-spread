@@ -889,6 +889,100 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await drain("editorial", (_d, p) => editorialHandler(d2, p));
     expect(seen).not.toContain("CONTRASTE DE DATOS");
   });
+  it("revisión del guion de un dossier: el modelo lo reescribe sin lo que no cuadra; si no puede, se omite y se sigue", async () => {
+    const ins = INSTRUMENTS.find((x) => x.id === "NVDA")!;
+    const dossier = {
+      topic: "Nvidia y el Pentágono",
+      kicker: "REPASO · 2026",
+      headline: "NVIDIA Y EL PENTÁGONO",
+      hook: { value: "+51 %", text: "en un solo día. ¿Y ahora?", tone: "up" as const },
+      tickers: [
+        {
+          id: "NVDA",
+          ticker: "NVDA",
+          name: ins.name,
+          currency: "USD",
+          kind: ins.kind,
+          source: "Twelve Data",
+          dates: ["2026-07-13", "2026-07-14"],
+          points: [30, 45.3],
+          last: 45.3,
+          asOf: "2026-07-14",
+          events: [
+            {
+              date: "2026-07-14",
+              excerpt: "NVIDIA se disparó un 51 % en bolsa.",
+              source: "Ejemplo",
+              url: "https://e.example/a",
+              statedPct: 51,
+              dayMovePct: 51,
+              label: "14 jul +51 %",
+              verified: true
+            }
+          ],
+          sincePct: 51,
+          fromPeakPct: 0
+        }
+      ],
+      balance: [],
+      verdict: { text: "x" },
+      sources: [],
+      asOf: "2026-07-14",
+      warnings: []
+    };
+    const BAD =
+      "NVIDIA se disparó un 51 % el 14 de julio en bolsa. CaixaBank cayó un 6 % el 13 de octubre por la incertidumbre. El mercado sigue atento a lo que ocurra con la compañía en las próximas semanas.";
+    const GOOD =
+      "NVIDIA se disparó un 51 % el 14 de julio en bolsa. El mercado sigue atento a lo que ocurra con la compañía en las próximas semanas y a sus cuentas.";
+    const mkDeps = (fix: Deps["fixScript"]): Deps => ({
+      ...deps,
+      config: { ...deps.config, OLLAMA_MODEL: "m" } as Deps["config"],
+      analyze: async (a, o) => {
+        const r = await deps.analyze(a, o);
+        r.analysis.script = BAD;
+        return r;
+      },
+      fixScript: fix
+    });
+    const saveOf = async (ext: string) => {
+      const id = (await receiveArticle(pool, { ...ARTICLE, externalId: ext })).id;
+      await setSetting(pool, `dossier:${id}`, dossier);
+      return id;
+    };
+    const read = async (id: string) =>
+      EditorialAnalysis.parse(
+        (await pool.query("SELECT analysis FROM editorial_reviews WHERE article_id=$1", [id])).rows[0].analysis
+      );
+    // 1) el modelo local recibe lo que no cuadra y reescribe
+    const calls: string[][] = [];
+    const id1 = await saveOf("review-e2e-1");
+    await drain("editorial", (_d, p) =>
+      editorialHandler(
+        mkDeps(async (_a, _sc, w) => (calls.push(w), { script: GOOD, ms: 1 })),
+        p
+      )
+    );
+    expect(calls[0]!.join(" ")).toMatch(/CaixaBank/);
+    expect(calls[0]!.join(" ")).toMatch(/no figura en los datos verificados/);
+    expect(calls.length).toBeLessThanOrEqual(2); // como mucho 2 rondas; no insiste si el modelo devuelve lo mismo
+    const a1 = await read(id1);
+    expect(a1.script).toBe(GOOD);
+    expect(a1.notes.join(" ")).toMatch(/Guion revisado por el modelo local/);
+    // 2) el modelo no está o falla: la frase no contrastable se omite y se sigue
+    const id2 = await saveOf("review-e2e-2");
+    await drain("editorial", (_d, p) =>
+      editorialHandler(
+        mkDeps(async () => {
+          throw new Error("Ollama no responde");
+        }),
+        p
+      )
+    );
+    const a2 = await read(id2);
+    expect(a2.script).toContain("NVIDIA se disparó un 51 %");
+    expect(a2.script).not.toContain("CaixaBank");
+    expect(a2.notes.join(" ")).toMatch(/Omitido del guion por no poder contrastarse/);
+  });
   it("rendimiento: la voz, las fotos y los datos reales se piden a la vez (no una detrás de otra)", async () => {
     const ev: string[] = [];
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

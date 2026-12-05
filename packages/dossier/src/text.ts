@@ -99,3 +99,12 @@ export function statedPct(sentence: string, aliasIndex = 0): number | undefined 
 
 /** Frases que hablan de una variación ACUMULADA («alza del 22 % desde…», «acumula»), no del movimiento de un día: no son un hecho de sesión. */
 export const SINCE_RE = /(desde|acumula|en lo que va|se ha revalorizado|revalorizacion|respecto)/;
+
+/** ¿La frase habla de un movimiento (sube, cae, se dispara…)? Sin cifra, solo así una mención cuenta como hecho de mercado. */
+export function hasMoveVerb(sentence: string): boolean {
+  const n = strip(sentence);
+  return new RegExp(UP.source).test(n) || new RegExp(DOWN.source).test(n);
+}
+/** Años de 4 cifras que cita la frase (1990-2099). */
+export const yearsIn = (sentence: string): number[] =>
+  [...sentence.matchAll(/\b(19[89]\d|20\d{2})\b/g)].map((m) => Number(m[1]));

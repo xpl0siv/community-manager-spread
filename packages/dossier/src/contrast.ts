@@ -1,7 +1,7 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { mentionsOf } from "./build.js";
-import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct } from "./moves.js";
-import { SINCE_RE, publishedDate, splitSentences } from "./text.js";
+import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct, tolerance } from "./moves.js";
+import { SINCE_RE, dateInSentence, publishedDate, splitSentences } from "./text.js";
 import type { DossierHit } from "./types.js";
 
 /**
@@ -29,7 +29,6 @@ export interface Check {
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const tolerance = (stated: number) => Math.max(3, Math.abs(stated) * 0.25);
 const money = (n: number, cur: string, kind?: string) =>
   `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n)} ${kind === "index" ? "puntos" : cur === "EUR" ? "€" : cur === "USD" ? "$" : cur}`;
 
@@ -88,6 +87,9 @@ export function buildChecks(instruments: { i: Instrument; s: SeriesFull }[], hit
       const pub = publishedDate(h.published);
       for (const sent of splitSentences(h.text)) {
         if (!re.test(strip(sent))) continue;
+        // objetivos y previsiones («podría llegar a 20.000 puntos») no son un precio que contrastar
+        if (/(podr[ií]a|llegar|alcanzar|superar|objetivo|previs|espera|rozar|apunta|proyecta|estim)/.test(strip(sent)))
+          continue;
         const p = priceIn(sent);
         if (p === undefined) continue;
         // se acepta si coincide con el último cierre o con alguno de los 10 últimos (±1,5 %)
@@ -170,32 +172,69 @@ export function figuresIn(text: string): number[] {
 const sameFigure = (a: number, b: number) =>
   Math.abs(a - b) <= Math.max(0.06, Math.abs(b) * 0.015, Number.isInteger(a) ? 0.5001 : 0);
 
+export interface ScriptProblem {
+  sentence: string;
+  reason: string;
+}
+
 /**
- * Lo que no se puede contrastar se OMITE y se sigue: quita del guion las frases que dan una cifra de mercado (%, precio, puntos) que no figura
- * entre las verificadas (confirmadas, datos propios o la cifra real de una corrección) o que es justo la cifra desmentida. Las frases sin cifra
- * de mercado se quedan. Si quedaran menos de 2 frases, no se toca nada (el guion sin cifras no se puede construir): se avisa para revisión.
+ * Frases del guion con algo que NO se puede contrastar: una cifra desmentida, una cifra de mercado (%, precio, puntos) que no figura entre las
+ * verificadas o una fecha que no está en los datos. En `anyFigure` (guion de un dossier, todo él sobre mercado) cuenta cualquier cifra; si no, solo
+ * las de frases que nombran un valor contrastado. Con ello el modelo recibe QUÉ corregir y, si no lo corrige, se omite.
  */
-export function pruneScript(
+export function scriptProblems(
   script: string,
-  o: { verifiedText: string; refuted: string[]; aliases: string[] }
-): { script: string; omitted: string[]; tooShort: boolean } {
+  o: {
+    verifiedText: string;
+    refuted: string[];
+    aliases: string[];
+    anyFigure?: boolean;
+    /** Fechas (ISO) que figuran en los datos: una fecha del guion fuera de ellas es un problema. */
+    allowedDates?: Set<string>;
+    year?: number;
+  }
+): ScriptProblem[] {
   const ok = figuresIn(o.verifiedText);
   const bad = o.refuted.flatMap((r) => figuresIn(r.replace(/(\d)\s?%?$/, "$1 %")));
   const al = o.aliases.map((a) => strip(a)).filter(Boolean);
-  const sents = splitSentences(script);
-  const keep: string[] = [];
-  const omitted: string[] = [];
-  for (const s of sents) {
+  const out: ScriptProblem[] = [];
+  for (const s of splitSentences(script)) {
     const figs = figuresIn(s);
     const mentions = al.some((a) => new RegExp(`(?<![a-z0-9])${esc(a)}(?![a-z0-9])`).test(strip(s)));
-    const refutedHere = figs.some((f) => bad.some((b) => sameFigure(f, b)) && !ok.some((v) => sameFigure(f, v)));
-    const unverified = mentions && figs.length > 0 && figs.some((f) => !ok.some((v) => sameFigure(f, v)));
-    if (refutedHere || unverified) omitted.push(s.trim());
-    else keep.push(s.trim());
+    const unknown = figs.filter((f) => !ok.some((v) => sameFigure(f, v)));
+    if (figs.some((f) => bad.some((b) => sameFigure(f, b)) && !ok.some((v) => sameFigure(f, v)))) {
+      out.push({ sentence: s.trim(), reason: "repite una cifra que los datos desmienten" });
+      continue;
+    }
+    if ((o.anyFigure || mentions) && unknown.length) {
+      out.push({ sentence: s.trim(), reason: `la cifra ${unknown[0]} no figura en los datos verificados` });
+      continue;
+    }
+    if (o.allowedDates) {
+      const d = dateInSentence(s, o.year ?? new Date().getUTCFullYear());
+      if (d && !o.allowedDates.has(d))
+        out.push({ sentence: s.trim(), reason: `la fecha ${d} no figura en los datos verificados` });
+    }
   }
-  if (!omitted.length) return { script, omitted: [], tooShort: false };
+  return out;
+}
+
+/**
+ * Lo que no se puede contrastar se OMITE y se sigue: quita del guion las frases con problemas (ver `scriptProblems`). Las demás se quedan. Si
+ * quedaran menos de 2 frases, no se toca nada (el guion sin cifras no se puede construir): se avisa para revisión.
+ */
+export function pruneScript(
+  script: string,
+  o: Parameters<typeof scriptProblems>[1]
+): { script: string; omitted: string[]; tooShort: boolean } {
+  const problems = scriptProblems(script, o);
+  if (!problems.length) return { script, omitted: [], tooShort: false };
+  const bad = new Set(problems.map((p) => p.sentence));
+  const keep = splitSentences(script)
+    .map((s) => s.trim())
+    .filter((s) => !bad.has(s));
   if (keep.length < 2) return { script, omitted: [], tooShort: true };
-  return { script: keep.join(" "), omitted, tooShort: false };
+  return { script: keep.join(" "), omitted: [...bad], tooShort: false };
 }
 
 /**

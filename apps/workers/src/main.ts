@@ -1,6 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import pino from "pino";
-import { analyzeArticle } from "@cms/ai";
+import { analyzeArticle, fixScriptWithOllama } from "@cms/ai";
 import { downloadGif, downloadImage, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -33,6 +33,7 @@ const deps: Deps = {
   log,
   encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle,
+  fixScript: fixScriptWithOllama,
   tts: synthesize,
   render: renderProject,
   probe: probeMedia,

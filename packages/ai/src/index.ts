@@ -144,9 +144,13 @@ export function cleanContext(text: string): string {
 /** Instrucciones de sistema que se añaden con un contexto de canal: la veracidad manda sobre el contexto. */
 /** Si el artículo trae el bloque de contraste (lo añade el sistema tras comprobar las cifras con datos reales), el modelo debe reescribir con él. */
 export function contrastPrompt(content: string): string {
-  return content.includes("CONTRASTE DE DATOS")
+  const contraste = content.includes("CONTRASTE DE DATOS")
     ? "\nEl artículo empieza con un bloque «CONTRASTE DE DATOS» que ha comprobado sus cifras con series reales. Esa parte MANDA sobre lo que diga la noticia: usa las cifras confirmadas y los datos propios, NO repitas ninguna cifra marcada como CORRECCIÓN (cuenta, con tus palabras, el dato real) y no atribuyas a una fuente lo que el contraste desmiente. Reescribe la noticia con esos datos. Si una cifra de mercado (%, precio, puntos) no está CONFIRMADA ni es un DATO PROPIO y no se puede contrastar, OMÍTELA: no la menciones y sigue con lo demás."
     : "";
+  const informe = content.includes("INFORME VERIFICADO")
+    ? "\nEl artículo es un INFORME VERIFICADO: escribe el guion SOLO con las cifras y fechas de sus secciones de datos (reacción en cada hecho, hechos con fecha, contraste y datos propios). La sección «CONTEXTO DE LAS NOTICIAS» sirve para explicar el porqué con tus palabras, pero NUNCA copies de ella cifras ni fechas. No compares con datos que no estén en el informe, no inventes cifras ni fechas y no extrapoles. Si el informe compara hechos (p. ej. elecciones de dos años), cuenta esa comparación con sus cifras."
+    : "";
+  return contraste + informe;
 }
 
 export function channelContextPrompt(c: ChannelContextInput): string {
@@ -232,6 +236,7 @@ export function readStats(r: Record<string, number | undefined>): OllamaStats | 
 }
 
 export { assessScript, fixScriptWithOllama } from "./fix.js";
+export { weakSentences } from "./fast.js";
 
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
