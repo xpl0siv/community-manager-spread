@@ -6,3 +6,4 @@ export * from "./topic.js";
 export * from "./candidates.js";
 export * from "./contrast.js";
 export * from "./article.js";
+export * from "./clamp.js";

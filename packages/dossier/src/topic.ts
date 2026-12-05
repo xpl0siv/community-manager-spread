@@ -1,5 +1,6 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { INSTRUMENTS, normName } from "@cms/market";
+import { clampDossier } from "./clamp.js";
 import { companyCandidates } from "./candidates.js";
 import { balanceOf, buildDossier, buildRanking, rankInstruments, tickerFor, verdictOf } from "./build.js";
 import { dayMove, shortDate, signedPct } from "./moves.js";
@@ -117,7 +118,7 @@ export async function analyzeTopic(
     if (got.length >= 3) d.ranking = buildRanking(got, now);
     else d.warnings.push("Ranking omitido: faltan series de precios.");
   }
-  return d;
+  return clampDossier(d);
 }
 
 /**

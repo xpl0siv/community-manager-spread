@@ -296,4 +296,12 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(c).toContain("#build, #btn-keys, #btn-help { display: none; }");
     expect(flat).toContain('scrollIntoView?.({ inline: "center", block: "nearest" })');
   });
+  it("móvil (2.ª pasada): botones largos que se parten, objetivos táctiles y barra de guardar baja", () => {
+    const c = css.replace(/\s+/g, " ");
+    expect(c).toContain(".rv-actions button, .rv-go { white-space: normal;");
+    expect(c).toContain(
+      "@media (pointer: coarse), (max-width: 700px) { button.chip, button.ghost, summary { min-height: 36px; }"
+    );
+    expect(c).toContain(".vm-bar .row { flex-wrap: nowrap;");
+  });
 });

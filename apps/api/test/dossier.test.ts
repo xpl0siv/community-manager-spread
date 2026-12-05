@@ -117,6 +117,73 @@ describe.skipIf(!DB)("tema → dossier", () => {
     expect(r2.json()).toMatchObject({ status: "duplicate", id });
   });
 
+  it("bolsa española (^IBEX, Yahoo): se analiza, se contrasta la cifra falsa y se crea el vídeo sin «dossier_invalid»", async () => {
+    const mk = (id: string, fix: Record<string, number>, base: number): SeriesFull => {
+      const i2 = INSTRUMENTS.find((x) => x.id === id)!;
+      const ds: string[] = [];
+      const cs: number[] = [];
+      for (let t = Date.parse("2026-10-01"); t <= Date.parse("2026-12-04"); t += 86400000) {
+        const d2 = new Date(t);
+        if ([0, 6].includes(d2.getUTCDay())) continue;
+        const iso = d2.toISOString().slice(0, 10);
+        ds.push(iso);
+        cs.push(fix[iso] ?? (cs[cs.length - 1] ?? base) * 1.0002);
+      }
+      return {
+        id,
+        ticker: i2.ticker,
+        name: i2.name,
+        kind: i2.kind,
+        currency: i2.currency,
+        mark: i2.mark,
+        symbol: i2.symbol,
+        provider: i2.provider,
+        source: "Yahoo Finance",
+        dates: ds,
+        closes: cs,
+        asOf: ds.at(-1)!
+      };
+    };
+    const ibex = mk("IBEX", { "2026-11-27": 19386.3, "2026-11-30": 19394.1, "2026-12-04": 19466.3 }, 19000);
+    const indra = mk("IDR", { "2026-11-27": 51.54, "2026-12-04": 65.96 }, 49);
+    const prev = dossierDeps.deps;
+    dossierDeps.deps = {
+      search: async () => [
+        {
+          title: "El IBEX 35 tras las elecciones: Indra se dispara",
+          url: "https://e.example/ibex",
+          source: "Cinco Días",
+          published: "Mon, 30 Nov 2026 20:00:00 GMT"
+        }
+      ],
+      read: async () =>
+        "El IBEX 35 cayó un 3,62% en la sesión posterior a los comicios por la falta de visibilidad. Indra cotiza a 65,96 € con un alza del 22% desde el anuncio de los resultados electorales. Indra sube un 5 % el 26 de noviembre en bolsa. El IBEX 35 cotiza a 19.466 puntos.",
+      series: async (i) => (i.id === "IBEX" ? ibex : i.id === "IDR" ? indra : Promise.reject(new Error("no"))),
+      now: () => new Date("2026-12-05T10:00:00Z")
+    };
+    try {
+      const j = (await post("/v1/admin/sources/dossier", { q: "Elecciones 2026: impacto en la Bolsa" })).json();
+      console.error(
+        "DBG",
+        JSON.stringify({
+          w: j.dossier.warnings,
+          t: j.dossier.tickers.map((t: any) => [t.ticker, t.events.length]),
+          h: j.dossier.hook
+        })
+      );
+      expect(j.dossier.checks.some((c: { verdict: string }) => c.verdict === "wrong")).toBe(true);
+      expect(j.dossier.tickers.some((t: { symbol?: string }) => t.symbol === "^IBEX")).toBe(true);
+      const r = await post("/v1/admin/sources/dossier/create", { token: j.token });
+      expect(r.statusCode, r.body).toBeLessThan(300);
+      ids.push(r.json().id);
+      const art = (await pool.query("SELECT content FROM articles WHERE id=$1", [r.json().id])).rows[0];
+      expect(art.content).toContain("CONTRASTE DE DATOS");
+      expect(art.content).toContain("CORRECCIÓN IBEX 35");
+    } finally {
+      dossierDeps.deps = prev;
+    }
+  });
+
   it("valida: tema corto, token caducado o inventado, dossier sin hechos y sin clave de la API", async () => {
     expect((await post("/v1/admin/sources/dossier", { q: "ab" })).statusCode).toBe(400);
     expect((await post("/v1/admin/sources/dossier/create", { token: "0".repeat(32) })).statusCode).toBe(410);

@@ -5,7 +5,7 @@ import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { DossierData } from "@cms/contracts";
 import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext, setSetting } from "@cms/database";
-import { analyzeTopic, dossierFacts, type Dossier, type TopicDeps } from "@cms/dossier";
+import { analyzeTopic, clampDossier, dossierFacts, dossierReady, type Dossier, type TopicDeps } from "@cms/dossier";
 import { fetchSeries, lookupInstrument } from "@cms/market";
 import { articleFromHit, searchNews } from "@cms/media-search";
 
@@ -54,7 +54,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     while (cache.size >= 50) cache.delete(cache.keys().next().value as string);
     const token = randomBytes(16).toString("hex");
     cache.set(token, { at: now, dossier: d });
-    return { token, dossier: d, ready: d.tickers.length > 0 && !!d.hook.value };
+    return { token, dossier: d, ready: dossierReady(d) };
   });
 
   /** Crea el artículo con los hechos verificados como texto base del guion y guarda el dossier para el render. */
@@ -64,13 +64,19 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     if (!e)
       return reply.code(410).send({ error: "expired", message: "La propuesta caducó: vuelve a analizar el tema." });
     const d = e.dossier;
-    if (!d.tickers.length || !d.hook.value)
+    if (!dossierReady(d))
       return reply
         .code(422)
         .send({ error: "dossier_incomplete", message: "No hay hechos verificados suficientes para el vídeo." });
-    const parsed = DossierData.safeParse(d);
-    if (!parsed.success)
-      return reply.code(422).send({ error: "dossier_invalid", issues: parsed.error.issues.slice(0, 3) });
+    const parsed = DossierData.safeParse(clampDossier(d));
+    if (!parsed.success) {
+      const issues = parsed.error.issues.slice(0, 3);
+      return reply.code(422).send({
+        error: "dossier_invalid",
+        message: `El dossier no cumple el formato (${issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}). Vuelve a analizar el tema; si persiste, avísanos con este texto.`,
+        issues
+      });
+    }
     if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
       return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
     const content = `${dossierFacts(d)}\n\nFuentes:\n${d.sources.map((s) => `- ${s.source}: ${s.title}`).join("\n")}`;

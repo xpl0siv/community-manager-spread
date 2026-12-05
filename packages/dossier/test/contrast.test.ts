@@ -148,3 +148,45 @@ describe("lo que no se puede contrastar se omite del guion y se sigue", () => {
     expect(r.omitted).toEqual([]);
   });
 });
+
+describe("la poda tolera el redondeo del guion", () => {
+  const o = {
+    verifiedText: "+10,6 % desde el cierre; cierre 19.466,3 puntos; 41,00 $",
+    refuted: ["−3,6 %"],
+    aliases: ["ibex 35", "nvidia"]
+  };
+  it("«11 %» por 10,6 %, «19.466 puntos» por 19.466,3 y «41 dólares» por 41,00 se mantienen", () => {
+    const sc =
+      "NVIDIA sube un 11 % desde entonces. El IBEX 35 cierra en 19.466 puntos. NVIDIA cotiza a 41 dólares. Hay cautela.";
+    const r = pruneScript(sc, o);
+    expect(r.omitted).toEqual([]);
+  });
+  it("pero «3,62 %» sigue siendo la cifra desmentida y «0,4 %» no se confunde con 0,04 %", () => {
+    expect(
+      pruneScript(
+        "El IBEX 35 cayó un 3,62 % tras los comicios. Hay cautela entre los inversores por la política. El resto de valores sigue de cerca la situación.",
+        o
+      ).omitted
+    ).toHaveLength(1);
+    const o2 = { ...o, verifiedText: "+0,04 %" };
+    expect(
+      pruneScript(
+        "El IBEX 35 sube un 0,4 % en la semana. Hay cautela entre los inversores por la política. El resto de valores sigue de cerca la situación.",
+        o2
+      ).omitted
+    ).toHaveLength(1);
+  });
+});
+
+import { dossierReady } from "../src/index.js";
+describe("dossierReady", () => {
+  const t = [{}] as never;
+  it("con valor y gancho, o con valor y contraste (la noticia mentía), hay vídeo; sin valor o sin nada, no", () => {
+    expect(dossierReady({ tickers: t, hook: { value: "+5 %", text: "", tone: "up" }, checks: [] })).toBe(true);
+    expect(dossierReady({ tickers: t, hook: { value: "", text: "", tone: "up" }, checks: [{}] as never })).toBe(true);
+    expect(dossierReady({ tickers: t, hook: { value: "", text: "", tone: "up" }, checks: [] })).toBe(false);
+    expect(dossierReady({ tickers: [], hook: { value: "+5 %", text: "", tone: "up" }, checks: [{}] as never })).toBe(
+      false
+    );
+  });
+});

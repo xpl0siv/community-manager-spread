@@ -96,3 +96,6 @@ export function statedPct(sentence: string, aliasIndex = 0): number | undefined 
   if (dnM) return -n;
   return undefined;
 }
+
+/** Frases que hablan de una variación ACUMULADA («alza del 22 % desde…», «acumula»), no del movimiento de un día: no son un hecho de sesión. */
+export const SINCE_RE = /(desde|acumula|en lo que va|se ha revalorizado|revalorizacion|respecto)/;
