@@ -197,3 +197,37 @@ export function pruneScript(
   if (keep.length < 2) return { script, omitted: [], tooShort: true };
   return { script: keep.join(" "), omitted, tooShort: false };
 }
+
+/**
+ * Cifras en % que solo da UNA fuente cuando hay varias: no se pueden contrastar con una serie, pero conviene saberlo (la noticia puede estar
+ * equivocada, como el «−3,62 %» que era de otras elecciones). Solo informa: no omite nada por sí sola.
+ */
+export function singleSourceFigures(
+  hits: { source?: string; url: string; text: string }[],
+  max = 4
+): { value: string; source: string; sources: number }[] {
+  const host = (h: { source?: string; url: string }) => {
+    try {
+      return h.source || new URL(h.url).hostname.replace(/^www\./, "");
+    } catch {
+      return h.source || h.url;
+    }
+  };
+  const all = new Set(hits.map(host));
+  if (all.size < 2) return [];
+  const by = new Map<string, { raw: string; who: Set<string> }>();
+  for (const h of hits) {
+    for (const m of h.text.matchAll(/(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:,\d+)?)\s?(%|por ciento)/gi)) {
+      const n = Number(m[1]!.replace(/\./g, "").replace(",", "."));
+      if (!Number.isFinite(n) || n === 0) continue;
+      const key = n.toFixed(1);
+      const cur = by.get(key) ?? { raw: `${m[1]} %`, who: new Set<string>() };
+      cur.who.add(host(h));
+      by.set(key, cur);
+    }
+  }
+  return [...by.values()]
+    .filter((c) => c.who.size === 1)
+    .slice(0, max)
+    .map((c) => ({ value: c.raw, source: [...c.who][0]!, sources: all.size }));
+}

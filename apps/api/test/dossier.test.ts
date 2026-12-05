@@ -184,6 +184,26 @@ describe.skipIf(!DB)("tema → dossier", () => {
     }
   });
 
+  it("un TEXTO largo (no solo un tema): se planifican varias búsquedas, el tema se resume y se devuelven las consultas hechas", async () => {
+    dossierDeps.resetLimit?.();
+    const text =
+      "Según Cinco Días, NVIDIA se disparó un 51 % el 14 de julio en bolsa tras el acuerdo con el Pentágono. Los analistas hablan de un hito histórico para el sector de los semiconductores y de la inteligencia artificial en Estados Unidos. NVIDIA cotiza al alza desde entonces.";
+    const seen: string[] = [];
+    const ok = dossierDeps.deps!;
+    dossierDeps.deps = { ...ok, search: async (q) => (seen.push(q), ok.search(q)) };
+    try {
+      const j = (await post("/v1/admin/sources/dossier", { q: text })).json();
+      expect(seen.length).toBeGreaterThan(1); // varias consultas, no el texto entero recortado
+      for (const q of seen) expect(q.length).toBeLessThanOrEqual(100);
+      expect(j.dossier.topic.length).toBeLessThanOrEqual(80);
+      expect(j.plan.entities).toContain("NVIDIA");
+      expect(j.plan.searched.length).toBe(seen.length);
+      expect(j.canContinue).toBe(true);
+    } finally {
+      dossierDeps.deps = ok;
+    }
+  });
+
   it("valida el tema y la clave; sin token ni tema no hay propuesta que recuperar", async () => {
     dossierDeps.resetLimit?.();
     expect((await post("/v1/admin/sources/dossier", { q: "ab" })).statusCode).toBe(400);

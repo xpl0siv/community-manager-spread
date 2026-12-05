@@ -16,7 +16,7 @@ import {
   type TopicDeps
 } from "@cms/dossier";
 import { fetchSeries, lookupInstrument } from "@cms/market";
-import { articleFromHit, searchNews } from "@cms/media-search";
+import { articleFromHit, planSearch, researchNews, searchNews, type ResearchResult } from "@cms/media-search";
 
 /**
  * Formato de bolsa («porquecae»): de un TEMA a un dossier verificado. Se buscan noticias, se detectan instrumentos y hechos con fecha, se descargan
@@ -58,26 +58,41 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
       })
   });
 
-  const analyze = async (q: string, ranking: boolean) => {
+  const analyze = async (text: string, ranking: boolean) => {
     const hits: DossierHit[] = [];
-    const d = await analyzeTopic(q, dossierDeps.deps ?? realDeps(), { ranking, hitsOut: hits });
+    const plan = planSearch(text);
+    let research: ResearchResult | undefined;
+    const base = dossierDeps.deps ?? realDeps();
+    const deps: TopicDeps = {
+      ...base,
+      // se investiga el TEXTO entero (varias consultas + 2.ª ronda) con el buscador real o el simulado de los tests
+      search: async () => {
+        research = await researchNews(text, (x) => base.search(x), { limit: 10 });
+        return research.hits;
+      }
+    };
+    const d = await analyzeTopic(plan.title || text.slice(0, 80), deps, { ranking, hitsOut: hits });
     const now = Date.now();
     for (const [k, v] of cache) if (now - v.at > TTL) cache.delete(k);
     while (cache.size >= 50) cache.delete(cache.keys().next().value as string);
     const token = randomBytes(16).toString("hex");
     const entry: Entry = { at: now, dossier: d, hits };
     cache.set(token, entry);
-    return { token, entry };
+    return {
+      token,
+      entry,
+      plan: { title: plan.title, entities: plan.entities, searched: research?.searched ?? [] }
+    };
   };
   /** Se puede seguir con valores y gráficos, o al menos con las noticias leídas (vídeo normal). Solo no hay nada que hacer sin noticias ni datos. */
   const canContinue = (e: Entry) => dossierReady(e.dossier) || e.hits.some((h) => h.text.trim() || h.title.trim());
 
   app.post<{ Body: { q?: unknown; ranking?: unknown } }>("/v1/admin/sources/dossier", async (req, reply) => {
     if (limited()) return reply.code(429).send({ error: "too_many_requests" });
-    const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+    const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
     if (q.length < 3) return reply.code(400).send({ error: "query_too_short" });
-    const { token, entry } = await analyze(q, req.body?.ranking === true);
-    return { token, dossier: entry.dossier, ready: dossierReady(entry.dossier), canContinue: canContinue(entry) };
+    const { token, entry, plan } = await analyze(q, req.body?.ranking === true);
+    return { token, dossier: entry.dossier, ready: dossierReady(entry.dossier), canContinue: canContinue(entry), plan };
   });
 
   /**
@@ -92,7 +107,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
       let e = cache.get(t);
       let recovered = false;
       if (!e) {
-        const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+        const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
         if (q.length < 3)
           return reply.code(410).send({ error: "expired", message: "La propuesta caducó: vuelve a analizar el tema." });
         if (limited()) return reply.code(429).send({ error: "too_many_requests" });

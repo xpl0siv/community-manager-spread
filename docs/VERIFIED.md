@@ -1432,3 +1432,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: nunca un 4xx por un dossier imperfecto si hay noticias o datos; el botón sigue activo y lo explica.
 - Observado: antes, con precios caídos o propuesta caducada, «Crear» devolvía 422/410 y el botón estaba desactivado; ahora crea el vídeo normal (o rehace la propuesta). Se detectó además que al editar el guion las cifras del contraste salían como «sin respaldo» (la fuente era solo el texto original): corregido. En el navegador el botón queda activo como «Crear vídeo sin gráficos de bolsa» con el aviso, sin desbordes ni errores.
 - Estado: PASS con red simulada. NOT_RUN: el flujo completo hasta el vídeo renderizado desde un dossier degradado (necesita Ollama real); Yahoo real. Decisión de criterio: si no hay ni una noticia ni un dato, se detiene con un mensaje (no hay de qué partir) en lugar de inventar contenido.
+
+## V-178 · Búsqueda por texto con plan, 2.ª ronda y corroboración
+
+- Requisito: que el «Tema» sea polivalente: buscar con un texto, atar cabos y sintetizar lo encontrado.
+- Commit: ver historial (feat(search) …).
+- Entorno: contenedor Linux sin red; buscador simulado; Chromium (1280 y 390 px) contra un servidor temporal.
+- Ejecución: tests unitarios del plan y de la investigación en dos rondas (con un caso de consulta que falla y otro sin resultados), de la corroboración y de la API con un texto largo; `npx vitest run` completo; pegado del texto largo en el panel y comprobación de las búsquedas mostradas.
+- Esperado: de un párrafo salen entidades (IBEX 35, Indra), no «Según Cinco Días»; consultas ≤ 100 caracteres; la 2.ª ronda busca «Amazon Web Services»; el tema se resume.
+- Observado: el panel muestra 5 consultas de la 1.ª ronda y 1 de la 2.ª, con las entidades «IBEX 35, Indra, Cinco Días, OCU»; sin desbordes ni errores. Corregidos durante la prueba: el nombre propio devoraba la frase siguiente («Pentágono. Los»), y «Según X» encabezaba la búsqueda.
+- Estado: PASS con buscador simulado. NOT_RUN: Bing Noticias real (calidad y límites de las consultas en paralelo). La calidad de las palabras clave es mejorable (a veces salen verbos como «cotiza»); no se probó con textos largos reales de otros temas.

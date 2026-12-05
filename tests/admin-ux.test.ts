@@ -209,7 +209,7 @@ describe("editor de vídeo compacto y contexto por vídeo", () => {
     expect(flat).toContain("const ctxPicker = () =>");
     expect(flat).toContain("const ctxBody = () => (W.ctx ? { context: W.ctx } : {});");
     expect(flat).toContain(
-      '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.dossier.topic, ...ctxBody() }'
+      '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.q || W.dossier.dossier.topic, ...ctxBody() }'
     );
   });
 });
@@ -308,8 +308,15 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
   });
   it("el dossier no bloquea: el botón sigue activo sin gráficos y se manda el tema para recuperar una propuesta caducada", () => {
     expect(flat).toContain('W.dossier.ready ? "Crear vídeo de bolsa" : "Crear vídeo sin gráficos de bolsa"');
-    expect(flat).toContain("q: W.dossier.dossier.topic");
+    expect(flat).toContain("q: W.dossier.q || W.dossier.dossier.topic");
     expect(flat).toContain("W.dossier.canContinue === false");
     expect(flat).not.toContain('disabled: W.dossier.ready ? null : ""');
+  });
+  it("tema o texto largo: cuadro multilínea, Enter busca y se muestran las búsquedas realizadas (1.ª y 2.ª ronda)", () => {
+    expect(flat).toContain('class: "fm-search fm-topic"');
+    expect(flat).toContain('if (e.key === "Enter" && !e.shiftKey)');
+    expect(flat).toContain("const planLine = (plan) =>");
+    expect(flat).toContain("planLine(W.plan)");
+    expect(flat).toContain("planLine(W.dossier.plan)");
   });
 });

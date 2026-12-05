@@ -209,3 +209,16 @@ Crear el vídeo desde «Bolsa: analizar tema» siempre te deja continuar si hay 
 - **Una noticia que miente** (cifras desmentidas) también se puede crear: se cuenta con los datos reales.
 - Solo se detiene cuando no hay **ni noticias ni datos** (mensaje: prueba otras palabras o usa «Mi propio texto»).
 - El contraste en artículos normales nunca retrasa el guion más de 20 s y las cifras del contraste cuentan como fuente al editar el guion (no salen como «sin respaldo»).
+
+## Búsqueda a partir de un texto («atar cabos»)
+
+La variante «Tema» (y «Bolsa: analizar tema») acepta ahora **un tema o un texto pegado** (hasta 2.000 caracteres), no solo unas palabras:
+1. **Plan** (determinista, `planSearch`): saca las entidades (siglas y nombres propios: «IBEX 35», «Indra») y las palabras clave. Lo que va tras «según» (Cinco Días, OCU) es la **fuente**, no el protagonista, y pesa poco. Genera hasta 5 consultas cortas (entidades; entidades + palabras clave; la primera frase sin la atribución; cada entidad con la palabra clave).
+2. **Ronda 1**: lanza las consultas en paralelo; una que falla no rompe las demás.
+3. **Ronda 2 («atar cabos»)**: los nombres **nuevos** que salen en ≥ 2 titulares o resúmenes (p. ej. «Amazon Web Services») se buscan junto a la entidad principal.
+4. Une los resultados sin duplicados y los ordena por relevancia (cuántas entidades del texto nombra cada noticia y en cuántas consultas salió).
+5. **Corroboración**: si hay varias fuentes, las cifras en % que solo da una se avisan («solo aparece en 1 de 3 fuentes: sin corroborar»); es informativo, no omite nada por sí solo. Lo contrastable con series reales sigue el flujo de contraste.
+
+El panel muestra, plegado, «Búsquedas realizadas» (con la ronda y cuántas noticias nuevas aportó cada una) y las entidades detectadas, para poder comprobar qué se buscó. El título del tema se resume a partir de las entidades.
+
+Límites: el plan es léxico (no entiende el significado); no usa el modelo. Un tema sin nombres propios cae a su texto. Si quieres, el modelo local podría proponer consultas extra (solo consultas, nunca hechos), pero no está activado.
