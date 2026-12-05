@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { needsTranslation, languageName } from "@cms/ai";
-import { articlesLastHour, receiveArticle } from "@cms/database";
+import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext } from "@cms/database";
 import {
   articleFromHit,
   fetchArticle,
@@ -150,8 +150,12 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
   /** Crea el artículo (entra en el pipeline: Ollama → guion). Idempotente por URL: la misma noticia no se duplica. */
   const ingest = async (
     a: { url: string; title: string; content: string; language?: string | null },
-    reply: { code: (n: number) => { send: (b: unknown) => unknown } }
+    reply: { code: (n: number) => { send: (b: unknown) => unknown } },
+    contextChoice?: string
   ) => {
+    // contexto elegido para este vídeo: una cuenta que TENGA contexto, o «none»
+    if (contextChoice && contextChoice !== "none" && !(await getChannelContext(pool, contextChoice)))
+      return reply.code(400).send({ error: "unknown_context", message: "Esa cuenta no tiene contexto guardado." });
     if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
       return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
     const content = looksLikeHtml(a.content) ? htmlToText(a.content) : a.content;
@@ -163,17 +167,20 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
       content: content.slice(0, 100_000),
       language: a.language ?? undefined
     });
+    if (contextChoice) await setArticleContext(pool, r.id, contextChoice);
     return reply.code(r.created ? 202 : 200).send({ status: r.created ? "accepted" : "duplicate", id: r.id });
   };
+  const ctxOf = (v: unknown): string | undefined =>
+    v === "none" || (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) ? (v as string) : undefined;
 
-  app.post<{ Body: { token?: unknown } }>("/v1/admin/sources/create", async (req, reply) => {
+  app.post<{ Body: { token?: unknown; context?: unknown } }>("/v1/admin/sources/create", async (req, reply) => {
     const e = get(req.body?.token);
     if (!e?.article)
       return reply.code(410).send({ error: "expired", message: "La noticia caducó: vuelve a elegirla." });
-    return ingest(e.article, reply);
+    return ingest(e.article, reply, ctxOf(req.body?.context));
   });
 
-  app.post<{ Body: { title?: unknown; content?: unknown; language?: unknown } }>(
+  app.post<{ Body: { title?: unknown; content?: unknown; language?: unknown; context?: unknown } }>(
     "/v1/admin/sources/text",
     async (req, reply) => {
       const { title, content, language } = req.body ?? {};
@@ -185,7 +192,8 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
         typeof language === "string" && /^[a-z]{2}$/i.test(language) ? language.toLowerCase() : config.CONTENT_LANGUAGE;
       return ingest(
         { url: `https://manual.local/${Date.now()}`, title: title.trim(), content: content.trim(), language: lang },
-        reply
+        reply,
+        ctxOf(req.body?.context)
       );
     }
   );

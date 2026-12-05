@@ -109,6 +109,44 @@ async function twelveData(i: Instrument, days: number, f: typeof fetch, key: str
   return { dates: v.map((x) => x.datetime.slice(0, 10)), closes: v.map((x) => Number(x.close)) };
 }
 
+/**
+ * Yahoo Finance (SIN clave; endpoint público no oficial, puede limitar o bloquear peticiones automáticas): cierres diarios ordenados por fecha.
+ * Se piden «3mo / 1y / 2y» según el periodo; los cierres nulos (días sin sesión) se descartan.
+ */
+async function yahoo(i: Instrument, days: number, f: typeof fetch): Promise<Raw> {
+  const range = days <= 60 ? "3mo" : days <= 250 ? "1y" : "2y";
+  const res = await f(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(i.symbol)}?range=${range}&interval=1d&includePrePost=false`,
+    {
+      headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; media-factory)" },
+      signal: AbortSignal.timeout(15_000)
+    }
+  );
+  if (!res.ok) throw new Error(`Yahoo Finance respondió HTTP ${res.status}`);
+  const j = (await res.json()) as {
+    chart?: {
+      result?: { timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }[];
+      error?: { description?: string } | null;
+    };
+  };
+  const r = j.chart?.result?.[0];
+  const ts = r?.timestamp,
+    close = r?.indicators?.quote?.[0]?.close;
+  if (!ts || !close || ts.length !== close.length)
+    throw new Error(`Yahoo Finance: ${String(j.chart?.error?.description ?? "sin datos").slice(0, 120)}`);
+  const dates: string[] = [],
+    closes: number[] = [];
+  ts.forEach((t, k) => {
+    const c = close[k];
+    if (c == null || !Number.isFinite(c) || c <= 0) return;
+    const d = isoDay(t * 1000);
+    if (dates.length && d <= dates[dates.length - 1]!) return; // por si Yahoo repite el último día
+    dates.push(d);
+    closes.push(c);
+  });
+  return { dates, closes };
+}
+
 /** Valida y resume una serie. Devuelve undefined si no es fiable (pocos puntos, valores no numéricos o fechas desordenadas). */
 export function summarize(i: Instrument, raw: Raw, source: string, rangeDays: number): MarketChart | undefined {
   const n = raw.closes.length;
@@ -159,6 +197,9 @@ export async function fetchChart(i: Instrument, rangeDays: number, o: MarketOpti
   if (i.provider === "binance") {
     raw = await binance(i, rangeDays, f);
     source = "Binance";
+  } else if (i.provider === "yahoo") {
+    raw = await yahoo(i, rangeDays, f);
+    source = "Yahoo Finance";
   } else {
     if (!o.twelveDataKey) throw new Error("falta TWELVEDATA_API_KEY (clave gratuita de twelvedata.com)");
     raw = await twelveData(i, rangeDays, f, o.twelveDataKey);
@@ -210,6 +251,9 @@ export async function fetchSeries(i: Instrument, days: number, o: MarketOptions 
   if (i.provider === "binance") {
     raw = await binance(i, days, f);
     source = "Binance";
+  } else if (i.provider === "yahoo") {
+    raw = await yahoo(i, days, f);
+    source = "Yahoo Finance";
   } else {
     if (!o.twelveDataKey) throw new Error("falta TWELVEDATA_API_KEY (clave gratuita de twelvedata.com)");
     raw = await twelveData(i, days, f, o.twelveDataKey);

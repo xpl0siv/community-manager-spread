@@ -15,6 +15,7 @@ import {
   COVER_VARIANTS,
   depthModelPath,
   loadWatermark,
+  pickPalette,
   nativeBinary,
   renderCover,
   type CoverVariant
@@ -22,6 +23,7 @@ import {
 import { assessScript, fixScriptWithOllama, ollamaErrorKind } from "@cms/ai";
 import {
   getArticleSource,
+  getSetting,
   getVideoEditRow,
   getVisuals,
   listReviewQueue,
@@ -373,6 +375,21 @@ export function registerAdminVideos(
       reasons: a?.reviewReasons ?? [],
       notes: a?.notes ?? [],
       sourceUrl: row.sourceUrl ?? null,
+      // texto completo de la noticia (para añadir datos al guion mientras se edita) y contexto de canal que se aplicó al escribir el guion
+      sourceText: (
+        (await pool.query("SELECT content FROM articles WHERE id=$1", [req.params.id])).rows[0]?.content ?? ""
+      ).slice(0, 40_000),
+      context:
+        (await getSetting<{ label: string; seconds: number; origin: string }>(pool, `context_used:${req.params.id}`)) ??
+        null,
+      // paleta del vídeo según la categoría (si la IA fijó una, manda): se muestra junto al selector de categoría
+      palette: pickPalette(a?.direction?.palette, a?.category ?? "other", (a?.urgency ?? 0) >= 0.8).name,
+      palettes: Object.fromEntries(
+        Category.options.map((c) => {
+          const p = pickPalette(a?.direction?.palette, c, (a?.urgency ?? 0) >= 0.8);
+          return [c, { name: p.name, a: p.a, b: p.b, bg0: p.bg0, bg1: p.bg1 }];
+        })
+      ),
       needsReview: a?.needsHumanReview ?? false,
       targets: row.hasVideo ? await listVideoTargets(pool, req.params.id) : [],
       accounts: (await pool.query("SELECT id, platform, label, enabled FROM social_accounts ORDER BY platform, label"))

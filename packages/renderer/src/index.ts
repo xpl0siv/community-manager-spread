@@ -8,3 +8,4 @@ export * from "./native-run.js";
 export * from "./cover.js";
 export * from "./watermark.js";
 export * from "./depth.js";
+export { PALETTES, pickPalette, type Pal } from "./design.js";

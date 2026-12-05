@@ -1326,7 +1326,13 @@ function importFeeds(done) {
 const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
+    // cuentas con contexto guardado: se elige cuál se aplica al guion de ESTE vídeo (por defecto, la marcada como predeterminada)
+    const ctxAccounts = await api("/v1/admin/accounts").then(
+      (r) => r.items.filter((a) => a.context),
+      () => []
+    );
     const W = {
+      ctx: "",
       dossier: null,
       step: "source",
       mode: "catalog",
@@ -1445,10 +1451,42 @@ const views = {
       W.ollama = { st, again };
       return false;
     };
+    /** Selector del contexto del canal para este vídeo. Vacío = el predeterminado. */
+    const ctxPicker = () => {
+      const def = ctxAccounts.find((a) => a.context.default);
+      const sel = el(
+        "select",
+        { "aria-label": "Contexto del canal para este vídeo" },
+        el(
+          "option",
+          { value: "" },
+          def ? `Predeterminado · ${def.label} (${def.context.seconds} s)` : "Predeterminado (ninguno definido)"
+        ),
+        el("option", { value: "none" }, "Sin contexto"),
+        ctxAccounts.map((a) => el("option", { value: a.id }, `${a.platform} · ${a.label} (${a.context.seconds} s)`))
+      );
+      sel.value = W.ctx;
+      sel.addEventListener("change", () => (W.ctx = sel.value));
+      return el(
+        "div",
+        { class: "vm-f" },
+        el(
+          "span",
+          { class: "vm-l" },
+          "Contexto del canal",
+          el("span", { class: "dim" }, " · plantilla de enfoque y duración del guion")
+        ),
+        sel,
+        ctxAccounts.length
+          ? null
+          : el("span", { class: "dim" }, "Aún no hay contexto guardado: créalo en Cuentas → «Contexto».")
+      );
+    };
+    const ctxBody = () => (W.ctx ? { context: W.ctx } : {});
     const create = () =>
       go(async () => {
         if (!(await ensureOllama(create))) return;
-        const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null;
+        const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token, ...ctxBody() }) : null;
         await startFollow(r.id);
       });
     const startFollow = async (id) => {
@@ -1647,7 +1685,7 @@ const views = {
         const createDossier = () =>
           go(async () => {
             if (!(await ensureOllama(createDossier))) return;
-            const r = await post("/v1/admin/sources/dossier/create", { token: W.dossier.token });
+            const r = await post("/v1/admin/sources/dossier/create", { token: W.dossier.token, ...ctxBody() });
             W.dossier = null;
             await startFollow(r.id);
           });
@@ -1712,6 +1750,7 @@ const views = {
                   { class: "dim" },
                   "Las cifras salen de las series de precios y se recalculan el día del render; la IA solo escribe el guion con estos datos. Revisa los hechos antes de crear."
                 ),
+                ctxPicker(),
                 el(
                   "button",
                   { class: "on", disabled: W.dossier.ready ? null : "", onclick: createDossier },
@@ -1753,7 +1792,8 @@ const views = {
             const r = await post("/v1/admin/sources/text", {
               title: W.draft.title,
               content: W.draft.body,
-              language: W.draft.lang.trim()
+              language: W.draft.lang.trim(),
+              ...ctxBody()
             });
             await startFollow(r.id);
           });
@@ -1763,6 +1803,7 @@ const views = {
           field("Título", ti),
           field("Texto", ta, "el vídeo usará solo esto"),
           field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
+          ctxPicker(),
           el("button", { class: "on", onclick: submit }, "Crear vídeo con este texto")
         );
       }
@@ -1870,6 +1911,7 @@ const views = {
           { class: "dim" },
           "Usa solo fuentes que permitan reutilizar su contenido; el vídeo cita la fuente en el pie."
         ),
+        ctxPicker(),
         el(
           "div",
           { class: "row" },
@@ -3779,7 +3821,18 @@ const views = {
       };
       fresh();
       const iconSvgs = new Map(d.scenes.flatMap((s) => s.icons.map((i) => [i.key, i.svg])));
-      const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [] };
+      const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [], replace: -1 };
+      /** Añade un fondo (máx. 3) o, si hay uno marcado con «Cambiar», lo SUSTITUYE (así se cambia solo una foto concreta). */
+      const addBg = (entry) => {
+        if (S.replace >= 0 && S.replace < D.pinned.length) {
+          D.pinned[S.replace] = entry;
+          S.replace = -1;
+          toast("Fondo sustituido (se guarda con «Guardar»)");
+        } else if (D.pinned.length < 3) D.pinned.push(entry);
+        else return toast("Máximo 3 fondos: usa «Cambiar» en uno para sustituirlo", true);
+        D.mode = "pinned";
+        paint();
+      };
       const changes = () => {
         const c = {};
         if (D.title !== d.title) c.title = D.title;
@@ -3985,18 +4038,17 @@ const views = {
                             class: `vm-r ${on ? "on" : ""}`,
                             title: `${r.title || "Sin título"} — ${r.creator || "autor desconocido"} (${r.license})`,
                             onclick: () => {
-                              if (on) D.pinned = D.pinned.filter((p) => p.token !== r.token);
-                              else if (D.pinned.length < 3) {
-                                D.pinned.push({
+                              if (on) {
+                                D.pinned = D.pinned.filter((p) => p.token !== r.token);
+                                paint();
+                              } else
+                                addBg({
                                   token: r.token,
                                   thumb: r.thumb,
                                   provider: r.provider,
                                   creator: r.creator,
                                   license: r.license
                                 });
-                                D.mode = "pinned";
-                              } else toast("Máximo 3 fondos");
-                              paint();
                             }
                           },
                           previewImg(r.thumb, { alt: "" }),
@@ -4054,6 +4106,8 @@ const views = {
             done = ["PUBLISHED", "PROCESSING", "UNKNOWN"].includes(st),
             can = a.enabled && !done && d.canPublish;
           const cb = el("input", { type: "checkbox", id: `pub-${a.id}`, disabled: can ? null : "" });
+          // todavía sin aprobar: se muestran marcadas (y atenuadas) las cuentas que se publicarán al aprobar
+          if (!can && a.enabled && st === "PENDING") cb.checked = true;
           cb.addEventListener("change", () => {
             cb.checked ? pick.add(a.id) : pick.delete(a.id);
             if (cb.checked && a.platform === "tiktok") tt.loadCreator(a.id);
@@ -4096,7 +4150,7 @@ const views = {
             ? el(
                 "p",
                 { class: "dim" },
-                "Aprueba el vídeo primero (botón «Aprobar para publicar») y podrás elegir aquí en qué cuentas publicarlo."
+                "Las cuentas marcadas son las que se publicarán al aprobar; se cambian en «Revisión» o, ya aprobado, aquí (botón «Aprobar para publicar»)."
               )
             : null,
           accs.length
@@ -4202,9 +4256,9 @@ const views = {
         };
         const shown = c.items.filter((it) => it.format === CV.format);
         return el(
-          "div",
-          { class: "card" },
-          el("h2", {}, "Portada (miniatura)"),
+          "details",
+          { class: "card vm-cover" },
+          el("summary", {}, "Portada (miniatura)"),
           el(
             "p",
             { class: "dim" },
@@ -4523,24 +4577,48 @@ const views = {
             S.openPicker === i ? iconPicker(i) : null
           )
         );
-        const used = d.backgrounds.length
-          ? d.backgrounds.map((b) =>
-              el(
-                "figure",
-                { class: "vm-bgf" },
-                el("img", { src: b.url, alt: "Fondo usado", loading: "lazy" }),
-                el("figcaption", { class: "dim" }, [b.provider, b.creator].filter(Boolean).join(" · ") || "fondo")
+        /** Fotos del último render junto al vídeo (ahorra espacio): un clic las añade a «Fondos» o, con «Cambiar» activo, sustituyen a una. */
+        const lastPhotos = () =>
+          d.backgrounds.length
+            ? el(
+                "div",
+                { class: "vm-last" },
+                el(
+                  "span",
+                  { class: "vm-l" },
+                  "Fotos del último render",
+                  el("span", { class: "dim" }, " · clic para usarla en Fondos")
+                ),
+                el(
+                  "div",
+                  { class: "vm-lastrow" },
+                  d.backgrounds.map((b) =>
+                    el(
+                      "button",
+                      {
+                        class: `vm-lb ${D.pinned.some((p) => p.visual === b.n) ? "on" : ""}`,
+                        disabled: !d.editable || !d.imagesEnabled ? "" : null,
+                        title: [b.provider, b.creator].filter(Boolean).join(" · ") || "Foto usada",
+                        "aria-label": `Usar la foto ${b.n + 1} del último render (${[b.provider, b.creator].filter(Boolean).join(", ") || "sin autor"}) como fondo`,
+                        onclick: () => {
+                          if (D.pinned.some((p) => p.visual === b.n)) return toast("Esa foto ya está en los fondos");
+                          addBg({
+                            visual: b.n,
+                            thumb: b.url,
+                            provider: b.provider,
+                            creator: b.creator,
+                            license: b.license
+                          });
+                        }
+                      },
+                      el("img", { src: b.url, alt: `Foto ${b.n + 1} del último render`, loading: "lazy" })
+                    )
+                  )
+                )
               )
-            )
-          : [
-              el(
-                "span",
-                { class: "dim" },
-                d.imagesMode === "none"
-                  ? "Sin fotos (solo fondo animado)."
-                  : "Aún no se usaron fotos en el último render."
-              )
-            ];
+            : d.imagesMode === "none"
+              ? el("p", { class: "dim" }, "Sin fotos (solo fondo animado).")
+              : null;
         const modeBtn = (m, label) =>
           el(
             "button",
@@ -4587,6 +4665,89 @@ const views = {
           D.category = sel.value;
           paintBar();
         });
+        // paleta del vídeo (según la categoría) en pequeño junto al selector
+        const sw = el("span", { class: "vm-pal", role: "img" });
+        const paintSw = () => {
+          const p = d.palettes?.[D.category];
+          sw.hidden = !p;
+          if (!p) return;
+          sw.style.background = `linear-gradient(135deg, ${p.bg0}, ${p.bg1})`;
+          sw.title = `Paleta «${p.name}»: cambia con la categoría`;
+          sw.setAttribute("aria-label", `Paleta ${p.name}`);
+          const dots = [el("i"), el("i")];
+          dots[0].style.background = p.a;
+          dots[1].style.background = p.b;
+          sw.replaceChildren(...dots);
+        };
+        paintSw();
+        sel.addEventListener("change", paintSw);
+        // texto completo de la noticia, a mano para añadir datos al guion mientras se edita
+        const newsCard = () => {
+          const paras = (d.sourceText || "")
+            .split(/\r?\n+/)
+            .map((x) => x.trim())
+            .filter(Boolean);
+          if (!paras.length) return null;
+          const list = el("div", { class: "vm-news-list", role: "list" });
+          const q2 = el("input", {
+            type: "search",
+            placeholder: "Buscar en la noticia…",
+            "aria-label": "Buscar en el texto de la noticia"
+          });
+          const draw = () => {
+            const t = q2.value.trim().toLowerCase();
+            list.replaceChildren(
+              ...paras.flatMap((p, i) =>
+                !t || p.toLowerCase().includes(t)
+                  ? [
+                      el(
+                        "div",
+                        { class: "vm-np", role: "listitem" },
+                        el("p", {}, p),
+                        d.editable
+                          ? el(
+                              "button",
+                              {
+                                class: "ghost",
+                                "aria-label": `Añadir el párrafo ${i + 1} al final del texto del vídeo`,
+                                title: "Añadir al final del texto del vídeo",
+                                onclick: () => {
+                                  const next = `${D.script.trim()} ${p}`.trim();
+                                  if (next.length > 2500)
+                                    return toast("El texto del vídeo no puede pasar de 2500 caracteres", true);
+                                  D.script = next;
+                                  ta.value = next;
+                                  counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`;
+                                  paintBar();
+                                  toast("Párrafo añadido al final del texto");
+                                }
+                              },
+                              "＋ al texto"
+                            )
+                          : null
+                      )
+                    ]
+                  : []
+              )
+            );
+          };
+          q2.addEventListener("input", draw);
+          draw();
+          return el(
+            "details",
+            { class: "card vm-news", open: "" },
+            el("summary", {}, `Noticia original · ${(d.sourceText || "").length} caracteres`),
+            d.sourceUrl
+              ? el(
+                  "p",
+                  {},
+                  el("a", { href: d.sourceUrl, target: "_blank", rel: "noopener noreferrer" }, "Abrir la fuente ↗")
+                )
+              : null,
+            q2,
+            el("section", { "aria-label": "Texto completo de la noticia", class: "vm-news-body" }, list)
+          );
+        };
         const ti = input("title", 100);
         ti.disabled = !d.editable;
         root.replaceChildren(
@@ -4620,7 +4781,18 @@ const views = {
                   )
                 : null,
               el("h2", {}, d.title),
-              tag(d.status)
+              tag(d.status),
+              d.context
+                ? el(
+                    "span",
+                    { class: "tag PUBLISHED", title: `Contexto de canal aplicado al guion (${d.context.origin})` },
+                    `Contexto: ${d.context.label} · ${d.context.seconds} s`
+                  )
+                : el(
+                    "span",
+                    { class: "dim", title: "El guion se escribió sin contexto de canal" },
+                    "Sin contexto de canal"
+                  )
             ),
             d.busy
               ? el(
@@ -4653,7 +4825,8 @@ const views = {
                       "div",
                       { class: "card" },
                       player({ src: d.video.url, poster: d.thumbnail?.url, label: `Vídeo: ${d.title}` }),
-                      el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : "")
+                      el("p", { class: "dim" }, d.video.durationSec ? `${d.video.durationSec} s` : ""),
+                      lastPhotos()
                     )
                   : el("div", { class: "card dim" }, "Todavía no hay vídeo."),
                 d.status === "AWAITING_VIDEO_REVIEW"
@@ -4665,25 +4838,24 @@ const views = {
                     )
                   : null,
                 publishCard(),
-                coverCard(),
-                el(
-                  "div",
-                  { class: "card" },
-                  el("h2", {}, "Fondos del último render"),
-                  el("div", { class: "vm-bgs" }, used)
-                )
+                coverCard()
               ),
               el(
                 "div",
                 { class: "vm-right" },
                 el(
                   "div",
-                  { class: "card" },
-                  el("h2", {}, "Contenido"),
-                  field("Título", ti, "hasta 100 caracteres"),
-                  field("Texto del vídeo", ta, ""),
-                  counter,
-                  field("Categoría", sel, "cambia la paleta y los gráficos")
+                  { class: "vm-edit" },
+                  el(
+                    "div",
+                    { class: "card" },
+                    el("h2", {}, "Contenido"),
+                    field("Título", ti, "hasta 100 caracteres"),
+                    field("Texto del vídeo", ta, ""),
+                    counter,
+                    field("Categoría", el("div", { class: "row" }, sel, sw), "paleta y gráficos")
+                  ),
+                  newsCard()
                 ),
                 el(
                   "div",
@@ -4741,6 +4913,13 @@ const views = {
                                 : null
                             )
                           : null,
+                        S.replace >= 0
+                          ? el(
+                              "p",
+                              { class: "rv-warn", role: "status" },
+                              `Elige la foto que sustituirá al fondo ${S.replace + 1}: en la búsqueda de abajo o entre las del último render (junto al vídeo).`
+                            )
+                          : null,
                         D.pinned.length
                           ? el(
                               "div",
@@ -4753,25 +4932,50 @@ const views = {
                                     previewImg(p.thumb, { alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}` }),
                                     el(
                                       "figcaption",
-                                      { class: "row" },
+                                      { class: "vm-cap" },
                                       el(
                                         "span",
-                                        { class: "dim" },
+                                        {
+                                          class: "dim vm-src",
+                                          title: [p.provider, p.creator].filter(Boolean).join(" · ")
+                                        },
                                         p.own ? "Imagen propia" : [p.provider, p.creator].filter(Boolean).join(" · ")
                                       ),
-                                      ...(d.editable ? moveBtns(D.pinned, i, paint, `fondo ${i + 1}`) : []),
                                       el(
-                                        "button",
-                                        {
-                                          class: "ghost",
-                                          "aria-label": `Quitar el fondo ${i + 1}`,
-                                          onclick: () => {
-                                            D.pinned.splice(i, 1);
-                                            if (!D.pinned.length && D.mode === "pinned") D.mode = "auto";
-                                            paint();
-                                          }
-                                        },
-                                        "✕"
+                                        "div",
+                                        { class: "vm-ctl" },
+                                        ...(d.editable ? moveBtns(D.pinned, i, paint, `fondo ${i + 1}`) : []),
+                                        d.editable
+                                          ? el(
+                                              "button",
+                                              {
+                                                class: S.replace === i ? "on" : "ghost",
+                                                "aria-pressed": String(S.replace === i),
+                                                "aria-label": `Cambiar el fondo ${i + 1} por otra foto`,
+                                                title:
+                                                  "Cambiar solo este fondo: después elige la nueva foto en la búsqueda o en las del último render",
+                                                onclick: () => {
+                                                  S.replace = S.replace === i ? -1 : i;
+                                                  paint();
+                                                }
+                                              },
+                                              "↻"
+                                            )
+                                          : null,
+                                        el(
+                                          "button",
+                                          {
+                                            class: "ghost",
+                                            "aria-label": `Quitar el fondo ${i + 1}`,
+                                            onclick: () => {
+                                              D.pinned.splice(i, 1);
+                                              if (S.replace === i) S.replace = -1;
+                                              if (!D.pinned.length && D.mode === "pinned") D.mode = "auto";
+                                              paint();
+                                            }
+                                          },
+                                          "✕"
+                                        )
                                       )
                                     )
                                   ),

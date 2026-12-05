@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { DossierData } from "@cms/contracts";
-import { articlesLastHour, receiveArticle, setSetting } from "@cms/database";
+import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext, setSetting } from "@cms/database";
 import { analyzeTopic, dossierFacts, type Dossier, type TopicDeps } from "@cms/dossier";
 import { fetchSeries } from "@cms/market";
 import { articleFromHit, searchNews } from "@cms/media-search";
@@ -57,7 +57,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
   });
 
   /** Crea el artículo con los hechos verificados como texto base del guion y guarda el dossier para el render. */
-  app.post<{ Body: { token?: unknown } }>("/v1/admin/sources/dossier/create", async (req, reply) => {
+  app.post<{ Body: { token?: unknown; context?: unknown } }>("/v1/admin/sources/dossier/create", async (req, reply) => {
     const t = typeof req.body?.token === "string" && /^[0-9a-f]{32}$/.test(req.body.token) ? req.body.token : "";
     const e = cache.get(t);
     if (!e)
@@ -87,6 +87,9 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     });
     // el dossier se guarda aparte (se adjunta al análisis cuando el modelo escribe el guion)
     await setSetting(pool, `dossier:${r.id}`, parsed.data);
+    const c = req.body?.context;
+    if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
+      await setArticleContext(pool, r.id, c);
     return reply.code(r.created ? 202 : 200).send({ status: r.created ? "accepted" : "duplicate", id: r.id });
   });
 }
