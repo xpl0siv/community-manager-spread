@@ -226,7 +226,7 @@ export const GUIDES: Record<string, Guide> = {
     warnings: [
       {
         level: "warn",
-        text: "Si TikTok responde «client_key» al conectar, la red no reconoce la clave enviada. Causas habituales (no puedo saber cuál es la tuya): 1) pegaste el Client secret o el App ID en vez de la «Client key»; 2) mezcla de Sandbox y producción: cada entorno tiene su propia clave, y en Sandbox hay que añadir tu cuenta como «Target User»; 3) la app no tiene añadido el producto «Login Kit» o no se guardaron los cambios; 4) espacios o saltos de línea al copiar. Al pulsar «Conectar» el panel muestra la clave enviada, enmascarada (primeras letras y longitud) para que la compares."
+        text: "Si TikTok responde «client_key» al conectar, la red no reconoce la clave enviada. Causas habituales (no puedo saber cuál es la tuya): 1) pegaste el Client secret o el App ID en vez de la «Client key»; 2) app de producción aún sin aprobar: la documentación de TikTok no dice si su clave de producción puede iniciar sesión antes de la aprobación (sí dice que, si la app nunca se aprobó, el vídeo de demostración debe grabarse en Sandbox, donde solo entran tus «Target Users»); no confirmado: si fuera ese el caso, tendrías que pasar la revisión primero; 3) la app no tiene añadido el producto «Login Kit» o no se guardaron los cambios; 4) espacios o saltos de línea al copiar. Al pulsar «Conectar» el panel muestra la clave enviada, enmascarada (primeras letras y longitud) para que la compares."
       },
       {
         level: "warn",

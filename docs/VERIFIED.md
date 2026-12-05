@@ -1026,6 +1026,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: con el código de V-137 salía exactamente «Cannot read properties of undefined (reading 'idLabel')» (el panel llama al campo `fields`, no `appFields`; lo escribí mal y mi prueba de V-137 solo comprobó el servidor y el texto, no el navegador). Con la corrección sale «Se envió Client key: awab…56 (18 caracteres)…» sin errores. Aviso: cualquier cambio de interfaz debe probarse en el navegador, no solo con pruebas de texto
 - status: PASS
 
+### V-139 TikTok: producción sin aprobar y claves (lo que la documentación NO dice)
+- requirement: saber si una app de TikTok en producción sin aprobar puede iniciar sesión con su client_key
+- commit: cambios de esta sesión
+- environment: documentación de TikTok leída (Sandbox, App Review, Login Kit web/overview, Content Posting API, registro de app, errores OAuth); sin acceso a tu app
+- execution: lectura de las páginas oficiales
+- expected: una respuesta clara sobre producción sin aprobar y sobre el error «client_key»
+- observed: la documentación NO responde a ninguna de las dos preguntas (no menciona «Something went wrong» ni «client_key» como causa; no dice que Sandbox tenga claves distintas). Sí dice: la demo de revisión debe grabarse en Sandbox si la app nunca fue aprobada; hay que verificar la Terms URL, la Privacy URL y la Web/Desktop URL (apps creadas desde el 9-sep-2024); Web exige redirect https; Desktop admite http://127.0.0.1:PUERTO y PKCE. Se corrige un texto mío anterior que afirmaba que cada entorno tiene su propia clave (no verificado). El fallo real de tu app sigue SIN diagnosticar
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
