@@ -33,20 +33,24 @@ if (!root) {
   process.exit(1);
 }
 console.log(`DATA_ROOT: ${path.resolve(root)}`);
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const sh = process.platform === "win32";
+/** npm se lanza con el mismo Node (ruta que expone `npm run`), sin shell: así no hay aviso de seguridad en Windows ni se interpretan argumentos. */
+const npmCli = process.env.npm_execpath && /\.c?js$/.test(process.env.npm_execpath) ? process.env.npm_execpath : "";
+const runNpm = (args, stdio) =>
+  npmCli
+    ? execFileSync(process.execPath, [npmCli, ...args], { stdio })
+    : execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, {
+        stdio,
+        shell: process.platform === "win32"
+      });
 const dest = path.join(path.resolve(root), "models", FILE);
 
 console.log(`▶ 1/2 ${ORT} (inferencia en CPU)`);
-execFileSync(npm, ["install", "--no-save", "--no-audit", "--no-fund", ORT], { stdio: "inherit", shell: sh });
+runNpm(["install", "--no-save", "--no-audit", "--no-fund", ORT], "inherit");
 
 console.log(`▶ 2/2 modelo de profundidad (${FILE}) → ${dest}`);
 const tmp = mkdtempSync(path.join(os.tmpdir(), "cms-parallax-"));
 try {
-  execFileSync(npm, ["pack", PKG, "--silent", "--pack-destination", tmp], {
-    stdio: ["ignore", "pipe", "inherit"],
-    shell: sh
-  });
+  runNpm(["pack", PKG, "--silent", "--pack-destination", tmp], ["ignore", "pipe", "inherit"]);
   const tgz = readdirSync(tmp).find((f) => f.endsWith(".tgz"));
   if (!tgz) throw new Error("npm pack no descargó el paquete");
   // `tar` viene con Windows 10+, macOS y Linux
