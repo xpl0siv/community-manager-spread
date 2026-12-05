@@ -1053,6 +1053,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: en el vídeo, la URL de autorización llevaba `redirect_uri=http%3A%2F%2F127.0.0.1%3A3100%2Foauth%2Fcallback%2Ftiktok` (sin relé) y `client_key=aw…` de 16 caracteres, y la clave del formulario era la misma (no hay confusión con el secret); el PKCE ya no daba error. Con el cambio el panel enseña «La Redirect URI no es https…» y deja continuar solo a quien tenga una app Desktop. La causa es una HIPÓTESIS (Redirect URI http con app Web); no la he podido comprobar con TikTok ni verificar desde aquí que tu GitHub Pages esté publicado
 - status: PASS
 
+### V-142 TikTok: la demo de revisión debe grabarse con credenciales de Sandbox
+- requirement: explicar por qué `npm run demo:tiktok` sigue dando «client_key» con el relé https ya configurado
+- commit: cambios de esta sesión
+- environment: sin acceso a tu app de TikTok; documentación ya leída (V-139) y vídeo del usuario (V-141)
+- execution: ninguna prueba nueva; revisión de lo conocido y ajuste de guía y script (aviso inicial)
+- expected: guía clara para usar el Sandbox en la demo
+- observed: HIPÓTESIS NO CONFIRMADA: la app de producción aún no está aprobada y TikTok no acepta su clave para iniciar sesión; encaja con que el error cite solo `client_key` (no `redirect_uri` ni `code_challenge`) y con que la documentación exija Sandbox para la demo de una app nunca aprobada. La documentación NO afirma que Sandbox tenga claves propias; es lo habitual del portal. Pendiente: que pruebes con las credenciales de Sandbox y me cuentes el resultado
+- status: NOT_RUN
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
