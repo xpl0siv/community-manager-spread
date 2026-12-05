@@ -444,7 +444,9 @@ export async function publishVideoNow(
   pool: Pool,
   articleId: string,
   accountIds: string[],
-  by: string
+  by: string,
+  /** Ajustes por cuenta (accountId → opciones de la plataforma); se guardan con el trabajo para que el worker los use. */
+  optionsByAccount: Record<string, Record<string, unknown>> = {}
 ): Promise<PublishNowResult | { error: string }> {
   return withTx(pool, async (c) => {
     const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
@@ -474,9 +476,10 @@ export async function publishVideoNow(
         continue;
       }
       const key = idempotencyKey(videoId, acc.rows[0].platform, accountId);
+      const opts = optionsByAccount[accountId] ? JSON.stringify(optionsByAccount[accountId]) : null;
       const ins = await c.query<{ id: string }>(
-        `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key) VALUES ($1,$2,$3) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
-        [videoId, accountId, key]
+        `INSERT INTO publication_jobs (media_asset_id, account_id, idempotency_key, options) VALUES ($1,$2,$3,$4) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+        [videoId, accountId, key, opts]
       );
       let jobId = ins.rows[0]?.id;
       if (!jobId) {
@@ -494,9 +497,10 @@ export async function publishVideoNow(
           continue;
         }
         // PENDING (sin encolar tras el render), CANCELLED o FAILED: se reactiva
-        await c.query("UPDATE publication_jobs SET status='PENDING', last_error=NULL, updated_at=now() WHERE id=$1", [
-          j.id
-        ]);
+        await c.query(
+          "UPDATE publication_jobs SET status='PENDING', last_error=NULL, options=COALESCE($2::jsonb, options), updated_at=now() WHERE id=$1",
+          [j.id, opts]
+        );
         jobId = j.id;
       }
       await enqueue(c, "publish", { jobId, correlationId: corr });
@@ -530,12 +534,16 @@ export interface PublicationJobRow {
   account_label: string;
   account_enabled: boolean;
   /** miniatura elegida en el panel (JPEG), si la hay */ thumbnail_path: string | null;
+  /** ajustes de publicación elegidos en el panel para esta cuenta (TikTok…), si los hay */ options: Record<
+    string,
+    unknown
+  > | null;
 }
 
 export async function loadPublicationJob(pool: Pool, id: string): Promise<PublicationJobRow | undefined> {
   const r = await pool.query(
     `SELECT j.id, j.status, j.attempts, j.idempotency_key, m.path AS media_path, a.id AS article_id, a.title AS article_title,
-            a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.label AS account_label, s.enabled AS account_enabled, s.config, s.credentials_encrypted, j.remote_hint,
+            a.correlation_id, a.url AS source_url, s.platform, s.id AS account_id, s.label AS account_label, s.enabled AS account_enabled, s.config, s.credentials_encrypted, j.remote_hint, j.options,
             COALESCE(r.analysis->>'description','') AS description,
             (SELECT t.path FROM media_assets t WHERE t.article_id=a.id AND t.kind='thumbnail') AS thumbnail_path,
             COALESCE(ARRAY(SELECT jsonb_array_elements_text(r.analysis->'hashtags')), '{}') AS hashtags

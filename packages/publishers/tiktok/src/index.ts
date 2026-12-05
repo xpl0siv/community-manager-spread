@@ -39,6 +39,47 @@ export const TIKTOK_ERROR_HELP: Record<string, string> = {
 };
 const CHUNK = 32 * 1024 * 1024;
 
+export type TikTokPrivacy = "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
+const PRIVACIES: TikTokPrivacy[] = ["SELF_ONLY", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "PUBLIC_TO_EVERYONE"];
+
+/** Ajustes de una publicación elegidos a mano por el usuario (Content Sharing Guidelines de TikTok: nada viene marcado por defecto). */
+export interface TikTokPostOptions {
+  privacy: TikTokPrivacy;
+  allowComment: boolean;
+  allowDuet: boolean;
+  allowStitch: boolean;
+  /** Contenido comercial: promociona tu propia marca («Promotional content»). */
+  yourBrand: boolean;
+  /** Contenido comercial: colaboración pagada con un tercero («Paid partnership»). */
+  brandedContent: boolean;
+}
+
+/** Valida los ajustes llegados del panel (`undefined` si faltan o son inválidos). El contenido de marca no puede ser privado. */
+export function parseTikTokOptions(raw: unknown): TikTokPostOptions | undefined {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  if (typeof o.privacy !== "string" || !PRIVACIES.includes(o.privacy as TikTokPrivacy)) return undefined;
+  const b = (k: string) => o[k] === true;
+  return {
+    privacy: o.privacy as TikTokPrivacy,
+    allowComment: b("allowComment"),
+    allowDuet: b("allowDuet"),
+    allowStitch: b("allowStitch"),
+    yourBrand: b("yourBrand"),
+    brandedContent: b("brandedContent")
+  };
+}
+
+/** Lo que TikTok permite a ESTE creador ahora mismo (consulta `creator_info`). */
+export interface TikTokCreatorInfo {
+  nickname: string;
+  username?: string;
+  privacyOptions: TikTokPrivacy[];
+  commentDisabled: boolean;
+  duetDisabled: boolean;
+  stitchDisabled: boolean;
+  maxDurationSec: number | null;
+}
+
 export interface TikTokOptions extends Rotating {
   clientKey: string;
   clientSecret: string;
@@ -104,6 +145,57 @@ export class TikTokPublisher implements Publisher {
     return { id: u.open_id, name: u.display_name ?? u.open_id };
   }
 
+  /** Consulta los ajustes vigentes del creador (nickname, privacidades permitidas, interacciones desactivadas, duración máxima). */
+  async queryCreatorInfo(): Promise<{ ok: true; info: TikTokCreatorInfo } | { ok: false; error: string }> {
+    let r;
+    try {
+      r = await send(
+        this.o,
+        `${API}/post/publish/creator_info/query/`,
+        { method: "POST", headers: await this.headers(), body: "{}" },
+        this.secrets
+      );
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+    const j = r.json as
+      | {
+          data?: {
+            creator_nickname?: string;
+            creator_username?: string;
+            privacy_level_options?: string[];
+            comment_disabled?: boolean;
+            duet_disabled?: boolean;
+            stitch_disabled?: boolean;
+            max_video_post_duration_sec?: number;
+          };
+          error?: { code?: string; message?: string };
+        }
+      | undefined;
+    if (!r.ok || (j?.error?.code && j.error.code !== "ok") || !j?.data) {
+      const code = j?.error?.code ?? apiMessage(r, this.secrets);
+      return {
+        ok: false,
+        error: `${code}${j?.error?.message ? `: ${j.error.message}` : ""}${TIKTOK_ERROR_HELP[code] ? ` → ${TIKTOK_ERROR_HELP[code]}` : ""}`
+      };
+    }
+    const d = j.data;
+    return {
+      ok: true,
+      info: {
+        nickname: String(d.creator_nickname ?? d.creator_username ?? ""),
+        username: d.creator_username ? String(d.creator_username) : undefined,
+        privacyOptions: (d.privacy_level_options ?? []).filter((x): x is TikTokPrivacy =>
+          PRIVACIES.includes(x as TikTokPrivacy)
+        ),
+        commentDisabled: d.comment_disabled === true,
+        duetDisabled: d.duet_disabled === true,
+        stitchDisabled: d.stitch_disabled === true,
+        maxDurationSec: typeof d.max_video_post_duration_sec === "number" ? d.max_video_post_duration_sec : null
+      }
+    };
+  }
+
   async publish(input: PublishInput): Promise<PublishResult> {
     let size: number;
     try {
@@ -119,6 +211,31 @@ export class TikTokPublisher implements Publisher {
     } catch (e) {
       return { status: "FAILED", error: (e as Error).message };
     }
+    // 0) ajustes: los elegidos por el usuario en el panel; sin ellos, lo más restrictivo (solo yo, sin comentarios/dúo/stitch ni marca)
+    const chosen = parseTikTokOptions(input.platformOptions);
+    const opts: TikTokPostOptions = chosen ?? {
+      privacy: this.o.privacy ?? "SELF_ONLY",
+      allowComment: false,
+      allowDuet: false,
+      allowStitch: false,
+      yourBrand: false,
+      brandedContent: false
+    };
+    if (opts.brandedContent && opts.privacy === "SELF_ONLY")
+      return {
+        status: "FAILED",
+        error:
+          "TikTok no permite contenido de marca con visibilidad privada («Branded content visibility cannot be set to private»)."
+      };
+    // la guía exige consultar siempre los ajustes más recientes del creador y respetarlos
+    const ci = await this.queryCreatorInfo();
+    if (!ci.ok)
+      return { status: "FAILED", error: `No se pudieron consultar los ajustes del creador en TikTok (${ci.error})` };
+    if (!ci.info.privacyOptions.includes(opts.privacy))
+      return {
+        status: "FAILED",
+        error: `TikTok no permite la privacidad «${opts.privacy}» a esta cuenta ahora mismo (permitidas: ${ci.info.privacyOptions.join(", ") || "ninguna"}). Elige otra en el panel y reintenta.`
+      };
     // 1) iniciar (no se publica nada todavía)
     let init;
     try {
@@ -134,10 +251,13 @@ export class TikTokPublisher implements Publisher {
                 { title: input.title, description: "", hashtags: input.hashtags, sourceUrl: input.sourceUrl },
                 2200
               ),
-              privacy_level: this.o.privacy ?? "SELF_ONLY",
-              disable_duet: false,
-              disable_comment: false,
-              disable_stitch: false
+              privacy_level: opts.privacy,
+              // «disable_*»: se permite solo lo que el usuario marcó Y el creador tiene habilitado en TikTok
+              disable_comment: !(opts.allowComment && !ci.info.commentDisabled),
+              disable_duet: !(opts.allowDuet && !ci.info.duetDisabled),
+              disable_stitch: !(opts.allowStitch && !ci.info.stitchDisabled),
+              brand_content_toggle: opts.brandedContent,
+              brand_organic_toggle: opts.yourBrand
             },
             source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: total }
           })

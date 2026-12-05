@@ -211,6 +211,37 @@ const main = async () => {
     const cb = card.locator("label:has-text('tiktok') input[type=checkbox]:not([disabled])").first();
     if (await cb.count()) {
       await cb.check();
+      // pantalla de publicación de TikTok (Content Sharing Guidelines): ajustes del creador consultados a TikTok y elegidos a mano
+      await page.waitForSelector(".tt-panel select", { timeout: 30_000 });
+      await card.locator(".tt-panel").scrollIntoViewIfNeeded();
+      await caption(
+        page,
+        "The app queries the creator's current settings from TikTok (Content Posting API) and shows the account nickname.",
+        4500
+      );
+      await caption(
+        page,
+        "Privacy has NO default value: the owner chooses it manually from the options TikTok allows for this account.",
+        4000
+      );
+      await card.locator(".tt-panel select").selectOption({ index: 1 });
+      await caption(
+        page,
+        "Comments, Duet and Stitch are unchecked by default (and greyed out when disabled in the creator's TikTok settings).",
+        4500
+      );
+      const cm = card.locator(".tt-panel label:has-text('Comentarios') input:not([disabled])");
+      if (await cm.count()) {
+        await cm.check();
+        await caption(page, "The owner turns on only what they want.", 2500);
+      }
+      await caption(
+        page,
+        "Commercial content disclosure is off by default and the Music Usage Confirmation is shown before posting.",
+        4500
+      );
+      await card.locator(".tt-panel label:has-text('Autorizo') input").check();
+      await caption(page, "The owner gives express consent before any file is sent to TikTok.", 3500);
       await caption(page, "Nothing is posted until the owner presses «Publish now».", 3000);
       await card.locator("button:has-text('Publicar ahora')").click();
     } else await caption(page, "(No hay cuenta de TikTok activa o el vídeo no está aprobado)", 4000);

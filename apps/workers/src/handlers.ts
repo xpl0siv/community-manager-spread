@@ -539,7 +539,8 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
       sourceUrl: job.source_url,
       idempotencyKey: job.idempotency_key,
       publicUrl,
-      thumbnailPath: job.thumbnail_path ?? undefined
+      thumbnailPath: job.thumbnail_path ?? undefined,
+      platformOptions: job.options ?? undefined
     });
     if (r.status === "PUBLISHED") {
       await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id);

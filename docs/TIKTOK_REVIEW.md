@@ -62,6 +62,26 @@ Cosas que el guion NO puede hacer por ti:
 - **Dominio de la web**: TikTok pide que el dominio visible en el vídeo coincida con la «Web URL» registrada. Nuestro panel corre en
   `127.0.0.1`; la Web URL es el sitio de GitHub Pages. Es posible que TikTok lo señale: si pregunta, explica que la app es de uso local y
   que el sitio solo aloja los términos, la privacidad y la página de redirección.
-- **Directrices de «Direct Post»**: según recuerdo (no verificado), TikTok exige para publicar en directo mostrar al usuario su nombre,
-  elegir privacidad y permisos de comentarios/dúo/stitch, y declarar contenido comercial. Nuestro adaptador **no lo implementa todavía**;
-  puede ser motivo de rechazo en la auditoría. Mientras no se audite, todo se publica en privado.
+- **Directrices de «Direct Post» (Content Sharing Guidelines)**: la pantalla de publicación de TikTok del panel ya las implementa (ver el
+  apartado siguiente). Quedan fuera: la edición del texto antes de publicar (la guía lo marca como «should»), el aviso de duración si el
+  vídeo supera lo permitido solo se comprueba con la duración que conoce el panel, y la marca de agua (ver más abajo).
+
+## 3. Pantalla de publicación de TikTok (lo que verá el revisor)
+
+Documentado en las [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines) (leídas el 5-dic-2026). Al marcar una cuenta de TikTok en «Publicar en tus cuentas» el panel muestra:
+
+| Requisito de TikTok | Qué hace el panel |
+|---|---|
+| Consultar los ajustes más recientes del creador y mostrar su nickname | Llama a `creator_info/query` (y de nuevo al publicar) y muestra «Cuenta: nickname @usuario» |
+| Privacidad elegida a mano, **sin valor por defecto**, solo entre las opciones que TikTok permite | Desplegable que empieza en «Elige quién puede ver el vídeo…» con las `privacy_level_options` de la cuenta |
+| Comentarios, dúo y stitch **sin marcar** por defecto; **desactivados y en gris** si el creador los tiene desactivados | Tres casillas desmarcadas; las desactivadas por TikTok salen en gris con su motivo (y se ignoran aunque llegaran) |
+| Divulgación de contenido comercial **apagada** por defecto; «Your brand» / «Branded content»; textos de etiquetado; sin elegir ninguna → no se puede publicar; marca no puede ser privada | Interruptor con las dos casillas y los textos literales de la guía («Promotional content», «Paid partnership», «Branded content visibility cannot be set to private.») |
+| Declaración antes de publicar | «By posting, you agree to TikTok's Music Usage Confirmation» (o con «Branded Content Policy» si hay contenido de marca), con sus enlaces |
+| Consentimiento expreso antes de enviar el archivo | Casilla «Autorizo que Community Manager Spread envíe este vídeo…»; el servidor rechaza (400) cualquier publicación de TikTok sin ella |
+| Avisar de que tarda unos minutos y consultar el estado | Texto bajo el formulario; el trabajador consulta `publish/status/fetch` hasta `PUBLISH_COMPLETE` |
+| No superponer marcas de agua ni logotipos | **Aviso** si `WATERMARK=true`: desactívalo (`WATERMARK=false`), regenera y publica |
+| Comprobar `max_video_post_duration_sec` | Si el vídeo dura más, no deja publicar |
+
+Lo elegido se guarda con el trabajo de publicación (`publication_jobs.options`, migración `0006`) y el publicador lo valida otra vez contra `creator_info` antes de enviar nada. **No se ha probado contra TikTok real**: los nombres de campo (`brand_content_toggle`, `brand_organic_toggle`, `disable_*`, `privacy_level`) y los textos salen de la documentación, y la columna «obligatorio» de su tabla era ambigua. Con una app sin auditar, TikTok solo ofrecerá (o aceptará) `SELF_ONLY`.
+
+**Marca de agua:** nuestros vídeos llevan por defecto el logotipo del proyecto en una esquina. TikTok dice «avoid adding unwanted material… watermarks, logos, promotion». Para la auditoría conviene `WATERMARK=false` en `docker.env` y regenerar el vídeo antes de publicar en TikTok (no hay todavía un interruptor por vídeo).

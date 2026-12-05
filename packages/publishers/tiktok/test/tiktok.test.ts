@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fakeFetch, json } from "@cms/publisher-core/testing";
-import { TikTokPublisher } from "../src/index.js";
+import { parseTikTokOptions, TikTokPublisher } from "../src/index.js";
 
 const O = {
   clientKey: "ck",
@@ -31,6 +31,23 @@ const routes = (statuses: string[], over: Record<string, () => Response> = {}) =
     [
       `POST ${API}/oauth/token/`,
       over.token ?? (() => json({ access_token: "TT_ACCESS", refresh_token: "TT_REFRESH_NEW" }))
+    ],
+    [
+      `POST ${API}/post/publish/creator_info/query/`,
+      over.creator ??
+        (() =>
+          json({
+            data: {
+              creator_nickname: "Nick",
+              creator_username: "nick",
+              privacy_level_options: ["SELF_ONLY"],
+              comment_disabled: false,
+              duet_disabled: true,
+              stitch_disabled: false,
+              max_video_post_duration_sec: 300
+            },
+            error: { code: "ok" }
+          }))
     ],
     [
       `POST ${API}/post/publish/video/init/`,
@@ -125,5 +142,103 @@ describe("tiktok", () => {
       false
     );
     expect((await mk(routes([])).validate()).ok).toBe(true);
+  });
+
+  it("ajustes elegidos en el panel: privacidad, comentarios/dúo/stitch (solo si el usuario los marcó Y el creador los tiene habilitados) y marca", async () => {
+    const creator = () =>
+      json({
+        data: {
+          creator_nickname: "Nick",
+          privacy_level_options: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
+          comment_disabled: false,
+          duet_disabled: true,
+          stitch_disabled: false
+        },
+        error: { code: "ok" }
+      });
+    const f = routes(["PUBLISH_COMPLETE"], { creator });
+    const r = await mk(f).publish({
+      ...input(),
+      platformOptions: {
+        privacy: "PUBLIC_TO_EVERYONE",
+        allowComment: true,
+        allowDuet: true, // el creador lo tiene desactivado: se ignora
+        allowStitch: false,
+        yourBrand: true,
+        brandedContent: false
+      }
+    });
+    expect(r.status).toBe("PUBLISHED");
+    const pi = (f.calls.find((c) => c.url.endsWith("/init/"))!.body as any).post_info;
+    expect(pi).toMatchObject({
+      privacy_level: "PUBLIC_TO_EVERYONE",
+      disable_comment: false,
+      disable_duet: true,
+      disable_stitch: true,
+      brand_organic_toggle: true,
+      brand_content_toggle: false
+    });
+  });
+
+  it("sin ajustes: lo más restrictivo; con una privacidad que TikTok no ofrece, o contenido de marca privado, no se inicia nada", async () => {
+    const f0 = routes(["PUBLISH_COMPLETE"]);
+    await mk(f0).publish(input());
+    expect((f0.calls.find((c) => c.url.endsWith("/init/"))!.body as any).post_info).toMatchObject({
+      privacy_level: "SELF_ONLY",
+      disable_comment: true,
+      disable_duet: true,
+      disable_stitch: true,
+      brand_content_toggle: false,
+      brand_organic_toggle: false
+    });
+    const f1 = routes([]);
+    const mismatch = await mk(f1).publish({ ...input(), platformOptions: { privacy: "PUBLIC_TO_EVERYONE" } });
+    expect(mismatch).toMatchObject({ status: "FAILED" });
+    expect((mismatch as { error: string }).error).toMatch(/no permite la privacidad «PUBLIC_TO_EVERYONE».*SELF_ONLY/);
+    expect(f1.calls.some((c) => c.url.endsWith("/init/"))).toBe(false);
+    const f2 = routes([]);
+    const brand = await mk(f2).publish({ ...input(), platformOptions: { privacy: "SELF_ONLY", brandedContent: true } });
+    expect((brand as { error: string }).error).toMatch(/Branded content visibility cannot be set to private/);
+    expect(f2.calls.some((c) => c.url.endsWith("/init/"))).toBe(false);
+  });
+
+  it("si no se pueden consultar los ajustes del creador, no se publica (con el motivo de TikTok)", async () => {
+    const f = routes([], { creator: () => json({ error: { code: "access_token_invalid", message: "expired" } }, 401) });
+    const r = await mk(f).publish(input());
+    expect(r).toMatchObject({ status: "FAILED" });
+    expect((r as { error: string }).error).toMatch(
+      /consultar los ajustes del creador.*access_token_invalid.*vuelve a conectar/
+    );
+    expect(f.calls.some((c) => c.url.endsWith("/init/"))).toBe(false);
+  });
+
+  it("queryCreatorInfo devuelve nickname, privacidades permitidas, interacciones desactivadas y duración máxima", async () => {
+    const r = await mk(routes([])).queryCreatorInfo();
+    expect(r).toEqual({
+      ok: true,
+      info: {
+        nickname: "Nick",
+        username: "nick",
+        privacyOptions: ["SELF_ONLY"],
+        commentDisabled: false,
+        duetDisabled: true,
+        stitchDisabled: false,
+        maxDurationSec: 300
+      }
+    });
+  });
+
+  it("parseTikTokOptions: exige una privacidad válida y nada viene marcado por defecto", () => {
+    expect(parseTikTokOptions(undefined)).toBeUndefined();
+    expect(parseTikTokOptions({ privacy: "TODOS" })).toBeUndefined();
+    expect(parseTikTokOptions({ privacy: "SELF_ONLY" })).toEqual({
+      privacy: "SELF_ONLY",
+      allowComment: false,
+      allowDuet: false,
+      allowStitch: false,
+      yourBrand: false,
+      brandedContent: false
+    });
+    expect(parseTikTokOptions({ privacy: "SELF_ONLY", allowComment: "true" })!.allowComment).toBe(false); // solo true booleano
   });
 });
