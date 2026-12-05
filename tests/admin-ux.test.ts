@@ -173,6 +173,14 @@ describe("panel: avisos plegables, nombres largos y política de TikTok", () => 
   });
 });
 
+describe("demo de TikTok: privacidad", () => {
+  it("la demo elige «Solo yo» (SELF_ONLY), la única privacidad que acepta una app sin auditar", () => {
+    const demo = readFileSync(new URL("../tools/record-tiktok-demo.cjs", import.meta.url), "utf8");
+    expect(demo).toContain('selectOption("SELF_ONLY")');
+    expect(demo).not.toContain("selectOption({ index");
+  });
+});
+
 describe("panel: conectar cuentas (Redirect URI)", () => {
   it("enseña la Redirect URI enviada para compararla con la registrada en la red", () => {
     expect(flat).toContain("Redirect URI enviada: ${r.redirectUri}");

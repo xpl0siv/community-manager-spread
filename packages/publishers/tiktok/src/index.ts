@@ -24,7 +24,7 @@ const API = "https://open.tiktokapis.com/v2";
  */
 export const TIKTOK_ERROR_HELP: Record<string, string> = {
   unaudited_client_can_only_post_to_private_accounts:
-    "Mientras tu app de TikTok no esté auditada, la cuenta que publica debe ser PRIVADA en el momento de publicar (guías de TikTok). Ponla en privado en la app de TikTok (Perfil → menú ☰ → Ajustes y privacidad → Visibilidad → Cuenta privada, activar) y vuelve a pulsar «Reintentar»; reintentar sin cambiarlo fallará igual.",
+    "Mientras tu app de TikTok no esté auditada, TikTok solo acepta publicar con la privacidad «Solo yo» (SELF_ONLY) y desde una cuenta PRIVADA. Revisa las dos cosas: 1) al publicar, elige «Solo yo» en «¿Quién puede ver este vídeo?» (otra opción, como «Seguidores», se rechaza con este mismo código); 2) la cuenta debe ser privada (Perfil → menú ☰ → Ajustes y privacidad → Visibilidad → Cuenta privada). Después pulsa «Reintentar» eligiendo «Solo yo»; reintentar sin cambiarlo fallará igual.",
   spam_risk_too_many_posts: "Se alcanzó el tope diario de publicaciones de TikTok para esta cuenta; inténtalo mañana.",
   spam_risk_user_banned_from_posting: "TikTok ha bloqueado a esta cuenta para publicar; no depende de la app.",
   reached_active_user_cap:
