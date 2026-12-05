@@ -173,6 +173,16 @@ describe("panel: avisos plegables, nombres largos y política de TikTok", () => 
   });
 });
 
+describe("TikTok: también al aprobar en Revisión", () => {
+  it("la pantalla de TikTok es común y Revisión la muestra, exige completarla y envía ajustes y consentimiento", () => {
+    expect(flat).toContain("function ttKit(");
+    expect(flat).toContain("S.tt = ttKit({");
+    expect(flat).toContain("...S.tt.payload(sel)");
+    expect(flat).toContain("const ttBad = S.tt.problem(sel);"); // la tecla «A» tampoco se salta la comprobación
+    expect(flat).toContain("...tt.payload(pick)"); // «Vídeos → Publicar» usa la misma
+  });
+});
+
 describe("demo de TikTok: privacidad", () => {
   it("la demo elige «Solo yo» (SELF_ONLY), la única privacidad que acepta una app sin auditar", () => {
     const demo = readFileSync(new URL("../tools/record-tiktok-demo.cjs", import.meta.url), "utf8");
@@ -228,7 +238,8 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
   });
   it("el botón de publicar queda bloqueado hasta cumplirlo todo y lo elegido viaja con el consentimiento", () => {
     expect(flat).toContain("go.disabled = !pick.size || !!bad;");
-    expect(flat).toContain("...(Object.keys(options).length ? { options, consent } : {})");
-    expect(flat).toContain("d.watermark");
+    expect(flat).toContain("return Object.keys(options).length ? { options, consent } : {};");
+    expect(flat).toContain("watermark: d.watermark");
+    expect(flat).toContain("TikTok pide no superponer marcas de agua");
   });
 });

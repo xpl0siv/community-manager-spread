@@ -380,7 +380,9 @@ export async function decideVideo(
   articleId: string,
   decision: "approve" | "reject",
   by: string,
-  accountIds?: string[]
+  accountIds?: string[],
+  /** Ajustes por cuenta (hoy solo TikTok) elegidos a mano al aprobar: se guardan con el envío (`publication_jobs.options`). */
+  optionsByAccount: Record<string, object> = {}
 ): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(
@@ -414,6 +416,8 @@ export async function decideVideo(
     let sent = 0;
     for (const j of jobs.rows) {
       if (decision === "approve" && (!accountIds || accountIds.includes(j.account_id))) {
+        const o = optionsByAccount[j.account_id];
+        if (o) await c.query("UPDATE publication_jobs SET options=$2 WHERE id=$1", [j.id, JSON.stringify(o)]);
         await enqueue(c, "publish", { jobId: j.id, correlationId: r.rows[0].correlation_id });
         sent++;
       } else await c.query("UPDATE publication_jobs SET status='CANCELLED', updated_at=now() WHERE id=$1", [j.id]);
