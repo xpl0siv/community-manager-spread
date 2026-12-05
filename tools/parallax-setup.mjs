@@ -3,7 +3,7 @@
  * Depth Anything V2 Small (Apache-2.0, 19 MB) en <DATA_ROOT>/models/. El modelo se toma del paquete npm `img-auto-parallax` (MIT, de Anthony Fu),
  * que lo incluye sin modificar, y se comprueba su SHA-256 antes de usarlo.
  *
- *   DATA_ROOT=D:\MediaEngine\data npm run parallax:setup        (o:  npm run parallax:setup -- <carpeta de datos>)
+ *   npm run parallax:setup          (lee DATA_ROOT de tu .env; o:  npm run parallax:setup -- <carpeta de datos>)
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -16,13 +16,23 @@ const ORT = "onnxruntime-node@1.31.1";
 const FILE = "depth-anything-v2-small-q4f16.onnx";
 const SHA256 = "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e";
 
-const root = process.argv[2] || process.env.DATA_ROOT;
+/** Si no se indica, DATA_ROOT se lee del .env de la carpeta actual (el de la instalación normal; docker.env no sirve: ahí es la ruta del contenedor). */
+function dataRootFromEnvFile() {
+  try {
+    const m = /^\s*DATA_ROOT\s*=\s*(.+?)\s*$/m.exec(readFileSync(path.resolve(".env"), "utf8"));
+    return m ? m[1].replace(/^["']|["']$/g, "") : "";
+  } catch {
+    return "";
+  }
+}
+const root = process.argv[2] || process.env.DATA_ROOT || dataRootFromEnvFile();
 if (!root) {
   console.error(
-    "Indica la carpeta de datos:  DATA_ROOT=<ruta> npm run parallax:setup   (la misma DATA_ROOT de tu .env / docker.env)"
+    "No encuentro DATA_ROOT. Ejecuta el comando desde la carpeta del proyecto (lee DATA_ROOT de tu .env) o indícalo:\n  npm run parallax:setup -- <carpeta de datos>"
   );
   process.exit(1);
 }
+console.log(`DATA_ROOT: ${path.resolve(root)}`);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const sh = process.platform === "win32";
 const dest = path.join(path.resolve(root), "models", FILE);

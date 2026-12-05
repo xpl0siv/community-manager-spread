@@ -43,7 +43,7 @@ Con el motor nativo se añaden, configurables con `VIRAL_HOOK`, `VIRAL_PUNCH`, `
 
 Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para todos (`PARALLAX_DEFAULT=true`). Solo con el motor nativo; con HyperFrames las fotos van planas.
 
-1. **Profundidad:** `npm run parallax:setup` instala `onnxruntime-node` (sin tocar `package.json`) y deja **Depth Anything V2 Small** (Apache-2.0, 19 MB, SHA-256 comprobado) en `<DATA_ROOT>/models/`. Cada foto se procesa **en CPU** (≈ 0,6–1 s) a un mapa de 518×518 (blanco = cerca) que se guarda junto a la foto.
+1. **Profundidad:** `npm run parallax:setup` (lee `DATA_ROOT` de tu `.env`; o `-- <carpeta>`) instala `onnxruntime-node` (sin tocar `package.json`) y deja **Depth Anything V2 Small** (Apache-2.0, 19 MB, SHA-256 comprobado) en `<DATA_ROOT>/models/`. Cada foto se procesa **en CPU** (≈ 0,6–1 s) a un mapa de 518×518 (blanco = cerca) que se guarda junto a la foto.
 2. **Movimiento y luz** (`native/cms-render/src/parallax.rs`, nodo `par`): por fotograma, un **trazado de rayos sobre el mapa de profundidad** (como el «parallax occlusion mapping») desplaza cada píxel según su profundidad y lo cercano tapa a lo lejano; las **normales** salen del propio mapa y se ilumina con una **luz que se mueve** (Lambert por píxel) más una niebla suave que oscurece lo lejano. No hay G-Buffer real, GPU ni path tracing: es una aproximación 2,5D barata.
 3. **Si falta algo** (modelo, librería, una foto que falla) esa foto va plana y se avisa en el log; el vídeo no se rompe.
 
