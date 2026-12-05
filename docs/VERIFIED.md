@@ -1308,3 +1308,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: con GPU, el parallax se calcula allí y coincide con la CPU; sin GPU, nada cambia
 - observed: PASS en el fallback y en la validación del shader. NOT_RUN y SIN GARANTÍA: el shader en una GPU real (puede haber errores que solo salgan al ejecutarlo; por eso existe la comprobación inicial contra la CPU y `--gpu-selftest`), la velocidad ganada (no medida) y Docker con GPU. Aviso: en WSL2 NVIDIA no ofrece Vulkan, así que dentro de Docker Desktop (Windows) lo esperable es NVENC sí y parallax en GPU no. Solo acelera el parallax; el resto del dibujo sigue en CPU.
 - status: PASS (fallback, validación) / NOT_RUN (GPU real, Docker con GPU)
+
+### V-165 GPU real: el parallax en la RTX 5060 Ti (salida pegada por el usuario)
+- requirement: comprobar el shader de parallax en una GPU real (V-164 no pudo ejecutarlo)
+- commit: 92fcab8 (binario `cms-render-win-x64.exe` de la pre-versión `native-latest`, instalado con `update.ps1`)
+- environment: Windows del usuario, NVIDIA GeForce RTX 5060 Ti, Vulkan
+- execution: `native\bin\cms-render.exe --gpu-selftest`
+- expected: adaptador reconocido, coincidencia con la CPU y mejora de velocidad
+- observed: «GPU: NVIDIA GeForce RTX 5060 Ti (DiscreteGpu, Vulkan)», «comprobación inicial contra la CPU: correcta» y, a 1080×1920, **CPU 51,4 ms/fotograma (todos los hilos) frente a GPU 3,2 ms/fotograma incluida la copia a la CPU (≈ 16×)**. Es el paso del parallax, no el vídeo entero: el resto del dibujo sigue en CPU. NO medido todavía: un vídeo completo con `RENDER_NATIVE_GPU=true`.
+- status: USER_REPORTED
