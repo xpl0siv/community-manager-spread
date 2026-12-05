@@ -665,6 +665,25 @@ let tab = "revision";
 const deepLink = { video: null, back: null, review: null, noticiasSt: null, pubSt: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** Qué se buscó (consultas planificadas a partir del texto y la 2.ª ronda con los nombres nuevos): plegado, para poder comprobarlo. */
+const planLine = (plan) =>
+  plan && plan.searched && plan.searched.length
+    ? el(
+        "details",
+        { class: "vm-warns" },
+        el("summary", {}, "Búsquedas realizadas", el("span", { class: "dim" }, ` · ${plan.searched.length}`)),
+        plan.entities && plan.entities.length
+          ? el("p", { class: "dim" }, `Entidades detectadas: ${plan.entities.join(", ")}`)
+          : null,
+        plan.searched.map((s) =>
+          el(
+            "div",
+            { class: s.error ? "rv-warn" : "dim" },
+            `${s.round === 2 ? "↪ 2.ª ronda" : "1.ª ronda"} · «${s.q}» → ${s.error ? `falló (${s.error})` : `${s.n} nuevas`}`
+          )
+        )
+      )
+    : null;
 /** Contraste de cifras: lo que dice la noticia frente al dato real (✓ confirmado, ✗ corregido). */
 const contrastList = (checks) =>
   el(
@@ -1671,23 +1690,30 @@ const views = {
         });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Cargar"));
       } else if (W.mode === "topic") {
-        const u = el("input", {
-          type: "search",
-          placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)",
-          "aria-label": "Tema a buscar",
-          class: "fm-search",
+        const u = el("textarea", {
+          rows: 2,
+          placeholder:
+            "Escribe un tema o pega un texto: se buscarán varias consultas y se atarán cabos entre lo encontrado",
+          "aria-label": "Tema o texto a investigar",
+          class: "fm-search fm-topic",
           autocomplete: "off",
-          value: W.draft.topic
+          maxlength: 2000
         });
+        u.value = W.draft.topic || "";
         u.addEventListener("input", () => (W.draft.topic = u.value));
         const run = () =>
           go(async () => {
-            W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items;
+            const r = await post("/v1/admin/sources/news", { q: u.value.trim() });
+            W.items = r.items;
+            W.plan = r.plan || null;
             W.step = "pick";
             if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras.");
           });
         u.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") run();
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            run();
+          }
         });
         // Formato de bolsa: del tema a un dossier con hechos con fecha verificados contra series de precios reales (la persona lo revisa antes de crear)
         const analyze = (ranking) =>
@@ -1695,6 +1721,7 @@ const views = {
             const q = u.value.trim();
             if (q.length < 3) throw new Error("Escribe un tema (mínimo 3 letras).");
             W.dossier = await post("/v1/admin/sources/dossier", { q, ranking });
+            W.dossier.q = q; // el texto original: si la propuesta caduca se rehace con él, no con el título
           });
         const createDossier = () =>
           go(async () => {
@@ -1702,7 +1729,7 @@ const views = {
             // se manda también el tema: si la propuesta caducó, el servidor la rehace y sigue (no hay que volver a empezar)
             const r = await post("/v1/admin/sources/dossier/create", {
               token: W.dossier.token,
-              q: W.dossier.dossier.topic,
+              q: W.dossier.q || W.dossier.dossier.topic,
               ...ctxBody()
             });
             W.dossier = null;
@@ -1758,6 +1785,7 @@ const views = {
                     )
                   : el("p", { class: "rv-warn" }, "No se encontraron valores con hechos verificables en las noticias."),
                 dd.hook.value ? el("p", {}, `Gancho: ${dd.hook.value} ${dd.hook.text}`) : null,
+                planLine(W.dossier.plan),
                 dd.checks && dd.checks.length ? contrastList(dd.checks) : null,
                 dd.warnings.length
                   ? el(
@@ -1874,6 +1902,7 @@ const views = {
           ),
           el("h2", {}, "2 · Elige la noticia")
         ),
+        planLine(W.plan),
         el(
           "div",
           { class: "nw-list" },

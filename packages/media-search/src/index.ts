@@ -223,3 +223,11 @@ export * from "./article.js";
 export * from "./feeds.js";
 export * from "./atlas.js";
 export * from "./import.js";
+export {
+  planSearch,
+  extractEntities,
+  extractKeywords,
+  researchNews,
+  type SearchPlan,
+  type ResearchResult
+} from "./plan.js";

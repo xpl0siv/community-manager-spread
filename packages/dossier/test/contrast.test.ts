@@ -203,3 +203,17 @@ describe("el contraste nunca bloquea", () => {
     expect(Date.now() - t0).toBeLessThan(1500);
   });
 });
+
+import { singleSourceFigures } from "../src/index.js";
+describe("cifras que solo da una fuente", () => {
+  it("con varias fuentes marca la cifra % que aparece en una sola; con una sola fuente no dice nada", () => {
+    const h = [
+      { source: "Cinco Días", url: "https://a.example/1", text: "El IBEX cayó un 3,62 % y Indra sube un 5 %." },
+      { source: "Expansión", url: "https://b.example/2", text: "Indra se revaloriza un 5 % en la sesión." }
+    ];
+    const r = singleSourceFigures(h);
+    expect(r.map((x) => x.value)).toEqual(["3,62 %"]);
+    expect(r[0]).toMatchObject({ source: "Cinco Días", sources: 2 });
+    expect(singleSourceFigures([h[0]!])).toEqual([]);
+  });
+});

@@ -3285,3 +3285,11 @@ ul.cal li {
     line-height: 1.2;
   }
 }
+
+/* Tema o texto largo: el cuadro crece con lo pegado */
+.fm-topic {
+  min-height: 56px;
+  max-height: 40vh;
+  resize: vertical;
+  padding-left: 10px;
+}

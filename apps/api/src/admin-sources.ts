@@ -13,6 +13,7 @@ import {
   isSafeFeedUrl,
   loadCatalog,
   looksLikeHtml,
+  researchNews,
   searchNews,
   type NewsHit,
   type ResolvedArticle
@@ -83,12 +84,18 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
     }
   });
 
+  // Tema o TEXTO libre: se planifican varias consultas (entidades y palabras clave), se busca y se «atan cabos» con una 2.ª ronda
   app.post<{ Body: { q?: unknown } }>("/v1/admin/sources/news", async (req, reply) => {
     if (limited()) return reply.code(429).send({ error: "too_many_requests" });
-    const q = typeof req.body?.q === "string" ? req.body.q.trim().slice(0, 120) : "";
+    const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
     if (q.length < 2) return reply.code(400).send({ error: "query_too_short" });
     try {
-      return { kind: "feed", items: _hits.list(await searchNews(q, { lang: config.CONTENT_LANGUAGE, limit: 12 })) };
+      const r = await researchNews(q, (x) => searchNews(x, { lang: config.CONTENT_LANGUAGE, limit: 8 }), { limit: 12 });
+      return {
+        kind: "feed",
+        items: _hits.list(r.hits),
+        plan: { title: r.plan.title, entities: r.plan.entities, searched: r.searched }
+      };
     } catch (e) {
       return reply.code(502).send(fail(e));
     }

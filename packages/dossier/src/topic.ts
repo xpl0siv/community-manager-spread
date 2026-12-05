@@ -1,6 +1,7 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { INSTRUMENTS, normName } from "@cms/market";
 import { clampDossier } from "./clamp.js";
+import { singleSourceFigures } from "./contrast.js";
 import { companyCandidates } from "./candidates.js";
 import { balanceOf, buildDossier, buildRanking, rankInstruments, tickerFor, verdictOf } from "./build.js";
 import { dayMove, shortDate, signedPct } from "./moves.js";
@@ -103,6 +104,9 @@ export async function analyzeTopic(
     attempted: new Set(ranked.map((r) => r.i.id))
   });
   d.warnings.unshift(...warnings);
+  // cifras en % que solo aparecen en una de varias fuentes: sin corroborar (informativo)
+  for (const f of singleSourceFigures(hits))
+    d.warnings.push(`La cifra ${f.value} solo aparece en 1 de ${f.sources} fuentes (${f.source}): sin corroborar.`);
   if (!hits.length) d.warnings.push("No hay noticias del tema: el dossier queda vacío.");
   if (o.ranking) {
     const set = INSTRUMENTS.filter((i) =>
