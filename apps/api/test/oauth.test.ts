@@ -319,6 +319,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     expect(s2.clientKeyHint).toBe("tt-c…ey (13 caracteres)");
     // sin relé la Redirect URI es http://127.0.0.1: para TikTok Web (https obligatorio) se avisa
     expect(s2.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback\/tiktok$/);
+    expect(s2.insecureRedirect).toBe(true);
     expect(s2.warnings).toHaveLength(1);
     expect(s2.warnings[0]).toMatch(/no es https.*OAUTH_RELAY_URL/);
     expect(JSON.stringify(s2.clientKeyHint)).not.toContain("tt-client-key");
@@ -423,6 +424,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
       ).json();
       expect(s.state).toMatch(/^tiktok~\d+~[\w-]{43}$/);
       expect(s.warnings).toEqual([]); // con relé https no hay aviso
+      expect(s.insecureRedirect).toBe(false);
       expect(s.redirectUri).toBe(relay);
       expect(new URL(s.url).searchParams.get("redirect_uri")).toBe(relay);
       expect(

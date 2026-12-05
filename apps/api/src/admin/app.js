@@ -5478,6 +5478,18 @@ function connectWizard(p, reconnectLabel) {
             platform: p.id,
             ...(label.value.trim() ? { label: label.value.trim() } : {})
           });
+          if (r.insecureRedirect) {
+            // no se abre TikTok a ciegas: con una app Web (https obligatorio) acabaría en «client_key» sin explicación
+            const goOn = await confirmDialog(
+              "La Redirect URI no es https",
+              `Se enviaría «${r.redirectUri}». Si tu app de TikTok es Web (su Login Kit te pide direcciones https), TikTok la rechazará con un error «client_key». Configura OAUTH_RELAY_URL en docker.env o .env (la dirección de docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok. Continúa solo si tu app es de tipo Desktop.`,
+              "Continuar igualmente"
+            );
+            if (!goOn) {
+              say("Conexión cancelada: configura el relé https (OAUTH_RELAY_URL) y vuelve a pulsar «Conectar».", true);
+              return;
+            }
+          }
           window.open(r.url, "_blank", "noopener,noreferrer,width=520,height=760");
           say(
             el(
