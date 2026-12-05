@@ -852,9 +852,13 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const d2: Deps = {
       ...deps,
       marketFetch,
-      analyze: (a, o) => {
+      analyze: async (a, o) => {
         seen = a.content;
-        return deps.analyze(a, o);
+        const r = await deps.analyze(a, o);
+        // el modelo «se deja» la cifra falsa y una predicción sin contrastar: el sistema las omite del guion
+        r.analysis.script =
+          "El pleno aprobó un carril bici de 4,5 kilómetros. El IBEX 35 cayó un 3,62 % tras los comicios. El IBEX 35 llegará a 25.000 puntos. Según el concejal, las obras empezarán en septiembre.";
+        return r;
       }
     };
     await receiveArticle(pool, {
@@ -867,6 +871,14 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(seen).toMatch(/^CONTRASTE DE DATOS/);
     expect(seen).toContain("CORRECCIÓN IBEX 35");
     expect(seen).toContain("NOTICIA ORIGINAL:");
+    const saved = (
+      await pool.query(
+        "SELECT body FROM scripts WHERE article_id=(SELECT id FROM articles WHERE external_id='contrast-e2e-1') ORDER BY created_at DESC LIMIT 1"
+      )
+    ).rows[0].body as string;
+    expect(saved).toContain("carril bici");
+    expect(saved).not.toContain("3,62");
+    expect(saved).not.toContain("25.000");
     // una noticia sin valores no cambia nada
     seen = "";
     await receiveArticle(pool, { ...ARTICLE, externalId: "contrast-e2e-2" });

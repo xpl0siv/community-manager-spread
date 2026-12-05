@@ -79,7 +79,7 @@ describe("contraste de las cifras de una noticia con series reales", () => {
       { title: "Receta de tortilla", content: "Patatas y huevos. ".repeat(10), url: "https://e.example/r" },
       { series: async () => Promise.reject(new Error("no")) }
     );
-    expect(none).toEqual({ block: "", checks: [] });
+    expect(none).toEqual({ block: "", checks: [], own: [], aliases: [] });
     const down = await contrastArticle(
       { title: hit.title, content: hit.text, url: hit.url },
       { series: async () => Promise.reject(new Error("sin red")) }
@@ -93,5 +93,58 @@ describe("contraste de las cifras de una noticia con series reales", () => {
     );
     expect(r.block).toContain("CONTRASTE DE DATOS");
     expect(r.checks.some((c) => c.verdict === "ok")).toBe(true);
+  });
+});
+
+import { omitUnverified, pruneScript, verifiedTextOf } from "../src/index.js";
+
+describe("lo que no se puede contrastar se omite del guion y se sigue", () => {
+  const checks = buildChecks(
+    [
+      { i: INSTRUMENTS.find((x) => x.id === "IBEX")!, s: ibex },
+      { i: INSTRUMENTS.find((x) => x.id === "IDR")!, s: indra }
+    ],
+    [hit]
+  );
+  const own = [ownData(ibex)];
+  const o = {
+    verifiedText: verifiedTextOf(checks, own),
+    refuted: checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
+    aliases: ["ibex 35", "indra"]
+  };
+  const script =
+    "Tras las elecciones, el IBEX 35 cayó un 3,62 % en la sesión. Indra cotiza a 65,96 € y mantiene el impulso. La falta de visibilidad política preocupa a los analistas. El IBEX 35 rozará los 25.000 puntos en diciembre.";
+  it("quita la cifra desmentida y la que no consta, y conserva lo confirmado y lo que no lleva cifra de mercado", () => {
+    const r = pruneScript(script, o);
+    expect(r.script).toContain("Indra cotiza a 65,96 €");
+    expect(r.script).toContain("falta de visibilidad política");
+    expect(r.script).not.toContain("3,62");
+    expect(r.script).not.toContain("25.000");
+    expect(r.omitted).toHaveLength(2);
+  });
+  it("si quedaran menos de 2 frases no toca nada y pide revisión", () => {
+    const a = {
+      script: "El IBEX 35 cayó un 3,62 %. El IBEX 35 llegará a 25.000 puntos.",
+      notes: [],
+      reviewReasons: [] as string[]
+    };
+    expect(omitUnverified(a, o)).toEqual([]);
+    expect(a.script).toContain("3,62");
+    expect(a.reviewReasons[0]).toMatch(/demasiado corto/);
+  });
+  it("omitUnverified deja nota de lo omitido y suelta el ancla de las escenas que apuntaban a ello", () => {
+    const a = {
+      script,
+      notes: [] as string[],
+      scenes: [{ anchor: "cayó un 3,62" }, { anchor: "Indra cotiza" }] as { anchor?: string | null }[]
+    };
+    expect(omitUnverified(a, o)).toHaveLength(2);
+    expect(a.notes[0]).toMatch(/^Omitido del guion por no poder contrastarse/);
+    expect(a.scenes[0]!.anchor).toBeUndefined();
+    expect(a.scenes[1]!.anchor).toBe("Indra cotiza");
+  });
+  it("sin cifras de mercado en el guion no cambia nada", () => {
+    const r = pruneScript("El pleno aprobó un carril bici. Las obras empiezan en septiembre.", o);
+    expect(r.omitted).toEqual([]);
   });
 });
