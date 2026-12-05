@@ -1326,3 +1326,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: cifras solo de series reales, hechos contrastados, vídeo parecido al de referencia
 - observed: PASS en pruebas y en el render. LO QUE NO SE HA VERIFICADO: noticias y series reales (la extracción de fechas y cifras por reglas puede fallar con frases complejas o en otros idiomas), que el guion de la IA use bien los datos (sin Ollama), el audio y el ritmo, la comparación fina con tus vídeos (solo vi fotogramas), el panel «crear» (pide Ollama), y todo en el equipo del usuario. NO IMPLEMENTADO: datos oficiales (BCE/Fed/INE), etiquetas con el nombre del protagonista del hecho, instrumentos como Brent, plata o IBEX, más de 3 valores.
 - status: PASS (pruebas, render) / NOT_RUN (datos reales, equipo del usuario)
+
+### V-167 GPU NVIDIA dentro de Docker (salida pegada por el usuario)
+- requirement: que el contenedor `workers` vea la GPU (`docker-compose.gpu.yml` vía `COMPOSE_FILE` en `docker.env`)
+- commit: 4e668e0
+- environment: Windows del usuario, Docker Compose v2 (Docker Desktop / WSL2), NVIDIA GeForce RTX 5060 Ti
+- execution: `docker compose --env-file docker.env exec workers nvidia-smi`
+- observed: `nvidia-smi` funciona dentro del contenedor (controlador 620.73, CUDA 13.5, RTX 5060 Ti, procesos `/Xwayland` de WSL). Eso confirma la reserva y la capacidad `utility`. NO comprobado todavía: NVENC en `ffmpeg` del contenedor ni Vulkan (`cms-render --gpu-selftest`), que en WSL2 se espera que no encuentre adaptador.
+- status: USER_REPORTED
