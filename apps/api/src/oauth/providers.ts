@@ -17,6 +17,8 @@ export interface ProviderSpec {
   scopes: string[];
   scopeSep: " " | ",";
   pkce: boolean;
+  /** Cómo se codifica el SHA-256 del verificador: RFC 7636 (base64url) o hexadecimal (TikTok, que lo exige así). Por defecto base64url. */
+  pkceEncoding?: "base64url" | "hex";
   clientIdParam: "client_id" | "client_key";
   clientAuth: "body" | "basic-if-secret";
   extraAuth: Record<string, string>;
@@ -100,7 +102,9 @@ export const PROVIDERS: Record<OAuthPlatform, ProviderSpec> = {
     tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
     scopes: ["user.info.basic", "video.publish"],
     scopeSep: ",",
-    pkce: false,
+    // TikTok exige PKCE (code_challenge + S256) y, a diferencia del RFC 7636, el SHA-256 va en HEXADECIMAL
+    pkce: true,
+    pkceEncoding: "hex",
     clientIdParam: "client_key",
     clientAuth: "body",
     extraAuth: {},
@@ -112,7 +116,10 @@ export const isOAuthPlatform = (v: unknown): v is OAuthPlatform => typeof v === 
 const b64u = (b: Buffer) => b.toString("base64url");
 export const newState = () => b64u(randomBytes(32));
 export const newVerifier = () => b64u(randomBytes(48)); // 64 caracteres (43–128 exigidos por PKCE)
-export const challengeOf = (verifier: string) => b64u(createHash("sha256").update(verifier).digest());
+export const challengeOf = (verifier: string, encoding: "base64url" | "hex" = "base64url") =>
+  encoding === "hex"
+    ? createHash("sha256").update(verifier).digest("hex")
+    : b64u(createHash("sha256").update(verifier).digest());
 
 /** URL a la que se envía a la persona para que dé el permiso. */
 export function buildAuthUrl(
@@ -126,7 +133,7 @@ export function buildAuthUrl(
   u.searchParams.set("scope", p.scopes.join(p.scopeSep));
   u.searchParams.set("state", o.state);
   if (p.pkce && o.verifier) {
-    u.searchParams.set("code_challenge", challengeOf(o.verifier));
+    u.searchParams.set("code_challenge", challengeOf(o.verifier, p.pkceEncoding));
     u.searchParams.set("code_challenge_method", "S256");
   }
   for (const [k, v] of Object.entries(p.extraAuth)) u.searchParams.set(k, v);

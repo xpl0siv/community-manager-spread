@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,7 +7,7 @@ import { assertTestDatabase, createPool, getAccountSecrets, migrate } from "@cms
 import { decrypt, generateKey, parseKey } from "@cms/secrets";
 import { oauthFetch, _pending } from "../src/admin-oauth.js";
 import { buildServer } from "../src/server.js";
-import { PROVIDERS, buildAuthUrl, challengeOf } from "../src/oauth/providers.js";
+import { PROVIDERS, buildAuthUrl, challengeOf, newVerifier } from "../src/oauth/providers.js";
 
 /** «Conectar con…»: flujo completo por red contra un servidor de redes SIMULADO (nada de esto se ha probado aún contra las redes reales). */
 const DB = process.env.TEST_DATABASE_URL;
@@ -46,6 +47,21 @@ describe("providers (puros)", () => {
     expect(tt.searchParams.get("client_key")).toBe("ck");
     expect(tt.searchParams.has("client_id")).toBe(false);
     expect(tt.searchParams.get("scope")).toBe("user.info.basic,video.publish");
+    // TikTok exige PKCE y el SHA-256 en HEXADECIMAL (el RFC 7636 usa base64url): sin code_challenge fallaba con «code_challenge»
+    const tv = newVerifier();
+    const tp = new URL(
+      buildAuthUrl(PROVIDERS.tiktok, {
+        clientId: "ck",
+        redirectUri: "http://127.0.0.1:3100/x",
+        state: "S",
+        verifier: tv
+      })
+    ).searchParams;
+    expect(tp.get("code_challenge_method")).toBe("S256");
+    expect(tp.get("code_challenge")).toMatch(/^[0-9a-f]{64}$/);
+    expect(tp.get("code_challenge")).toBe(createHash("sha256").update(tv).digest("hex"));
+    expect(challengeOf(tv)).not.toBe(tp.get("code_challenge")); // el resto de redes siguen en base64url
+    expect(tv).toMatch(/^[A-Za-z0-9_-]{43,128}$/); // alfabeto permitido por TikTok
   });
 });
 
@@ -290,6 +306,11 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     const r = await connect("tiktok");
     expect(r.status.status).toBe("done");
     expect(new URL(r.url).searchParams.get("client_key")).toBe("tt-client-key");
+    expect(new URL(r.url).searchParams.get("code_challenge")).toMatch(/^[0-9a-f]{64}$/);
+    // el intercambio del código lleva el verificador cuyo SHA-256 (hex) se envió antes
+    const tokenCall = calls.find((c) => c.url.startsWith("https://open.tiktokapis.com/v2/oauth/token"))!;
+    const verifier = new URLSearchParams(tokenCall.body).get("code_verifier")!;
+    expect(createHash("sha256").update(verifier).digest("hex")).toBe(new URL(r.url).searchParams.get("code_challenge"));
     expect((await secretsOf(r.status.accounts[0].id)).creds).toEqual({
       clientKey: "tt-client-key",
       clientSecret: "tt-secret-1",
