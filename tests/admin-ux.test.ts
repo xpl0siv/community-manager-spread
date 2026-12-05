@@ -271,4 +271,14 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain("watermark: d.watermark");
     expect(flat).toContain("TikTok pide no superponer marcas de agua");
   });
+  it("elegir dos veces la misma foto (render y buscador) alterna en vez de avisar de «repetida»", () => {
+    expect(flat).toContain("const findBg = (e) =>");
+    expect(flat).toContain('toast("Foto quitada de los fondos")');
+    expect(flat).not.toContain("Esa foto ya está en los fondos");
+    expect(flat).toContain("(e.src && p.src && p.src === e.src)");
+  });
+  it("la portada es una tarjeta visible y la noticia original va plegada al final", () => {
+    expect(flat).toContain('class: "card vm-cover"');
+    expect(flat).toContain('class: "card vm-news"');
+  });
 });

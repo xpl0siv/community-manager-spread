@@ -320,12 +320,22 @@ export function registerAdminVideos(
       const url = bg(req.params.id, n);
       const v = visuals[n];
       return url
-        ? [{ n, url, provider: v?.provider ?? null, creator: v?.creator ?? null, license: v?.license ?? null }]
+        ? [
+            {
+              n,
+              url,
+              provider: v?.provider ?? null,
+              creator: v?.creator ?? null,
+              license: v?.license ?? null,
+              src: v?.sourceUrl && !v.sourceUrl.startsWith("upload://") ? v.sourceUrl : null
+            }
+          ]
         : [];
     });
     const pinned = (a?.pinnedImages ?? []).map((p, index) => ({
       index,
       own: !!p.file,
+      src: p.url ?? null,
       provider: p.provider ?? null,
       creator: p.creator ?? null,
       license: p.license,
@@ -1032,6 +1042,7 @@ export function registerAdminVideos(
           width: c.width ?? null,
           height: c.height ?? null,
           thumb: `/media/thumb/${token}`,
+          src: c.url ?? null,
           landing: c.landingUrl ?? null
         };
       })

@@ -2977,7 +2977,6 @@ ul.cal li {
   margin: 0;
 }
 .vm-news {
-  max-height: 78vh;
   display: flex;
   flex-direction: column;
 }
@@ -3074,4 +3073,12 @@ ul.cal li {
   height: 14px;
   border-radius: 50%;
   display: block;
+}
+
+/* la portada pesa: tarjeta visible y con una vista previa amplia */
+.vm-cover {
+  border-width: 2px;
+}
+.vm-cover h2 {
+  font-size: 15px;
 }
