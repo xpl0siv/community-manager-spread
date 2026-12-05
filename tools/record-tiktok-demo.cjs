@@ -264,7 +264,8 @@ const main = async () => {
         "Privacy has NO default value: the owner chooses it manually from the options TikTok allows for this account.",
         4000
       );
-      await card.locator(".tt-panel select").selectOption({ index: 1 });
+      // una app sin auditar solo puede publicar con «Solo yo» (SELF_ONLY): elegir otra privacidad hace que TikTok rechace la publicación
+      await card.locator(".tt-panel select").selectOption("SELF_ONLY");
       await caption(
         page,
         "Comments, Duet and Stitch are unchecked by default (and greyed out when disabled in the creator's TikTok settings).",

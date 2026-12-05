@@ -3657,6 +3657,10 @@ const views = {
                 i.privacyOptions.map((o) => el("option", { value: o }, PRIV_ES[o] || o))
               );
               sel.value = s.privacy;
+              const privHint =
+                s.privacy && s.privacy !== "SELF_ONLY" && i.privacyOptions.includes("SELF_ONLY")
+                  ? "Si tu app de TikTok aún no está auditada, TikTok rechazará esta opción: elige «Solo yo»."
+                  : "";
               sel.addEventListener("change", () => {
                 s.privacy = sel.value;
                 upd();
@@ -3706,6 +3710,7 @@ const views = {
                   i.username ? el("span", { class: "dim tt-nick" }, ` @${i.username}`) : null
                 ),
                 el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, "¿Quién puede ver este vídeo?"), sel),
+                privHint ? el("p", { class: "rv-warn", role: "status" }, privHint) : null,
                 el(
                   "fieldset",
                   { class: "tt-set" },

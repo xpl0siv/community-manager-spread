@@ -1218,3 +1218,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: mp4 1920×1080; la unión conserva 1920×1080
 - observed: PASS (1920×1080 en ambos). NOT_RUN: la ventana headed `--start-fullscreen` (solo comprobable en tu equipo; si tu pantalla es menor de 1920×1080 usa `DEMO_SIZE=1280x720`), el peso real de la demo completa y una grabación completa contra TikTok.
 - status: PASS (tamaño) / NOT_RUN (ventana real)
+
+### V-155 El error `unaudited_client_can_only_post_to_private_accounts` no era (solo) la privacidad de la cuenta
+- requirement: averiguar por qué la demo seguía fallando con la cuenta ya privada
+- commit: ver historial (fix(tiktok): la demo elige «Solo yo»…)
+- environment: sandbox (revisión de fotogramas del vídeo 64a59371 con ffmpeg); TikTok real NO consultado
+- execution: fotograma de la pantalla de publicación de la demo (~95 s)
+- expected: privacidad elegida = «Solo yo»
+- observed: la demo eligió «Seguidores» (`selectOption({index:1})` toma la primera opción que ofrece TikTok, no la de «Solo yo»). Es la causa más probable del rechazo, por coherencia con el primer éxito (cuando se enviaba siempre SELF_ONLY), pero NO está confirmada contra TikTok: no se ha repetido la publicación. El texto de ayuda anterior atribuía el error solo a la cuenta pública (hipótesis mía de la documentación) y era incompleto. Ahora la demo elige `SELF_ONLY`, el panel avisa si se elige otra privacidad y la ayuda menciona ambas causas.
+- status: PASS (cambio y pruebas) / NOT_RUN (publicación real tras el cambio)
