@@ -44,6 +44,7 @@ Si TikTok responde «We couldn't log in with TikTok … code_challenge», es que
 - `code_challenge_method` = `S256` y `code_challenge` = **SHA-256 del `code_verifier` en HEXADECIMAL** («You must use hex encoding of SHA256»), no base64url como pide el RFC 7636. Es una desviación de TikTok.
 - `code_verifier`: 43–128 caracteres de `A-Z a-z 0-9 - . _ ~`, nuevo en cada intento (el panel genera 64 caracteres base64url, dentro del alfabeto).
 - En el intercambio del código se envía el `code_verifier` (el panel lo hace) además de `client_key`, `client_secret`, `code`, `grant_type` y `redirect_uri`.
+- **Aviso (prueba real, 5-dic-2026):** en un Sandbox con la plataforma Desktop, la consola de TikTok rechazó la Redirect URI con «Enter a valid redirect uri (localhost is not supported)», aunque su documentación dice que `localhost` y `127.0.0.1` con puerto son válidos. Fuera de esa contradicción, la salida práctica es la plataforma **Web** con el relé https (en Sandbox no hace falta verificar el prefijo de URL salvo para Content Posting API, según la documentación).
 - Redirect URI de escritorio: solo `localhost` o `127.0.0.1`, **con puerto** (admite `*`), estática (sin parámetros ni fragmento), http o https. Por tanto, si tu app usa la pestaña **Desktop**, puedes registrar `http://127.0.0.1:3100/oauth/callback/tiktok` y **no hace falta el relé** (deja `OAUTH_RELAY_URL` vacío).
 - La guía **Web** no menciona PKCE y exige https; si tu app es Web seguirás necesitando el relé.
 
@@ -64,3 +65,7 @@ La consola de TikTok (pestaña Web) rechaza `http://127.0.0.1` y exige una URL h
 3. Registra esa misma dirección como Redirect URI de TikTok (pestaña Web).
 
 La página solo reenvía el navegador a `http://127.0.0.1:<puerto>/oauth/callback/tiktok` con el mismo `code` y `state` (el `state` lleva `red~puerto~aleatorio`). Va siempre a 127.0.0.1, nunca a otra dirección. El código de autorización llega a GitHub Pages como parte de la URL (puede quedar en sus registros), pero no sirve sin el secreto de la app, que solo está en tu equipo. Probado solo con red simulada.
+
+## TikTok: «non_sandbox_target» (progreso confirmado con una prueba real, 5-dic-2026)
+
+Con la clave de **Sandbox** (`sb…`), la Redirect URI https del relé y PKCE, TikTok **aceptó la aplicación** y devolvió a la página relé `error=access_denied&error_type=non_sandbox_target`. Significa que la cuenta de TikTok con la que iniciaste sesión **no está en «Target users»** del Sandbox. Solución: en el portal, **Sandbox → Target users**, añade esa cuenta (hasta 10; la documentación avisa de que puede tardar hasta una hora) e inicia sesión con ella. El panel ahora explica este error en lugar de decir solo «cancelada».

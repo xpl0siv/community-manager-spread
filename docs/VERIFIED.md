@@ -1062,6 +1062,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: HIPÓTESIS NO CONFIRMADA: la app de producción aún no está aprobada y TikTok no acepta su clave para iniciar sesión; encaja con que el error cite solo `client_key` (no `redirect_uri` ni `code_challenge`) y con que la documentación exija Sandbox para la demo de una app nunca aprobada. La documentación NO afirma que Sandbox tenga claves propias; es lo habitual del portal. Pendiente: que pruebes con las credenciales de Sandbox y me cuentes el resultado
 - status: NOT_RUN
 
+### V-143 TikTok Sandbox/Desktop rechaza la Redirect URI de loopback
+- requirement: saber si se puede registrar `http://127.0.0.1:3100/oauth/callback/tiktok` en la plataforma Desktop del Sandbox
+- commit: cambios de esta sesión
+- environment: documentación leída (login-kit-desktop, login-kit-overview, crear app, sandbox); la consola NO es accesible desde aquí
+- execution: lectura de las páginas; la prueba la hizo el usuario en su consola
+- expected: Desktop acepta loopback con puerto (según la documentación)
+- observed: la consola respondió «Enter a valid redirect uri (localhost is not supported)». Contradice la documentación (que permite `localhost` y `127.0.0.1` con puerto, sin parámetros ni fragmento, con barra final en todos los ejemplos). Desconozco qué valor exacto se tecleó y si la barra final importa. Salida propuesta: plataforma Web + relé https; la documentación dice que en Sandbox solo Content Posting API exige verificar URLs
+- status: PASS
+
+### V-144 TikTok «non_sandbox_target»: el Sandbox funciona; falta añadir la cuenta como Target user
+- requirement: conectar TikTok en Sandbox y entender el último error
+- commit: cambios de esta sesión
+- environment: URL de autorización real pegada por el usuario (clave `sb…`, Redirect URI https del relé, scope `user.info.basic,video.publish`, PKCE S256 en hexadecimal, `state` con red y puerto); TikTok SIMULADO en los tests
+- execution: lectura de la URL devuelta por TikTok; `apps/api/test/oauth.test.ts` (explicación del error y página de retorno sin scripts)
+- expected: el panel explica `non_sandbox_target` y dice qué hacer
+- observed: la URL muestra que la app YA es aceptada (se pasó el PKCE, la clave de Sandbox y el relé; TikTok devolvió un error de cuenta, no de aplicación). Confirma las hipótesis de V-139/V-141/V-142: la demo debe usar Sandbox. El panel muestra ahora «la cuenta con la que iniciaste sesión no está en Target users…». NO probado: el resultado tras añadir la cuenta (TikTok puede tardar hasta una hora)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
