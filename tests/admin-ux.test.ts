@@ -106,3 +106,10 @@ describe("panel: Publicaciones (fallidas y calendario)", () => {
     expect(flat).toMatch(/role: "img", "aria-label": `\$\{label\}: \$\{ok\} publicadas y \$\{bad\} fallidas/);
   });
 });
+
+describe("panel: lista de Vídeos", () => {
+  it("no repite el título de la sección (ya está en el h1) y deja el mensaje de uso a la derecha", () => {
+    expect(flat).not.toContain('el("h2", {}, "Vídeos")');
+    expect(flat).toContain('class: "row vm-head vm-head-list"');
+  });
+});

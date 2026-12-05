@@ -761,6 +761,10 @@ button:disabled {
 .vm-head {
   gap: 12px;
 }
+.vm-head-list {
+  justify-content: flex-end;
+  text-align: right;
+}
 .vm-head h2 {
   margin: 0;
   flex: 1;
