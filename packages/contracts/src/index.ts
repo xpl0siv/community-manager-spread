@@ -187,6 +187,24 @@ export const DossierData = z
         })
       )
       .max(4),
+    checks: z
+      .array(
+        z.object({
+          kind: z.enum(["day", "since", "price"]),
+          ticker: z.string().max(20),
+          name: z.string().max(60),
+          excerpt: z.string().max(400),
+          source: z.string().max(120),
+          url: z.string().max(500),
+          said: z.string().max(40),
+          real: z.string().max(200),
+          verdict: z.enum(["ok", "wrong"]),
+          date: z.string().max(10).optional()
+        })
+      )
+      .max(12)
+      .default([]),
+    own: z.array(z.string().max(300)).max(6).default([]),
     balance: z
       .array(
         z.object({

@@ -830,6 +830,49 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
       await pool.query("DELETE FROM social_accounts WHERE id=$1", [acc]);
     }
   });
+  it("contraste: una cifra falsa de la noticia se desmiente con la serie real ANTES de que el modelo escriba el guion", async () => {
+    const ts: number[] = [];
+    const close: number[] = [];
+    for (let t = Date.parse("2026-10-01T16:00:00Z"); t <= Date.parse("2026-12-04T16:00:00Z"); t += 86400000) {
+      if ([0, 6].includes(new Date(t).getUTCDay())) continue;
+      ts.push(t / 1000);
+      const day = new Date(t).toISOString().slice(0, 10);
+      close.push(day === "2026-11-30" ? 19394.1 : day === "2026-11-27" ? 19386.3 : day >= "2026-12-01" ? 19450 : 19380);
+    }
+    const marketFetch = (async (u: string | URL | Request) => {
+      if (!String(u).includes("finance/chart")) throw new Error("red no simulada");
+      return new Response(
+        JSON.stringify({
+          chart: { result: [{ meta: { currency: "EUR" }, timestamp: ts, indicators: { quote: [{ close }] } }] }
+        }),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+    let seen = "";
+    const d2: Deps = {
+      ...deps,
+      marketFetch,
+      analyze: (a, o) => {
+        seen = a.content;
+        return deps.analyze(a, o);
+      }
+    };
+    await receiveArticle(pool, {
+      ...ARTICLE,
+      externalId: "contrast-e2e-1",
+      title: "El IBEX 35 tras las elecciones",
+      content: `${ARTICLE.content} El IBEX 35 cayó un 3,62% el 30 de noviembre de 2026 tras los comicios por la falta de visibilidad. Es una sesión que los analistas siguen de cerca en toda la Bolsa española.`
+    });
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    expect(seen).toMatch(/^CONTRASTE DE DATOS/);
+    expect(seen).toContain("CORRECCIÓN IBEX 35");
+    expect(seen).toContain("NOTICIA ORIGINAL:");
+    // una noticia sin valores no cambia nada
+    seen = "";
+    await receiveArticle(pool, { ...ARTICLE, externalId: "contrast-e2e-2" });
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    expect(seen).not.toContain("CONTRASTE DE DATOS");
+  });
   it("rendimiento: la voz, las fotos y los datos reales se piden a la vez (no una detrás de otra)", async () => {
     const ev: string[] = [];
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

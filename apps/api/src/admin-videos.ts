@@ -384,6 +384,11 @@ export function registerAdminVideos(
       hashtags: a?.hashtags ?? [],
       reasons: a?.reviewReasons ?? [],
       notes: a?.notes ?? [],
+      // contraste de las cifras de la noticia con series reales (se hizo antes de escribir el guion): confirmadas y corregidas
+      contrast:
+        a?.dossier?.checks ??
+        (await getSetting<{ checks?: unknown[] }>(pool, `contrast:${req.params.id}`).catch(() => undefined))?.checks ??
+        [],
       sourceUrl: row.sourceUrl ?? null,
       // texto completo de la noticia (para añadir datos al guion mientras se edita) y contexto de canal que se aplicó al escribir el guion
       sourceText: (
@@ -677,7 +682,15 @@ export function registerAdminVideos(
     .object({
       title: z.string().trim().min(3).max(80).optional(),
       format: z.enum(["wide", "tall"]).default("wide"),
-      bg: z.union([z.literal("none"), z.number().int().min(0).max(2)]).optional()
+      bg: z.union([z.literal("none"), z.number().int().min(0).max(2)]).optional(),
+      /** Imagen de fondo de la portada elegida entre cualquiera de las que se ven: de la búsqueda (token), subida (file) o de los fondos guardados (pinned). Sirve aunque el vídeo no lleve fotos. */
+      bgImage: z
+        .union([
+          z.object({ token: z.string().regex(/^[a-f0-9]{32}$/) }).strict(),
+          z.object({ file: z.string().min(1).max(120) }).strict(),
+          z.object({ pinned: z.number().int().min(0).max(2) }).strict()
+        ])
+        .optional()
     })
     .strict();
   app.post<{ Params: { id: string }; Body: unknown }>("/v1/admin/videos/:id/covers", async (req, reply) => {
@@ -702,7 +715,36 @@ export function registerAdminVideos(
         b.data.bg === "none"
           ? undefined
           : (b.data.bg ?? [0, 1, 2].find((n) => existsSync(path.join(rDir(), `${id}-bg${n}.jpg`))));
-      const bgPath = bgN === undefined ? undefined : path.join(rDir(), `${id}-bg${bgN}.jpg`);
+      let bgPath = bgN === undefined ? undefined : path.join(rDir(), `${id}-bg${bgN}.jpg`);
+      if (b.data.bgImage) {
+        const pick = b.data.bgImage;
+        let cand: ImageCandidate | undefined;
+        let own: string | undefined;
+        if ("token" in pick) cand = thumbs.get(pick.token)?.cand;
+        else if ("file" in pick) own = pick.file;
+        else {
+          const k = a.success ? a.data.pinnedImages?.[pick.pinned] : undefined;
+          if (k?.file) own = k.file;
+          else if (k?.url) cand = { url: k.url, license: k.license } as ImageCandidate;
+        }
+        try {
+          if (own) {
+            if (path.basename(own) !== own) throw new Error("archivo no válido");
+            const f = path.join(upDir(id), own);
+            if (!existsSync(f)) throw new Error("la imagen ya no existe");
+            bgPath = f;
+          } else if (cand) {
+            // se baja el ORIGINAL (no la miniatura) con la misma protección SSRF; se guarda junto a las portadas
+            const dl = await downloadImage(cand.url, { maxBytes: 8 * 1024 * 1024, timeoutMs: 20_000, pause: false });
+            const kind = sniffImage(dl.data);
+            if (!kind) throw new Error("formato de imagen no admitido");
+            bgPath = path.join(rDir(), `${id}-coverbg.${kind.ext}`);
+            await writeFile(bgPath, dl.data);
+          } else throw new Error("la imagen elegida ya no está disponible: vuelve a buscarla");
+        } catch (e) {
+          return reply.code(400).send({ error: "cover_bg_unavailable", message: (e as Error).message.slice(0, 160) });
+        }
+      }
       const category = a.success ? a.data.category : undefined;
       const text = `${row.script} ${a.success ? a.data.description : ""}`;
       const market = config.MARKET_DATA

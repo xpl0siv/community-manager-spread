@@ -1382,3 +1382,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: coincidencia estricta de nombre; el dossier incluye el valor hallado por búsqueda ordenado por mención; la comparativa aparece con 2+ valores; todas las escenas llevan zoom y hay latidos.
 - Observado: tests en verde; los fotogramas muestran la comparativa (leyenda de mejor a peor, +92,0 % / +29,3 % sobre datos sintéticos), el gráfico con punto vivo y el subtitulado.
 - Estado: PASS con datos sintéticos y red simulada. NOT_RUN: búsqueda real de Yahoo (/v1/finance/search) y que el movimiento se perciba bien en vídeo (solo fotogramas sueltos); ajuste de alturas del editor sin ver en navegador.
+
+## V-173 · Contraste con datos reales, editor reordenado y fondo de portada elegible
+
+- Requisito: contrastar las cifras de la noticia con series reales, reescribir con los datos reales y el contexto del canal; avisos plegados, noticia bajo Contenido, portada e iconos juntos; elegir imagen de portada.
+- Commit: ver historial (feat(contrast) …).
+- Entorno: contenedor Linux sin red; Postgres/Redis de test; Chromium (Playwright) contra un servidor temporal con vídeo de prueba.
+- Ejecución: `npx vitest run` completo; test e2e de worker con red simulada de Yahoo; carga del editor en Chromium, elección de la foto 2 para la portada y apertura de avisos y noticia.
+- Esperado: un −3,62 % desmentido por la serie sale como corrección y llega al modelo en un bloque «CONTRASTE DE DATOS»; el editor carga sin errores de consola con el nuevo orden.
+- Observado: tests en verde (el e2e comprueba el bloque con «CORRECCIÓN IBEX 35»); en Chromium el editor carga sin errores, el orden es Contenido → Noticia → Portada/Iconos → Fondos y la elección de foto cambia el selector de fondo. El navegador detectó un error real (`contrastList` fuera de ámbito) que corregí.
+- Estado: PASS con datos simulados. NOT_RUN: contraste con Yahoo real, que un modelo real reescriba bien con el bloque, generación de portada con imagen elegida (necesita cms-render en el servidor temporal), no se verifica la atribución de fuentes.

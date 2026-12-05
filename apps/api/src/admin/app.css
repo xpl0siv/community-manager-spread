@@ -3103,3 +3103,37 @@ ul.cal li {
   font-size: 15px;
   line-height: 24px;
 }
+
+/* Editor: avisos plegados con contador, y portada + iconos lado a lado */
+.vm-warns > summary {
+  cursor: pointer;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vm-warns.has {
+  border-color: var(--warn);
+}
+.vm-wbadge {
+  background: var(--warn);
+  color: #1a1204;
+  border-radius: 99px;
+  padding: 1px 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.vm-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .vm-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.vm-cover .vm-lb {
+  width: 84px;
+}

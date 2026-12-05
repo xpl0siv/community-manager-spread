@@ -1,5 +1,6 @@
 import { INSTRUMENTS, type Instrument, type SeriesFull } from "@cms/market";
 import { dateInSentence, publishedDate, splitSentences, statedPct } from "./text.js";
+import { buildChecks, contrastBlock, ownData } from "./contrast.js";
 import { fmtNum, monthYear, pickSession, shortDate, signedPct, sinceSession } from "./moves.js";
 import type { BalanceRow, Dossier, DossierEvent, DossierHit, DossierTicker, RankingRow } from "./types.js";
 
@@ -225,6 +226,14 @@ export function buildDossier(inp: BuildInput): Dossier {
     return re.exec(txt)?.index ?? Infinity;
   };
   tickers.sort((a, b) => firstAt(a) - firstAt(b));
+  // contraste de las cifras de las noticias con las series de los valores incluidos
+  const withSeries = tickers.flatMap((t) => {
+    const i = [...INSTRUMENTS, ...(inp.extra ?? [])].find((x) => x.id === t.id);
+    const s = inp.series.get(t.id);
+    return i && s ? [{ i, s }] : [];
+  });
+  const checks = buildChecks(withSeries, inp.hits);
+  const own = withSeries.map(({ s }) => ownData(s));
   const all = tickers.flatMap((t) => t.events.map((e) => ({ t, e })));
   const best = all.filter((x) => x.e.verified).sort((a, b) => Math.abs(b.e.dayMovePct) - Math.abs(a.e.dayMovePct))[0];
   const years = all.map((x) => Number(x.e.date.slice(0, 4)));
@@ -252,6 +261,8 @@ export function buildDossier(inp: BuildInput): Dossier {
       published: publishedDate(h.published) ?? ""
     })),
     asOf: tickers[0]?.asOf ?? now.toISOString().slice(0, 10),
+    checks,
+    own,
     warnings
   };
   return dossier;
@@ -300,6 +311,8 @@ export function dossierFacts(d: Dossier): string {
         `El ${shortDate(e.date)} ${t.ticker} se movió ${signedPct(e.dayMovePct)} en un día${e.verified ? "" : " (la noticia da otra cifra; cifra de la serie)"}. Según ${e.source}: ${e.excerpt}`
       );
   }
+  const cb = contrastBlock(d.checks ?? [], d.own ?? []);
+  if (cb) lines.push(cb);
   if (d.hook.value) lines.push(`El mayor movimiento en un día fue ${d.hook.value}.`);
   lines.push(d.verdict.text);
   return lines.join("\n");

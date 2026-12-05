@@ -1,0 +1,157 @@
+import type { Instrument, SeriesFull } from "@cms/market";
+import { mentionsOf } from "./build.js";
+import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct } from "./moves.js";
+import { publishedDate, splitSentences } from "./text.js";
+import type { DossierHit } from "./types.js";
+
+/**
+ * Contraste de las afirmaciones de una noticia con DATOS REALES (series de precios). Una fuente que sale en prensa no es verdad por eso:
+ * cada cifra con instrumento y fecha se compara con la serie y se dice si cuadra o cuál es la cifra real. Todo determinista (sin modelo).
+ * Qué se puede contrastar aquí: movimiento de un día, variación «desde» una fecha y precio/nivel actual. Lo demás queda sin contrastar.
+ */
+export type CheckKind = "day" | "since" | "price";
+export interface Check {
+  kind: CheckKind;
+  ticker: string;
+  name: string;
+  /** Frase literal de la noticia. */
+  excerpt: string;
+  source: string;
+  url: string;
+  /** Lo que dice la noticia, ya legible («−3,6 %»). */
+  said: string;
+  /** Lo que dicen los datos, ya legible («+0,0 %, cierre 19.394»). */
+  real: string;
+  verdict: "ok" | "wrong";
+  /** Fecha de la sesión de referencia (YYYY-MM-DD), si procede. */
+  date?: string;
+}
+
+const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SINCE = /(desde|acumula|en lo que va|se ha revalorizado|revalorizacion|respecto)/;
+const tolerance = (stated: number) => Math.max(3, Math.abs(stated) * 0.25);
+const money = (n: number, cur: string, kind?: string) =>
+  `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n)} ${kind === "index" ? "puntos" : cur === "EUR" ? "€" : cur === "USD" ? "$" : cur}`;
+
+/** «65,96 €», «19.466 puntos», «41 dólares» → número. Solo cifras con unidad de precio/nivel. */
+export function priceIn(sentence: string): number | undefined {
+  const m = sentence.match(/(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s?(€|euros?|\$|dólares|dolares|puntos)/i);
+  if (!m) return undefined;
+  const n = Number(m[1]!.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+export function buildChecks(instruments: { i: Instrument; s: SeriesFull }[], hits: DossierHit[], max = 10): Check[] {
+  const out: Check[] = [];
+  for (const { i, s } of instruments) {
+    const re = new RegExp(`(?<![a-z0-9])(?:${i.aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`);
+    const last = s.closes[s.closes.length - 1]!;
+    // 1) movimiento de un día y variación «desde» una fecha (frases con fecha y cifra %)
+    for (const m of mentionsOf(i, hits)) {
+      if (m.statedPct === undefined) continue;
+      if (SINCE.test(strip(m.excerpt))) {
+        const k = indexOnOrAfter(s.dates, m.date);
+        if (k < 1) continue;
+        const real = pct(s.closes[k - 1]!, last);
+        out.push({
+          kind: "since",
+          ticker: i.ticker,
+          name: i.name,
+          excerpt: m.excerpt,
+          source: m.source,
+          url: m.url,
+          said: signedPct(m.statedPct, 1),
+          real: `${signedPct(real, 1)} desde el cierre previo al ${shortDate(m.date)} (hoy ${money(last, s.currency, s.kind)})`,
+          verdict: Math.abs(real - m.statedPct) <= tolerance(m.statedPct) ? "ok" : "wrong",
+          date: m.date
+        });
+        continue;
+      }
+      const pick = pickSession(s, m.date, m.statedPct);
+      if (!pick) continue;
+      const date = s.dates[pick.index]!;
+      out.push({
+        kind: "day",
+        ticker: i.ticker,
+        name: i.name,
+        excerpt: m.excerpt,
+        source: m.source,
+        url: m.url,
+        said: signedPct(m.statedPct, 1),
+        real: `${signedPct(pick.move, 2)} el ${shortDate(date)} (cierre ${money(s.closes[pick.index]!, s.currency, s.kind)})`,
+        verdict: Math.abs(pick.move - m.statedPct) <= tolerance(m.statedPct) ? "ok" : "wrong",
+        date
+      });
+    }
+    // 2) precio o nivel actual: frases que nombran el valor con una cifra de precio
+    for (const h of hits) {
+      const pub = publishedDate(h.published);
+      for (const sent of splitSentences(h.text)) {
+        if (!re.test(strip(sent))) continue;
+        const p = priceIn(sent);
+        if (p === undefined) continue;
+        // se acepta si coincide con el último cierre o con alguno de los 10 últimos (±1,5 %)
+        const recent = s.closes.slice(-10);
+        const near = recent.findIndex((c) => Math.abs(c - p) / c <= 0.015);
+        out.push({
+          kind: "price",
+          ticker: i.ticker,
+          name: i.name,
+          excerpt: sent,
+          source: h.source ?? "",
+          url: h.url,
+          said: fmtNum(p, p >= 100 ? 0 : 2),
+          real:
+            near >= 0 && near === recent.length - 1
+              ? `${money(last, s.currency, s.kind)} (último cierre, ${shortDate(s.dates[s.dates.length - 1]!)})`
+              : near >= 0
+                ? `${money(last, s.currency, s.kind)} hoy; esa cifra fue el cierre del ${shortDate(s.dates[s.dates.length - 10 + near]!)}`
+                : `${money(last, s.currency, s.kind)} (último cierre, ${shortDate(s.dates[s.dates.length - 1]!)})`,
+          verdict: near >= 0 ? "ok" : "wrong",
+          date: pub
+        });
+      }
+    }
+  }
+  // sin duplicados (mismo valor + misma frase + mismo tipo) y los errores primero
+  const seen = new Set<string>();
+  return out
+    .filter((c) => {
+      const k = `${c.kind}|${c.ticker}|${c.excerpt}`;
+      return seen.has(k) ? false : (seen.add(k), true);
+    })
+    .sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === "wrong" ? -1 : 1))
+    .slice(0, max);
+}
+
+/** Datos propios de la serie para reescribir con ellos: último cierre y variaciones a 1, 5 y 21 sesiones. */
+export function ownData(s: SeriesFull): string {
+  const n = s.closes.length;
+  const last = s.closes[n - 1]!;
+  const v = (k: number) => (n > k ? signedPct(pct(s.closes[n - 1 - k]!, last), 1) : undefined);
+  const parts = [`cierre ${money(last, s.currency, s.kind)} (${shortDate(s.asOf)})`];
+  const d1 = v(1),
+    d5 = v(5),
+    d21 = v(21);
+  if (d1) parts.push(`${d1} en la sesión`);
+  if (d5) parts.push(`${d5} en 5 sesiones`);
+  if (d21) parts.push(`${d21} en 21 sesiones`);
+  return `${s.name} (${s.ticker}, ${s.source}): ${parts.join("; ")}.`;
+}
+
+export const CONTRAST_MARK = "CONTRASTE DE DATOS";
+
+/** Bloque de texto que se antepone al artículo: lo confirmado, las correcciones y los datos propios. Vacío si no hay nada que contrastar. */
+export function contrastBlock(checks: Check[], own: string[]): string {
+  if (!checks.length && !own.length) return "";
+  const lines = [`${CONTRAST_MARK} (series reales; esta parte manda sobre lo que diga la noticia):`];
+  for (const c of checks.filter((x) => x.verdict === "wrong"))
+    lines.push(
+      `- CORRECCIÓN ${c.ticker}: ${c.source || "la noticia"} dice ${c.said} («${c.excerpt.slice(0, 160)}»), pero los datos reales dan ${c.real}. Usa la cifra real y no repitas la falsa.`
+    );
+  for (const c of checks.filter((x) => x.verdict === "ok"))
+    lines.push(`- CONFIRMADO ${c.ticker}: ${c.said} cuadra con los datos (${c.real}).`);
+  for (const o of own) lines.push(`- DATO PROPIO ${o}`);
+  return lines.join("\n");
+}

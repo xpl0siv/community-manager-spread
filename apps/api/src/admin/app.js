@@ -665,6 +665,20 @@ let tab = "revision";
 const deepLink = { video: null, back: null, review: null, noticiasSt: null, pubSt: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** Contraste de cifras: lo que dice la noticia frente al dato real (✓ confirmado, ✗ corregido). */
+const contrastList = (checks) =>
+  el(
+    "div",
+    { class: "vm-checks" },
+    el("h4", {}, "Contraste de datos"),
+    checks.map((c) =>
+      el(
+        "div",
+        { class: c.verdict === "ok" ? "dim" : "rv-warn" },
+        `${c.verdict === "ok" ? "✓ Confirmado" : "✗ Corregido"} · ${c.ticker}: la noticia${c.source ? ` (${c.source})` : ""} dice ${c.said} → datos reales: ${c.real}`
+      )
+    )
+  );
 const routeOf = (h) => {
   const m = String(h).match(new RegExp(`^#/([a-z]+)(?:/(${UUID_RE}))?$`, "i"));
   return m && Object.hasOwn(LABEL, m[1]) ? { t: m[1], id: m[2] || null } : null;
@@ -1738,11 +1752,13 @@ const views = {
                     )
                   : el("p", { class: "rv-warn" }, "No se encontraron valores con hechos verificables en las noticias."),
                 dd.hook.value ? el("p", {}, `Gancho: ${dd.hook.value} ${dd.hook.text}`) : null,
+                dd.checks && dd.checks.length ? contrastList(dd.checks) : null,
                 dd.warnings.length
                   ? el(
-                      "div",
-                      { class: "rv-warn" },
-                      dd.warnings.map((w) => el("div", {}, `⚠ ${w}`))
+                      "details",
+                      { class: "vm-warns has" },
+                      el("summary", {}, "Avisos", el("span", { class: "vm-wbadge" }, `⚠ ${dd.warnings.length}`)),
+                      dd.warnings.map((w) => el("div", { class: "rv-warn" }, `⚠ ${w}`))
                     )
                   : null,
                 el(
@@ -4180,7 +4196,7 @@ const views = {
       };
 
       /** Portada (miniatura) con el título superpuesto: se generan candidatas, se elige una y se sube a YouTube al publicar. */
-      const CV = { data: null, title: d.title, format: "wide", bg: "auto", busy: false };
+      const CV = { data: null, title: d.title, format: "wide", bg: "auto", bgImg: null, busy: false };
       const loadCovers = async () => {
         try {
           CV.data = await api(`/v1/admin/videos/${id}/covers`);
@@ -4225,7 +4241,8 @@ const views = {
           { "aria-label": "Fondo de la portada" },
           el("option", { value: "auto" }, "Fondo: automático"),
           ...c.backgrounds.map((n) => el("option", { value: String(n) }, `Fondo: foto ${n + 1}`)),
-          el("option", { value: "none" }, "Fondo: solo color")
+          el("option", { value: "none" }, "Fondo: solo color"),
+          CV.bgImg ? el("option", { value: "img" }, "Fondo: imagen elegida") : null
         );
         bg.value = CV.bg;
         bg.addEventListener("change", () => {
@@ -4243,7 +4260,13 @@ const views = {
                 const body = {
                   title: CV.title.trim() || undefined,
                   format: CV.format,
-                  ...(CV.bg === "none" ? { bg: "none" } : CV.bg !== "auto" ? { bg: Number(CV.bg) } : {})
+                  ...(CV.bg === "img" && CV.bgImg
+                    ? { bgImage: CV.bgImg.body }
+                    : CV.bg === "none"
+                      ? { bg: "none" }
+                      : CV.bg !== "auto" && CV.bg !== "img"
+                        ? { bg: Number(CV.bg) }
+                        : {})
                 };
                 CV.data = { ...(await post(`/v1/admin/videos/${id}/covers`, body)), engineReady: true };
                 toast("Portadas generadas: elige la que más te guste");
@@ -4273,6 +4296,70 @@ const views = {
           paint();
         };
         const shown = c.items.filter((it) => it.format === CV.format);
+        // imágenes que se pueden usar de fondo aunque el vídeo no lleve fotos: las elegidas a mano, las propias y las de la búsqueda abierta
+        const seenBg = new Set();
+        const bgChoices = [
+          ...D.pinned.flatMap((p) =>
+            p.token
+              ? [{ k: `t${p.token}`, body: { token: p.token }, thumb: p.thumb }]
+              : p.file
+                ? [{ k: `f${p.file}`, body: { file: p.file }, thumb: p.thumb }]
+                : p.keep !== undefined && p.keep < 3
+                  ? [{ k: `k${p.keep}`, body: { pinned: p.keep }, thumb: p.thumb }]
+                  : []
+          ),
+          ...(S.results || []).map((r) => ({ k: `t${r.token}`, body: { token: r.token }, thumb: r.thumb }))
+        ].filter((x) => !seenBg.has(x.k) && seenBg.add(x.k));
+        const bgStrip =
+          bgChoices.length || d.backgrounds.length
+            ? el(
+                "div",
+                { class: "vm-last" },
+                el(
+                  "span",
+                  { class: "vm-l" },
+                  "Imagen de la portada",
+                  el("span", { class: "dim" }, " · clic para elegir (collage)")
+                ),
+                el(
+                  "div",
+                  { class: "vm-lastrow" },
+                  ...d.backgrounds.map((b) =>
+                    el(
+                      "button",
+                      {
+                        class: `vm-lb ${CV.bg === String(b.n) ? "on" : ""}`,
+                        "aria-label": `Usar la foto ${b.n + 1} del render como fondo de la portada`,
+                        onclick: () => {
+                          CV.bg = String(b.n);
+                          paint();
+                        }
+                      },
+                      el("img", { src: b.url, alt: `Foto ${b.n + 1} del render`, loading: "lazy" })
+                    )
+                  ),
+                  ...bgChoices.map((x) =>
+                    el(
+                      "button",
+                      {
+                        class: `vm-lb ${CV.bg === "img" && CV.bgImg && CV.bgImg.k === x.k ? "on" : ""}`,
+                        "aria-label": "Usar esta imagen como fondo de la portada",
+                        onclick: () => {
+                          CV.bg = "img";
+                          CV.bgImg = x;
+                          paint();
+                        }
+                      },
+                      previewImg(x.thumb, { alt: "" })
+                    )
+                  )
+                )
+              )
+            : el(
+                "p",
+                { class: "dim" },
+                "Sin imágenes todavía: busca o sube una en «Fondos» y aparecerá aquí para elegirla."
+              );
         return el(
           "div",
           { class: "card vm-cover" },
@@ -4291,6 +4378,7 @@ const views = {
             : null,
           field("Título sobre la portada", ti, "máx. 80 caracteres"),
           el("div", { class: "row" }, fmt, bg, gen),
+          bgStrip,
           c.selected && c.thumbUrl
             ? el(
                 "figure",
@@ -4823,11 +4911,26 @@ const views = {
                 )
               : null,
             d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
-            d.reasons.length || d.notes.length
+            d.reasons.length || d.notes.length || (d.contrast && d.contrast.length)
               ? el(
-                  "div",
-                  { class: "card" },
-                  el("h2", {}, "Avisos y datos"),
+                  "details",
+                  { class: `card vm-warns ${d.reasons.length ? "has" : ""}` },
+                  el(
+                    "summary",
+                    {},
+                    "Avisos y datos",
+                    d.reasons.length
+                      ? el("span", { class: "vm-wbadge", role: "status" }, `⚠ ${d.reasons.length}`)
+                      : el("span", { class: "dim" }, ` · ${d.notes.length} notas`),
+                    d.contrast && d.contrast.some((c) => c.verdict === "wrong")
+                      ? el(
+                          "span",
+                          { class: "vm-wbadge", role: "status" },
+                          `✗ ${d.contrast.filter((c) => c.verdict === "wrong").length} cifras corregidas`
+                        )
+                      : null
+                  ),
+                  d.contrast && d.contrast.length ? contrastList(d.contrast) : null,
                   d.reasons.map((r) => el("div", { class: "rv-warn" }, `⚠ ${r}`)),
                   d.notes.map((n) => el("div", { class: "dim" }, `ℹ ${n}`))
                 )
@@ -4855,7 +4958,6 @@ const views = {
                       el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")
                     )
                   : null,
-                coverCard(),
                 publishCard()
               ),
               el(
@@ -4870,17 +4972,23 @@ const views = {
                   counter,
                   field("Categoría", el("div", { class: "row" }, sel, sw), "paleta y gráficos")
                 ),
+                newsCard(),
                 el(
                   "div",
-                  { class: "card" },
-                  el("h2", {}, "Iconos de las escenas"),
-                  d.scenes.length
-                    ? sceneCards
-                    : el(
-                        "p",
-                        { class: "dim" },
-                        "Este vídeo no tiene escenas propuestas: se infieren del texto al renderizar."
-                      )
+                  { class: "vm-pair" },
+                  coverCard(),
+                  el(
+                    "div",
+                    { class: "card" },
+                    el("h2", {}, "Iconos de las escenas"),
+                    d.scenes.length
+                      ? sceneCards
+                      : el(
+                          "p",
+                          { class: "dim" },
+                          "Este vídeo no tiene escenas propuestas: se infieren del texto al renderizar."
+                        )
+                  )
                 ),
                 el(
                   "div",
@@ -5085,7 +5193,6 @@ const views = {
                     : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")
                 ),
                 overlayCard(),
-                newsCard(),
                 !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null
               )
             ),

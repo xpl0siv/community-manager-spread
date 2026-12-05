@@ -77,3 +77,7 @@ npm run a11y:flows                                 # 19 flujos con teclado (salt
 - **Contexto («plantilla» del canal):** se define en **Cuentas → Contexto** (instrucción para el guion + duración objetivo; una cuenta puede ser la predeterminada). Al **crear** un vídeo (noticia, texto propio o dossier de bolsa) aparece el selector **«Contexto del canal»**: *Predeterminado*, *Sin contexto* o cualquier cuenta con contexto. Se guarda por vídeo y el análisis lo usa al escribir el guion. En **Vídeos → editar** la cabecera muestra cuál se aplicó («Contexto: porquecae · 40 s») o «Sin contexto de canal».
 - **Editor:** las **fotos del último render** están junto al vídeo (un clic las añade a «Fondos»); en «Fondos», **↻** cambia solo ese fondo por otra foto (de la búsqueda o del último render); los controles de las tarjetas quedan alineados; la **noticia original** completa está al lado del texto del vídeo, con buscador y «＋ al texto» por párrafo; junto a la categoría se ve la **paleta** que usará el vídeo; la **portada** está plegada; las **cuentas** pendientes de publicar aparecen marcadas.
 
+
+## Editor de vídeo: orden de las cajas y portada
+
+«Avisos y datos» va plegado con un contador (⚠ avisos, ✗ cifras corregidas). Bajo «Contenido» está la «Noticia original» plegada. «Portada» e «Iconos» van lado a lado. En la portada se elige la imagen de fondo entre las fotos del render, las elegidas a mano, las propias y las de la búsqueda abierta (también sirve si el vídeo no lleva fotos): se baja el original con la misma protección SSRF y solo se usa para la portada.
