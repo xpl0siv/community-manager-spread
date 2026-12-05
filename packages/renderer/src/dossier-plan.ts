@@ -1,0 +1,443 @@
+import type { Pal } from "./design.js";
+import type { N, Tw } from "./native.js";
+
+/**
+ * Escenas del formato de bolsa («porquecae»): gancho con cifra gigante, gráfico de línea con marcas de hechos, balance, ranking y veredicto.
+ * Todo son cifras ya calculadas y verificadas (ver @cms/dossier): aquí solo se dibujan. Función pura: dossier + paleta + duración → nodos.
+ * La forma de entrada es estructural (no depende del paquete @cms/dossier).
+ */
+export interface DossierEventIn {
+  date: string;
+  label: string;
+  dayMovePct: number;
+  verified: boolean;
+}
+export interface DossierTickerIn {
+  ticker: string;
+  name: string;
+  currency: string;
+  proxy?: string;
+  dates: string[];
+  points: number[];
+  last: number;
+  events: DossierEventIn[];
+  sincePct: number;
+  fromPeakPct: number;
+}
+export interface DossierIn {
+  kicker: string;
+  headline: string;
+  hook: { value: string; text: string; tone: "up" | "down" };
+  tickers: DossierTickerIn[];
+  balance: { kind: "ticker" | "news"; label: string; text: string; tone: "up" | "down" | "news"; source?: string }[];
+  verdict: { text: string };
+  ranking?: {
+    title: string;
+    period: string;
+    up: { ticker: string; name: string; pct: number }[];
+    down: { ticker: string; name: string; pct: number }[];
+    all: { ticker: string; name: string; pct: number }[];
+  };
+}
+export interface DossierSceneOpts {
+  W: number;
+  H: number;
+  duration: number;
+  pal: Pal;
+  /** Nombre del canal para el aviso final («¿Por Qué Cae? · No es asesoramiento financiero»). Vacío = solo el aviso. */
+  brand?: string;
+  /** Texto del botón del cierre. */
+  cta?: string;
+}
+
+const r3 = (n: number) => +n.toFixed(3);
+const R = Math.round;
+const SERIES_COLORS = ["#5b9bff", "#b08cff", "#2dd4bf"];
+
+function tw(n: N, p: string, f: number | undefined, t: number, at: number, d: number, e = "none") {
+  (n.tw ??= []).push({ p, f, t, at: r3(at), d: r3(d), e } as Tw);
+}
+/** Entrada suave: aparece y sube. */
+function enter(n: N, at: number, d = 0.45, dy = 28) {
+  tw(n, "op", 0, 1, at, d, "power2.out");
+  tw(n, "y", dy, 0, at, d, "power3.out");
+}
+const text = (
+  x: number,
+  y: number,
+  t: string,
+  fs: number,
+  fw: number,
+  color: string,
+  o: Record<string, unknown> = {}
+): N => ({
+  k: "text",
+  x,
+  y,
+  w: 0,
+  // texto centrado: el bloque mide `tw` (por defecto 960 px) y cada línea se centra dentro; así no se recorta con interletraje ni cuando salta de línea
+  st: {
+    text: t,
+    fs,
+    fw,
+    lh: 1.12,
+    color,
+    ha: "center",
+    ...((o.ha ?? "center") === "center" ? { align: "center", tw: 960 } : {}),
+    ...o
+  }
+});
+
+const numFmt = (v: number, dec = 2) =>
+  new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(v);
+const cur = (c: string) => (c === "USD" ? "$" : c === "EUR" ? "€" : c);
+const sgn = (n: number, d = 0) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${numFmt(Math.abs(n), d)}%`;
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const mdate = (iso: string) => `${MES[Number(iso.slice(5, 7)) - 1]}/${iso.slice(2, 4)}`;
+
+/** Reparto del tiempo entre escenas: pesos relativos, mínimo 3 s por escena si cabe. */
+export function allocate(weights: number[], total: number): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const min = Math.min(3, total / weights.length);
+  let raw = weights.map((w) => Math.max(min, (w / sum) * total));
+  const k = total / raw.reduce((a, b) => a + b, 0);
+  raw = raw.map((x) => x * k);
+  return raw.map(r3);
+}
+
+interface Scene {
+  group: N;
+  start: number;
+  end: number;
+}
+const sceneGroup = (W: number, H: number, start: number, end: number): N => ({
+  k: "group",
+  x: 0,
+  y: 0,
+  w: W,
+  h: H,
+  vis: [r3(start), r3(end)],
+  kids: []
+});
+
+function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const up = d.hook.tone === "up";
+  const col = up ? pal.good : pal.bad;
+  const kicker = text(W / 2, H * 0.27, d.kicker, 36, 800, pal.a, {
+    ls: 0.14,
+    tsh: { dx: 0, dy: 0, b: 24, c: `${pal.a}55` }
+  });
+  enter(kicker, a + 0.1);
+  const head = text(W / 2, H * 0.29, d.headline, d.headline.length > 22 ? 96 : 116, 900, "#ffffff", {
+    tw: W - 140,
+    lh: 1.02,
+    ls: -0.01,
+    tsh: { dx: 0, dy: 4, b: 18, c: "rgba(0,0,0,.6)" }
+  });
+  enter(head, a + 0.25, 0.5);
+  g.kids!.push(kicker, head);
+  if (d.hook.value) {
+    const val = text(W / 2, H * 0.43, d.hook.value, d.hook.value.length > 6 ? 200 : 240, 900, col, {
+      ls: -0.03,
+      tsh: { dx: 0, dy: 0, b: 60, c: `${col}88` }
+    });
+    tw(val, "op", 0, 1, a + 0.6, 0.3);
+    tw(val, "s", 0.6, 1, a + 0.6, 0.55, "back.out(2.2)");
+    const sub = text(W / 2, H * 0.43 + 270, d.hook.text, 44, 700, "#ffffff", { tw: W - 160 });
+    enter(sub, a + 1.0);
+    g.kids!.push(val, sub);
+  }
+  return { group: g, start: a, end: b };
+}
+
+/** Gráfico de línea de un valor, con marcas verticales en los hechos y el cambio desde el primero. */
+function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const color = SERIES_COLORS[idx % SERIES_COLORS.length]!;
+  const title = text(W / 2, H * 0.135, `${t.name} (${t.ticker})${t.proxy ? ` · ${t.proxy}` : ""}`, 46, 800, "#ffffff", {
+    tw: W - 120
+  });
+  enter(title, a + 0.1);
+  g.kids!.push(title);
+  // área del gráfico
+  const ax = 50,
+    aw = W - 100,
+    ay = H * 0.2,
+    ah = H * 0.31;
+  const VW = 1000,
+    VH = R((VW * ah) / aw),
+    pad = 30;
+  const n = t.points.length;
+  const lo = Math.min(...t.points),
+    hi = Math.max(...t.points),
+    span = hi - lo || 1;
+  const X = (k: number) => R((k / (n - 1)) * VW);
+  const Y = (v: number) => R(pad + (1 - (v - lo) / span) * (VH - 2 * pad));
+  const svg = (inner: string, defs = "") =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${defs}${inner}</svg>`;
+  const grid = [0, 1, 2, 3]
+    .map((k) => {
+      const yy = R(pad + (k * (VH - 2 * pad)) / 3);
+      return `<line x1="0" y1="${yy}" x2="${VW}" y2="${yy}" stroke="#ffffff" stroke-opacity=".09" stroke-width="2" stroke-dasharray="8 10"/>`;
+    })
+    .join("");
+  const frame: N = {
+    k: "rect",
+    x: ax - 20,
+    y: ay - 20,
+    w: aw + 40,
+    h: ah + 40,
+    st: { fill: "rgba(10,18,40,.55)", rad: 22 }
+  };
+  tw(frame, "op", 0, 1, a + 0.15, 0.4);
+  const gridN: N = { k: "svg", x: ax, y: ay, w: aw, h: ah, st: { svg: svg(grid) } };
+  const pts = t.points.map((v, k) => `${X(k)},${Y(v)}`).join(" ");
+  const defs = `<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
+  const draw = 1.6; // s que tarda en dibujarse
+  const clipG = (inner: string, d?: string): N => ({
+    k: "group",
+    x: ax,
+    y: ay,
+    w: aw,
+    h: ah,
+    st: { clip: true },
+    kids: [{ k: "svg", x: 0, y: 0, w: aw, h: ah, st: { svg: svg(inner, d) } }]
+  });
+  const area = clipG(`<polygon points="${pts} ${VW},${VH} 0,${VH}" fill="url(#a)"/>`, defs);
+  tw(area, "clipR", 100, 0, a + 0.4, draw, "power2.inOut");
+  const line = clipG(
+    `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+  tw(line, "clipR", 100, 0, a + 0.4, draw, "power2.inOut");
+  g.kids!.push(frame, gridN, area, line);
+  // ejes: precio mínimo/máximo a la derecha y fechas extremas debajo
+  const axis = (s: string, x: number, y: number, ha: "left" | "right" | "center") =>
+    text(x, y, s, 24, 600, pal.dim, { ha });
+  g.kids!.push(
+    axis(`${numFmt(hi, hi >= 100 ? 0 : 2)} ${cur(t.currency)}`, ax + aw - 6, ay - 12, "right"),
+    axis(`${numFmt(lo, lo >= 100 ? 0 : 2)} ${cur(t.currency)}`, ax + aw - 6, ay + ah - 30, "right")
+  );
+  g.kids!.push(
+    axis(mdate(t.dates[0]!), ax, ay + ah + 32, "left"),
+    axis(mdate(t.dates[n - 1]!), ax + aw, ay + ah + 32, "right")
+  );
+  // marcas de los hechos: línea vertical discontinua, punto y etiqueta (aparecen cuando la línea llega)
+  t.events.forEach((e, k) => {
+    const i = t.dates.indexOf(e.date);
+    if (i < 0) return;
+    const px = ax + (X(i) / VW) * aw,
+      py = ay + (Y(t.points[i]!) / VH) * ah;
+    const at = a + 0.4 + (i / (n - 1)) * draw;
+    const col = e.dayMovePct >= 0 ? pal.good : pal.bad;
+    const v: N = { k: "rect", x: px - 1.5, y: ay, w: 3, h: py - ay, st: { fill: "rgba(255,255,255,.28)" } };
+    const dot: N = {
+      k: "rect",
+      x: px - 11,
+      y: py - 11,
+      w: 22,
+      h: 22,
+      st: { fill: col, bw: 4, bc: "#ffffff", radp: 50 }
+    };
+    const lab = text(Math.min(Math.max(px, ax + 150), ax + aw - 150), ay + 18 + (k % 3) * 40, e.label, 28, 800, col, {
+      tsh: { dx: 0, dy: 2, b: 10, c: "rgba(0,0,0,.85)" }
+    });
+    for (const nn of [v, dot, lab]) tw(nn, "op", 0, 1, at, 0.3);
+    tw(dot, "s", 0.3, 1, at, 0.4, "back.out(2.5)");
+    g.kids!.push(v, dot, lab);
+  });
+  // precio actual y cambio desde el primer hecho
+  const up = t.sincePct >= 0,
+    col = up ? pal.good : pal.bad;
+  const price = text(
+    W * 0.28,
+    ay + ah + 100,
+    `${numFmt(t.last, t.last >= 100 ? 0 : 2)} ${cur(t.currency)}`,
+    76,
+    900,
+    "#ffffff",
+    { tsh: { dx: 0, dy: 0, b: 30, c: `${color}66` } }
+  );
+  const pl = text(W * 0.28, ay + ah + 192, "precio actual", 26, 600, pal.dim);
+  const chg = text(W * 0.72, ay + ah + 100, sgn(t.sincePct), 76, 900, col, {
+    tsh: { dx: 0, dy: 0, b: 30, c: `${col}66` }
+  });
+  const cl = text(W * 0.72, ay + ah + 192, "desde el primer hecho", 26, 600, pal.dim);
+  for (const nn of [price, pl, chg, cl]) enter(nn, a + 0.4 + draw * 0.6, 0.5, 20);
+  g.kids!.push(price, pl, chg, cl);
+  return { group: g, start: a, end: b };
+}
+
+function balance(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const title = text(W / 2, H * 0.16, "EL BALANCE", 40, 800, pal.a, { ls: 0.14 });
+  enter(title, a + 0.1);
+  g.kids!.push(title);
+  const rows = d.balance.slice(0, 4);
+  const rh = Math.min(230, (H * 0.5) / Math.max(1, rows.length));
+  rows.forEach((r, k) => {
+    const y = H * 0.22 + k * (rh + 22);
+    const col = r.tone === "up" ? pal.good : r.tone === "down" ? pal.bad : pal.a;
+    const card: N = { k: "group", x: 60, y, w: W - 120, h: rh, kids: [] };
+    card.kids!.push({
+      k: "rect",
+      x: 0,
+      y: 0,
+      w: W - 120,
+      h: rh,
+      st: { fill: "rgba(10,18,40,.92)", rad: 20, sh: [{ dx: 0, dy: 12, b: 30, c: "rgba(0,0,0,.4)" }] }
+    });
+    card.kids!.push({ k: "rect", x: 0, y: 0, w: 10, h: rh, st: { fill: col } });
+    card.kids!.push(text(44, 26, r.label, 38, 800, col, { ha: "left", tw: W - 220 }));
+    card.kids!.push(text(44, 82, r.text, 32, 600, "#ffffff", { ha: "left", tw: W - 220, lh: 1.2 }));
+    if (r.source) {
+      const lines = Math.max(1, Math.ceil(r.text.length / 40));
+      card.kids!.push(
+        text(44, 82 + lines * 40 + 8, `Fuente: ${r.source}`, 26, 600, pal.dim, { ha: "left", tw: W - 220 })
+      );
+    }
+    enter(card, a + 0.35 + k * 0.45, 0.5);
+    g.kids!.push(card);
+  });
+  return { group: g, start: a, end: b };
+}
+
+/** Ranking: barras de rentabilidad de todos los instrumentos (ordenados) y, aparte, los tres que más suben y los tres que más caen. */
+function rankingBars(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const rk = d.ranking!;
+  const g = sceneGroup(W, H, a, b);
+  const title = text(W / 2, H * 0.12, rk.title, 46, 800, "#ffffff");
+  enter(title, a + 0.1);
+  g.kids!.push(title);
+  const rows = rk.all.slice(0, 16);
+  const top = H * 0.19,
+    rh = Math.min(58, (H * 0.46) / Math.max(1, rows.length));
+  const max = Math.max(...rows.map((r) => Math.abs(r.pct)), 1);
+  const bx = 250,
+    bw = W - bx - 210;
+  rows.forEach((r, k) => {
+    const y = top + k * rh;
+    const col = r.pct >= 0 ? pal.good : pal.bad;
+    const lab = text(50, y + 6, r.name.length > 14 ? r.ticker : r.name, 28, 700, "#ffffff", { ha: "left" });
+    const bar: N = {
+      k: "rect",
+      x: bx,
+      y: y + 8,
+      w: Math.max(6, (Math.abs(r.pct) / max) * bw),
+      h: rh * 0.5,
+      ox: 0,
+      oy: 0.5,
+      st: { fill: col, rad: 8 }
+    };
+    tw(bar, "sx", 0, 1, a + 0.4 + k * 0.08, 0.7, "power3.out");
+    const val = text(W - 50, y + 6, sgn(r.pct), 28, 800, col, { ha: "right" });
+    tw(val, "op", 0, 1, a + 0.5 + k * 0.08, 0.3);
+    g.kids!.push(lab, bar, val);
+  });
+  const note = text(W / 2, top + rows.length * rh + 6, `Variación del precio ${rk.period}`, 24, 600, pal.dim);
+  g.kids!.push(note);
+  return { group: g, start: a, end: b };
+}
+
+function rankingTop(d: DossierIn, o: DossierSceneOpts, a: number, b: number, kind: "up" | "down"): Scene {
+  const { W, H, pal } = o;
+  const rk = d.ranking!;
+  const g = sceneGroup(W, H, a, b);
+  const col = kind === "up" ? pal.good : pal.bad;
+  const rows = (kind === "up" ? rk.up : rk.down).slice(0, 3);
+  const title = text(W / 2, H * 0.17, kind === "up" ? "LOS QUE MÁS SUBEN" : "LOS QUE MÁS CAEN", 40, 800, pal.a, {
+    ls: 0.14
+  });
+  enter(title, a + 0.1);
+  g.kids!.push(title);
+  rows.forEach((r, k) => {
+    const y = H * 0.25 + k * 250;
+    const v = text(W / 2, y, sgn(r.pct), 150, 900, col, { tsh: { dx: 0, dy: 0, b: 40, c: `${col}77` } });
+    const n = text(W / 2, y + 160, r.name, 34, 700, pal.dim);
+    for (const nn of [v, n]) enter(nn, a + 0.35 + k * 0.4, 0.5);
+    g.kids!.push(v, n);
+  });
+  return { group: g, start: a, end: b };
+}
+
+function verdict(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const t = text(W / 2, H * 0.3, "EL VEREDICTO", 104, 900, "#ffffff", { ls: -0.01 });
+  enter(t, a + 0.1, 0.5);
+  const body = text(W / 2, H * 0.3 + 160, d.verdict.text, 48, 700, "#ffffff", { tw: W - 160, lh: 1.2 });
+  enter(body, a + 0.4, 0.5);
+  const btn: N = {
+    k: "label",
+    x: W / 2,
+    y: H * 0.3 + 160 + 330,
+    w: 0,
+    st: {
+      text: o.cta ?? "COMENTA",
+      fs: 54,
+      fw: 900,
+      color: "#1a1204",
+      py: 24,
+      px: 78,
+      rad: 52,
+      fill: pal.a,
+      ha: "center",
+      sh: [{ dx: 0, dy: 14, b: 36, c: "rgba(0,0,0,.45)" }]
+    }
+  };
+  tw(btn, "op", 0, 1, a + 0.8, 0.4);
+  tw(btn, "s", 0.6, 1, a + 0.8, 0.5, "back.out(2.4)");
+  const disc = text(
+    W / 2,
+    H * 0.3 + 160 + 480,
+    `${o.brand ? `¿${o.brand}? · ` : ""}No es asesoramiento financiero`,
+    28,
+    600,
+    pal.dim
+  );
+  enter(disc, a + 1.1, 0.4, 10);
+  g.kids!.push(t, body, btn, disc);
+  return { group: g, start: a, end: b };
+}
+
+/** Todas las escenas del dossier repartidas en `duration` segundos. */
+export function dossierScenes(
+  d: DossierIn,
+  o: DossierSceneOpts
+): { scenes: N[]; times: { name: string; start: number; end: number }[] } {
+  const parts: { name: string; weight: number; build: (a: number, b: number) => Scene }[] = [];
+  if (d.hook.value) parts.push({ name: "hook", weight: 1.1, build: (a, b) => hook(d, o, a, b) });
+  if (d.ranking && d.ranking.all.length >= 3) {
+    parts.push({ name: "ranking", weight: 1.8, build: (a, b) => rankingBars(d, o, a, b) });
+    if (d.ranking.up.length) parts.push({ name: "up", weight: 1.1, build: (a, b) => rankingTop(d, o, a, b, "up") });
+    if (d.ranking.down.length)
+      parts.push({ name: "down", weight: 1.1, build: (a, b) => rankingTop(d, o, a, b, "down") });
+  }
+  d.tickers.forEach((t, k) =>
+    parts.push({ name: `ticker:${t.ticker}`, weight: 2, build: (a, b) => tickerScene(t, k, o, a, b) })
+  );
+  if (d.balance.length) parts.push({ name: "balance", weight: 1.5, build: (a, b) => balance(d, o, a, b) });
+  parts.push({ name: "verdict", weight: 1.2, build: (a, b) => verdict(d, o, a, b) });
+  const spans = allocate(
+    parts.map((p) => p.weight),
+    o.duration
+  );
+  let t = 0;
+  const scenes: N[] = [];
+  const times: { name: string; start: number; end: number }[] = [];
+  parts.forEach((p, k) => {
+    const a = t,
+      b = k === parts.length - 1 ? o.duration : t + spans[k]!;
+    const s = p.build(a, b);
+    // salida suave al cambiar de escena
+    tw(s.group, "op", undefined as unknown as number, 0, b - 0.25, 0.25);
+    scenes.push(s.group);
+    times.push({ name: p.name, start: r3(a), end: r3(b) });
+    t = b;
+  });
+  return { scenes, times };
+}
