@@ -2735,3 +2735,145 @@ login,
   border: 1px solid var(--line);
   background: var(--bg);
 }
+
+/* ---- Publicaciones: calendario mensual y gráfico de aportación por red ---- */
+ul.cal {
+  display: block;
+}
+ul.cal li {
+  padding: 4px 0;
+}
+.cal-nav {
+  align-items: center;
+  margin-bottom: 10px;
+}
+.cal-h {
+  margin: 0;
+  min-width: 160px;
+  text-align: center;
+  text-transform: capitalize;
+}
+.cal-t {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+.cal-t th {
+  padding: 4px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--dim);
+}
+.cal-t td {
+  height: 78px;
+  padding: 0;
+  vertical-align: top;
+  border: 1px solid var(--line);
+}
+.cal-t td.cal-e {
+  background: transparent;
+  border-color: transparent;
+}
+.cal-t td.today .cal-n {
+  color: var(--a);
+  font-weight: 800;
+}
+.cal-t td.sel {
+  outline: 2px solid var(--a);
+  outline-offset: -2px;
+}
+.cal-b {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 3px 4px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  text-align: left;
+}
+.cal-b:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.cal-b:disabled .cal-n {
+  color: var(--dim);
+}
+.cal-n {
+  font-size: 11px;
+}
+.cal-c {
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+}
+.cal-c.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.cal-c.fail {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.cg-row {
+  display: grid;
+  grid-template-columns: 130px max-content 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.cg-l.cap {
+  text-transform: capitalize;
+}
+.cg-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 12px);
+  grid-auto-columns: 12px;
+  gap: 3px;
+}
+.cg {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.cg.none {
+  border-color: transparent;
+}
+.cg.l1 {
+  background: color-mix(in srgb, var(--ok) 28%, transparent);
+}
+.cg.l2 {
+  background: color-mix(in srgb, var(--ok) 50%, transparent);
+}
+.cg.l3 {
+  background: color-mix(in srgb, var(--ok) 75%, transparent);
+}
+.cg.l4 {
+  background: var(--ok);
+}
+.cg.fail {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.cg-leg {
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+@media (max-width: 700px) {
+  .cg-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .cg-grid {
+    overflow-x: auto;
+  }
+}

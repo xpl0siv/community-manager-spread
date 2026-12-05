@@ -972,6 +972,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: todo se cumple en los tests; en el navegador la buena carga, la que falla una vez se recupera a los 6 s y la siempre rota pasa a «Sin vista previa | miniatura: HTTP 424 · original: HTTP 403». La causa REAL de los fallos que ves no la he podido confirmar (no hay red a Openverse/Flickr desde aquí): las hipótesis tratadas son los 424/429 de la miniatura de Openverse para Flickr, la ráfaga de peticiones, la identificación genérica y la pausa por rechazos que introduje con los límites de salida (la miniatura de Openverse recibía 429 y el servidor entero quedaba en pausa). Si siguen apareciendo, el motivo del cuadro y el registro del servidor (`vista previa no disponible`) dirán cuál es
 - status: PASS
 
+### V-133 Publicaciones: fallidas de generación y calendario con gráfico de aportación
+- requirement: que «Fallidas» incluya lo que no llegó a publicarse y que el calendario tenga un mes navegable y un gráfico de aportación por red
+- commit: cambios de esta sesión
+- environment: sandbox con la API real, PostgreSQL de test y Chromium; los datos de publicaciones, calendario y fallos se SIMULARON en el navegador (110 días, 4 redes)
+- execution: `apps/api/test/ollama.test.ts` (endpoint `/v1/admin/failures` y contador), `tests/admin-ux.test.ts`; script de Playwright con captura
+- expected: «Fallidas» suma publicaciones fallidas y noticias sin generar; contador del menú coherente; calendario mensual con detalle por día; gráfico por red con 17 semanas; sin desbordar en móvil
+- observed: chips «Todas 4 · Fallidas 3», filtro Fallidas con 3 filas, contador 3, calendario de diciembre 2026 con 31 días y chips por red, detalle del día, navegación de mes, 5 filas de gráfico (todas las redes + 4) con 119 cuadrados, sin desbordamiento a 380 px. NO probado: con datos reales de publicaciones tuyas ni con lectores de pantalla; las fechas son las del servidor (UTC), no las de tu zona horaria; no hay programación futura
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

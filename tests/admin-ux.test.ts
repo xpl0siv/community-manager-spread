@@ -91,3 +91,18 @@ describe("panel: vistas previas de imágenes candidatas", () => {
     expect(flat).toContain("setTimeout(r, 6000)");
   });
 });
+
+describe("panel: Publicaciones (fallidas y calendario)", () => {
+  it("las noticias sin generar cuentan como «Fallidas» (lista, contador y calendario)", () => {
+    expect(flat).toContain('api("/v1/admin/failures")');
+    expect(flat).toContain("...extra");
+    expect(flat).toContain("q.publications.articlesFailed");
+    expect(flat).toContain("(generación del vídeo)");
+  });
+  it("el calendario es un mes navegable con detalle por día y el gráfico de aportación por red (accesible)", () => {
+    expect(flat).toContain("const contribution = () =>");
+    expect(flat).toContain('"aria-label": "Mes anterior"');
+    expect(flat).toContain('api("/v1/admin/calendar?days=120")');
+    expect(flat).toMatch(/role: "img", "aria-label": `\$\{label\}: \$\{ok\} publicadas y \$\{bad\} fallidas/);
+  });
+});
