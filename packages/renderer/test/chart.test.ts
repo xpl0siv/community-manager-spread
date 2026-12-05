@@ -127,7 +127,9 @@ describe("escena de indicador con datos reales", () => {
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
     expect(texts).toEqual(expect.arrayContaining(["Tasa de paro", "España · oct 2026", "6,2 %", "4,1 %"]));
     expect(texts.some((t) => /Datos: Eurostat · oct 2026/.test(t))).toBe(true);
-    const bars = nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx")).map((n) => n.w!);
+    const bars = nodes
+      .filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx") && !(n.y === 0 && n.h === 12)) // sin la barra de progreso
+      .map((n) => n.w!);
     expect(bars).toHaveLength(3);
     expect(bars[0]! / bars[1]!).toBeCloseTo(10.3 / 6.2, 1);
   });
@@ -213,7 +215,9 @@ describe("escena local con datos reales", () => {
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
     expect(texts).toEqual(expect.arrayContaining(["Calidad moderada"]));
     expect(texts.some((t) => /PM2,5: 11,0 µg\/m³/.test(t))).toBe(true);
-    expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx"))).toHaveLength(6);
+    expect(
+      nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "sx") && !(n.y === 0 && n.h === 12))
+    ).toHaveLength(6); // sin la barra de progreso
   });
 });
 

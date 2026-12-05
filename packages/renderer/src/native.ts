@@ -3589,6 +3589,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       }
     });
 
+  // barra de progreso arriba, con el color principal de la paleta: se llena a lo largo de todo el vídeo (encima de todo, también del gancho)
+  if (i.progressBar !== false) {
+    const bh = width > height ? 8 : 12;
+    K.push({ k: "rect", x: 0, y: 0, w: width, h: bh, st: { fill: "rgba(255,255,255,.18)" } });
+    const fill: N = { k: "rect", x: 0, y: 0, w: width, h: bh, ox: 0, oy: 0.5, st: { fill: pal.a } };
+    anim(fill, { scaleX: 0 }, { scaleX: 1, duration, ease: "none" }, 0);
+    K.push(fill);
+  }
+
   const dataScene = DATA_SCENES.find((l) => planned.some((x) => x.layout === l));
   const plan: NativePlan = {
     version: 1,
