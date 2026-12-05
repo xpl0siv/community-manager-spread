@@ -1,7 +1,7 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { mentionsOf } from "./build.js";
 import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct } from "./moves.js";
-import { publishedDate, splitSentences } from "./text.js";
+import { SINCE_RE, publishedDate, splitSentences } from "./text.js";
 import type { DossierHit } from "./types.js";
 
 /**
@@ -29,7 +29,6 @@ export interface Check {
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const SINCE = /(desde|acumula|en lo que va|se ha revalorizado|revalorizacion|respecto)/;
 const tolerance = (stated: number) => Math.max(3, Math.abs(stated) * 0.25);
 const money = (n: number, cur: string, kind?: string) =>
   `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n)} ${kind === "index" ? "puntos" : cur === "EUR" ? "€" : cur === "USD" ? "$" : cur}`;
@@ -50,7 +49,7 @@ export function buildChecks(instruments: { i: Instrument; s: SeriesFull }[], hit
     // 1) movimiento de un día y variación «desde» una fecha (frases con fecha y cifra %)
     for (const m of mentionsOf(i, hits)) {
       if (m.statedPct === undefined) continue;
-      if (SINCE.test(strip(m.excerpt))) {
+      if (SINCE_RE.test(strip(m.excerpt))) {
         const k = indexOnOrAfter(s.dates, m.date);
         if (k < 1) continue;
         const real = pct(s.closes[k - 1]!, last);
@@ -167,7 +166,9 @@ export function figuresIn(text: string): number[] {
   }
   return out;
 }
-const sameFigure = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.06, Math.abs(b) * 0.015);
+// un guion redondea: «11 %» por 10,6 % o «37 %» por 36,9 % son la misma cifra; un decimal («3,6» por 3,62) también
+const sameFigure = (a: number, b: number) =>
+  Math.abs(a - b) <= Math.max(0.06, Math.abs(b) * 0.015, Number.isInteger(a) ? 0.5001 : 0);
 
 /**
  * Lo que no se puede contrastar se OMITE y se sigue: quita del guion las frases que dan una cifra de mercado (%, precio, puntos) que no figura

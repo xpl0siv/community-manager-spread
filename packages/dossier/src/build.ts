@@ -1,5 +1,6 @@
 import { INSTRUMENTS, type Instrument, type SeriesFull } from "@cms/market";
-import { dateInSentence, publishedDate, splitSentences, statedPct } from "./text.js";
+import { SINCE_RE, dateInSentence, publishedDate, splitSentences, statedPct } from "./text.js";
+import { clampDossier } from "./clamp.js";
 import { buildChecks, contrastBlock, ownData } from "./contrast.js";
 import { fmtNum, monthYear, pickSession, shortDate, signedPct, sinceSession } from "./moves.js";
 import type { BalanceRow, Dossier, DossierEvent, DossierHit, DossierTicker, RankingRow } from "./types.js";
@@ -71,20 +72,19 @@ const tolerance = (stated: number) => Math.max(3, Math.abs(stated) * 0.25);
 
 /** Convierte menciones en hechos verificados con la serie. Descarta las que no tienen sesión o no son relevantes; marca las que no coinciden. */
 export function eventsFor(s: SeriesFull, mentions: Mention[], max = 3): DossierEvent[] {
-  const seen = new Set<string>();
-  const out: DossierEvent[] = [];
+  const byDate = new Map<string, DossierEvent>();
   for (const m of mentions) {
+    // «alza del 22 % desde…» es una variación acumulada: se contrasta aparte (ver contrast.ts), no es un movimiento de un día
+    if (SINCE_RE.test(strip(m.excerpt))) continue;
     const pick = pickSession(s, m.date, m.statedPct);
     if (!pick) continue;
     const date = s.dates[pick.index]!;
-    if (seen.has(date)) continue;
     const ok =
       m.statedPct === undefined
         ? Math.abs(pick.move) >= SIGNIFICANT
         : Math.abs(pick.move - m.statedPct) <= tolerance(m.statedPct);
     if (m.statedPct === undefined && !ok) continue; // sin cifra y sin movimiento relevante: no es un hecho
-    seen.add(date);
-    out.push({
+    const ev: DossierEvent = {
       date,
       excerpt: m.excerpt,
       source: m.source,
@@ -96,9 +96,12 @@ export function eventsFor(s: SeriesFull, mentions: Mention[], max = 3): DossierE
       note: ok
         ? undefined
         : `La noticia dice ${signedPct(m.statedPct!, 1)} y la serie da ${signedPct(pick.move, 1)} ese día`
-    });
+    };
+    // varias frases sobre la misma sesión: gana la que cuadra con la serie (una errónea no tapa a la buena)
+    const prev = byDate.get(date);
+    if (!prev || (!prev.verified && ev.verified)) byDate.set(date, ev);
   }
-  return out
+  return [...byDate.values()]
     .sort((a, b) => Math.abs(b.dayMovePct) - Math.abs(a.dayMovePct))
     .slice(0, max)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -265,7 +268,7 @@ export function buildDossier(inp: BuildInput): Dossier {
     own,
     warnings
   };
-  return dossier;
+  return clampDossier(dossier);
 }
 
 /** Ranking de rentabilidad (suben / caen) de un conjunto de series entre dos fechas (por defecto, desde el 1 de enero del año de `now`). */
@@ -316,4 +319,12 @@ export function dossierFacts(d: Dossier): string {
   if (d.hook.value) lines.push(`El mayor movimiento en un día fue ${d.hook.value}.`);
   lines.push(d.verdict.text);
   return lines.join("\n");
+}
+
+/**
+ * ¿Hay material para el vídeo? Un valor con serie y (una cifra verificada para el gancho O un contraste con la noticia). Si la noticia mentía,
+ * esa es la historia: se cuenta con los datos reales aunque ningún hecho haya salido verificado.
+ */
+export function dossierReady(d: Pick<Dossier, "tickers" | "hook" | "checks">): boolean {
+  return d.tickers.length > 0 && (!!d.hook.value || (d.checks ?? []).length > 0);
 }

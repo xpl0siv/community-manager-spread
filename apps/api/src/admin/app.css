@@ -3216,3 +3216,72 @@ ul.cal li {
     min-height: 40px;
   }
 }
+
+/* Móvil (2.ª pasada): botones con texto largo que se parten en vez de desbordar, y objetivos táctiles de al menos 36 px */
+@media (max-width: 700px) {
+  .rv-actions {
+    flex-wrap: wrap;
+  }
+  .rv-actions button,
+  .rv-go {
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.25;
+    text-align: center;
+  }
+  select {
+    max-width: 100%;
+  }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  button.chip,
+  button.ghost,
+  summary {
+    min-height: 36px;
+  }
+  button.chip {
+    display: inline-flex;
+    align-items: center;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+  }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .vm-right details.card > summary,
+  .vm-left details.card > summary {
+    min-height: 36px;
+  }
+  button.star,
+  .vm-ctl button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* Móvil: la barra de guardar es baja (estado + tres botones en una fila) para no tapar el contenido */
+@media (max-width: 700px) {
+  .vm-bar {
+    bottom: 6px;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .vm-bar > span {
+    width: 100%;
+    font-size: 12px;
+  }
+  .vm-bar .row {
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .vm-bar .row button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 4px;
+    font-size: 11px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}

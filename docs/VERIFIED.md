@@ -1412,3 +1412,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: todos los símbolos del catálogo pasan el contrato; ninguna sección desborda; el diálogo cabe y hace scroll.
 - Observado: el contrato fallaba con `^IBEX` (regex sin `^`), corregido; el recorrido encontró un desborde real en el editor (rejilla de fotos del último render con ancho mínimo), corregido; tras el cambio ninguna sección desborda y el diálogo cabe.
 - Estado: PASS en Chromium de escritorio emulando móvil. NOT_RUN: un teléfono real (táctil y teclado en pantalla); `pointer: coarse` no se activa en el Chromium headless, así que ocultar los atajos y los 40 px táctiles no se han visto en acción.
+
+## V-176 · Segunda pasada: dossier y responsive
+
+- Requisito: revisar de nuevo `dossier_invalid`, el contraste/omisión y el responsive móvil buscando fallos pasados por alto.
+- Commit: ver historial (fix(dossier) … ; fix(admin) responsive 2.ª pasada).
+- Entorno: contenedor Linux; Chromium con emulación móvil (320×640, 390×844, 844×390, 768×1024) contra un servidor temporal con análisis válido, fondos elegidos, 14 publicaciones con errores largos y nombres largos.
+- Ejecución: prueba de robustez del contrato (frases de 1.500 caracteres, fuentes y URL enormes, 40 avisos) con todos los instrumentos; prueba de API analizar→crear con `^IBEX` y una cifra falsa; `npx vitest run` completo; recorrido de las 10 secciones midiendo desborde, objetivos táctiles <30 px y recortes.
+- Esperado: el dossier cumple siempre el contrato; una frase «desde…» no se cuenta como movimiento de un día ni tapa al hecho bueno; ninguna sección desborda.
+- Observado: la prueba de robustez falló en 5 instrumentos (fuente >120 y extracto >400 caracteres, avisos >20): `clampDossier` lo corrige en un solo sitio. La prueba de API destapó un fallo de diseño (una frase «alza del 22 % desde…» se trataba como hecho de un día y tapaba al hecho verificado → «sin hecho verificado»): corregido, y un dossier cuya noticia mentía ya es creable (se cuenta con los datos reales). La poda tolera ahora el redondeo del guion (11 % por 10,6 %). Responsive: desborde real del botón «Aprobar y publicar en…» en Revisión, chips y summary de 21–28 px, barra de guardar de ~130 px tapando contenido: corregidos.
+- Estado: PASS (Chromium emulando móvil; datos y red simulados). NOT_RUN: teléfono real; Yahoo real; las casillas (24 px) de feeds y revisión siguen siendo pequeñas, aunque su etiqueta es clicable.
