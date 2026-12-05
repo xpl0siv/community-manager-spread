@@ -19,6 +19,24 @@ COPY packages ./packages
 COPY infra ./infra
 COPY templates ./templates
 RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
+# Opcional «parallax» (fotos con profundidad en CPU): PARALLAX=true en docker.env y `docker compose ... up -d --build`. Instala onnxruntime-node
+# (solo el binario de la arquitectura de la imagen) y descarga el modelo Depth Anything V2 Small (Apache-2.0, 19 MB) comprobando su SHA-256.
+# Apagado por defecto: sin él la imagen no crece (≈ +320 MB) y las fotos van planas.
+ARG PARALLAX=false
+RUN if [ "$PARALLAX" = "true" ]; then \
+      set -e; \
+      npm install --include=dev --no-save --no-audit --no-fund --ignore-scripts onnxruntime-node@1.31.1; \
+      case "$(uname -m)" in x86_64) keep=x64 ;; aarch64) keep=arm64 ;; *) keep=none ;; esac; \
+      rm -rf node_modules/onnxruntime-node/bin/napi-v6/darwin node_modules/onnxruntime-node/bin/napi-v6/win32; \
+      for d in node_modules/onnxruntime-node/bin/napi-v6/linux/*; do [ "$(basename "$d")" = "$keep" ] || rm -rf "$d"; done; \
+      mkdir -p /opt/cms/models /tmp/par; cd /tmp/par; \
+      npm pack img-auto-parallax@0.3.2 --silent; \
+      tar -xzf img-auto-parallax-0.3.2.tgz package/models/depth-anything-v2-small-q4f16.onnx; \
+      echo "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e  package/models/depth-anything-v2-small-q4f16.onnx" | sha256sum -c -; \
+      mv package/models/depth-anything-v2-small-q4f16.onnx /opt/cms/models/; \
+      cd /app; rm -rf /tmp/par /root/.npm; \
+    fi
+ENV PARALLAX_MODEL=/opt/cms/models/depth-anything-v2-small-q4f16.onnx
 COPY --from=render /cms-render /opt/cms/cms-render
 # usuario sin privilegios; los datos (vídeos, caché) van a un volumen
 RUN mkdir -p /data && chown -R node:node /data /app
