@@ -1334,3 +1334,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: `docker compose --env-file docker.env exec workers nvidia-smi`
 - observed: `nvidia-smi` funciona dentro del contenedor (controlador 620.73, CUDA 13.5, RTX 5060 Ti, procesos `/Xwayland` de WSL). Eso confirma la reserva y la capacidad `utility`. NO comprobado todavía: NVENC en `ffmpeg` del contenedor ni Vulkan (`cms-render --gpu-selftest`), que en WSL2 se espera que no encuentre adaptador.
 - status: USER_REPORTED
+
+### V-168 NVENC sí, Vulkan no, dentro de Docker en WSL2 (salida pegada por el usuario)
+- requirement: saber qué parte de la GPU llega al contenedor `workers`
+- commit: 06d895e
+- environment: Windows del usuario, Docker Compose v2 (WSL2), RTX 5060 Ti; ffmpeg 5.1 de la imagen (Lavc 59.37)
+- execution: `ffmpeg -f lavfi -i testsrc2=s=1280x720:d=2 -c:v h264_nvenc -f null -` y `/opt/cms/cms-render --gpu-selftest`
+- observed: **NVENC funciona** (50 fotogramas, 3,56× tiempo real). **El motor nativo no ve ningún adaptador** («No suitable graphics adapter found… vulkan drivers/libraries could not be loaded»): en WSL2 no hay Vulkan de NVIDIA en el contenedor, como se esperaba; el render sigue en CPU sin error. Fuera de Docker el parallax en GPU sí funciona (V-165).
+- status: USER_REPORTED
