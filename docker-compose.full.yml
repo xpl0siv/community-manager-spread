@@ -28,6 +28,7 @@ x-app: &app
     OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-}
     OAUTH_RELAY_URL: ${OAUTH_RELAY_URL:-}
     TIKTOK_APP_TYPE: ${TIKTOK_APP_TYPE:-web}
+    TIKTOK_SCOPES: ${TIKTOK_SCOPES:-user.info.basic,video.publish}
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
     AI_MODE: ${AI_MODE:-fast}

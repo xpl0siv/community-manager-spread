@@ -1098,6 +1098,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple en los tests. El usuario indica que la consola de Sandbox ahora deja guardar esa Redirect URI (antes la rechazó con «localhost is not supported»; la causa del cambio la desconozco). NO probado contra TikTok real el resto del flujo (cuenta como Target user, token, `video.publish`)
 - status: PASS
 
+### V-147 TikTok «scope»: permisos configurables
+- requirement: poder aislar qué permiso rechaza TikTok
+- commit: cambios de esta sesión
+- environment: sandbox; TikTok SIMULADO; documentación de scopes leída
+- execution: `apps/api/test/oauth.test.ts` (por defecto y con `TIKTOK_SCOPES=user.info.basic`, validación del formato), `tests/admin-ux.test.ts`
+- expected: la URL lleva exactamente los scopes configurados, el diálogo los muestra y se avisa si falta video.publish
+- observed: se cumple en los tests. La documentación NO dice qué error sale por un scope no habilitado ni si Sandbox admite video.publish; que ese sea tu caso es una hipótesis (el progreso del error lo apunta: ya no cita client_key ni redirect_uri). NO probado contra TikTok real
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

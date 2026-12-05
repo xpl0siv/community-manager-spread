@@ -189,6 +189,14 @@ const Schema = z
     OAUTH_RELAY_PLATFORMS: z.string().default("tiktok"),
     /** Tipo de app en la consola de TikTok: «web» (Redirect URI https → relé) o «desktop» (acepta http://127.0.0.1:PUERTO/…, sin relé). Solo cambia los avisos del panel. */
     TIKTOK_APP_TYPE: z.enum(["web", "desktop"]).default("web"),
+    /** Permisos (scopes) que se piden a TikTok, separados por coma. TikTok responde «scope» si la app no tiene habilitado alguno (p. ej. video.publish sin el producto Content Posting API). */
+    TIKTOK_SCOPES: z
+      .string()
+      .default("user.info.basic,video.publish")
+      .refine(
+        (v) => /^[a-z][a-z.]*(,[a-z][a-z.]*)*$/.test(v),
+        "lista de scopes separados por coma, p. ej. user.info.basic,video.publish"
+      ),
     /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
     S3_ENDPOINT: z.string().default(""),
     S3_REGION: z.string().default("auto"),

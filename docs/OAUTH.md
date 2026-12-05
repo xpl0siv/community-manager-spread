@@ -92,3 +92,12 @@ OAUTH_REDIRECT_BASE=         # vacío
 ```
 
 Reconstruye Docker, pulsa «Conectar» y el diálogo debe mostrar «Redirect URI enviada: http://127.0.0.1:3100/oauth/callback/tiktok» sin avisos de https (`TIKTOK_APP_TYPE=desktop` los desactiva; con el valor por defecto `web` siguen apareciendo). El PKCE ya se envía. Sigue siendo necesario que tu cuenta esté en **Sandbox → Target users** (error `non_sandbox_target` si no). No está verificado contra el TikTok real que el resto del flujo (token, `video.publish` en Sandbox) funcione.
+
+## TikTok: error «scope» (cuarta prueba real, 5-dic-2026)
+
+Con Desktop, clave de Sandbox, Redirect URI `http://127.0.0.1:3100/oauth/callback/tiktok` y PKCE, TikTok ya no cita la clave ni la Redirect URI, sino **`scope`**: algún permiso pedido no está habilitado en la app. El panel pide `user.info.basic,video.publish` (configurable con `TIKTOK_SCOPES`). Según la documentación de TikTok:
+
+- `user.info.basic` «will be added by default for all apps with Login Kit».
+- `video.publish` pertenece a Content Posting API: hay que **añadir ese producto** (con «Direct Post») y, en la sección **Scopes** de la app, pulsar **Add Scopes**; además la app debe estar **aprobada** para `video.publish` para usarlo con usuarios reales. Lo que **no** dice la documentación es qué error sale cuando falta un scope ni si el Sandbox admite `video.publish` (sí dice que Sandbox no ofrece Content Posting API para vídeos públicos).
+
+Cómo avanzar: 1) comprueba solo el inicio de sesión con `TIKTOK_SCOPES=user.info.basic` (reinicia; el diálogo muestra «Permisos pedidos»); 2) si eso funciona, el problema era `video.publish`: añade Content Posting API y el scope en el Sandbox y vuelve a poner `TIKTOK_SCOPES=user.info.basic,video.publish`.

@@ -5517,6 +5517,7 @@ function connectWizard(p, reconnectLabel) {
                     `Redirect URI enviada: ${r.redirectUri} (debe estar registrada tal cual en la red).`
                   )
                 : null,
+              r.scopes ? el("div", { class: "dim" }, `Permisos pedidos: ${r.scopes.join(", ")}.`) : null,
               ...(r.warnings || []).map((w) => el("div", { class: "rv-warn" }, `⚠ ${w}`))
             )
           );
