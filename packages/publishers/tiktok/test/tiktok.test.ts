@@ -86,6 +86,20 @@ describe("tiktok", () => {
     ).publish(input());
     expect(bad.status).toBe("FAILED");
     expect(JSON.stringify(bad)).not.toContain("TT_CLIENT_SECRET");
+    expect(bad).toMatchObject({ error: expect.stringContaining("tope diario de publicaciones") });
+    // el caso real visto (5-dic-2026): app sin auditar y cuenta pública → se dice qué hacer, y un código desconocido no recibe explicación inventada
+    const unaudited = await mk(
+      routes([], {
+        init: () =>
+          json({ error: { code: "unaudited_client_can_only_post_to_private_accounts", message: "Please review" } }, 403)
+      })
+    ).publish(input());
+    expect(unaudited).toMatchObject({ status: "FAILED" });
+    expect((unaudited as { error: string }).error).toMatch(/Cuenta privada.*«Reintentar»/);
+    const unknown = await mk(
+      routes([], { init: () => json({ error: { code: "codigo_nuevo", message: "x" } }, 400) })
+    ).publish(input());
+    expect((unknown as { error: string }).error).not.toContain("→");
     expect(
       await mk(
         routes([], {

@@ -1107,6 +1107,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple en los tests. La documentación NO dice qué error sale por un scope no habilitado ni si Sandbox admite video.publish; que ese sea tu caso es una hipótesis (el progreso del error lo apunta: ya no cita client_key ni redirect_uri). NO probado contra TikTok real
 - status: PASS
 
+### V-148 TikTok: la conexión funciona; publicar falla con `unaudited_client_can_only_post_to_private_accounts`
+- requirement: entender y explicar el fallo al publicar en TikTok (vídeo del usuario)
+- commit: cambios de esta sesión
+- environment: vídeo del usuario (1:29) analizado; TikTok SIMULADO en los tests; documentación de Direct Post, Content Sharing Guidelines y creator info leída (la página de auditoría dio 401)
+- execution: `packages/publishers/tiktok/test/tiktok.test.ts`; lectura de la documentación
+- expected: el panel explica el código y qué hacer; un código desconocido no recibe explicación inventada
+- observed: en el vídeo la conexión y el inicio de la publicación funcionan (hasta el `init` de Direct Post); TikTok responde 403 con ese código, que la documentación define como «Unaudited clients can only post to a private account» y las guías concretan: la cuenta debe estar en privado en el momento de publicar. Nuestro envío ya usa `privacy_level: SELF_ONLY`. «Reintentar» sin cambiar la cuenta falla igual (comportamiento correcto, pero no se explicaba). Ahora el resultado incluye la causa y la acción. La documentación NO dice dónde se pone la cuenta en privado (el texto «Ajustes y privacidad → Privacidad → Cuenta privada» es mi conocimiento de la app, no de la documentación). NO probado contra TikTok real
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
