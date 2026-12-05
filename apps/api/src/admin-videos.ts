@@ -12,7 +12,7 @@ import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import { resolveMatch, withBadges } from "@cms/sports";
 import { COVER_VARIANTS, loadWatermark, nativeBinary, renderCover, type CoverVariant } from "@cms/renderer";
-import { assessScript, fixScriptWithOllama } from "@cms/ai";
+import { assessScript, fixScriptWithOllama, ollamaErrorKind } from "@cms/ai";
 import {
   getArticleSource,
   getVideoEditRow,
@@ -25,6 +25,7 @@ import {
   saveVideoEdits
 } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
+import { cachedAverages, computeProgress } from "./progress.js";
 import { downloadImage, searchImages, searchPixabay, USER_AGENT, type ImageCandidate } from "@cms/media-search";
 
 /**
@@ -881,6 +882,49 @@ export function registerAdminVideos(
   );
 
   app.get("/v1/admin/queue", async () => listReviewQueue(pool));
+
+  // Seguimiento de UNA publicación en una sola petición (antes: cola + noticia + …) con su progreso estimado.
+  const averages = cachedAverages(async () => {
+    const s = await pool.query(
+      `SELECT COALESCE(avg(extract(epoch FROM (r.created_at - a.received_at))), 45)::float AS s
+       FROM (SELECT article_id, created_at FROM editorial_reviews ORDER BY created_at DESC LIMIT 20) r JOIN articles a ON a.id=r.article_id
+       WHERE r.created_at - a.received_at < interval '10 minutes'`
+    );
+    const r = await pool.query(
+      "SELECT COALESCE(avg(render_ms), 90000)::float AS r FROM (SELECT render_ms FROM render_jobs WHERE render_ms IS NOT NULL ORDER BY created_at DESC LIMIT 20) x"
+    );
+    return { avgScriptSec: Math.max(10, s.rows[0].s), avgRenderSec: Math.max(10, r.rows[0].r / 1000) };
+  });
+  app.get<{ Params: { id: string } }>("/v1/admin/follow/:id", async (req, reply) => {
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const a = await pool.query<{ id: string; status: string; title: string; error: string | null; status_at: string }>(
+      "SELECT id, status, title, error, status_at FROM articles WHERE id=$1",
+      [req.params.id]
+    );
+    const row = a.rows[0];
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    const q = await listReviewQueue(pool);
+    return {
+      fs: {
+        id: row.id,
+        status: row.status,
+        title: row.title,
+        error: row.error,
+        errorKind: ollamaErrorKind(row.error) ?? null
+      },
+      q: {
+        ...q,
+        items: q.items.filter((x: { id: string }) => x.id === row.id),
+        processing: q.processing.filter((x: { id: string }) => x.id === row.id)
+      },
+      progress: computeProgress({
+        status: row.status,
+        error: row.error,
+        statusAt: row.status_at,
+        ...(await averages())
+      })
+    };
+  });
 
   app.get<{ Querystring: { q?: string; category?: string } }>("/v1/admin/icons", async (req) => ({
     items: searchIcons((req.query.q ?? "").slice(0, 40), req.query.category)

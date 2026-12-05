@@ -341,6 +341,35 @@ const setBadge = (id, n) => {
 const badge = (n) => setBadge("revision", n);
 
 /**
+ * Barra de progreso de una publicación (estimada con lo que tardaron las anteriores): etiqueta, porcentaje, tiempo transcurrido y estimado.
+ * Usa <progress> (accesible y sin estilos en línea). `.update(p)` la actualiza en el sitio, sin repintar.
+ */
+function progressBar(p) {
+  const label = el("strong", {}),
+    stats = el("span", { class: "dim pg-s" }),
+    bar = el("progress", { max: 100, class: "pg-b" });
+  const box = el(
+    "div",
+    { class: "pg", role: "group", "aria-label": "Progreso de la publicación" },
+    el("div", { class: "row pg-h" }, label, stats),
+    bar
+  );
+  box.update = (q) => {
+    label.textContent = q.label;
+    const parts = [];
+    if (q.percent != null) parts.push(`${q.percent} %`);
+    if (q.etaSec != null) parts.push(`≈ ${q.etaSec} s restantes`);
+    if (q.elapsedSec != null && !q.waitingForYou) parts.push(`${q.elapsedSec} s`);
+    stats.textContent = parts.join(" · ");
+    if (q.percent == null) bar.removeAttribute("value");
+    else bar.value = q.percent;
+    bar.setAttribute("aria-label", `${q.label}${q.percent != null ? `: ${q.percent} %` : ""}`);
+  };
+  box.update(p);
+  return box;
+}
+
+/**
  * Imagen de vista previa que no se queda en un icono roto: si falla, reintenta una vez a los 6 s y, si sigue sin cargar, muestra «Sin vista
  * previa» con el motivo que dio el servidor (por ejemplo «miniatura: HTTP 429 · original: HTTP 403»). La tarjeta sigue pudiéndose elegir.
  */
@@ -1481,8 +1510,11 @@ const views = {
       fix: null,
       hint: "",
       focus: opts.focus || null,
-      fs: null
+      fs: null,
+      progress: null,
+      pgEl: null
     };
+    let tick = 0;
     const head = el("div", { class: "rv-head", "aria-live": "polite" }),
       proc = el("div"),
       body = el("div", { class: "rv-body", "aria-live": "polite" }),
@@ -1511,17 +1543,21 @@ const views = {
       it ? (it.kind === "script" ? 2 : 4) : S.focus && S.fs ? (FOCUS_STAGE[S.fs.status] ?? -1) : -1;
 
     const loadQueue = async () => {
+      if (S.focus) {
+        // modo «publicación individual»: UNA sola petición (noticia + cola filtrada + progreso estimado); antes eran dos
+        const r = await api(`/v1/admin/follow/${S.focus}`).catch(() => null);
+        if (r) {
+          S.q = r.q;
+          S.fs = r.fs;
+          S.progress = r.progress;
+        } else {
+          S.fs = null;
+          S.q = S.q || { items: [], processing: [], accounts: [], publications: {} };
+        }
+        return;
+      }
       S.q = await api("/v1/admin/queue");
       badge(S.q.items.length);
-      if (S.focus) {
-        // modo «publicación individual»: solo se sigue UNA noticia
-        S.fs = await api(`/v1/articles/${S.focus}`).catch(() => null);
-        S.q = {
-          ...S.q,
-          items: S.q.items.filter((x) => x.id === S.focus),
-          processing: S.q.processing.filter((x) => x.id === S.focus)
-        };
-      }
     };
     const loadDetail = async () => {
       S.d = await api(`/v1/admin/videos/${S.cur}`);
@@ -2076,12 +2112,14 @@ const views = {
           RENDERING: "Generando la voz y el vídeo con el motor nativo…"
         }[st];
         if (retrying) {
+          S.pgEl = S.progress ? progressBar(S.progress) : null;
           body.replaceChildren(
             el(
               "div",
               { class: "card rv-empty" },
               el("span", { class: "vm-spin big" }),
               el("h2", {}, "Ollama no responde: reintentando…"),
+              S.pgEl,
               el("p", { class: "dim" }, `${S.fs.error} · se prueba hasta 3 veces y después te explico cómo arrancarlo.`)
             )
           );
@@ -2097,6 +2135,7 @@ const views = {
                 ? [
                     el("span", { class: "vm-spin big" }),
                     el("h2", {}, phase),
+                    (S.pgEl = S.progress ? progressBar(S.progress) : null),
                     el(
                       "p",
                       { class: "dim" },
@@ -2281,9 +2320,13 @@ const views = {
     timer = setInterval(
       async () => {
         try {
+          if (document.hidden) return; // con la pestaña oculta no se consulta (se retoma sola al volver)
+          tick++;
+          if (S.focus && S.progress?.waitingForYou && tick % 3) return; // esperando a una persona: cada ~7 s, no cada 2,5
           const before = S.q.items.length;
           const sigBefore = `${S.fs?.status}|${S.fs?.error}`;
           await loadQueue();
+          if (S.pgEl?.isConnected && S.progress) S.pgEl.update(S.progress); // la barra avanza sin repintar la pantalla
           paintHead();
           if (!S.cur && S.q.items.length) await select(order()[0].id);
           else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) {

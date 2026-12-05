@@ -990,6 +990,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple todo (el contador baja y «acknowledged» sube; el disparador de la BD limpia «visto» al cambiar de estado; 400 con tipo/ids inválidos o sin ids; 401 sin clave; auditoría `attention.ack`). Además se corrigió un fallo existente: el aviso «Guiones por revisar» llevaba a una sección «guiones» que ya no existe (ahora va a Revisión). NO probado con tus datos reales ni con lector de pantalla
 - status: PASS
 
+### V-135 Progreso estimado y menos sondeos en el seguimiento
+- requirement: dar un progreso al usuario y reducir las peticiones repetidas a la cola
+- commit: cambios de esta sesión
+- environment: sandbox con la API real, PostgreSQL de test (migración 0005) y Chromium; las respuestas de seguimiento del navegador se SIMULARON con tiempos crecientes
+- execution: `apps/api/test/progress.test.ts` (7), `apps/api/test/follow.test.ts` (4, BD), `tests/admin-ux.test.ts`; Playwright (barra, mismo elemento, pestaña oculta)
+- expected: una petición por sondeo, barra que avanza sin repintar, 0 peticiones con la pestaña oculta, progreso coherente por fase
+- observed: la barra pasó de 50 % (≈ 50 s) a 55 % (≈ 45 s) en el mismo elemento; solo se pidió `/follow` (0 a `/v1/articles`); con la pestaña oculta 0 peticiones en 6 s. El progreso es una estimación por tiempos medios, NO un avance real del renderizador (el motor no informa de su porcentaje). NO probado con un render real largo ni medido el ahorro de tráfico en Docker
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
