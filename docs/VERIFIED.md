@@ -1362,3 +1362,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: lo anterior sin regresiones
 - observed: PASS. LO QUE NO SE HA VERIFICADO: Yahoo Finance real (endpoint no oficial, puede bloquear), cómo queda en tu pantalla y en móvil, y que el guion use bien el contexto elegido (sin Ollama). La prueba del usuario no sacaba gráfico porque el IBEX no estaba en el catálogo (solo valores de EE. UU. y cripto): ahora sí; NO se comprueban todavía las cifras del guion contra la serie («19.600 puntos», «0,04 %»): siguen avisando como «no aparecen en la fuente».
 - status: PASS (pruebas, navegador) / NOT_RUN (Yahoo real, equipo del usuario)
+
+## V-171 · Editor: portada visible, noticia plegada y foto repetida alterna
+
+- Requisito: la portada debe verse con peso; la noticia original queda plegada abajo; elegir la misma foto por dos vías (render y Pixabay) no da «repetida».
+- Commit: ver historial (feat(admin) editor portada/noticia/duplicados).
+- Entorno: contenedor Linux, vitest estático sobre `app.js`/`app.css`.
+- Ejecución: `npx vitest run tests/admin-ux.test.ts tests/verified.test.ts`; `npx tsc --noEmit`.
+- Esperado: las cadenas/estructura nuevas existen y las pruebas pasan.
+- Observado: 42 pruebas OK, tsc sin errores.
+- Estado: PASS para lo estático. NOT_RUN: comprobación en Chromium de este cambio concreto y en la pantalla del usuario.

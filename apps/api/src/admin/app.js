@@ -3804,6 +3804,7 @@ const views = {
             keep: p.index,
             own: p.own,
             thumb: p.thumb,
+            src: p.src,
             provider: p.provider,
             creator: p.creator,
             license: p.license
@@ -3823,7 +3824,23 @@ const views = {
       const iconSvgs = new Map(d.scenes.flatMap((s) => s.icons.map((i) => [i.key, i.svg])));
       const S = { openPicker: -1, results: null, warn: [], q: "", busy: false, iconRes: [], replace: -1 };
       /** Añade un fondo (máx. 3) o, si hay uno marcado con «Cambiar», lo SUSTITUYE (así se cambia solo una foto concreta). */
+      /** Índice del fondo que ya usa esa misma imagen (por foto del render, token, archivo o misma URL de origen), o -1. */
+      const findBg = (e) =>
+        D.pinned.findIndex(
+          (p) =>
+            (e.visual !== undefined && p.visual === e.visual) ||
+            (e.token && p.token === e.token) ||
+            (e.src && p.src && p.src === e.src)
+        );
       const addBg = (entry) => {
+        const dup = findBg(entry);
+        if (dup >= 0 && dup !== S.replace) {
+          // misma imagen ya elegida por otra vía: un segundo clic la quita (no es un error)
+          D.pinned.splice(dup, 1);
+          if (S.replace > dup) S.replace--;
+          paint();
+          return toast("Foto quitada de los fondos");
+        }
         if (S.replace >= 0 && S.replace < D.pinned.length) {
           D.pinned[S.replace] = entry;
           S.replace = -1;
@@ -4031,7 +4048,7 @@ const views = {
                   { class: "vm-res" },
                   S.results.length
                     ? S.results.map((r) => {
-                        const on = D.pinned.some((p) => p.token === r.token);
+                        const on = D.pinned.some((p) => p.token === r.token || (r.src && p.src === r.src));
                         return el(
                           "button",
                           {
@@ -4039,10 +4056,11 @@ const views = {
                             title: `${r.title || "Sin título"} — ${r.creator || "autor desconocido"} (${r.license})`,
                             onclick: () => {
                               if (on) {
-                                D.pinned = D.pinned.filter((p) => p.token !== r.token);
+                                D.pinned = D.pinned.filter((p) => p.token !== r.token && !(r.src && p.src === r.src));
                                 paint();
                               } else
                                 addBg({
+                                  src: r.src,
                                   token: r.token,
                                   thumb: r.thumb,
                                   provider: r.provider,
@@ -4256,9 +4274,9 @@ const views = {
         };
         const shown = c.items.filter((it) => it.format === CV.format);
         return el(
-          "details",
+          "div",
           { class: "card vm-cover" },
-          el("summary", {}, "Portada (miniatura)"),
+          el("h2", {}, "Portada (miniatura)"),
           el(
             "p",
             { class: "dim" },
@@ -4596,13 +4614,13 @@ const views = {
                     el(
                       "button",
                       {
-                        class: `vm-lb ${D.pinned.some((p) => p.visual === b.n) ? "on" : ""}`,
+                        class: `vm-lb ${D.pinned.some((p) => p.visual === b.n || (b.src && p.src === b.src)) ? "on" : ""}`,
                         disabled: !d.editable || !d.imagesEnabled ? "" : null,
                         title: [b.provider, b.creator].filter(Boolean).join(" · ") || "Foto usada",
                         "aria-label": `Usar la foto ${b.n + 1} del último render (${[b.provider, b.creator].filter(Boolean).join(", ") || "sin autor"}) como fondo`,
                         onclick: () => {
-                          if (D.pinned.some((p) => p.visual === b.n)) return toast("Esa foto ya está en los fondos");
                           addBg({
+                            src: b.src,
                             visual: b.n,
                             thumb: b.url,
                             provider: b.provider,
@@ -4735,7 +4753,7 @@ const views = {
           draw();
           return el(
             "details",
-            { class: "card vm-news", open: "" },
+            { class: "card vm-news" },
             el("summary", {}, `Noticia original · ${(d.sourceText || "").length} caracteres`),
             d.sourceUrl
               ? el(
@@ -4837,25 +4855,20 @@ const views = {
                       el("button", { class: "no", onclick: () => decide("reject") }, "Rechazar")
                     )
                   : null,
-                publishCard(),
-                coverCard()
+                coverCard(),
+                publishCard()
               ),
               el(
                 "div",
                 { class: "vm-right" },
                 el(
                   "div",
-                  { class: "vm-edit" },
-                  el(
-                    "div",
-                    { class: "card" },
-                    el("h2", {}, "Contenido"),
-                    field("Título", ti, "hasta 100 caracteres"),
-                    field("Texto del vídeo", ta, ""),
-                    counter,
-                    field("Categoría", el("div", { class: "row" }, sel, sw), "paleta y gráficos")
-                  ),
-                  newsCard()
+                  { class: "card" },
+                  el("h2", {}, "Contenido"),
+                  field("Título", ti, "hasta 100 caracteres"),
+                  field("Texto del vídeo", ta, ""),
+                  counter,
+                  field("Categoría", el("div", { class: "row" }, sel, sw), "paleta y gráficos")
                 ),
                 el(
                   "div",
@@ -5072,6 +5085,7 @@ const views = {
                     : el("p", { class: "dim" }, "Las fotos están desactivadas (IMAGES_ENABLED=false).")
                 ),
                 overlayCard(),
+                newsCard(),
                 !d.editable ? el("p", { class: "dim" }, `El estado ${d.status} no permite editar ahora.`) : null
               )
             ),
