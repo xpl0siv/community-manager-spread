@@ -1017,6 +1017,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple en los tests. La causa REAL de tu error no la puedo determinar desde aquí (no hay acceso a tu app de TikTok ni a su respuesta): se listan las causas habituales y el panel enseña la clave enviada para comparar. La regla «las claves de Sandbox empiezan por sb» es una convención que recuerdo y NO está comprobada en la documentación
 - status: PASS
 
+### V-138 Corrección: «Cannot read properties of undefined (reading 'idLabel')» al conectar
+- requirement: que al pulsar «Conectar» no salga un error de JavaScript después de abrir la ventana de la red
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium; solo se simularon las respuestas de inicio y estado de la conexión
+- execution: Playwright con el diálogo real de TikTok, antes y después del arreglo; `tests/admin-ux.test.ts`
+- expected: el diálogo muestra «Esperando…», la clave enviada enmascarada y los avisos
+- observed: con el código de V-137 salía exactamente «Cannot read properties of undefined (reading 'idLabel')» (el panel llama al campo `fields`, no `appFields`; lo escribí mal y mi prueba de V-137 solo comprobó el servidor y el texto, no el navegador). Con la corrección sale «Se envió Client key: awab…56 (18 caracteres)…» sin errores. Aviso: cualquier cambio de interfaz debe probarse en el navegador, no solo con pruebas de texto
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
