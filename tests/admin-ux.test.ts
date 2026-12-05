@@ -171,3 +171,10 @@ describe("panel: permisos de TikTok", () => {
     expect(flat).toContain("Permisos pedidos: ${r.scopes.join(");
   });
 });
+
+describe("panel: publicada sin enlace", () => {
+  it("una publicación sin enlace (TikTok privado) lo explica en lugar de dejar el resultado vacío", () => {
+    expect(flat).toContain('p.last_error || (p.status === "PUBLISHED" ? publishedNote(p) : "")');
+    expect(flat).toContain("TikTok no da enlace a los vídeos privados.");
+  });
+});

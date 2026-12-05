@@ -4522,6 +4522,11 @@ const views = {
       }
     };
     const platforms = [...new Set(items.map((p) => p.platform))].sort();
+    // Publicada pero sin enlace: TikTok no devuelve enlace a las publicaciones privadas (una app sin auditar solo publica en privado)
+    const publishedNote = (p) =>
+      p.platform === "tiktok"
+        ? "Publicada solo para ti (privada). Ábrela en TikTok: Perfil → pestaña del candado 🔒. TikTok no da enlace a los vídeos privados."
+        : "Publicada (esta red no devolvió un enlace).";
     const link = (u) => {
       try {
         const x = new URL(u);
@@ -4914,7 +4919,9 @@ const views = {
                   p.article_title || "—",
                   `${p.platform} · ${p.label}`,
                   p.attempts,
-                  p.remote_url ? link(p.remote_url) : p.last_error || "",
+                  p.remote_url
+                    ? link(p.remote_url)
+                    : p.last_error || (p.status === "PUBLISHED" ? publishedNote(p) : ""),
                   p.updated_at ? el("span", { title: when(p.updated_at) }, ago(p.updated_at)) : "",
                   p.status === "FAILED"
                     ? el(
