@@ -1668,6 +1668,8 @@ dialog.dlg h2 {
 @media (max-width: 900px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+    /* una sola columna: cabecera, menú y contenido; el sobrante va al contenido (antes el menú recibía la fila «1fr» y se estiraba) */
+    grid-template-rows: auto auto 1fr;
   }
   .side {
     display: flex;

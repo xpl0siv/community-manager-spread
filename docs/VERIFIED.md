@@ -954,6 +954,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: los rechazos se comprueban con URLs de ejemplo; la suite completa pasa con `TEST_REDIS_URL=redis://127.0.0.1:6379/15` y la base 0 conserva sus claves (5 antes y 5 después). Los tests antiguos de PostgreSQL siguen haciendo `DROP SCHEMA` en la BD de test (ahora solo si es local y `_test`); el CI usa la base 15 de Redis. NO se cambiaron esos tests antiguos
 - status: PASS
 
+### V-131 Menú lateral estirado en pantallas estrechas y aviso de panel desactualizado
+- requirement: que el menú no ocupe media pantalla en ≤ 900 px y que una pestaña con el panel antiguo avise cuando el servidor se actualiza
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium
+- execution: medición de la altura de `nav#side` con y sin el arreglo CSS (reiniciando el servidor en cada caso) en una página corta (#/revision)
+- expected: el menú mide lo que necesita (≈ 65 px) en 880 y 600 px
+- observed: sin el arreglo 490 px (880 px de ancho) y 387 px (600 px); con el arreglo 65 px en ambos. El aviso de versión nueva solo está comprobado con una prueba estática (el comportamiento en el navegador NO se probó)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

@@ -69,3 +69,16 @@ describe("panel: Ollama apagado o sin modelo", () => {
     expect(flat).toContain("Reintentando…");
   });
 });
+
+describe("panel: menú en pantallas estrechas y aviso de versión nueva", () => {
+  const css = readFileSync(new URL("../apps/api/src/admin/app.css", import.meta.url), "utf8").replace(/\s+/g, " ");
+  it("en una sola columna el menú no recibe la fila «1fr» (se estiraba hasta ocupar toda la altura)", () => {
+    const at = css.indexOf("@media (max-width: 900px) { .app {");
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(at, at + 400)).toContain("grid-template-rows: auto auto 1fr;");
+  });
+  it("si el servidor se actualiza con la pestaña abierta, se avisa una sola vez de que hay que recargar", () => {
+    expect(flat).toContain("nb !== loadedBuild && !staleWarned");
+    expect(flat).toContain("recarga la página (Ctrl+F5)");
+  });
+});
