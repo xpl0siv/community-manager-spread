@@ -335,6 +335,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     // sin relé la Redirect URI es http://127.0.0.1: para TikTok Web (https obligatorio) se avisa
     expect(s2.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback\/tiktok$/);
     expect(s2.insecureRedirect).toBe(true);
+    expect(s2.redirectProblem).toBe("http");
     expect(s2.warnings).toHaveLength(1);
     expect(s2.warnings[0]).toMatch(/no es https.*OAUTH_RELAY_URL/);
     expect(JSON.stringify(s2.clientKeyHint)).not.toContain("tt-client-key");
@@ -440,6 +441,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
       expect(s.state).toMatch(/^tiktok~\d+~[\w-]{43}$/);
       expect(s.warnings).toEqual([]); // con relé https no hay aviso
       expect(s.insecureRedirect).toBe(false);
+      expect(s.redirectProblem).toBeNull();
       expect(s.redirectUri).toBe(relay);
       expect(new URL(s.url).searchParams.get("redirect_uri")).toBe(relay);
       expect(
@@ -512,5 +514,42 @@ describe("errores que devuelve la red al volver", () => {
       "La red canceló la conexión: otro · texto"
     );
     expect(explainOAuthError("youtube", "access_denied")).toBe("La red canceló la conexión: access_denied");
+  });
+});
+
+describe.skipIf(!DB)("TikTok con https hacia el propio equipo (OAUTH_REDIRECT_BASE=https://127.0.0.1:…)", () => {
+  it("se avisa: el panel solo habla http, así que esa Redirect URI no puede funcionar (visto en una prueba real)", async () => {
+    const pool2 = createPool(DB ? assertTestDatabase(DB) : "");
+    const encKey2 = generateKey();
+    const app4 = buildServer(
+      loadConfig({
+        APP_ENV: "test",
+        API_KEY: "k".repeat(32),
+        DATABASE_URL: "x",
+        REDIS_URL: "y",
+        DATA_ROOT: "/tmp/cms-oauth4",
+        CREDENTIALS_ENCRYPTION_KEY: encKey2,
+        OAUTH_REDIRECT_BASE: "https://127.0.0.1:3100"
+      }),
+      pool2
+    );
+    try {
+      await app4.inject({
+        method: "PUT",
+        url: "/v1/admin/oauth/apps/tiktok",
+        headers: h,
+        payload: { clientId: "sbawexamplekey123", clientSecret: "tt-secret-1" }
+      });
+      const s = (
+        await app4.inject({ method: "POST", url: "/v1/admin/oauth/start", headers: h, payload: { platform: "tiktok" } })
+      ).json();
+      expect(new URL(s.url).searchParams.get("redirect_uri")).toBe("https://127.0.0.1:3100/oauth/callback/tiktok");
+      expect(s.redirectProblem).toBe("https_loopback");
+      expect(s.insecureRedirect).toBe(true);
+      expect(s.warnings.join(" ")).toMatch(/no puede funcionar.*OAUTH_REDIRECT_BASE.*OAUTH_RELAY_URL/);
+    } finally {
+      await app4.close();
+      await pool2.end();
+    }
   });
 });

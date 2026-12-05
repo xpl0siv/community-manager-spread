@@ -238,14 +238,30 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       redirectUri: redirectUri(platform),
       // lo que se envía a la red, enmascarado: si responde «client_key» se ve enseguida qué clave se usó
       clientKeyHint: maskKey(a.clientId),
-      // TikTok Web exige https: sin relé la Redirect URI es http://127.0.0.1 y TikTok responde «client_key» (visto en una prueba real)
-      insecureRedirect: platform === "tiktok" && !redirectUri(platform).startsWith("https://"),
+      // TikTok Web exige https, pero el servidor del panel solo habla http: sin relé la Redirect URI sería http://127.0.0.1 (TikTok la rechaza) y
+      // `https://127.0.0.1:PUERTO` (p. ej. con OAUTH_REDIRECT_BASE) no funciona porque aquí no hay TLS. Visto en pruebas reales: «client_key» y «redirect_uri».
+      ...(() => {
+        const ru = redirectUri(platform);
+        const problem =
+          platform !== "tiktok"
+            ? null
+            : /^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(ru)
+              ? ("https_loopback" as const)
+              : !ru.startsWith("https://")
+                ? ("http" as const)
+                : null;
+        return { redirectProblem: problem, insecureRedirect: problem !== null };
+      })(),
       warnings: [
         ...clientKeyWarnings(platform, a.clientId, a.clientSecret),
-        // TikTok Web (Login Kit) exige una Redirect URI https: sin relé se enviaría http://127.0.0.1 y TikTok la rechazaría
         ...(platform === "tiktok" && !redirectUri(platform).startsWith("https://")
           ? [
               `La Redirect URI enviada es «${redirectUri(platform)}» y no es https: si tu app de TikTok es Web, no la aceptará. Configura OAUTH_RELAY_URL (la página docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok.`
+            ]
+          : []),
+        ...(platform === "tiktok" && /^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(redirectUri(platform))
+          ? [
+              `La Redirect URI enviada es «${redirectUri(platform)}»: https hacia tu propio equipo no puede funcionar, porque el panel solo habla http (no tiene certificado). Quita OAUTH_REDIRECT_BASE de docker.env/.env, pon OAUTH_RELAY_URL con la página de GitHub Pages y registra esa dirección en TikTok (plataforma Web).`
             ]
           : [])
       ]

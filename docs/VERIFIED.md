@@ -1080,6 +1080,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la URL muestra que la app YA es aceptada (se pasó el PKCE, la clave de Sandbox y el relé; TikTok devolvió un error de cuenta, no de aplicación). Confirma las hipótesis de V-139/V-141/V-142: la demo debe usar Sandbox. El panel muestra ahora «la cuenta con la que iniciaste sesión no está en Target users…». NO probado: el resultado tras añadir la cuenta (TikTok puede tardar hasta una hora)
 - status: PASS
 
+### V-145 TikTok: «redirect_uri» al enviar https://127.0.0.1:3100 (segundo vídeo del usuario)
+- requirement: entender por qué TikTok responde «redirect_uri» y evitarlo
+- commit: cambios de esta sesión
+- environment: vídeo del usuario analizado fotograma a fotograma; TikTok SIMULADO en los tests
+- execution: lectura de la URL de autorización de TikTok en el vídeo; `apps/api/test/oauth.test.ts` (servidor con `OAUTH_REDIRECT_BASE=https://127.0.0.1:3100`)
+- expected: el panel avisa antes de abrir TikTok con https hacia el propio equipo
+- observed: la URL llevaba `redirect_uri=https%3A%2F%2F127.0.0.1%3A3100%2Foauth%2Fcallback%2Ftiktok` (no el relé) y `client_key=sbaw…`; TikTok citó solo `redirect_uri`. Los tests confirman el aviso (`redirectProblem: "https_loopback"`) y el diálogo de confirmación. HIPÓTESIS (no confirmada por TikTok): esa dirección no está registrada/validada en su consola; y aunque lo estuviera no funcionaría sin TLS en el panel. Volver al relé fue lo que hizo avanzar a `non_sandbox_target`
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
