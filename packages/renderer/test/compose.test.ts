@@ -206,7 +206,7 @@ describe("buildProject (HTML generado, sin Chrome)", () => {
       ]
     });
     expect(info.chart).toBe("bars");
-    expect(html).toMatch(/tl\.to\("#stage", \{ scale: 0\.52/);
+    expect(html).toMatch(/tl\.to\("#stage", \{ scale: 0\.46/);
     expect(html).not.toMatch(/tl\.to\("#stage", \{ opacity: 0/);
   });
   it("formato horizontal y versión de plantilla", async () => {

@@ -14,6 +14,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", required=True)
     ap.add_argument("--voice", required=True)
+    ap.add_argument("--rate", default="+0%")
+    ap.add_argument("--pitch", default="+0Hz")
     ap.add_argument("--write-media", required=True)
     ap.add_argument("--write-words", required=True)
     a = ap.parse_args()
@@ -24,7 +26,7 @@ def main() -> None:
     with open(a.file, encoding="utf-8") as f:
         text = f.read()
     try:
-        comm = edge_tts.Communicate(text, a.voice, boundary="WordBoundary")
+        comm = edge_tts.Communicate(text, a.voice, rate=a.rate, pitch=a.pitch, boundary="WordBoundary")
     except TypeError:
         sys.exit(3)
 

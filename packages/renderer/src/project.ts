@@ -222,8 +222,9 @@ export interface Layout_ {
 }
 export const LAYOUT: Record<TemplateId, Layout_> = {
   "news-vertical": {
-    stage: { top: 470, left: 72, width: 936, height: 900 },
-    squeeze: { scale: 0.52, origin: "50% 0%" },
+    // la escena acaba en y = 1340 y los subtítulos empiezan en ≈ 1348: nunca se pisan (el gráfico de datos se coloca aparte, ver chartNode)
+    stage: { top: 470, left: 72, width: 936, height: 870 },
+    squeeze: { scale: 0.46, origin: "50% 0%" },
     pad: 72,
     badge: 38,
     title: 72,
@@ -232,7 +233,7 @@ export const LAYOUT: Record<TemplateId, Layout_> = {
     // zona segura: las redes (TikTok, Reels, Shorts) tapan la parte inferior con el título/descripción fijos; los subtítulos acaban a 1480 px de 1920
     capBottom: 440,
     capWidth: 936,
-    chart: { top: 960, height: 520, left: 72, width: 936 },
+    chart: { top: 900, height: 430, left: 72, width: 936 },
     footer: 26,
     footerBottom: 70,
     chip: 30

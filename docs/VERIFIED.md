@@ -1272,3 +1272,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: bordes continuos y subtítulos por encima de la zona que tapan TikTok/Reels/Shorts
 - observed: PASS en comparación de recortes (antes/después) y en un fotograma del plan completo (subtítulos en y ≈ 1380–1470). Persiste, atenuado, el «estiramiento» oscuro junto a los bordes de lo cercano: no hay información detrás de los objetos. La zona segura de cada red es una estimación mía (no consulté sus especificaciones oficiales ni las comprobé en la app). El pie de «Fuente/Imagen ilustrativa» sigue abajo (puede quedar tapado por la interfaz de la red).
 - status: PASS (comparación visual) / NOT_RUN (vídeo real en cada red)
+
+### V-161 Gráficos de datos sin tapar los subtítulos; voz configurable (ritmo, tono, respaldo, muestras)
+- requirement: (1) con los subtítulos más arriba (V-160) la tarjeta «DATOS» los pisaba (vídeo del usuario f31ff5bf); (2) «la voz suena robótica; debe ser más humana y de noticiero de España»
+- commit: ver historial (fix(layout)… / feat(tts)…)
+- environment: sandbox (sin acceso a Edge TTS: `speech.platform.bing.com` no responde desde aquí → no se puede generar ni oír audio)
+- execution: (1) causa: la tarjeta de datos ocupaba y = 960–1480 y los subtítulos pasaron a empezar en ≈ 1348. Cambios: escena (stage) de 900 → 870 px de alto (acaba en 1340), escena encogida a 0,46 mientras sale la tarjeta, filas más compactas y la tarjeta se coloca justo por encima de los subtítulos (mínimo: bajo la escena encogida). Comprobado con render real 1080×1920 (4 filas y 1 cifra): sin solape. (2) voz: nuevas `TTS_RATE`/`TTS_PITCH` (Edge TTS `--rate`/`--pitch`, validadas), voz de respaldo si la elegida falla, y `npm run cms -- tts:samples` que genera un mp3 por voz de España para elegir. Pruebas: ritmo/tono viajan a la CLI, el respaldo se usa, se rechazan valores raros
+- expected: tarjeta y subtítulos no se pisan; poder ajustar y elegir la voz
+- observed: PASS en (1) y en las pruebas de (2). NO se puede afirmar que la voz suene «más humana»: no la he oído (no hay acceso a Edge TTS desde el sandbox) ni se ha cambiado la voz por defecto (Elvira, es-ES). No se normaliza el texto hablado (p. ej. «15 %» → «15 por ciento») a propósito: los subtítulos salen de los tiempos de las palabras habladas y alterarían el texto que se ve. NOT_RUN: `tts:samples` contra el servicio real; la lista de voces es la que conozco de Microsoft y alguna puede no estar disponible en Edge.
+- status: PASS (diseño y pruebas) / NOT_RUN (audio real)
