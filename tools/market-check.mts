@@ -16,7 +16,7 @@ for (const i of list) {
   } catch (e) {
     console.log(`FALLA ${i.ticker.padEnd(6)} ${(e as Error).message}`);
   }
-  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => setTimeout(r, i.provider === "twelvedata" ? 8000 : 400)); // Twelve Data gratuito: ~8 peticiones/min
 }
 console.log(`\n${ok}/${list.length} correctos`);
 process.exit(ok === list.length ? 0 : 1);

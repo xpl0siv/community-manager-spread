@@ -79,7 +79,14 @@ export async function analyzeTopic(
       warnings.push(`Sin serie de ${i.ticker}: ${(e as Error).message}`);
     }
   });
-  const d = buildDossier({ topic, hits, series, now, maxTickers: o.maxTickers });
+  const d = buildDossier({
+    topic,
+    hits,
+    series,
+    now,
+    maxTickers: o.maxTickers,
+    attempted: new Set(ranked.map((r) => r.i.id))
+  });
   d.warnings.unshift(...warnings);
   if (!hits.length) d.warnings.push("No hay noticias del tema: el dossier queda vacío.");
   if (o.ranking) {

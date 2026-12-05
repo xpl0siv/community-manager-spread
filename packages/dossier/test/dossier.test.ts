@@ -188,6 +188,15 @@ describe("dossier", () => {
     expect(sin.tickers).toEqual([]);
     expect(sin.warnings.join(" ")).toMatch(/Sin serie de precios para NVDA/);
     expect(sin.hook.value).toBe("");
+    // instrumentos citados pero nunca pedidos: no se avisa de «sin serie» (no fallaron, no se descargaron)
+    const noPedido = buildDossier({
+      topic: "t",
+      hits,
+      series: new Map(),
+      now: new Date("2026-12-05T10:00:00Z"),
+      attempted: new Set()
+    });
+    expect(noPedido.warnings.join(" ")).not.toMatch(/Sin serie de precios/);
   });
   it("ranking: los que más suben y los que más caen desde el 31/12", () => {
     const sA = series("NVDA", (d, i) => 10 + i * 0.1, "2025-12-29", "2026-12-04");
