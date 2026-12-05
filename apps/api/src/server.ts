@@ -139,7 +139,7 @@ export function buildServer(config: Config, pool: Pool) {
   app.get("/v1/publications", async () => ({
     items: (
       await pool.query(
-        `SELECT j.id, j.status, j.attempts, j.last_error, j.updated_at, s.platform, s.label, p.remote_id, p.remote_url, a.title AS article_title, a.id AS article_id
+        `SELECT j.id, j.status, (j.ack_at IS NOT NULL) AS acked, j.attempts, j.last_error, j.updated_at, s.platform, s.label, p.remote_id, p.remote_url, a.title AS article_title, a.id AS article_id
        FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id LEFT JOIN publications p ON p.job_id=j.id
        LEFT JOIN media_assets m ON m.id=j.media_asset_id LEFT JOIN articles a ON a.id=m.article_id
        ORDER BY j.updated_at DESC LIMIT 100`

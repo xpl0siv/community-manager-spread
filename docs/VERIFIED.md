@@ -981,6 +981,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: chips «Todas 4 · Fallidas 3», filtro Fallidas con 3 filas, contador 3, calendario de diciembre 2026 con 31 días y chips por red, detalle del día, navegación de mes, 5 filas de gráfico (todas las redes + 4) con 119 cuadrados, sin desbordamiento a 380 px. NO probado: con datos reales de publicaciones tuyas ni con lectores de pantalla; las fechas son las del servidor (UTC), no las de tu zona horaria; no hay programación futura
 - status: PASS
 
+### V-134 Fallidas en Panorama 360° con filtro y «marcar como visto»
+- requirement: que un aviso de Panorama lleve a la sección filtrada y que el usuario pueda marcarlo como atendido para que desaparezca
+- commit: cambios de esta sesión
+- environment: sandbox con la API real, PostgreSQL de test local (migración 0005 aplicada), Redis en la base 15 y Chromium; los fallos del navegador se simularon sobre la respuesta real de analytics
+- execution: `apps/api/test/ack.test.ts` (7), `tests/admin-ux.test.ts`; Playwright (Panorama → Noticias filtradas → marcar → Panorama)
+- expected: el aviso abre Noticias con «Fallidas»; marcar como vistas lo quita de Panorama y del contador pero lo deja en la lista; un cambio de estado lo devuelve a pendiente; entradas inválidas rechazadas; auditado
+- observed: se cumple todo (el contador baja y «acknowledged» sube; el disparador de la BD limpia «visto» al cambiar de estado; 400 con tipo/ids inválidos o sin ids; 401 sin clave; auditoría `attention.ack`). Además se corrigió un fallo existente: el aviso «Guiones por revisar» llevaba a una sección «guiones» que ya no existe (ahora va a Revisión). NO probado con tus datos reales ni con lector de pantalla
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

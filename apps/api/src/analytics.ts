@@ -94,7 +94,18 @@ export async function analytics(pool: Pool, days = 14) {
         `SELECT count(*)::int n FROM publication_jobs WHERE status='PROCESSING' AND updated_at < now() - interval '1 hour'`
       )
     )[0]!.n,
-    failedArticles: (await q<{ n: number }>(`SELECT count(*)::int n FROM articles WHERE status='FAILED'`))[0]!.n,
+    failedArticles: (
+      await q<{ n: number }>(`SELECT count(*)::int n FROM articles WHERE status='FAILED' AND ack_at IS NULL`)
+    )[0]!.n,
+    failedPublications: (
+      await q<{ n: number }>(`SELECT count(*)::int n FROM publication_jobs WHERE status='FAILED' AND ack_at IS NULL`)
+    )[0]!.n,
+    // fallos que ya has revisado («visto»): no cuentan arriba, pero se avisa de que existen
+    acknowledged: (
+      await q<{ n: number }>(
+        `SELECT ((SELECT count(*) FROM articles WHERE status='FAILED' AND ack_at IS NOT NULL) + (SELECT count(*) FROM publication_jobs WHERE status='FAILED' AND ack_at IS NOT NULL))::int AS n`
+      )
+    )[0]!.n,
     disabledAccounts: (await q<{ n: number }>(`SELECT count(*)::int n FROM social_accounts WHERE NOT enabled`))[0]!.n
   };
   const errors = await q<{ error: string; n: number }>(

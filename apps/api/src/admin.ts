@@ -14,6 +14,7 @@ import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
 import { registerAdminOAuth } from "./admin-oauth.js";
 import { ollamaErrorKind } from "@cms/ai";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { registerAdminOllama } from "./admin-ollama.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,7 +95,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
     return {
       items: (
         await pool.query(
-          `SELECT id, status, title, url, error, received_at,
+          `SELECT id, status, title, url, error, received_at, (ack_at IS NOT NULL) AS acked,
               EXISTS(SELECT 1 FROM media_assets m WHERE m.article_id=a.id AND m.kind='video' AND m.validated) AS has_video
        FROM articles a WHERE ($1::text IS NULL OR status=$1) ORDER BY received_at DESC LIMIT $2`,
           [st, lim(req.query.limit)]
@@ -119,8 +120,8 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   // Fallos ANTES de publicar: noticias cuyo guion o vídeo no se pudo generar (p. ej. Ollama apagado). Se muestran en «Publicaciones → Fallidas».
   app.get("/v1/admin/failures", async () => ({
     items: (
-      await pool.query<{ id: string; title: string; url: string; error: string | null; at: string }>(
-        "SELECT id, title, url, error, received_at AS at FROM articles WHERE status='FAILED' ORDER BY received_at DESC LIMIT 100"
+      await pool.query<{ id: string; title: string; url: string; error: string | null; at: string; acked: boolean }>(
+        "SELECT id, title, url, error, received_at AS at, (ack_at IS NOT NULL) AS acked FROM articles WHERE status='FAILED' ORDER BY received_at DESC LIMIT 100"
       )
     ).rows.map((r) => ({ ...r, errorKind: ollamaErrorKind(r.error) ?? null })),
     byDay: (
@@ -130,6 +131,32 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
       )
     ).rows
   }));
+
+  // «Marcar como visto»: el usuario ya revisó esos fallos y dejan de contar en Panorama 360° y en el contador del menú (siguen en su lista).
+  // Si la noticia o la publicación cambia de estado (p. ej. se reintenta y vuelve a fallar) el aviso reaparece (lo hace un disparador de la BD).
+  app.post<{ Body: { kind?: unknown; ids?: unknown; all?: unknown; undo?: unknown } }>(
+    "/v1/admin/acknowledge",
+    async (req, reply) => {
+      const { kind, ids, all, undo } = req.body ?? {};
+      if (kind !== "articles" && kind !== "publications") return reply.code(400).send({ error: "kind_invalid" });
+      const list = Array.isArray(ids) ? ids : [];
+      if (list.length > 200 || list.some((x) => typeof x !== "string" || !UUID_RE.test(x)))
+        return reply.code(400).send({ error: "ids_invalid" });
+      if (all !== true && !list.length) return reply.code(400).send({ error: "ids_or_all_required" });
+      const table = kind === "articles" ? "articles" : "publication_jobs";
+      const r = await pool.query(
+        `UPDATE ${table} SET ack_at = ${undo === true ? "NULL" : "now()"}
+         WHERE status='FAILED' AND (${all === true ? "true" : "id = ANY($1::uuid[])"}) AND (ack_at IS NULL) = ${undo === true ? "false" : "true"}`,
+        all === true ? [] : [list]
+      );
+      await pool.query("INSERT INTO audit_logs (actor, action, target, detail) VALUES ('admin-panel',$1,$2,$3)", [
+        undo === true ? "attention.unack" : "attention.ack",
+        kind,
+        JSON.stringify({ n: r.rowCount, all: all === true })
+      ]);
+      return { changed: r.rowCount ?? 0 };
+    }
+  );
 
   registerAdminFeeds(app, pool);
   registerAdminOllama(app, config, pool);
