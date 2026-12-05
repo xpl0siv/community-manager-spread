@@ -37,6 +37,18 @@ Un botón «Conectar con X» en `/admin → Cuentas`: se abre la pantalla de per
 Construir un marco OAuth genérico (PKCE, `state`, callback, almacenamiento cifrado, renovación) y empezar **solo con YouTube**, probado con un servidor OAuth simulado (sin tus claves no se puede probar de verdad). Después LinkedIn y Meta; X cuando se confirme el plan de la API. **Pendiente de tu decisión.**
 
 
+## TikTok: PKCE (error «code_challenge») y la opción Desktop
+
+Si TikTok responde «We couldn't log in with TikTok … code_challenge», es que la app exige PKCE. Según [Login Kit para escritorio](https://developers.tiktok.com/docs/en/login-kit-desktop):
+
+- `code_challenge_method` = `S256` y `code_challenge` = **SHA-256 del `code_verifier` en HEXADECIMAL** («You must use hex encoding of SHA256»), no base64url como pide el RFC 7636. Es una desviación de TikTok.
+- `code_verifier`: 43–128 caracteres de `A-Z a-z 0-9 - . _ ~`, nuevo en cada intento (el panel genera 64 caracteres base64url, dentro del alfabeto).
+- En el intercambio del código se envía el `code_verifier` (el panel lo hace) además de `client_key`, `client_secret`, `code`, `grant_type` y `redirect_uri`.
+- Redirect URI de escritorio: solo `localhost` o `127.0.0.1`, **con puerto** (admite `*`), estática (sin parámetros ni fragmento), http o https. Por tanto, si tu app usa la pestaña **Desktop**, puedes registrar `http://127.0.0.1:3100/oauth/callback/tiktok` y **no hace falta el relé** (deja `OAUTH_RELAY_URL` vacío).
+- La guía **Web** no menciona PKCE y exige https; si tu app es Web seguirás necesitando el relé.
+
+Estado: corregido en el código (V-136) y probado solo con un TikTok simulado; **no verificado contra el TikTok real**. Un detalle de su documentación: el ejemplo Node escribe `&code_challenge={CODE_VERIFIER}` (envía el verificador en vez del challenge): es un error de la doc, no se debe copiar.
+
 ## TikTok: redirección https mediante la página «relé»
 
 La consola de TikTok (pestaña Web) rechaza `http://127.0.0.1` y exige una URL https (probado: «Enter a valid URL beginning with https://»). Solución sin servidor propio:

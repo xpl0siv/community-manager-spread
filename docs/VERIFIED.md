@@ -999,6 +999,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la barra pasó de 50 % (≈ 50 s) a 55 % (≈ 45 s) en el mismo elemento; solo se pidió `/follow` (0 a `/v1/articles`); con la pestaña oculta 0 peticiones en 6 s. El progreso es una estimación por tiempos medios, NO un avance real del renderizador (el motor no informa de su porcentaje). NO probado con un render real largo ni medido el ahorro de tráfico en Docker
 - status: PASS
 
+### V-136 TikTok exige PKCE (code_challenge en hexadecimal)
+- requirement: conectar TikTok sin el error «code_challenge»
+- commit: cambios de esta sesión
+- environment: sandbox; TikTok SIMULADO; documentación leída desde Login Kit (desktop, web) y la página de tokens
+- execution: `apps/api/test/oauth.test.ts` (URL de autorización y flujo de conexión de TikTok)
+- expected: la URL lleva `code_challenge_method=S256` y `code_challenge` = SHA-256 hexadecimal del verificador; el intercambio envía ese verificador; el resto de redes siguen en base64url
+- observed: se cumple en los tests (64 caracteres hexadecimales, coincide con el SHA-256 del `code_verifier` enviado al endpoint de token). La documentación dice literalmente «You must use hex encoding of SHA256». NO verificado contra el TikTok real; si tu app es Web (no Desktop), la guía web no menciona PKCE y no sé si TikTok lo aceptará igualmente: si vuelve a fallar, copia el mensaje exacto
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
