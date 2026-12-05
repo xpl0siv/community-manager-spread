@@ -113,3 +113,19 @@ describe("panel: lista de Vídeos", () => {
     expect(flat).toContain('class: "row vm-head vm-head-list"');
   });
 });
+
+describe("panel: Panorama 360° → fallidas → marcar como visto", () => {
+  it("«Requiere tu atención» abre la sección con el filtro aplicado y permite marcar como vistas", () => {
+    expect(flat).toContain("Object.assign(deepLink, deep || {});");
+    expect(flat).toContain('{ noticiasSt: "FAILED" }, "articles"');
+    expect(flat).toContain('{ pubSt: "FAILED" }, "publications"');
+    expect(flat).toContain('post("/v1/admin/acknowledge", { kind: ackKind, all: true })');
+    expect(flat).not.toContain('att.scriptsWaiting, "guiones"'); // la sección «guiones» ya no existe: es Revisión
+    expect(flat).toContain('att.scriptsWaiting, "revision"');
+  });
+  it("Noticias y Publicaciones muestran «Visto», permiten quitarlo y marcar todas", () => {
+    expect(flat).toContain("`Marcar las ${pending} fallidas como vistas`");
+    expect(flat).toContain('"Marcar todas como vistas"');
+    expect(flat).toContain('a.acked ? "Quitar «visto»" : "Marcar como visto"');
+  });
+});

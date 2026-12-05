@@ -892,8 +892,8 @@ export async function listReviewQueue(pool: Pool) {
   ).rows;
   const pubs = (
     await pool.query(
-      `SELECT count(*) FILTER (WHERE status='FAILED')::int AS failed, count(*) FILTER (WHERE status='UNKNOWN')::int AS unknown,
-              (SELECT count(*)::int FROM articles WHERE status='FAILED') AS "articlesFailed" FROM publication_jobs`
+      `SELECT count(*) FILTER (WHERE status='FAILED' AND ack_at IS NULL)::int AS failed, count(*) FILTER (WHERE status='UNKNOWN')::int AS unknown,
+              (SELECT count(*)::int FROM articles WHERE status='FAILED' AND ack_at IS NULL) AS "articlesFailed" FROM publication_jobs`
     )
   ).rows[0];
   return { items, processing, accounts, publications: pubs };

@@ -298,7 +298,7 @@ const NAV = [
 ];
 const LABEL = Object.fromEntries(NAV.flatMap(([, it]) => it));
 let tab = "revision";
-const deepLink = { video: null, back: null, review: null };
+const deepLink = { video: null, back: null, review: null, noticiasSt: null, pubSt: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const routeOf = (h) => {
@@ -2867,12 +2867,20 @@ const views = {
       );
     const totalPub = a.platforms.reduce((n, p) => n + p.published, 0),
       totalFail = a.platforms.reduce((n, p) => n + p.failed + p.unknown, 0);
+    // [texto, cuántos, sección, filtro que se aplica al abrirla, qué se puede «marcar como visto»]
     const todo = [
-      ["Guiones por revisar", att.scriptsWaiting, "guiones"],
-      ["Vídeos por aprobar", att.videosWaiting, "videos"],
-      ["Publicaciones en duda (UNKNOWN)", att.unknown, "publicaciones"],
+      ["Guiones por revisar", att.scriptsWaiting, "revision"],
+      ["Vídeos por aprobar", att.videosWaiting, "revision"],
+      ["Publicaciones en duda (UNKNOWN)", att.unknown, "publicaciones", { pubSt: "UNKNOWN" }],
       ["Publicaciones atascadas > 1 h", att.stuck, "publicaciones"],
-      ["Noticias fallidas", att.failedArticles, "noticias"]
+      ["Publicaciones fallidas", att.failedPublications, "publicaciones", { pubSt: "FAILED" }, "publications"],
+      [
+        "Noticias fallidas (no se pudo generar el guion o el vídeo)",
+        att.failedArticles,
+        "noticias",
+        { noticiasSt: "FAILED" },
+        "articles"
+      ]
     ].filter((x) => x[1] > 0);
     return el(
       "div",
@@ -2922,7 +2930,7 @@ const views = {
             "div",
             { class: "card attn" },
             el("h2", {}, "Requiere tu atención"),
-            ...todo.map(([t, n, go]) =>
+            ...todo.map(([t, n, go, deep, ackKind]) =>
               el(
                 "div",
                 { class: "row" },
@@ -2933,14 +2941,43 @@ const views = {
                   {
                     class: "ghost",
                     onclick: () => {
+                      Object.assign(deepLink, deep || {});
                       tab = go;
-                      render();
+                      render({ focus: true });
                     }
                   },
-                  "Ver"
-                )
+                  deep ? "Ver (filtradas)" : "Ver"
+                ),
+                ackKind
+                  ? el(
+                      "button",
+                      {
+                        class: "ghost",
+                        "aria-label": `Marcar como vistas: ${t}`,
+                        title:
+                          "Ya las has revisado: dejan de aparecer aquí (siguen en su lista y reaparecen si cambian de estado)",
+                        onclick: async () => {
+                          try {
+                            const r = await post("/v1/admin/acknowledge", { kind: ackKind, all: true });
+                            toast(`Marcadas como vistas: ${r.changed}`);
+                            render();
+                          } catch (e) {
+                            toast(e.message, true);
+                          }
+                        }
+                      },
+                      "Marcar como vistas"
+                    )
+                  : null
               )
-            )
+            ),
+            att.acknowledged
+              ? el(
+                  "p",
+                  { class: "dim" },
+                  `${att.acknowledged} fallo${att.acknowledged === 1 ? "" : "s"} ya visto${att.acknowledged === 1 ? "" : "s"}: no se cuentan aquí, pero siguen en Noticias y Publicaciones.`
+                )
+              : null
           )
         : el("div", { class: "card ok-card" }, "✔ Nada pendiente: todo al día."),
       el(
@@ -4288,9 +4325,24 @@ const views = {
   },
   async noticias() {
     const { items } = await api("/v1/admin/articles?limit=200");
-    const S = { q: "", st: "" },
+    const S = { q: "", st: deepLink.noticiasSt || "" },
       root = el("div", {}),
       holder = el("div", { class: "card", "aria-live": "polite" });
+    deepLink.noticiasSt = null;
+    const ack = async (ids, undo) => {
+      try {
+        const r = await post("/v1/admin/acknowledge", {
+          kind: "articles",
+          ...(ids ? { ids } : { all: true }),
+          undo: !!undo
+        });
+        toast(undo ? `Vuelven a contar como pendientes: ${r.changed}` : `Marcadas como vistas: ${r.changed}`);
+        deepLink.noticiasSt = S.st;
+        render();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
     const groups = [
       ["", "Todas"],
       ["AWAITING_REVIEW", "Guion por revisar"],
@@ -4311,6 +4363,7 @@ const views = {
       }
     };
     const paint = () => {
+      paintBulk();
       const q = S.q.toLowerCase(),
         list = items.filter((a) => (!S.st || a.status === S.st) && (!q || a.title.toLowerCase().includes(q)));
       root.querySelector(".chips").replaceChildren(
@@ -4336,20 +4389,38 @@ const views = {
           ? table(
               ["Estado", "Título", "Recibida", "Detalle", "Acción"],
               list.map((a) => [
-                tag(a.status),
+                el(
+                  "span",
+                  {},
+                  tag(a.status),
+                  a.status === "FAILED" && a.acked
+                    ? el("span", { class: "tag", title: "Ya lo has revisado: no cuenta en Panorama 360°" }, "Visto")
+                    : null
+                ),
                 a.title,
                 el("span", { title: when(a.received_at) }, ago(a.received_at)),
                 a.error || "",
-                a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" || a.has_video
+                a.status === "FAILED"
                   ? el(
                       "button",
                       {
-                        onclick: () => open(a),
-                        "aria-label": `${a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir"}: ${a.title}`
+                        onclick: () => ack([a.id], a.acked),
+                        "aria-label": `${a.acked ? "Quitar «visto» de" : "Marcar como visto"}: ${a.title}`
                       },
-                      a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir vídeo"
+                      a.acked ? "Quitar «visto»" : "Marcar como visto"
                     )
-                  : ""
+                  : a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" || a.has_video
+                    ? el(
+                        "button",
+                        {
+                          onclick: () => open(a),
+                          "aria-label": `${a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW" ? "Revisar" : "Abrir"}: ${a.title}`
+                        },
+                        a.status === "AWAITING_REVIEW" || a.status === "AWAITING_VIDEO_REVIEW"
+                          ? "Revisar"
+                          : "Abrir vídeo"
+                      )
+                    : ""
               ]),
               "Noticias del pipeline"
             )
@@ -4365,11 +4436,20 @@ const views = {
       S.q = qin.value.trim();
       paint();
     });
+    const bulk = el("span", {});
+    const paintBulk = () => {
+      const pending = items.filter((a) => a.status === "FAILED" && !a.acked).length;
+      bulk.replaceChildren(
+        S.st === "FAILED" && pending
+          ? el("button", { class: "on", onclick: () => ack(null, false) }, `Marcar las ${pending} fallidas como vistas`)
+          : ""
+      );
+    };
     root.append(
       el(
         "div",
         { class: "card fm-bar-static" },
-        el("div", { class: "row" }, qin),
+        el("div", { class: "row" }, qin, bulk),
         el("div", { class: "chips fm-chips", role: "group", "aria-label": "Filtrar por estado" })
       ),
       holder
@@ -4383,10 +4463,21 @@ const views = {
       api("/v1/admin/calendar?days=120"),
       api("/v1/admin/failures").catch(() => ({ items: [], byDay: [] }))
     ]);
-    const S = { mode: "list", st: "", platform: "", month: null, day: null },
+    const S = { mode: "list", st: deepLink.pubSt || "", platform: "", month: null, day: null },
       root = el("div", {}),
       body = el("div", { "aria-live": "polite" }),
       bar = el("div", { class: "card" });
+    deepLink.pubSt = null;
+    const ackPub = async (kind, ids, undo) => {
+      try {
+        const r = await post("/v1/admin/acknowledge", { kind, ...(ids ? { ids } : { all: true }), undo: !!undo });
+        toast(undo ? `Vuelven a contar como pendientes: ${r.changed}` : `Marcadas como vistas: ${r.changed}`);
+        deepLink.pubSt = S.st;
+        render();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
     const platforms = [...new Set(items.map((p) => p.platform))].sort();
     const link = (u) => {
       try {
@@ -4708,35 +4799,55 @@ const views = {
       S.platform || (S.st && S.st !== "FAILED")
         ? []
         : fails.items.map((f) => [
-            tag("FAILED"),
+            el(
+              "span",
+              {},
+              tag("FAILED"),
+              f.acked
+                ? el("span", { class: "tag", title: "Ya lo has revisado: no cuenta en Panorama 360°" }, "Visto")
+                : null
+            ),
             f.title || "—",
             "— (generación del vídeo)",
             "—",
             f.errorKind ? `${f.error} · Ollama no respondió` : f.error || "Sin detalle",
             f.at ? el("span", { title: when(f.at) }, ago(f.at)) : "",
-            f.errorKind
-              ? el(
-                  "button",
-                  {
-                    "aria-label": `Reintentar el guion de ${f.title}`,
-                    onclick: async () => {
-                      try {
-                        await post(`/v1/admin/articles/${f.id}/retry`, {});
-                        toast("Reencolado: el guion se vuelve a generar");
-                        render();
-                      } catch (e) {
-                        toast(
-                          e.message === "ollama_unavailable"
-                            ? "Ollama sigue sin responder: arráncalo (ollama serve) y vuelve a intentarlo."
-                            : e.message,
-                          true
-                        );
+            el(
+              "span",
+              { class: "row" },
+              el(
+                "button",
+                {
+                  class: "ghost",
+                  onclick: () => ackPub("articles", [f.id], f.acked),
+                  "aria-label": `${f.acked ? "Quitar «visto» de" : "Marcar como visto"}: ${f.title}`
+                },
+                f.acked ? "Quitar «visto»" : "Marcar como visto"
+              ),
+              f.errorKind
+                ? el(
+                    "button",
+                    {
+                      "aria-label": `Reintentar el guion de ${f.title}`,
+                      onclick: async () => {
+                        try {
+                          await post(`/v1/admin/articles/${f.id}/retry`, {});
+                          toast("Reencolado: el guion se vuelve a generar");
+                          render();
+                        } catch (e) {
+                          toast(
+                            e.message === "ollama_unavailable"
+                              ? "Ollama sigue sin responder: arráncalo (ollama serve) y vuelve a intentarlo."
+                              : e.message,
+                            true
+                          );
+                        }
                       }
-                    }
-                  },
-                  "Reintentar"
-                )
-              : ""
+                    },
+                    "Reintentar"
+                  )
+                : null
+            )
           ]);
     const list = () => {
       const rows = items.filter((p) => (!S.st || p.status === S.st) && (!S.platform || p.platform === S.platform));
@@ -4749,7 +4860,14 @@ const views = {
               ["Estado", "Noticia", "Red", "Intentos", "Resultado", "Actualizada", "Acciones"],
               [
                 ...rows.map((p) => [
-                  tag(p.status),
+                  el(
+                    "span",
+                    {},
+                    tag(p.status),
+                    p.status === "FAILED" && p.acked
+                      ? el("span", { class: "tag", title: "Ya lo has revisado: no cuenta en Panorama 360°" }, "Visto")
+                      : null
+                  ),
                   p.article_title || "—",
                   `${p.platform} · ${p.label}`,
                   p.attempts,
@@ -4757,12 +4875,25 @@ const views = {
                   p.updated_at ? el("span", { title: when(p.updated_at) }, ago(p.updated_at)) : "",
                   p.status === "FAILED"
                     ? el(
-                        "button",
-                        {
-                          onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado"),
-                          "aria-label": `Reintentar publicación en ${p.platform}`
-                        },
-                        "Reintentar"
+                        "span",
+                        { class: "row" },
+                        el(
+                          "button",
+                          {
+                            onclick: () => act(() => post(`/v1/publications/${p.id}/retry`), "Reencolado"),
+                            "aria-label": `Reintentar publicación en ${p.platform}`
+                          },
+                          "Reintentar"
+                        ),
+                        el(
+                          "button",
+                          {
+                            class: "ghost",
+                            onclick: () => ackPub("publications", [p.id], p.acked),
+                            "aria-label": `${p.acked ? "Quitar «visto» de" : "Marcar como visto"}: publicación en ${p.platform}`
+                          },
+                          p.acked ? "Quitar «visto»" : "Marcar como visto"
+                        )
                       )
                     : p.status === "UNKNOWN"
                       ? el(
@@ -4844,6 +4975,31 @@ const views = {
                     el("span", { class: "chip-n" }, counts(v))
                   )
                 ),
+                S.st === "FAILED" &&
+                items.filter((p) => p.status === "FAILED" && !p.acked).length +
+                  fails.items.filter((f) => !f.acked).length >
+                  0
+                  ? el(
+                      "button",
+                      {
+                        class: "on",
+                        onclick: async () => {
+                          try {
+                            const [a, b] = await Promise.all([
+                              post("/v1/admin/acknowledge", { kind: "publications", all: true }),
+                              post("/v1/admin/acknowledge", { kind: "articles", all: true })
+                            ]);
+                            toast(`Marcadas como vistas: ${a.changed + b.changed}`);
+                            deepLink.pubSt = S.st;
+                            render();
+                          } catch (e) {
+                            toast(e.message, true);
+                          }
+                        }
+                      },
+                      "Marcar todas como vistas"
+                    )
+                  : null,
                 platforms.length > 1
                   ? (() => {
                       const sl = el(
@@ -4870,7 +5026,8 @@ const views = {
     paint();
     setBadge(
       "publicaciones",
-      items.filter((p) => p.status === "UNKNOWN" || p.status === "FAILED").length + fails.items.length
+      items.filter((p) => p.status === "UNKNOWN" || (p.status === "FAILED" && !p.acked)).length +
+        fails.items.filter((f) => !f.acked).length
     );
     return root;
   },
