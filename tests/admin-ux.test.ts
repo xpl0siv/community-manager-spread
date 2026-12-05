@@ -82,3 +82,12 @@ describe("panel: menú en pantallas estrechas y aviso de versión nueva", () => 
     expect(flat).toContain("recarga la página (Ctrl+F5)");
   });
 });
+
+describe("panel: vistas previas de imágenes candidatas", () => {
+  it("usan «previewImg»: reintenta una vez y, si no carga, muestra «Sin vista previa» con el motivo (la tarjeta sigue siendo elegible)", () => {
+    expect(flat).toContain("function previewImg(src, props = {})");
+    expect(flat).toContain('previewImg(r.thumb, { alt: "" })');
+    expect(flat).toContain('"aria-label": "Sin vista previa"');
+    expect(flat).toContain("setTimeout(r, 6000)");
+  });
+});

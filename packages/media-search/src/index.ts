@@ -48,15 +48,22 @@ const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 /** Descarga con límite de tamaño, tipo permitido y redirecciones revalidadas una a una. */
 export async function downloadImage(
   url: string,
-  o: FetchDeps & { maxBytes?: number; maxRedirects?: number } = {}
+  o: FetchDeps & {
+    maxBytes?: number;
+    maxRedirects?: number;
+    /** Identificación para este servidor (por defecto, la neutra de las URLs ajenas). */
+    userAgent?: string;
+    pause?: boolean;
+  } = {}
 ): Promise<{ data: Buffer; contentType: string }> {
   const max = o.maxBytes ?? 15 * 1024 * 1024;
   const { res } = await fetchFollowing(url, {
     fetch: o.fetch,
     check: (raw) => assertPublicUrl(raw, o.lookup),
-    headers: { "user-agent": outboundUserAgent(), accept: "image/jpeg,image/png,image/webp" },
+    headers: { "user-agent": o.userAgent ?? outboundUserAgent(), accept: "image/jpeg,image/png,image/webp" },
     timeoutMs: o.timeoutMs ?? 30_000,
-    maxHops: o.maxRedirects ?? 3
+    maxHops: o.maxRedirects ?? 3,
+    pause: o.pause
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   {
