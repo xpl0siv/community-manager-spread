@@ -165,3 +165,9 @@ describe("panel: conectar TikTok sin relé https", () => {
     expect(flat).toContain('"Continuar igualmente"');
   });
 });
+
+describe("panel: permisos de TikTok", () => {
+  it("el diálogo de conexión enseña los permisos pedidos", () => {
+    expect(flat).toContain("Permisos pedidos: ${r.scopes.join(");
+  });
+});

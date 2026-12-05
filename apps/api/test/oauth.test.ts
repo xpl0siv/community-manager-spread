@@ -592,3 +592,59 @@ describe.skipIf(!DB)("TikTok como app Desktop (TIKTOK_APP_TYPE=desktop)", () => 
     }
   });
 });
+
+describe.skipIf(!DB)("TikTok: permisos configurables (TIKTOK_SCOPES)", () => {
+  it("por defecto pide user.info.basic y video.publish; con TIKTOK_SCOPES=user.info.basic solo el inicio de sesión y avisa", async () => {
+    const mk = (extra: Record<string, string>) =>
+      buildServer(
+        loadConfig({
+          APP_ENV: "test",
+          API_KEY: "k".repeat(32),
+          DATABASE_URL: "x",
+          REDIS_URL: "y",
+          DATA_ROOT: "/tmp/cms-oauth6",
+          CREDENTIALS_ENCRYPTION_KEY: generateKey(),
+          TIKTOK_APP_TYPE: "desktop",
+          ...extra
+        }),
+        createPool(DB ? assertTestDatabase(DB) : "")
+      );
+    const start = async (app6: ReturnType<typeof mk>) => {
+      await app6.inject({
+        method: "PUT",
+        url: "/v1/admin/oauth/apps/tiktok",
+        headers: h,
+        payload: { clientId: "awexamplekey1234", clientSecret: "tt-secret-1" }
+      });
+      return (
+        await app6.inject({ method: "POST", url: "/v1/admin/oauth/start", headers: h, payload: { platform: "tiktok" } })
+      ).json();
+    };
+    const a = mk({});
+    const b = mk({ TIKTOK_SCOPES: "user.info.basic" });
+    try {
+      const s1 = await start(a);
+      expect(new URL(s1.url).searchParams.get("scope")).toBe("user.info.basic,video.publish");
+      expect(s1.scopes).toEqual(["user.info.basic", "video.publish"]);
+      expect(s1.warnings).toEqual([]);
+      const s2 = await start(b);
+      expect(new URL(s2.url).searchParams.get("scope")).toBe("user.info.basic");
+      expect(s2.warnings[0]).toMatch(/No se pide el permiso video\.publish/);
+      const prov = (await b.inject({ url: "/v1/admin/oauth/providers", headers: h })).json().providers;
+      expect(prov.find((p: { id: string }) => p.id === "tiktok").scopes).toEqual(["user.info.basic"]);
+    } finally {
+      await a.close();
+      await b.close();
+    }
+    expect(() =>
+      loadConfig({
+        APP_ENV: "test",
+        API_KEY: "k".repeat(32),
+        DATABASE_URL: "x",
+        REDIS_URL: "y",
+        DATA_ROOT: "/tmp",
+        TIKTOK_SCOPES: "user info; rm"
+      })
+    ).toThrow();
+  });
+});

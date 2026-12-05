@@ -81,6 +81,9 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
   );
   const useRelay = (p: OAuthPlatform) => !!relayUrl && relayFor.has(p);
   /** Con relé, la red redirige a una página https que reenvía el código a http://127.0.0.1:<puerto>/oauth/callback/<red> (ver docs/oauth.html). */
+  /** El proveedor con los permisos configurados (TikTok: `TIKTOK_SCOPES`). */
+  const specOf = (p: OAuthPlatform): ProviderSpec =>
+    p === "tiktok" ? { ...PROVIDERS.tiktok, scopes: config.TIKTOK_SCOPES.split(",") } : PROVIDERS[p];
   const redirectUri = (p: OAuthPlatform) => (useRelay(p) ? relayUrl : `${redirectBase}/oauth/callback/${p}`);
   const key = (): Buffer | null => {
     try {
@@ -134,7 +137,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
           name: p.name,
           kind: "oauth" as const,
           redirectUri: redirectUri(p.id),
-          scopes: p.scopes,
+          scopes: specOf(p.id).scopes,
           fields: p.appFields,
           configured: !!apps[p.id]?.id && (p.appFields.secret === "optional" || !!apps[p.id]?.secret),
           clientId: apps[p.id]?.id ?? "",
@@ -219,7 +222,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
     starts = starts.filter((t) => now - t < 60_000);
     if (starts.length >= 12) return reply.code(429).send({ error: "too_many_requests" });
     starts.push(now);
-    const p = PROVIDERS[platform];
+    const p = specOf(platform);
     const a = await appOf(platform);
     if (!a || (p.appFields.secret === "required" && !a.clientSecret))
       return reply.code(409).send({
@@ -238,6 +241,8 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       redirectUri: redirectUri(platform),
       // lo que se envía a la red, enmascarado: si responde «client_key» se ve enseguida qué clave se usó
       clientKeyHint: maskKey(a.clientId),
+      // permisos pedidos (se enseñan en el diálogo: «scope» es otro error típico de TikTok)
+      scopes: p.scopes,
       // TikTok Web exige https, pero el servidor del panel solo habla http: sin relé la Redirect URI sería http://127.0.0.1 (TikTok la rechaza) y
       // `https://127.0.0.1:PUERTO` (p. ej. con OAUTH_REDIRECT_BASE) no funciona porque aquí no hay TLS. Visto en pruebas reales: «client_key» y «redirect_uri».
       ...(() => {
@@ -254,6 +259,11 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       })(),
       warnings: [
         ...clientKeyWarnings(platform, a.clientId, a.clientSecret),
+        ...(platform === "tiktok" && !p.scopes.includes("video.publish")
+          ? [
+              "No se pide el permiso video.publish: podrás conectar la cuenta pero no publicar vídeos hasta añadirlo a TIKTOK_SCOPES."
+            ]
+          : []),
         ...(platform === "tiktok" && config.TIKTOK_APP_TYPE === "web" && !redirectUri(platform).startsWith("https://")
           ? [
               `La Redirect URI enviada es «${redirectUri(platform)}» y no es https: si tu app de TikTok es Web, no la aceptará. Configura OAUTH_RELAY_URL (la página docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok.`
