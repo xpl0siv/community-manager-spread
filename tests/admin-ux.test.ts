@@ -157,3 +157,11 @@ describe("panel: conectar cuentas (Redirect URI)", () => {
     expect(flat).toContain("Redirect URI enviada: ${r.redirectUri}");
   });
 });
+
+describe("panel: conectar TikTok sin relé https", () => {
+  it("antes de abrir TikTok pide confirmar si la Redirect URI no es https (con una app Web acabaría en «client_key»)", () => {
+    expect(flat).toContain("if (r.insecureRedirect) {");
+    expect(flat).toContain('"La Redirect URI no es https"');
+    expect(flat).toContain('"Continuar igualmente"');
+  });
+});

@@ -1044,6 +1044,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple (sin relé 1 aviso; con relé `warnings: []` y `redirectUri` = relé; en el navegador sale «Redirect URI enviada: http://127.0.0.1:3100/oauth/callback/tiktok…»). El error «client_key» de tu app sigue SIN diagnosticar: no sé si usas el relé en tu docker.env
 - status: PASS
 
+### V-141 Pantalla de TikTok con «client_key»: evidencia del vídeo del usuario y confirmación previa
+- requirement: encontrar por qué TikTok responde «client_key» y evitar abrir TikTok a ciegas con una Redirect URI no https
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium para la interfaz; el vídeo de tu equipo (mp4 de 58 s) se analizó fotograma a fotograma
+- execution: extracción de fotogramas del vídeo; Playwright con el diálogo real y el nuevo aviso; `apps/api/test/oauth.test.ts`, `tests/admin-ux.test.ts`
+- expected: el panel pide confirmar antes de abrir TikTok si la Redirect URI enviada no es https
+- observed: en el vídeo, la URL de autorización llevaba `redirect_uri=http%3A%2F%2F127.0.0.1%3A3100%2Foauth%2Fcallback%2Ftiktok` (sin relé) y `client_key=aw…` de 16 caracteres, y la clave del formulario era la misma (no hay confusión con el secret); el PKCE ya no daba error. Con el cambio el panel enseña «La Redirect URI no es https…» y deja continuar solo a quien tenga una app Desktop. La causa es una HIPÓTESIS (Redirect URI http con app Web); no la he podido comprobar con TikTok ni verificar desde aquí que tu GitHub Pages esté publicado
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
