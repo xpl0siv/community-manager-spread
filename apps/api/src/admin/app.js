@@ -3146,8 +3146,7 @@ const views = {
       root.replaceChildren(
         el(
           "div",
-          { class: "row vm-head" },
-          el("h2", {}, "Vídeos"),
+          { class: "row vm-head vm-head-list" },
           el(
             "span",
             { class: "dim" },
