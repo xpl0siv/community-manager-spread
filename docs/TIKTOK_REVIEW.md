@@ -30,6 +30,8 @@ reales**: se abre una ventana, tú inicias sesión con tu cuenta Sandbox y acept
 3. En **App details → Credentials** del Sandbox copia su **Client key** y **Client secret** (no son los de producción: las claves de producción que ya probaste empiezan por «aw…»; no está confirmado en la documentación que las de Sandbox sean distintas, pero es lo habitual del portal). Pégalas en `/admin → Cuentas → TikTok → Guardar credenciales`.
 4. Pulsa «Conectar» (o ejecuta `npm run demo:tiktok`) y graba el vídeo. Cuando TikTok apruebe la app, vuelve a guardar las credenciales de **producción**.
 
+**Cuenta de pruebas en privado (obligatorio mientras la app no esté auditada):** TikTok devuelve `unaudited_client_can_only_post_to_private_accounts` si la cuenta que publica es pública. En el móvil: Perfil → menú ☰ → **Ajustes y privacidad → Visibilidad → Cuenta privada** → activar. Para el vídeo de demostración deja la cuenta de Sandbox así; el vídeo se publicará solo para ti (`SELF_ONLY`). Ver [OAUTH.md](OAUTH.md#tiktok-publicar-con-una-app-sin-auditar-quinta-prueba-real-5-dic-2026).
+
 Requisitos previos: la app de TikTok guardada en `/admin → Cuentas → TikTok` (el secreto no se teclea en el vídeo), tu cuenta añadida como
 «Target user» en Sandbox, la redirección registrada (ver [OAUTH.md](OAUTH.md), relé https) y **un vídeo ya aprobado** (estado RENDERED).
 
