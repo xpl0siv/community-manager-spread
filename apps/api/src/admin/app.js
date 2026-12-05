@@ -306,6 +306,8 @@ const routeOf = (h) => {
   return m && Object.hasOwn(LABEL, m[1]) ? { t: m[1], id: m[2] || null } : null;
 };
 let curHash = "";
+let loadedBuild;
+let staleWarned = false;
 function setRoute(t, id, replace = false) {
   const h = `#/${t}${id ? `/${id}` : ""}`;
   if (location.hash === h) {
@@ -5423,6 +5425,15 @@ async function render({ focus = false } = {}) {
     .then((o) => {
       const b = $("#build");
       if (b) b.textContent = `panel ${o.panel?.build ?? "?"}`;
+      // si el servidor se actualizó mientras esta pestaña seguía abierta, el panel que ves es el antiguo: se avisa una sola vez
+      const nb = o.panel?.build;
+      if (nb) {
+        if (loadedBuild === undefined) loadedBuild = nb;
+        else if (nb !== loadedBuild && !staleWarned) {
+          staleWarned = true;
+          toast("Hay una versión nueva del panel: recarga la página (Ctrl+F5) para usarla.", true);
+        }
+      }
     })
     .catch(() => undefined);
   view.firstChild?.cleanup?.();
