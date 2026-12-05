@@ -150,9 +150,18 @@ const hostOf = (u: string) => {
 export async function researchNews(
   input: string,
   search: (q: string) => Promise<NewsHit[]>,
-  o: { limit?: number; maxQueries?: number } = {}
+  o: {
+    limit?: number;
+    maxQueries?: number;
+    /** Consultas extra (p. ej. las que propone el modelo local): van primero. */ queries?: string[];
+  } = {}
 ): Promise<ResearchResult> {
-  const plan = planSearch(input);
+  const base = planSearch(input);
+  const seenQ = new Set<string>();
+  const merged = [...(o.queries ?? []), ...base.queries]
+    .map((q) => q.replace(/\s+/g, " ").trim().slice(0, 100))
+    .filter((q) => q.length >= 3 && (seenQ.has(norm(q)) ? false : (seenQ.add(norm(q)), true)));
+  const plan: SearchPlan = { ...base, queries: merged.slice(0, o.maxQueries ?? 6) };
   const searched: ResearchResult["searched"] = [];
   const byKey = new Map<string, { hit: NewsHit; queries: number }>();
   const run = async (qs: string[], round: 1 | 2) => {
@@ -179,7 +188,7 @@ export async function researchNews(
       searched.push({ q: r.q, n: fresh, round, ...(r.error ? { error: r.error } : {}) });
     }
   };
-  await run(plan.queries.slice(0, o.maxQueries ?? 5), 1);
+  await run(plan.queries, 1);
   // ronda 2: nombres que aparecen en ≥ 2 titulares/resúmenes y no estaban en el texto → «entidad principal + nombre nuevo»
   if (plan.queries.length) {
     const known = new Set([...plan.entities, ...plan.keywords].flatMap((x) => norm(x).split(" ")));

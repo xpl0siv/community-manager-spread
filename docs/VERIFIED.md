@@ -1442,3 +1442,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: de un párrafo salen entidades (IBEX 35, Indra), no «Según Cinco Días»; consultas ≤ 100 caracteres; la 2.ª ronda busca «Amazon Web Services»; el tema se resume.
 - Observado: el panel muestra 5 consultas de la 1.ª ronda y 1 de la 2.ª, con las entidades «IBEX 35, Indra, Cinco Días, OCU»; sin desbordes ni errores. Corregidos durante la prueba: el nombre propio devoraba la frase siguiente («Pentágono. Los»), y «Según X» encabezaba la búsqueda.
 - Estado: PASS con buscador simulado. NOT_RUN: Bing Noticias real (calidad y límites de las consultas en paralelo). La calidad de las palabras clave es mejorable (a veces salen verbos como «cotiza»); no se probó con textos largos reales de otros temas.
+
+## V-179 · Tema → informe con el modelo local → comparativa de hechos → guion
+
+- Requisito: al escribir un tema, que el modelo local planifique la búsqueda, se investigue en internet (no solo Yahoo), se contraste en un informe y ese informe vuelva al modelo para el guion.
+- Commit: ver historial (feat(dossier): informe con modelo local …).
+- Entorno: contenedor Linux sin red; Ollama y buscadores simulados; binario `cms-render` real para ver la escena nueva.
+- Ejecución: tests del planificador del modelo (JSON válido, repetidas, JSON roto, HTTP, Ollama remoto), de la resolución de fechas por consenso (Wikipedia + medio, año equivocado, fuente caída), de la reacción del mercado y la comparativa, de `analyzeTopic` con plan del modelo, de la API de punta a punta con un plan simulado (y con el modelo caído), de la escena; `npx vitest run` completo; render de fotogramas de la escena «Así reaccionó el IBEX 35».
+- Esperado: de «elecciones 2026 respecto a 2023» salen las fechas 23-jul-2023 y 29-nov-2026 de las fuentes, la reacción de cada sesión desde la serie, la comparativa en el informe y en el texto base del guion, y el flujo sigue si el modelo no está.
+- Observado: tests en verde; la comparativa sale `2023-07-23 → sesión 24 jul: +0,6 %` y `2026-11-29 → sesión 30 nov: −3,6 %` con series sintéticas. En el fotograma real la cifra grande quedaba pegada a la línea inferior y la fecha era solo «jul/23»: corregido (cifra más alta, fecha completa).
+- Estado: PASS con modelo, buscadores y series simulados. NOT_RUN: Ollama real (que el modelo devuelva un plan útil y cumpla el JSON con tu modelo), Wikipedia y Bing reales desde tu red, que las fechas salgan en tus búsquedas reales, Yahoo con 5 años de histórico, y el guion final generado desde la comparativa. El plan del modelo con modelos pequeños puede ser flojo: por eso es opcional y hay respaldo con reglas.

@@ -665,17 +665,56 @@ let tab = "revision";
 const deepLink = { video: null, back: null, review: null, noticiasSt: null, pubSt: null };
 /** Enrutamiento por hash: #/seccion y #/videos/<id>. El botón Atrás/Adelante y los enlaces directos funcionan; los datos siguen pidiéndose con la clave. */
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** Reacción del mercado en cada hecho con fecha (p. ej. elecciones 2023 y 2026): fecha según la fuente y cifras de la serie. */
+const compareList = (cmp) =>
+  el(
+    "div",
+    { class: "vm-checks" },
+    el("h4", {}, `${cmp.title} · ${cmp.name}`),
+    cmp.rows.map((r) =>
+      el(
+        "div",
+        { class: r.confidence === "alta" ? "dim" : "rv-warn" },
+        `${r.confidence === "alta" ? "✓" : "⚠"} ${r.label} (${r.date}, según ${r.source || "las fuentes"}): ${r.dayPct > 0 ? "+" : ""}${String(r.dayPct).replace(".", ",")} % en la sesión del ${r.sessionDate}${r.weekPct === undefined ? "" : ` · 5 ses. ${r.weekPct > 0 ? "+" : ""}${String(r.weekPct).replace(".", ",")} %`}${r.monthPct === undefined ? "" : ` · 21 ses. ${r.monthPct > 0 ? "+" : ""}${String(r.monthPct).replace(".", ",")} %`}`
+      )
+    )
+  );
 /** Qué se buscó (consultas planificadas a partir del texto y la 2.ª ronda con los nombres nuevos): plegado, para poder comprobarlo. */
 const planLine = (plan) =>
-  plan && plan.searched && plan.searched.length
+  plan && ((plan.searched && plan.searched.length) || plan.model)
     ? el(
         "details",
         { class: "vm-warns" },
-        el("summary", {}, "Búsquedas realizadas", el("span", { class: "dim" }, ` · ${plan.searched.length}`)),
+        el(
+          "summary",
+          {},
+          "Búsquedas realizadas",
+          el(
+            "span",
+            { class: "dim" },
+            ` · ${(plan.searched || []).length}${plan.model && plan.model.used ? " · con el modelo local" : ""}`
+          )
+        ),
+        plan.model
+          ? el(
+              "p",
+              { class: plan.model.used ? "dim" : "rv-warn" },
+              plan.model.used
+                ? `Modelo local: ${
+                    [
+                      plan.model.instruments.length ? `valores a graficar: ${plan.model.instruments.join(", ")}` : "",
+                      plan.model.events.length ? `hechos a fechar: ${plan.model.events.join(", ")}` : ""
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "plan de consultas"
+                  }`
+                : `Sin el modelo local (${plan.model.reason || "no disponible"}): se buscó con reglas.`
+            )
+          : null,
         plan.entities && plan.entities.length
           ? el("p", { class: "dim" }, `Entidades detectadas: ${plan.entities.join(", ")}`)
           : null,
-        plan.searched.map((s) =>
+        (plan.searched || []).map((s) =>
           el(
             "div",
             { class: s.error ? "rv-warn" : "dim" },
@@ -1783,9 +1822,16 @@ const views = {
                         )
                       )
                     )
-                  : el("p", { class: "rv-warn" }, "No se encontraron valores con hechos verificables en las noticias."),
+                  : dd.comparison
+                    ? null
+                    : el(
+                        "p",
+                        { class: "rv-warn" },
+                        "No se encontraron valores con hechos verificables en las noticias."
+                      ),
                 dd.hook.value ? el("p", {}, `Gancho: ${dd.hook.value} ${dd.hook.text}`) : null,
                 planLine(W.dossier.plan),
+                dd.comparison ? compareList(dd.comparison) : null,
                 dd.checks && dd.checks.length ? contrastList(dd.checks) : null,
                 dd.warnings.length
                   ? el(

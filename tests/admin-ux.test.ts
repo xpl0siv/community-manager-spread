@@ -319,4 +319,10 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain("planLine(W.plan)");
     expect(flat).toContain("planLine(W.dossier.plan)");
   });
+  it("el informe del tema muestra lo que decidió el modelo local (o que se buscó con reglas) y la comparativa de hechos", () => {
+    expect(flat).toContain("const compareList = (cmp) =>");
+    expect(flat).toContain("dd.comparison ? compareList(dd.comparison) : null");
+    expect(flat).toContain("con el modelo local");
+    expect(flat).toContain("Sin el modelo local (");
+  });
 });

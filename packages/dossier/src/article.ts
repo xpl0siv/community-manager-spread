@@ -124,6 +124,7 @@ export function verifiedTextOfDossier(d: {
   checks: Check[];
   tickers: { last: number; sincePct: number; fromPeakPct: number; events: { dayMovePct: number }[] }[];
   ranking?: { all: { pct: number }[] };
+  comparison?: { rows: { dayPct: number; weekPct?: number; monthPct?: number }[] };
 }): string {
   const f = (n: number) => Math.abs(n).toFixed(2).replace(".", ",");
   return [
@@ -135,7 +136,10 @@ export function verifiedTextOfDossier(d: {
       `${f(t.fromPeakPct)} %`,
       ...t.events.map((e) => `${f(e.dayMovePct)} %`)
     ]),
-    ...(d.ranking?.all ?? []).map((r) => `${f(r.pct)} %`)
+    ...(d.ranking?.all ?? []).map((r) => `${f(r.pct)} %`),
+    ...(d.comparison?.rows ?? []).flatMap((r) =>
+      [r.dayPct, r.weekPct, r.monthPct].filter((x): x is number => x !== undefined).map((x) => `${f(x)} %`)
+    )
   ].join(" ");
 }
 

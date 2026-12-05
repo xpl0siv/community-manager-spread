@@ -121,6 +121,57 @@ describe("varios valores: comparativa base 100 y movimiento continuo", () => {
   });
 });
 
+describe("escena de hechos con fecha (comparativa de reacción)", () => {
+  const cmp: DossierIn = {
+    ...d,
+    ranking: undefined,
+    comparison: {
+      title: "Bolsa y elecciones",
+      ticker: "IBEX 35",
+      name: "IBEX 35",
+      rows: [
+        {
+          label: "Elecciones generales 2023",
+          date: "2023-07-23",
+          sessionDate: "2023-07-24",
+          dayPct: 0.6,
+          weekPct: 1.2,
+          monthPct: 2.5
+        },
+        {
+          label: "Elecciones generales 2026",
+          date: "2026-11-29",
+          sessionDate: "2026-11-30",
+          dayPct: -3.6,
+          weekPct: -2.1
+        }
+      ]
+    }
+  };
+  it("va tras el gancho y antes de los gráficos, con una tarjeta por hecho y las cifras de la serie", () => {
+    const { times, scenes } = dossierScenes(cmp, opts);
+    expect(times.map((t) => t.name).slice(0, 3)).toEqual(["hook", "events", "ticker:NVDA"]);
+    const texts = flat(scenes[1]!)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "ASÍ REACCIONÓ",
+        "Elecciones generales 2023",
+        "+0,6%",
+        "−3,6%",
+        "5 sesiones +1,2%  ·  21 sesiones +2,5%"
+      ])
+    );
+    const neg = flat(scenes[1]!).find((n) => n.k === "text" && n.st?.text === "−3,6%")!;
+    expect(neg.st?.color).toBe(PALETTES.gold.bad);
+  });
+  it("solo con la comparativa (sin valores) también hay vídeo: gancho, hechos y veredicto", () => {
+    const only = { ...cmp, tickers: [], balance: [] };
+    expect(dossierScenes(only, opts).times.map((t) => t.name)).toEqual(["hook", "events", "verdict"]);
+  });
+});
+
 describe("plan completo del formato de bolsa", () => {
   const base = {
     template: "news-vertical" as const,

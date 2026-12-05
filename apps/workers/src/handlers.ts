@@ -178,7 +178,10 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
       ? omitUnverified(analysis, {
           verifiedText: verifiedTextOfDossier(ds.data),
           refuted: ds.data.checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
-          aliases: ds.data.tickers.flatMap((t) => [t.ticker, t.name])
+          aliases: [
+            ...ds.data.tickers.flatMap((t) => [t.ticker, t.name]),
+            ...(ds.data.comparison ? [ds.data.comparison.ticker, ds.data.comparison.name] : [])
+          ]
         })
       : contrasted
         ? omitUnverified(analysis, {

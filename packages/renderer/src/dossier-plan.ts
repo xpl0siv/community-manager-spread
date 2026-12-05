@@ -31,6 +31,13 @@ export interface DossierIn {
   tickers: DossierTickerIn[];
   balance: { kind: "ticker" | "news"; label: string; text: string; tone: "up" | "down" | "news"; source?: string }[];
   verdict: { text: string };
+  /** Reacción del mercado en cada hecho con fecha (p. ej. elecciones 2023 y 2026). */
+  comparison?: {
+    title: string;
+    ticker: string;
+    name: string;
+    rows: { label: string; date: string; sessionDate: string; dayPct: number; weekPct?: number; monthPct?: number }[];
+  };
   ranking?: {
     title: string;
     period: string;
@@ -100,6 +107,7 @@ const numFmt = (v: number, dec = 2) =>
 const cur = (c: string) => (c === "USD" ? "$" : c === "EUR" ? "€" : c);
 const sgn = (n: number, d = 0) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${numFmt(Math.abs(n), d)}%`;
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const dmy = (iso: string) => `${Number(iso.slice(8, 10))} ${MES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const mdate = (iso: string) => `${MES[Number(iso.slice(5, 7)) - 1]}/${iso.slice(2, 4)}`;
 
 /** Reparto del tiempo entre escenas: pesos relativos, mínimo 3 s por escena si cabe. */
@@ -399,6 +407,54 @@ function compareScene(d: DossierIn, o: DossierSceneOpts, a: number, b: number): 
   return { group: g, start: a, end: b };
 }
 
+/** Reacción del mercado en cada hecho con fecha: una tarjeta por hecho con la cifra de la sesión (grande) y a 5 y 21 sesiones. */
+function eventsScene(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const cmp = d.comparison!;
+  const g = sceneGroup(W, H, a, b);
+  const k0 = text(W / 2, H * 0.12, "ASÍ REACCIONÓ", 38, 800, pal.a, { ls: 0.14 });
+  const t0 = text(W / 2, H * 0.12 + 58, cmp.name.toUpperCase(), 78, 900, "#ffffff", { tw: W - 120 });
+  enter(k0, a + 0.1);
+  enter(t0, a + 0.25);
+  g.kids!.push(k0, t0);
+  const rows = cmp.rows.slice(0, 4);
+  const top = H * 0.27;
+  const rh = Math.min(330, (H * 0.58) / Math.max(1, rows.length));
+  rows.forEach((r, k) => {
+    const y = top + k * (rh + 22);
+    const col = r.dayPct >= 0 ? pal.good : pal.bad;
+    const card: N = { k: "group", x: 60, y, w: W - 120, h: rh, kids: [] };
+    card.kids!.push({
+      k: "rect",
+      x: 0,
+      y: 0,
+      w: W - 120,
+      h: rh,
+      st: { fill: "rgba(10,18,40,.92)", rad: 22, sh: [{ dx: 0, dy: 12, b: 30, c: "rgba(0,0,0,.4)" }] }
+    });
+    card.kids!.push({ k: "rect", x: 0, y: 0, w: 12, h: rh, st: { fill: col } });
+    card.kids!.push(text(48, 28, r.label, 40, 800, "#ffffff", { ha: "left", tw: W - 260 }));
+    card.kids!.push(
+      text(48, 28 + 52, `sesión del ${dmy(r.sessionDate)}`, 28, 600, pal.dim, { ha: "left", tw: W - 260 })
+    );
+    const big = text((W - 120) / 2, rh * 0.3, sgn(r.dayPct, 1), rh > 250 ? 128 : 100, 900, col, {
+      tsh: { dx: 0, dy: 0, b: 40, c: `${col}77` }
+    });
+    card.kids!.push(big);
+    const extra = [
+      r.weekPct === undefined ? "" : `5 sesiones ${sgn(r.weekPct, 1)}`,
+      r.monthPct === undefined ? "" : `21 sesiones ${sgn(r.monthPct, 1)}`
+    ]
+      .filter(Boolean)
+      .join("  ·  ");
+    if (extra) card.kids!.push(text((W - 120) / 2, rh - 62, extra, 30, 700, pal.dim, { tw: W - 200 }));
+    enter(card, a + 0.4 + k * 0.5, 0.5);
+    pulse(big, a + 1.2 + k * 0.5, b - 0.3, 1.04, 1.2);
+    g.kids!.push(card);
+  });
+  return { group: g, start: a, end: b };
+}
+
 function balance(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
   const { W, H, pal } = o;
   const g = sceneGroup(W, H, a, b);
@@ -554,6 +610,8 @@ export function dossierScenes(
     if (d.ranking.down.length)
       parts.push({ name: "down", weight: 1.1, build: (a, b) => rankingTop(d, o, a, b, "down") });
   }
+  if (d.comparison && d.comparison.rows.length)
+    parts.push({ name: "events", weight: 2.2, build: (a, b) => eventsScene(d, o, a, b) });
   d.tickers.forEach((t, k) =>
     parts.push({ name: `ticker:${t.ticker}`, weight: 2, build: (a, b) => tickerScene(t, k, o, a, b) })
   );

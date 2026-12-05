@@ -314,6 +314,14 @@ export function dossierFacts(d: Dossier): string {
         `El ${shortDate(e.date)} ${t.ticker} se movió ${signedPct(e.dayMovePct)} en un día${e.verified ? "" : " (la noticia da otra cifra; cifra de la serie)"}. Según ${e.source}: ${e.excerpt}`
       );
   }
+  if (d.comparison) {
+    lines.push(`Reacción de ${d.comparison.name} (${d.comparison.ticker}) en cada hecho, según las series reales:`);
+    for (const r of d.comparison.rows)
+      lines.push(
+        `- ${r.label} (${shortDate(r.date)}${r.confidence === "media" ? ", fecha con una sola fuente o discrepante" : ""}; fecha según ${r.source || "las fuentes"}): ${signedPct(r.dayPct, 1)} en la sesión del ${shortDate(r.sessionDate)}${r.weekPct === undefined ? "" : `, ${signedPct(r.weekPct, 1)} a 5 sesiones`}${r.monthPct === undefined ? "" : `, ${signedPct(r.monthPct, 1)} a 21 sesiones`}.`
+      );
+    lines.push(d.comparison.summary);
+  }
   const cb = contrastBlock(d.checks ?? [], d.own ?? []);
   if (cb) lines.push(cb);
   if (d.hook.value) lines.push(`El mayor movimiento en un día fue ${d.hook.value}.`);
@@ -325,6 +333,7 @@ export function dossierFacts(d: Dossier): string {
  * ¿Hay material para el vídeo? Un valor con serie y (una cifra verificada para el gancho O un contraste con la noticia). Si la noticia mentía,
  * esa es la historia: se cuenta con los datos reales aunque ningún hecho haya salido verificado.
  */
-export function dossierReady(d: Pick<Dossier, "tickers" | "hook" | "checks">): boolean {
-  return d.tickers.length > 0 && (!!d.hook.value || (d.checks ?? []).length > 0);
+export function dossierReady(d: Pick<Dossier, "tickers" | "hook" | "checks"> & { comparison?: unknown }): boolean {
+  const cmp = d.comparison as { rows?: unknown[] } | undefined;
+  return (d.tickers.length > 0 && (!!d.hook.value || (d.checks ?? []).length > 0)) || (cmp?.rows?.length ?? 0) > 0;
 }

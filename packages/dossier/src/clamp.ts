@@ -33,6 +33,24 @@ export function clampDossier(d: Dossier): Dossier {
         note: opt(e.note, 200)
       }))
     })),
+    comparison: d.comparison
+      ? {
+          ...d.comparison,
+          title: cut(d.comparison.title, 80),
+          ticker: cut(d.comparison.ticker, 20),
+          name: cut(d.comparison.name, 60),
+          currency: cut(d.comparison.currency, 8),
+          kind: cut(d.comparison.kind, 12),
+          summary: cut(d.comparison.summary, 400),
+          rows: d.comparison.rows.slice(0, 4).map((r) => ({
+            ...r,
+            label: cut(r.label, 80),
+            source: cut(r.source, 120),
+            url: cut(r.url, 500),
+            excerpt: cut(r.excerpt, 300)
+          }))
+        }
+      : undefined,
     checks: (d.checks ?? []).slice(0, 12).map((c) => ({
       ...c,
       ticker: cut(c.ticker, 20),
