@@ -720,6 +720,60 @@ export async function setSetting(pool: Pool, key: string, value: unknown): Promi
   );
 }
 
+/**
+ * Contexto predeterminado de una cuenta (p. ej. el canal «porquecae»): instrucción fija para el guion y duración objetivo del vídeo.
+ * Se guarda en `system_settings` (no en `social_accounts.config`, que se reescribe al reconectar la cuenta). Solo UNA cuenta puede ser la
+ * predeterminada: es la que se aplica a los vídeos nuevos.
+ */
+export interface ChannelContext {
+  text: string;
+  seconds: number;
+  default: boolean;
+}
+const CTX_PREFIX = "channel_context:";
+export async function getChannelContext(pool: Pool, accountId: string): Promise<ChannelContext | undefined> {
+  return getSetting<ChannelContext>(pool, `${CTX_PREFIX}${accountId}`);
+}
+export async function listChannelContexts(pool: Pool): Promise<Record<string, ChannelContext>> {
+  const rows = (
+    await pool.query<{ key: string; value: ChannelContext }>(
+      "SELECT key, value FROM system_settings WHERE key LIKE $1",
+      [`${CTX_PREFIX}%`]
+    )
+  ).rows;
+  return Object.fromEntries(rows.map((r) => [r.key.slice(CTX_PREFIX.length), r.value]));
+}
+/** Guarda (o borra con `null`) el contexto de una cuenta. Si es el predeterminado, quita la marca a las demás. */
+export async function setChannelContext(pool: Pool, accountId: string, ctx: ChannelContext | null): Promise<void> {
+  await withTx(pool, async (c) => {
+    if (!ctx) {
+      await c.query("DELETE FROM system_settings WHERE key=$1", [`${CTX_PREFIX}${accountId}`]);
+      return;
+    }
+    if (ctx.default)
+      await c.query(
+        "UPDATE system_settings SET value = jsonb_set(value, '{default}', 'false'), updated_at=now() WHERE key LIKE $1 AND key <> $2",
+        [`${CTX_PREFIX}%`, `${CTX_PREFIX}${accountId}`]
+      );
+    await c.query(
+      "INSERT INTO system_settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+      [`${CTX_PREFIX}${accountId}`, JSON.stringify(ctx)]
+    );
+  });
+}
+/** El contexto predeterminado (de la cuenta marcada), si lo hay. */
+export async function getDefaultChannelContext(
+  pool: Pool
+): Promise<(ChannelContext & { accountId: string }) | undefined> {
+  const r = (
+    await pool.query<{ key: string; value: ChannelContext }>(
+      "SELECT key, value FROM system_settings WHERE key LIKE $1 AND value->>'default'='true' ORDER BY updated_at DESC LIMIT 1",
+      [`${CTX_PREFIX}%`]
+    )
+  ).rows[0];
+  return r ? { ...r.value, accountId: r.key.slice(CTX_PREFIX.length) } : undefined;
+}
+
 /** Suscripciones a feeds (ids del catálogo) que sondea el workflow de n8n. */
 export interface FeedSubscriptions {
   ids: string[];

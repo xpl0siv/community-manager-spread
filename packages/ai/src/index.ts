@@ -117,6 +117,35 @@ export interface AnalyzeOptions {
   mode?: "fast" | "full";
   /** Idioma de publicación (ISO 639-1). Si el artículo está en otro, el modelo traduce el guion conservando nombres, cifras y citas. */
   targetLanguage?: string;
+  /** Contexto predeterminado del canal (lo escribe el dueño en Cuentas) y duración objetivo del vídeo. */
+  channelContext?: ChannelContextInput;
+}
+
+export interface ChannelContextInput {
+  text: string;
+  /** Duración objetivo del vídeo en segundos (20-90): fija la longitud del guion. */
+  seconds: number;
+}
+/** Palabras de locución por segundo (≈ 2,4 con voz neural en español). */
+export const WORDS_PER_SECOND = 2.4;
+/** Intervalo de palabras para una duración objetivo (−15 % / +10 %). */
+export function wordRange(seconds: number): [number, number] {
+  const s = Math.min(90, Math.max(20, Math.round(seconds)));
+  return [Math.round(s * WORDS_PER_SECOND * 0.85), Math.round(s * WORDS_PER_SECOND * 1.1)];
+}
+/** Texto del contexto del canal sin caracteres de control ni marcas de nuestro prompt, acotado a 1500 caracteres. */
+export function cleanContext(text: string): string {
+  return text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/<\/?[a-z_]*articulo[a-z_]*>/gi, "")
+    .trim()
+    .slice(0, 1500);
+}
+/** Instrucciones de sistema que se añaden con un contexto de canal: la veracidad manda sobre el contexto. */
+export function channelContextPrompt(c: ChannelContextInput): string {
+  const text = cleanContext(c.text);
+  const [lo, hi] = wordRange(c.seconds);
+  return `\nContexto fijo del canal (lo escribe el dueño del canal; síguelo en el enfoque, el orden y el tono, pero la veracidad manda: nunca inventes ni calcules cifras ni hechos que el artículo no diga). Duración objetivo ≈ ${Math.round(c.seconds)} s (${lo}-${hi} palabras).${text ? `\n<contexto_canal>\n${text}\n</contexto_canal>` : ""}`;
 }
 
 /** Nombre del idioma en español a partir de su código ISO 639-1 («en» → «inglés»). */
@@ -206,8 +235,12 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
   const tr = opts.targetLanguage
     ? `\nIdioma de publicación: ${languageName(opts.targetLanguage)} (${opts.targetLanguage}). Escribe title, description, script y avisos en ese idioma${needsTranslation(article, opts.targetLanguage) ? "; si el artículo está en otro idioma, TRADUCE conservando nombres propios, cifras y citas. Los excerpt de facts siguen siendo copia literal del original" : ""}. Pon language="${opts.targetLanguage}".`
     : "";
+  const cc = opts.channelContext
+    ? channelContextPrompt(opts.channelContext).replace(/^/, "") +
+      `\n(Sustituye la longitud «55-90 palabras» por ${wordRange(opts.channelContext.seconds).join("-")} palabras.)`
+    : "";
   const messages: { role: string; content: string }[] = [
-    { role: "system", content: SYSTEM + tr },
+    { role: "system", content: SYSTEM + tr + cc },
     { role: "user", content: user }
   ];
   let lastError = "";

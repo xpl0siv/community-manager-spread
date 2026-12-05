@@ -12,6 +12,7 @@ import {
   claimPublication,
   completePublication,
   getArticle,
+  getDefaultChannelContext,
   getRenderInput,
   loadPublicationJob,
   saveAnalysis,
@@ -98,7 +99,10 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
   }
   const article = (await getArticle(d.pool, id))!;
   try {
+    // contexto predeterminado de la cuenta marcada (p. ej. «porquecae»): instrucción fija y duración objetivo para el guion
+    const ctx = await getDefaultChannelContext(d.pool).catch(() => undefined);
     const { analysis, droppedFacts } = await d.analyze(article, {
+      channelContext: ctx ? { text: ctx.text, seconds: ctx.seconds } : undefined,
       baseUrl: d.config.OLLAMA_BASE_URL,
       model: d.config.OLLAMA_MODEL,
       numCtx: d.config.OLLAMA_NUM_CTX,
@@ -152,186 +156,219 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const video = resolveInside(root, "renders", `${id}.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
     await mkdir(path.dirname(video), { recursive: true });
-    const { cues, source: ttsSource } = await d.tts({
-      text: input.script,
-      outPath: audio,
-      voice: pickVoice(input.language, d.config.TTS_VOICE),
-      rate: d.config.TTS_RATE,
-      pitch: d.config.TTS_PITCH,
-      fallbackVoice: defaultVoice(input.language),
-      command: d.config.TTS_COMMAND,
-      wordTimings: d.config.TTS_WORDS,
-      python: d.config.TTS_PYTHON || undefined
-    });
-    const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
+    // Limpieza previa (una sola vez, ANTES de lanzar las tareas en paralelo: comparten la carpeta de imágenes)
+    await rm(projectDir, { recursive: true, force: true });
+    await rm(imageDir, { recursive: true, force: true });
+    await mkdir(imageDir, { recursive: true });
+
+    // Voz, fotos (con su profundidad), logotipo, sticker y datos reales NO dependen unos de otros y casi todo es red o CPU independiente:
+    // se lanzan a la vez y el render espera al más lento en vez de sumar todos (cuello de botella de latencia).
+    const ttsTask = (async () => {
+      const { cues, source: ttsSource } = await d.tts({
+        text: input.script,
+        outPath: audio,
+        voice: pickVoice(input.language, d.config.TTS_VOICE),
+        rate: d.config.TTS_RATE,
+        pitch: d.config.TTS_PITCH,
+        fallbackVoice: defaultVoice(input.language),
+        command: d.config.TTS_COMMAND,
+        wordTimings: d.config.TTS_WORDS,
+        python: d.config.TTS_PYTHON || undefined
+      });
+      const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
+      return { cues, ttsSource, audioInfo };
+    })();
 
     // Imágenes libres: opcionales. Cualquier fallo (red, licencia, formato) se ignora y se usa el fondo animado.
     const visuals: VisualInput[] = [];
     const records: VisualRecord[] = [];
-    // Fondos de la edición manual (se guardan una copia en renders/<id>-bgN.jpg para la vista previa del panel)
-    const bgDir = path.dirname(video);
-    for (let n = 0; n < 3; n++) await rm(path.join(bgDir, `${id}-bg${n}.jpg`), { force: true });
-    const imgMode = a?.imagesMode ?? "auto";
-    if (
-      d.config.IMAGES_ENABLED &&
-      imgMode !== "none" &&
-      ((imgMode === "pinned" && a?.pinnedImages?.length) || a?.imageQueries.length)
-    ) {
-      await rm(imageDir, { recursive: true, force: true });
-      await mkdir(imageDir, { recursive: true });
-      let found: Awaited<ReturnType<typeof d.fetchImages>> = [];
-      if (imgMode === "pinned" && a?.pinnedImages?.length && d.downloadImage) {
-        for (const p of a.pinnedImages) {
-          try {
-            if (p.file) {
-              // imagen propia subida desde el panel: se lee del disco (nombre validado por el esquema; nunca una ruta)
-              const data = await readFile(resolveInside(root, "uploads", id, p.file));
-              found.push({
-                query: "imagen propia",
-                candidate: { url: `upload://${p.file}`, license: "propia", creator: "Imagen propia", provider: "own" },
-                data,
-                contentType: "image/*"
-              });
-            } else if (p.url) {
-              const dl = await d.downloadImage(p.url);
-              found.push({
-                query: "elegida a mano",
-                candidate: {
-                  url: p.url,
-                  license: p.license,
-                  licenseVersion: p.licenseVersion,
-                  creator: p.creator,
-                  title: p.title,
-                  landingUrl: p.landingUrl,
-                  provider: p.provider
-                },
-                data: dl.data,
-                contentType: dl.contentType
-              });
-            }
-          } catch (e) {
-            d.log.warn({ id }, `fondo elegido no disponible (${msg(e)})`);
-          }
-        }
-      }
-      if (!found.length) {
-        found = await d
-          .fetchImages(a?.imageQueries ?? [], {
-            licenses: d.config.IMAGE_LICENSES,
-            seed: id,
-            pixabay:
-              d.config.PIXABAY_ENABLED && d.config.PIXABAY_API_KEY
-                ? { apiKey: d.config.PIXABAY_API_KEY, cacheDir: path.join(root, "cache", "pixabay") }
-                : undefined,
-            onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`)
-          })
-          .catch((e) => {
-            d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`);
-            return [];
-          });
-      }
-      for (const [n, ill] of found.entries()) {
-        const out = path.join(imageDir, `img${n}.jpg`);
-        try {
-          await normalizeImage(ill.data, out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
-          visuals.push({ path: out, credit: creditLine(ill.candidate) });
-          await copyFile(out, path.join(bgDir, `${id}-bg${n}.jpg`)).catch(() => undefined);
-          records.push({
-            query: ill.query,
-            provider: ill.candidate.provider,
-            sourceUrl: ill.candidate.url,
-            landingUrl: ill.candidate.landingUrl,
-            license: ill.candidate.license,
-            licenseVersion: ill.candidate.licenseVersion,
-            creator: ill.candidate.creator
-          });
-        } catch (e) {
-          d.log.warn({ id }, `imágenes: descartada (${msg(e)})`);
-        }
-      }
-    }
-
-    // «Parallax»: mapa de profundidad de cada foto (CPU, ≈ 0,6 s por foto). Solo el motor nativo lo dibuja; si falta el modelo o la librería,
-    // o una foto falla, esa foto va plana y se avisa (nunca se rompe el vídeo).
-    if ((a?.parallax ?? d.config.PARALLAX_DEFAULT) && visuals.length) {
-      if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.())
-        d.log.warn({ id }, "parallax omitido: requiere el motor de render nativo (cms-render)");
-      else {
-        const model = depthModelPath(d.config);
-        const dep = d.depth ?? { available: depthAvailable, estimate: estimateDepth };
-        const ok = await dep.available(model);
-        if (!ok.ok) d.log.warn({ id }, `parallax omitido: ${ok.reason}`);
-        else
-          for (const v of visuals) {
-            const out = `${v.path}.depth.png`;
+    const visualsTask = (async () => {
+      // Fondos de la edición manual (se guardan una copia en renders/<id>-bgN.jpg para la vista previa del panel)
+      const bgDir = path.dirname(video);
+      for (let n = 0; n < 3; n++) await rm(path.join(bgDir, `${id}-bg${n}.jpg`), { force: true });
+      const imgMode = a?.imagesMode ?? "auto";
+      if (
+        d.config.IMAGES_ENABLED &&
+        imgMode !== "none" &&
+        ((imgMode === "pinned" && a?.pinnedImages?.length) || a?.imageQueries.length)
+      ) {
+        let found: Awaited<ReturnType<typeof d.fetchImages>> = [];
+        if (imgMode === "pinned" && a?.pinnedImages?.length && d.downloadImage) {
+          for (const p of a.pinnedImages) {
             try {
-              await dep.estimate(v.path, out, { model, ffmpeg: d.config.FFMPEG_PATH });
-              v.depthPath = out;
+              if (p.file) {
+                // imagen propia subida desde el panel: se lee del disco (nombre validado por el esquema; nunca una ruta)
+                const data = await readFile(resolveInside(root, "uploads", id, p.file));
+                found.push({
+                  query: "imagen propia",
+                  candidate: {
+                    url: `upload://${p.file}`,
+                    license: "propia",
+                    creator: "Imagen propia",
+                    provider: "own"
+                  },
+                  data,
+                  contentType: "image/*"
+                });
+              } else if (p.url) {
+                const dl = await d.downloadImage(p.url);
+                found.push({
+                  query: "elegida a mano",
+                  candidate: {
+                    url: p.url,
+                    license: p.license,
+                    licenseVersion: p.licenseVersion,
+                    creator: p.creator,
+                    title: p.title,
+                    landingUrl: p.landingUrl,
+                    provider: p.provider
+                  },
+                  data: dl.data,
+                  contentType: dl.contentType
+                });
+              }
             } catch (e) {
-              d.log.warn({ id }, `parallax: profundidad no disponible para una foto (${msg(e)})`);
+              d.log.warn({ id }, `fondo elegido no disponible (${msg(e)})`);
             }
           }
-      }
-    }
-
-    // Imagen propia superpuesta (logotipo/marca): solo el motor nativo la dibuja
-    let overlay: BuildProjectInput["overlay"];
-    if (a?.overlay) {
-      if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.())
-        d.log.warn({ id }, "imagen superpuesta omitida: requiere el motor de render nativo (cms-render)");
-      else {
-        try {
-          await mkdir(imageDir, { recursive: true });
-          const out = path.join(imageDir, "overlay.png");
-          const dim = await normalizeOverlay(await readFile(resolveInside(root, "uploads", id, a.overlay.file)), out, {
-            ffmpeg: d.config.FFMPEG_PATH,
-            ffprobe: d.config.FFPROBE_PATH
-          });
-          overlay = {
-            path: out,
-            width: dim.width,
-            height: dim.height,
-            position: a.overlay.position,
-            size: a.overlay.size,
-            opacity: a.overlay.opacity
-          };
-        } catch (e) {
-          d.log.warn({ id }, `imagen superpuesta omitida (${msg(e)})`);
+        }
+        if (!found.length) {
+          found = await d
+            .fetchImages(a?.imageQueries ?? [], {
+              licenses: d.config.IMAGE_LICENSES,
+              seed: id,
+              pixabay:
+                d.config.PIXABAY_ENABLED && d.config.PIXABAY_API_KEY
+                  ? { apiKey: d.config.PIXABAY_API_KEY, cacheDir: path.join(root, "cache", "pixabay") }
+                  : undefined,
+              onWarn: (m) => d.log.warn({ id }, `imágenes: ${m}`)
+            })
+            .catch((e) => {
+              d.log.warn({ id }, `imágenes: búsqueda omitida (${msg(e)})`);
+              return [];
+            });
+        }
+        for (const [n, ill] of found.entries()) {
+          const out = path.join(imageDir, `img${n}.jpg`);
+          try {
+            await normalizeImage(ill.data, out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
+            visuals.push({ path: out, credit: creditLine(ill.candidate) });
+            await copyFile(out, path.join(bgDir, `${id}-bg${n}.jpg`)).catch(() => undefined);
+            records.push({
+              query: ill.query,
+              provider: ill.candidate.provider,
+              sourceUrl: ill.candidate.url,
+              landingUrl: ill.candidate.landingUrl,
+              license: ill.candidate.license,
+              licenseVersion: ill.candidate.licenseVersion,
+              creator: ill.candidate.creator
+            });
+          } catch (e) {
+            d.log.warn({ id }, `imágenes: descartada (${msg(e)})`);
+          }
         }
       }
-    }
 
-    await rm(projectDir, { recursive: true, force: true });
-    // GIPHY: opcional, solo con motor nativo; cualquier fallo se ignora (el vídeo sale igual, sin sticker)
+      // «Parallax»: mapa de profundidad de cada foto (CPU, ≈ 0,6 s por foto). Solo el motor nativo lo dibuja; si falta el modelo o la librería,
+      // o una foto falla, esa foto va plana y se avisa (nunca se rompe el vídeo).
+      if ((a?.parallax ?? d.config.PARALLAX_DEFAULT) && visuals.length) {
+        if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.())
+          d.log.warn({ id }, "parallax omitido: requiere el motor de render nativo (cms-render)");
+        else {
+          const model = depthModelPath(d.config);
+          const dep = d.depth ?? { available: depthAvailable, estimate: estimateDepth };
+          const ok = await dep.available(model);
+          if (!ok.ok) d.log.warn({ id }, `parallax omitido: ${ok.reason}`);
+          else
+            for (const v of visuals) {
+              const out = `${v.path}.depth.png`;
+              try {
+                await dep.estimate(v.path, out, { model, ffmpeg: d.config.FFMPEG_PATH });
+                v.depthPath = out;
+              } catch (e) {
+                d.log.warn({ id }, `parallax: profundidad no disponible para una foto (${msg(e)})`);
+              }
+            }
+        }
+      }
+    })();
+
+    let overlay: BuildProjectInput["overlay"];
+    const overlayTask = (async () => {
+      // Imagen propia superpuesta (logotipo/marca): solo el motor nativo la dibuja
+      if (a?.overlay) {
+        if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.())
+          d.log.warn({ id }, "imagen superpuesta omitida: requiere el motor de render nativo (cms-render)");
+        else {
+          try {
+            await mkdir(imageDir, { recursive: true });
+            const out = path.join(imageDir, "overlay.png");
+            const dim = await normalizeOverlay(
+              await readFile(resolveInside(root, "uploads", id, a.overlay.file)),
+              out,
+              {
+                ffmpeg: d.config.FFMPEG_PATH,
+                ffprobe: d.config.FFPROBE_PATH
+              }
+            );
+            overlay = {
+              path: out,
+              width: dim.width,
+              height: dim.height,
+              position: a.overlay.position,
+              size: a.overlay.size,
+              opacity: a.overlay.opacity
+            };
+          } catch (e) {
+            d.log.warn({ id }, `imagen superpuesta omitida (${msg(e)})`);
+          }
+        }
+      }
+    })();
+
     let sticker: BuildProjectInput["sticker"];
     let stickerRecord: VisualRecord | undefined;
-    if (d.config.GIPHY_ENABLED && d.fetchGif && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
-      const g = await d
-        .fetchGif({ category: a?.category ?? "other", urgency: a?.urgency ?? 0, seed: id, dir: imageDir })
-        .catch((e) => {
-          d.log.warn({ id }, `giphy: omitido (${msg(e)})`);
-          return undefined;
-        });
-      if (g) {
-        sticker = { path: g.path, width: g.width, height: g.height, credit: GIPHY_CREDIT };
-        stickerRecord = g.record;
+    const stickerTask = (async () => {
+      // GIPHY: opcional, solo con motor nativo; cualquier fallo se ignora (el vídeo sale igual, sin sticker)
+      if (d.config.GIPHY_ENABLED && d.fetchGif && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+        const g = await d
+          .fetchGif({ category: a?.category ?? "other", urgency: a?.urgency ?? 0, seed: id, dir: imageDir })
+          .catch((e) => {
+            d.log.warn({ id }, `giphy: omitido (${msg(e)})`);
+            return undefined;
+          });
+        if (g) {
+          sticker = { path: g.path, width: g.width, height: g.height, credit: GIPHY_CREDIT };
+          stickerRecord = g.record;
+        }
       }
-    }
-    // escena de datos reales (bolsa, marcador, indicador o terremoto): inferida de la noticia; si el texto la contradice se pide revisión
-    const data = await resolveDataScenes({
-      config: d.config,
-      log: d.log,
-      id,
-      root,
-      imageDir,
-      nativeReady: !!d.nativeAvailable?.(),
-      fetch: d.marketFetch,
-      category: a?.category,
-      title: input.title,
-      script: input.script,
-      description: a?.description,
-      place: a?.location?.name
-    });
+    })();
+
+    const dataTask = (async () => {
+      // escena de datos reales (bolsa, marcador, indicador o terremoto): inferida de la noticia; si el texto la contradice se pide revisión
+      return resolveDataScenes({
+        config: d.config,
+        log: d.log,
+        id,
+        root,
+        imageDir,
+        nativeReady: !!d.nativeAvailable?.(),
+        fetch: d.marketFetch,
+        category: a?.category,
+        title: input.title,
+        script: input.script,
+        description: a?.description,
+        place: a?.location?.name
+      });
+    })();
+    const settle = async <T extends unknown[]>(...ps: { [K in keyof T]: Promise<T[K]> }): Promise<T> => {
+      const r = await Promise.allSettled(ps);
+      const bad = r.find((x) => x.status === "rejected");
+      if (bad) throw (bad as PromiseRejectedResult).reason;
+      return r.map((x) => (x as PromiseFulfilledResult<unknown>).value) as T;
+    };
+    const [tts, , , , data] = await settle(ttsTask, visualsTask, overlayTask, stickerTask, dataTask);
+    const { cues, ttsSource, audioInfo } = tts;
     const { market, score, indicator, quake, local, person, rank, table, fact } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
