@@ -203,7 +203,10 @@ export const ReviewDecision = z
     decision: z.enum(["approve", "reject"]),
     decidedBy: z.string().min(1).max(100),
     /** Solo en la aprobación del vídeo: cuentas en las que publicar (el resto de envíos pendientes se cancelan). Sin él, todas. */
-    accountIds: z.array(z.string().uuid()).max(30).optional()
+    accountIds: z.array(z.string().uuid()).max(30).optional(),
+    /** Solo al aprobar el vídeo con TikTok entre las cuentas: ajustes elegidos a mano (por cuenta) y consentimiento expreso. */
+    options: z.record(z.string(), z.unknown()).optional(),
+    consent: z.boolean().optional()
   })
   .strict();
 export type ReviewDecision = z.infer<typeof ReviewDecision>;

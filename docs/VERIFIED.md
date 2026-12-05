@@ -1227,3 +1227,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: privacidad elegida = «Solo yo»
 - observed: la demo eligió «Seguidores» (`selectOption({index:1})` toma la primera opción que ofrece TikTok, no la de «Solo yo»). Es la causa más probable del rechazo, por coherencia con el primer éxito (cuando se enviaba siempre SELF_ONLY), pero NO está confirmada contra TikTok: no se ha repetido la publicación. El texto de ayuda anterior atribuía el error solo a la cuenta pública (hipótesis mía de la documentación) y era incompleto. Ahora la demo elige `SELF_ONLY`, el panel avisa si se elige otra privacidad y la ayuda menciona ambas causas.
 - status: PASS (cambio y pruebas) / NOT_RUN (publicación real tras el cambio)
+
+### V-156 Aprobar en «Revisión» saltaba la pantalla de TikTok (corregido)
+- requirement: la pantalla de TikTok (privacidad, permisos, consentimiento) debe aparecer SIEMPRE que se vaya a publicar en TikTok
+- commit: ver historial (fix(tiktok): Revisión también exige la pantalla de TikTok…)
+- environment: sandbox (PostgreSQL y Redis de tests, TikTok simulado, Chromium con Playwright)
+- execution: fallo reportado por el usuario («al seleccionar TikTok no aparece nada de los puntos a marcar y publica»); código revisado: «Revisión → Aprobar y publicar» (`POST /v1/articles/:id/video-decision`) no pasaba por `checkTikTokPublish` y `decideVideo` creaba el envío sin ajustes; TikTok viene marcado de serie en Revisión (envíos pendientes). Corrección: el panel de TikTok pasa a un componente común (`ttKit`) usado en Vídeos y en Revisión; el botón «Aprobar y publicar» (y la tecla A) quedan bloqueados hasta completarlo; el servidor rechaza con 400 `tiktok_options_required` cuando falta algo, también si no se indica lista de cuentas; los ajustes se guardan en el envío. Pruebas: `tiktok-review.test.ts` (5 peticiones rechazadas sin cambiar nada; aprobada con ajustes → `options` guardado) y recorrido real en Chromium (panel visible, botón deshabilitado hasta elegir privacidad y consentir, `options` guardado en la BD).
+- expected: sin ajustes elegidos a mano no se aprueba ni se encola nada para TikTok
+- observed: PASS. LIMITACIONES conocidas: la publicación automática sin revisión humana (modo `auto`) y la CLI (`video:approve`) siguen enviando a TikTok con los valores seguros por defecto (SELF_ONLY, todo desactivado) y sin consentimiento por publicación; no se ha cambiado. NOT_RUN: publicación real en TikTok.
+- status: PASS (tests y navegador) / NOT_RUN (TikTok real)

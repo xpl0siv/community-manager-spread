@@ -15,6 +15,7 @@ import {
 } from "@cms/media-search";
 import path from "node:path";
 import { isPublicAdminPath, registerAdmin } from "./admin.js";
+import { checkTikTokPublish } from "./admin-tiktok.js";
 import {
   articlesLastHour,
   getFeedSubscriptions,
@@ -130,7 +131,30 @@ export function buildServer(config: Config, pool: Pool) {
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     const d = ReviewDecision.safeParse(req.body);
     if (!d.success) return reply.code(400).send({ error: "invalid_decision", issues: d.error.issues });
-    const ok = await decideVideo(pool, req.params.id, d.data.decision, d.data.decidedBy, d.data.accountIds);
+    // TikTok no se publica «a ciegas»: con TikTok entre las cuentas hacen falta los ajustes elegidos a mano y el consentimiento (igual que en «Publicar»)
+    let tiktokOptions: Record<string, object> = {};
+    if (d.data.decision === "approve") {
+      const ids =
+        d.data.accountIds ??
+        (
+          await pool.query<{ account_id: string }>(
+            `SELECT j.account_id FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
+             WHERE m.article_id=$1 AND m.kind='video' AND j.status='PENDING'`,
+            [req.params.id]
+          )
+        ).rows.map((x) => x.account_id);
+      const tt = await checkTikTokPublish(pool, ids, d.data);
+      if (tt.error) return reply.code(400).send({ error: "tiktok_options_required", message: tt.error });
+      tiktokOptions = tt.options;
+    }
+    const ok = await decideVideo(
+      pool,
+      req.params.id,
+      d.data.decision,
+      d.data.decidedBy,
+      d.data.accountIds,
+      tiktokOptions
+    );
     return ok
       ? { status: d.data.decision === "approve" ? "RENDERED" : "REJECTED" }
       : reply.code(409).send({ error: "not_awaiting_video_review" });
