@@ -22,6 +22,8 @@ a «todo texto del vídeo figura en la fuente»: la fuente aquí es la serie de 
 | Cripto (BTC, ETH, SOL, XRP, BNB, DOGE, ADA) | Binance (datos públicos) | ninguna |
 | Acciones (NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, NFLX, AMD, INTC, PLTR, COIN, ORCL), ETF (SPY, QQQ, GLD, USO) y EUR/USD | Twelve Data | `TWELVEDATA_API_KEY` (gratuita en twelvedata.com) |
 
+**Bolsa española (Yahoo Finance, sin clave):** IBEX 35 (`^IBEX`) e Iberdrola, Endesa, BBVA, CaixaBank, Santander, Inditex, Telefónica, Indra, Sacyr, Ferrovial, Solaria, Enagás, Repsol, ACS y Sabadell (`.MC`), en euros. Es un endpoint público **no oficial** de Yahoo: puede limitar o bloquear peticiones automáticas (el vídeo sale entonces sin gráfico y queda un aviso). No se ha probado contra Yahoo real desde el sandbox.
+
 Ajustes: `MARKET_DATA=true|false` (por defecto, sí) y `TWELVEDATA_API_KEY`. Las series se guardan en caché una hora y media en `DATA_ROOT/market`.
 Solo con el motor de render nativo. Los datos son informativos, pueden tener retraso y **no son asesoramiento financiero**: revisa el vídeo antes de publicar.
 

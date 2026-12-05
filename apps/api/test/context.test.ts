@@ -3,7 +3,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "@cms/config";
-import { assertTestDatabase, createPool, getDefaultChannelContext, migrate } from "@cms/database";
+import {
+  assertTestDatabase,
+  createPool,
+  getDefaultChannelContext,
+  getSetting,
+  migrate,
+  resolveArticleContext
+} from "@cms/database";
 import { buildServer } from "../src/server.js";
 
 /** Contexto predeterminado por cuenta («porquecae»): se guarda, solo una cuenta es la predeterminada y se valida. Filas propias, se borran al final. */
@@ -15,6 +22,7 @@ describe.skipIf(!DB)("contexto predeterminado de la cuenta", () => {
   const pool = createPool(DB ? assertTestDatabase(DB) : "");
   let app: ReturnType<typeof buildServer>;
   const ids: string[] = [];
+  const createdArticles: string[] = [];
   const call = (method: "GET" | "PUT" | "DELETE", url: string, payload?: unknown) =>
     app.inject({ method, url, headers: h, payload: payload as object });
   const mk = async (label: string) =>
@@ -40,6 +48,12 @@ describe.skipIf(!DB)("contexto predeterminado de la cuenta", () => {
     ids.push(await mk("porquecae"), await mk("otra"));
   });
   afterAll(async () => {
+    for (const art of createdArticles) {
+      await pool.query("DELETE FROM system_settings WHERE key=$1", [`article_context:${art}`]);
+      await pool.query("DELETE FROM outbox WHERE payload->>'articleId'=$1", [art]);
+      await pool.query("DELETE FROM article_sources WHERE article_id=$1", [art]);
+      await pool.query("DELETE FROM articles WHERE id=$1", [art]);
+    }
     for (const id of ids) {
       await pool.query("DELETE FROM system_settings WHERE key=$1", [`channel_context:${id}`]);
       await pool.query("DELETE FROM audit_logs WHERE target=$1", [id]);
@@ -100,6 +114,39 @@ describe.skipIf(!DB)("contexto predeterminado de la cuenta", () => {
         .statusCode
     ).toBe(404);
     expect((await app.inject({ method: "GET", url: u })).statusCode).toBe(401);
+  });
+
+  it("al crear un vídeo se elige el contexto: una cuenta con contexto, «none» o el predeterminado; el worker lo resuelve", async () => {
+    await call("PUT", `/v1/admin/accounts/${ids[0]}/context`, { text: "Canal de bolsa", seconds: 40, default: true });
+    await call("PUT", `/v1/admin/accounts/${ids[1]}/context`, { text: "Otro canal", seconds: 30, default: false });
+    const text = (extra: object) =>
+      call("POST" as never, "/v1/admin/sources/text", {
+        title: `Prueba ${Math.random()}`,
+        content: "Texto de prueba. ".repeat(12),
+        ...extra
+      });
+    const mk = async (extra: object) => {
+      const r = await text(extra);
+      expect([200, 202]).toContain(r.statusCode);
+      createdArticles.push(r.json().id);
+      return r.json().id as string;
+    };
+    // sin elegir: el predeterminado
+    expect(await resolveArticleContext(pool, await mk({}))).toMatchObject({
+      accountId: ids[0],
+      origin: "predeterminado",
+      seconds: 40
+    });
+    // elegida otra cuenta
+    const b = await mk({ context: ids[1] });
+    expect(await getSetting(pool, `article_context:${b}`)).toBe(ids[1]);
+    expect(await resolveArticleContext(pool, b)).toMatchObject({ accountId: ids[1], origin: "elegido", seconds: 30 });
+    // sin contexto
+    expect(await resolveArticleContext(pool, await mk({ context: "none" }))).toBeUndefined();
+    // una cuenta sin contexto o un valor inventado se rechazan o se ignoran
+    expect((await text({ context: "00000000-0000-4000-8000-000000000000" })).statusCode).toBe(400);
+    const c = await mk({ context: "no-es-un-id" });
+    expect(await getSetting(pool, `article_context:${c}`)).toBeUndefined(); // se ignora: queda el predeterminado
   });
 
   it("quitar el contexto lo borra y deja de ser predeterminado; todo queda auditado", async () => {

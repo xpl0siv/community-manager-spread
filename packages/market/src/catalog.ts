@@ -8,7 +8,7 @@ export interface Mark {
   icon?: string;
   glyph?: string;
 }
-export type Provider = "twelvedata" | "binance";
+export type Provider = "twelvedata" | "binance" | "yahoo";
 export interface Instrument {
   id: string;
   ticker: string;
@@ -47,7 +47,47 @@ const coin = (ticker: string, name: string, pair: string, aliases: string[], mar
   mark
 });
 
+/** Valor de la Bolsa española (Yahoo Finance, sin clave): símbolo con sufijo .MC, cotiza en euros. */
+const es = (ticker: string, name: string, symbol: string, aliases: string[]): Instrument => ({
+  id: ticker,
+  ticker,
+  name,
+  kind: "stock",
+  provider: "yahoo",
+  symbol,
+  currency: "EUR",
+  aliases,
+  mark: { icon: "currency-eur" }
+});
+
 export const INSTRUMENTS: Instrument[] = [
+  // Bolsa española (Yahoo Finance): el índice y los valores más citados del IBEX 35
+  {
+    id: "IBEX",
+    ticker: "IBEX 35",
+    name: "IBEX 35",
+    kind: "index",
+    provider: "yahoo",
+    symbol: "^IBEX",
+    currency: "EUR",
+    aliases: ["ibex 35", "ibex35", "ibex"],
+    mark: { icon: "chart-line" }
+  },
+  es("IBE", "Iberdrola", "IBE.MC", ["iberdrola"]),
+  es("ELE", "Endesa", "ELE.MC", ["endesa"]),
+  es("BBVA", "BBVA", "BBVA.MC", ["bbva"]),
+  es("CABK", "CaixaBank", "CABK.MC", ["caixabank"]),
+  es("SAN", "Banco Santander", "SAN.MC", ["santander", "banco santander"]),
+  es("ITX", "Inditex", "ITX.MC", ["inditex"]),
+  es("TEF", "Telefónica", "TEF.MC", ["telefonica"]),
+  es("IDR", "Indra", "IDR.MC", ["indra"]),
+  es("SCYR", "Sacyr", "SCYR.MC", ["sacyr"]),
+  es("FER", "Ferrovial", "FER.MC", ["ferrovial"]),
+  es("SLR", "Solaria", "SLR.MC", ["solaria"]),
+  es("ENG", "Enagás", "ENG.MC", ["enagas"]),
+  es("REP", "Repsol", "REP.MC", ["repsol"]),
+  es("ACS", "ACS", "ACS.MC", ["acs"]),
+  es("SAB", "Banco Sabadell", "SAB.MC", ["sabadell", "banco sabadell"]),
   stock("NVDA", "NVIDIA", ["nvidia"]),
   stock("AAPL", "Apple", ["apple"]),
   stock("MSFT", "Microsoft", ["microsoft"]),

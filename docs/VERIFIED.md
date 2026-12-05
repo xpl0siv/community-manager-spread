@@ -1332,6 +1332,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - commit: 4e668e0
 - environment: Windows del usuario, Docker Compose v2 (Docker Desktop / WSL2), NVIDIA GeForce RTX 5060 Ti
 - execution: `docker compose --env-file docker.env exec workers nvidia-smi`
+- expected: el contenedor ve la GPU (nvidia-smi) con la reserva de docker-compose.gpu.yml
 - observed: `nvidia-smi` funciona dentro del contenedor (controlador 620.73, CUDA 13.5, RTX 5060 Ti, procesos `/Xwayland` de WSL). Eso confirma la reserva y la capacidad `utility`. NO comprobado todavía: NVENC en `ffmpeg` del contenedor ni Vulkan (`cms-render --gpu-selftest`), que en WSL2 se espera que no encuentre adaptador.
 - status: USER_REPORTED
 
@@ -1340,6 +1341,7 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - commit: 06d895e
 - environment: Windows del usuario, Docker Compose v2 (WSL2), RTX 5060 Ti; ffmpeg 5.1 de la imagen (Lavc 59.37)
 - execution: `ffmpeg -f lavfi -i testsrc2=s=1280x720:d=2 -c:v h264_nvenc -f null -` y `/opt/cms/cms-render --gpu-selftest`
+- expected: NVENC disponible en el ffmpeg del contenedor; Vulkan probablemente no en WSL2
 - observed: **NVENC funciona** (50 fotogramas, 3,56× tiempo real). **El motor nativo no ve ningún adaptador** («No suitable graphics adapter found… vulkan drivers/libraries could not be loaded»): en WSL2 no hay Vulkan de NVIDIA en el contenedor, como se esperaba; el render sigue en CPU sin error. Fuera de Docker el parallax en GPU sí funciona (V-165).
 - status: USER_REPORTED
 
@@ -1348,5 +1350,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - commit: ver historial (fix(ai): «mayor» solo es cargo en inglés)
 - environment: sandbox; lectura del código y pruebas
 - execution: `missingContext` busca cargos (concejal, portavoz, ministro, alcalde, director… y, en inglés, mayor) en el TEXTO DE LA FUENTE sin un nombre propio de dos palabras a ≤ 70 caracteres detrás o ≤ 40 delante. «mayor» estaba en la lista de cargos por el inglés («alcalde»), pero en español es el adjetivo más común («la mayor subida»): falso positivo. Ahora solo cuenta como cargo si el idioma de la fuente es inglés. El aviso es informativo (no bloquea la publicación)
+- expected: sin aviso con «mayor» en español; con aviso solo cuando de verdad falta el nombre de un cargo
 - observed: PASS (pruebas: español sin aviso, inglés con y sin nombre, «portavoz» sin nombre sigue avisando)
 - status: PASS
+
+### V-170 Editor de vídeo compacto, contexto por vídeo y bolsa española (revisión de la prueba del usuario)
+- requirement: (1) elegir el contexto/plantilla del canal al crear y verlo en el editor; (2) editor más compacto y usable (fotos del último render junto al vídeo, noticia original al lado, paleta, cuentas marcadas, fondos alineados, cambiar una foto concreta); (3) que un texto que habla del Ibex 35 saque datos de bolsa y gráfico
+- commit: ver historial (feat(editor): …)
+- environment: sandbox; Chromium con Playwright sobre un vídeo sembrado; Yahoo Finance SIMULADO (sin red)
+- execution: (1) `resolveArticleContext` (elegido → predeterminado → ninguno), `context_used:<id>` guardado al analizar, selector en las tres vías de creación (noticia, texto, dossier), cabecera del editor; (2) recorrido real en Chromium: 3 fotos del último render junto al vídeo y sin la tarjeta antigua, 14 párrafos de la noticia con buscador y «＋ al texto» (el guion crece), paleta visible, portada plegada, cuenta pendiente marcada, 2 fondos fijados con clics, «↻» + otra foto = sustitución del primero, controles a la misma altura (alineados), sin errores de consola; (3) catálogo con IBEX 35 y 15 valores españoles y proveedor `yahoo` (cierres nulos descartados, 429 → aviso), 3 pruebas nuevas
+- expected: lo anterior sin regresiones
+- observed: PASS. LO QUE NO SE HA VERIFICADO: Yahoo Finance real (endpoint no oficial, puede bloquear), cómo queda en tu pantalla y en móvil, y que el guion use bien el contexto elegido (sin Ollama). La prueba del usuario no sacaba gráfico porque el IBEX no estaba en el catálogo (solo valores de EE. UU. y cripto): ahora sí; NO se comprueban todavía las cifras del guion contra la serie («19.600 puntos», «0,04 %»): siguen avisando como «no aparecen en la fuente».
+- status: PASS (pruebas, navegador) / NOT_RUN (Yahoo real, equipo del usuario)

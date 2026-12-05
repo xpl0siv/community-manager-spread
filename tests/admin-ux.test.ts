@@ -192,6 +192,26 @@ describe("panel: parallax en la edición del vídeo", () => {
   });
 });
 
+describe("editor de vídeo compacto y contexto por vídeo", () => {
+  it("fotos del último render junto al vídeo, sustitución puntual, noticia original, paleta y contexto aplicado", () => {
+    expect(flat).toContain("const lastPhotos = () =>");
+    expect(flat).not.toContain('el("h2", {}, "Fondos del último render")');
+    expect(flat).toContain("const addBg = (entry) =>");
+    expect(flat).toContain("Cambiar el fondo ${i + 1} por otra foto");
+    expect(flat).toContain('"Texto completo de la noticia"');
+    expect(flat).toContain("＋ al texto");
+    expect(flat).toContain("const paintSw = () =>");
+    expect(flat).toContain("Contexto: ${d.context.label} · ${d.context.seconds} s");
+    expect(flat).toContain("Sin contexto de canal");
+    expect(css).toContain(".vm-cap");
+  });
+  it("Nueva publicación permite elegir el contexto del canal y lo envía al crear", () => {
+    expect(flat).toContain("const ctxPicker = () =>");
+    expect(flat).toContain("const ctxBody = () => (W.ctx ? { context: W.ctx } : {});");
+    expect(flat).toContain('"/v1/admin/sources/dossier/create", { token: W.dossier.token, ...ctxBody() }');
+  });
+});
+
 describe("demo de TikTok: privacidad", () => {
   it("la demo elige «Solo yo» (SELF_ONLY), la única privacidad que acepta una app sin auditar", () => {
     const demo = readFileSync(new URL("../tools/record-tiktok-demo.cjs", import.meta.url), "utf8");

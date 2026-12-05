@@ -774,6 +774,43 @@ export async function getDefaultChannelContext(
   return r ? { ...r.value, accountId: r.key.slice(CTX_PREFIX.length) } : undefined;
 }
 
+/**
+ * Contexto elegido para UN vídeo al crearlo: el id de una cuenta con contexto, o «none» (sin contexto). Si no se eligió nada se usa el
+ * predeterminado. Se guarda aparte del artículo (en `system_settings`) y lo lee el análisis editorial.
+ */
+export type ArticleContextChoice = string | "none";
+export async function setArticleContext(
+  pool: Pool,
+  articleId: string,
+  choice: ArticleContextChoice | null
+): Promise<void> {
+  if (choice === null) await pool.query("DELETE FROM system_settings WHERE key=$1", [`article_context:${articleId}`]);
+  else await setSetting(pool, `article_context:${articleId}`, choice);
+}
+/** Contexto que se aplica a un artículo: su elección, o el predeterminado; `undefined` si no hay (o se eligió «none»). */
+export async function resolveArticleContext(
+  pool: Pool,
+  articleId: string
+): Promise<(ChannelContext & { accountId: string; label: string; origin: "elegido" | "predeterminado" }) | undefined> {
+  const choice = await getSetting<string>(pool, `article_context:${articleId}`);
+  if (choice === "none") return undefined;
+  const label = async (id: string) =>
+    (
+      await pool.query<{ label: string; platform: string }>("SELECT label, platform FROM social_accounts WHERE id=$1", [
+        id
+      ])
+    ).rows[0];
+  if (choice) {
+    const c = await getChannelContext(pool, choice);
+    const a = c ? await label(choice) : undefined;
+    if (c && a) return { ...c, accountId: choice, label: a.label, origin: "elegido" };
+  }
+  const d = await getDefaultChannelContext(pool);
+  if (!d) return undefined;
+  const a = await label(d.accountId);
+  return a ? { ...d, label: a.label, origin: "predeterminado" } : undefined;
+}
+
 /** Suscripciones a feeds (ids del catálogo) que sondea el workflow de n8n. */
 export interface FeedSubscriptions {
   ids: string[];

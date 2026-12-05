@@ -14,9 +14,10 @@ import {
   claimPublication,
   completePublication,
   getArticle,
-  getDefaultChannelContext,
+  resolveArticleContext,
   getRenderInput,
   getSetting,
+  setSetting,
   loadPublicationJob,
   saveAnalysis,
   saveRender,
@@ -105,7 +106,18 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
   const article = (await getArticle(d.pool, id))!;
   try {
     // contexto predeterminado de la cuenta marcada (p. ej. «porquecae»): instrucción fija y duración objetivo para el guion
-    const ctx = await getDefaultChannelContext(d.pool).catch(() => undefined);
+    const ctx = await resolveArticleContext(d.pool, id).catch(() => undefined);
+    // qué contexto se aplicó (para mostrarlo en el editor del vídeo: no cambia si luego se marca otra cuenta como predeterminada)
+    await (
+      ctx
+        ? setSetting(d.pool, `context_used:${id}`, {
+            label: ctx.label,
+            seconds: ctx.seconds,
+            origin: ctx.origin,
+            accountId: ctx.accountId
+          })
+        : d.pool.query("DELETE FROM system_settings WHERE key=$1", [`context_used:${id}`])
+    ).catch(() => undefined);
     const { analysis, droppedFacts } = await d.analyze(article, {
       channelContext: ctx ? { text: ctx.text, seconds: ctx.seconds } : undefined,
       baseUrl: d.config.OLLAMA_BASE_URL,

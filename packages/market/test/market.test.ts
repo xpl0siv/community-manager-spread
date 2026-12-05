@@ -138,3 +138,64 @@ describe("marca de la moneda o activo", () => {
     expect(INSTRUMENTS.find((i) => i.id === "EURUSD")!.mark.icon).toBe("currency-eur");
   });
 });
+
+describe("Bolsa española (Yahoo Finance, sin clave)", () => {
+  const yahooJson = (closes: (number | null)[]) =>
+    json({
+      chart: {
+        result: [
+          {
+            timestamp: closes.map((_, k) => Math.floor(Date.UTC(2026, 10, 1 + k) / 1000)),
+            indicators: { quote: [{ close: closes }] }
+          }
+        ],
+        error: null
+      }
+    });
+  it("el IBEX 35 y sus valores se detectan en un texto en español", () => {
+    const text =
+      "El Ibex 35 cerró la primera sesión con una leve subida. Endesa e Iberdrola ganan por las nucleares; BBVA y CaixaBank mejoran. El Ibex 35 superó los 19.600 puntos.";
+    expect(detectInstrument("Elecciones 2026: impacto en la Bolsa española", text)?.id).toBe("IBEX");
+    expect(detectInstrument("Iberdrola sube en bolsa", "")?.id).toBe("IBE");
+    expect(INSTRUMENTS.find((i) => i.id === "IBEX")).toMatchObject({
+      provider: "yahoo",
+      symbol: "^IBEX",
+      currency: "EUR"
+    });
+  });
+  it("fetchChart usa Yahoo: descarta los cierres nulos, ordena y rotula la fuente", async () => {
+    let url = "";
+    const closes = [100, 101, null, 103, 102, 104, 105, 106, 107, 108, 109, 110];
+    const c = await fetchChart(
+      INSTRUMENTS.find((i) => i.id === "IBEX")!,
+      30,
+      {
+        fetch: (async (u: string) => {
+          url = String(u);
+          return yahooJson(closes);
+        }) as unknown as typeof fetch
+      }
+    );
+    expect(url).toContain("/v8/finance/chart/%5EIBEX?range=3mo&interval=1d");
+    expect(c.source).toBe("Yahoo Finance");
+    expect(c.points).toHaveLength(11);
+    expect(c.last).toBe(110);
+    expect(c.currency).toBe("EUR");
+  });
+  it("si Yahoo limita o devuelve algo inesperado, falla con un motivo claro (el vídeo sale sin gráfico)", async () => {
+    const ibex = INSTRUMENTS.find((i) => i.id === "IBEX")!;
+    await expect(
+      fetchChart(ibex, 30, { fetch: (async () => new Response("", { status: 429 })) as unknown as typeof fetch })
+    ).rejects.toThrow(/HTTP 429/);
+    await expect(
+      fetchChart(ibex, 30, {
+        fetch: (async () =>
+          json({ chart: { result: null, error: { description: "No data found" } } })) as unknown as typeof fetch
+      })
+    ).rejects.toThrow(/No data found/);
+    const r = await resolveMarketChart("El Ibex 35 sube", "El Ibex 35 cierra al alza", {
+      fetch: (async () => new Response("", { status: 429 })) as unknown as typeof fetch
+    });
+    expect(r).toBeUndefined();
+  });
+});

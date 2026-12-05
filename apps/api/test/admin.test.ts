@@ -195,6 +195,11 @@ describe.skipIf(!DB)("panel de administración", () => {
       imagesMode: "auto"
     });
     expect(d0.scenes[0].editable).toBe(true);
+    // noticia original, paleta por categoría y contexto aplicado para el editor
+    expect(typeof d0.sourceText).toBe("string");
+    expect(d0.palette).toBe(d0.palettes[d0.category].name);
+    expect(d0.palettes.economy).toMatchObject({ a: expect.stringMatching(/^#/), bg0: expect.stringMatching(/^#/) });
+    expect(d0.context).toBeNull();
     expect(d0.scenes[0].icons[0].svg).toMatch(/^<svg/);
     expect(d0.scenes[1].editable).toBe(false);
     expect(d0.video.url).toMatch(/^\/media\/.*\.mp4\?exp=/);
