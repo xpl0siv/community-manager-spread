@@ -208,7 +208,9 @@ describe("editor de vídeo compacto y contexto por vídeo", () => {
   it("Nueva publicación permite elegir el contexto del canal y lo envía al crear", () => {
     expect(flat).toContain("const ctxPicker = () =>");
     expect(flat).toContain("const ctxBody = () => (W.ctx ? { context: W.ctx } : {});");
-    expect(flat).toContain('"/v1/admin/sources/dossier/create", { token: W.dossier.token, ...ctxBody() }');
+    expect(flat).toContain(
+      '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.dossier.topic, ...ctxBody() }'
+    );
   });
 });
 
@@ -303,5 +305,11 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
       "@media (pointer: coarse), (max-width: 700px) { button.chip, button.ghost, summary { min-height: 36px; }"
     );
     expect(c).toContain(".vm-bar .row { flex-wrap: nowrap;");
+  });
+  it("el dossier no bloquea: el botón sigue activo sin gráficos y se manda el tema para recuperar una propuesta caducada", () => {
+    expect(flat).toContain('W.dossier.ready ? "Crear vídeo de bolsa" : "Crear vídeo sin gráficos de bolsa"');
+    expect(flat).toContain("q: W.dossier.dossier.topic");
+    expect(flat).toContain("W.dossier.canContinue === false");
+    expect(flat).not.toContain('disabled: W.dossier.ready ? null : ""');
   });
 });

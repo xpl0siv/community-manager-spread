@@ -1699,8 +1699,14 @@ const views = {
         const createDossier = () =>
           go(async () => {
             if (!(await ensureOllama(createDossier))) return;
-            const r = await post("/v1/admin/sources/dossier/create", { token: W.dossier.token, ...ctxBody() });
+            // se manda también el tema: si la propuesta caducó, el servidor la rehace y sigue (no hay que volver a empezar)
+            const r = await post("/v1/admin/sources/dossier/create", {
+              token: W.dossier.token,
+              q: W.dossier.dossier.topic,
+              ...ctxBody()
+            });
             W.dossier = null;
+            if (r.degraded && r.notes && r.notes.length) toast(r.notes.join(" "));
             await startFollow(r.id);
           });
         const dd = W.dossier?.dossier;
@@ -1766,11 +1772,20 @@ const views = {
                   { class: "dim" },
                   "Las cifras salen de las series de precios y se recalculan el día del render; la IA solo escribe el guion con estos datos. Revisa los hechos antes de crear."
                 ),
+                W.dossier.ready
+                  ? null
+                  : el(
+                      "p",
+                      { class: W.dossier.canContinue === false ? "rv-warn" : "dim", role: "status" },
+                      W.dossier.canContinue === false
+                        ? "No se encontraron noticias ni datos de este tema: prueba otras palabras o pega tu propio texto en «Mi propio texto»."
+                        : "No hay valores con hechos verificables: puedes continuar y se creará como vídeo normal con las noticias encontradas (sin gráficos de bolsa)."
+                    ),
                 ctxPicker(),
                 el(
                   "button",
-                  { class: "on", disabled: W.dossier.ready ? null : "", onclick: createDossier },
-                  "Crear vídeo de bolsa"
+                  { class: "on", disabled: W.dossier.canContinue === false ? "" : null, onclick: createDossier },
+                  W.dossier.ready ? "Crear vídeo de bolsa" : "Crear vídeo sin gráficos de bolsa"
                 )
               )
             : null

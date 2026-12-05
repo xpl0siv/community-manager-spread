@@ -184,25 +184,59 @@ describe.skipIf(!DB)("tema → dossier", () => {
     }
   });
 
-  it("valida: tema corto, token caducado o inventado, dossier sin hechos y sin clave de la API", async () => {
+  it("valida el tema y la clave; sin token ni tema no hay propuesta que recuperar", async () => {
+    dossierDeps.resetLimit?.();
     expect((await post("/v1/admin/sources/dossier", { q: "ab" })).statusCode).toBe(400);
     expect((await post("/v1/admin/sources/dossier/create", { token: "0".repeat(32) })).statusCode).toBe(410);
     expect((await post("/v1/admin/sources/dossier/create", { token: "no-es-un-token" })).statusCode).toBe(410);
-    dossierDeps.deps = {
-      ...dossierDeps.deps!,
-      series: async () => {
-        throw new Error("límite de la API");
-      }
-    };
-    const j = (await post("/v1/admin/sources/dossier", { q: "Nvidia y el Pentágono" })).json();
-    expect(j.ready).toBe(false);
-    expect(j.dossier.warnings.join(" ")).toMatch(/Sin serie de NVDA: límite de la API/);
-    const bad = await post("/v1/admin/sources/dossier/create", { token: j.token });
-    expect(bad.statusCode).toBe(422);
-    expect(_dossierCache.size).toBeGreaterThan(0);
     expect(
       (await app.inject({ method: "POST", url: "/v1/admin/sources/dossier", payload: { q: "Nvidia y el Pentágono" } }))
         .statusCode
     ).toBe(401);
+  });
+
+  it("NO bloquea: propuesta caducada → se rehace sola; sin valores con serie → vídeo normal con las noticias; sin nada → mensaje claro", async () => {
+    const ok = dossierDeps.deps!;
+    // 1) el token caducó pero se manda el tema: se vuelve a analizar y se crea con gráficos
+    dossierDeps.resetLimit?.();
+    const rec = await post("/v1/admin/sources/dossier/create", {
+      token: "0".repeat(32),
+      q: "Nvidia y el Pentágono recuperado"
+    });
+    expect(rec.statusCode, rec.body).toBeLessThan(300);
+    expect(rec.json()).toMatchObject({ degraded: false });
+    expect(rec.json().notes.join(" ")).toMatch(/caducado/);
+    ids.push(rec.json().id);
+    // 2) el proveedor de precios falla: el dossier sale sin valores, pero se puede continuar como vídeo normal
+    dossierDeps.deps = {
+      ...ok,
+      series: async () => {
+        throw new Error("límite de la API");
+      }
+    };
+    try {
+      const j = (await post("/v1/admin/sources/dossier", { q: "Nvidia y el Pentágono sin precios" })).json();
+      expect(j.ready).toBe(false);
+      expect(j.canContinue).toBe(true);
+      expect(j.dossier.warnings.join(" ")).toMatch(/Sin serie de NVDA: límite de la API/);
+      const r = await post("/v1/admin/sources/dossier/create", { token: j.token });
+      expect(r.statusCode, r.body).toBe(202);
+      expect(r.json()).toMatchObject({ degraded: true });
+      ids.push(r.json().id);
+      const art = (await pool.query("SELECT content FROM articles WHERE id=$1", [r.json().id])).rows[0];
+      expect(art.content).toContain("Según Ejemplo:");
+      expect(await getSetting(pool, `dossier:${r.json().id}`)).toBeUndefined(); // sin gráficos: formato normal
+      // 3) ni noticias ni precios: no hay de qué partir, pero se explica qué hacer
+      dossierDeps.deps = { ...dossierDeps.deps!, search: async () => [] };
+      const n = (await post("/v1/admin/sources/dossier", { q: "tema sin noticias" })).json();
+      expect(n.canContinue).toBe(false);
+      const none = await post("/v1/admin/sources/dossier/create", { token: n.token });
+      expect(none.statusCode).toBe(422);
+      expect(none.json().error).toBe("nothing_to_use");
+      expect(none.json().message).toMatch(/Mi propio texto/);
+    } finally {
+      dossierDeps.deps = ok;
+    }
+    expect(_dossierCache.size).toBeGreaterThan(0);
   });
 });

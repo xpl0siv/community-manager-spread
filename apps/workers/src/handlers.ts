@@ -130,7 +130,11 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     // las correcciones y los datos propios y reescribe con ellos (una cifra de prensa no es verdad por salir en prensa)
     let forAi = article;
     let contrasted: { checks: Check[]; own: string[]; aliases: string[] } | undefined;
-    if (d.config.MARKET_DATA && !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))) {
+    if (
+      d.config.MARKET_DATA &&
+      !article.content.includes("CONTRASTE DE DATOS") && // ya lo trae (dossier o texto base del formato de bolsa)
+      !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))
+    ) {
       const c = await contrastArticle(
         { title: article.title, content: article.content, url: article.url },
         {
@@ -146,9 +150,11 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
       if (c.block) {
         contrasted = { checks: c.checks, own: c.own, aliases: c.aliases };
         forAi = { ...article, content: `${c.block}\n\nNOTICIA ORIGINAL:\n${article.content}` };
-        await setSetting(d.pool, `contrast:${id}`, { at: new Date().toISOString(), checks: c.checks }).catch(
-          () => undefined
-        );
+        await setSetting(d.pool, `contrast:${id}`, {
+          at: new Date().toISOString(),
+          checks: c.checks,
+          block: c.block
+        }).catch(() => undefined);
         d.log.info(
           { id, wrong: c.checks.filter((x) => x.verdict === "wrong").length },
           "contraste: datos añadidos al prompt"

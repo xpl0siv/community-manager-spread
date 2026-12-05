@@ -4,6 +4,7 @@ import type { Dossier } from "./types.js";
  * Ajusta TODOS los textos y listas del dossier a los límites del contrato (`DossierData`): una frase larga, una fuente con nombre enorme o
  * demasiados avisos no pueden dejar el dossier inválido (antes: «dossier_invalid» al crear el vídeo). Recorta con «…» y no toca las cifras.
  */
+const SYMBOL = /^[A-Z0-9^][A-Z0-9.\-=/^]{0,15}$/;
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
 const opt = (s: string | undefined, n: number) => (s === undefined ? undefined : cut(s, n));
 
@@ -20,6 +21,8 @@ export function clampDossier(d: Dossier): Dossier {
       ticker: cut(t.ticker, 20),
       name: cut(t.name, 60),
       proxy: opt(t.proxy, 60),
+      // un símbolo raro no invalida el dossier: solo se pierde poder refrescar ese valor el día del render (se usan los precios guardados)
+      ...(t.symbol && SYMBOL.test(t.symbol) ? {} : { symbol: undefined, provider: undefined }),
       source: cut(t.source, 40),
       events: t.events.slice(0, 6).map((e) => ({
         ...e,

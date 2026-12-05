@@ -1422,3 +1422,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: el dossier cumple siempre el contrato; una frase «desde…» no se cuenta como movimiento de un día ni tapa al hecho bueno; ninguna sección desborda.
 - Observado: la prueba de robustez falló en 5 instrumentos (fuente >120 y extracto >400 caracteres, avisos >20): `clampDossier` lo corrige en un solo sitio. La prueba de API destapó un fallo de diseño (una frase «alza del 22 % desde…» se trataba como hecho de un día y tapaba al hecho verificado → «sin hecho verificado»): corregido, y un dossier cuya noticia mentía ya es creable (se cuenta con los datos reales). La poda tolera ahora el redondeo del guion (11 % por 10,6 %). Responsive: desborde real del botón «Aprobar y publicar en…» en Revisión, chips y summary de 21–28 px, barra de guardar de ~130 px tapando contenido: corregidos.
 - Estado: PASS (Chromium emulando móvil; datos y red simulados). NOT_RUN: teléfono real; Yahoo real; las casillas (24 px) de feeds y revisión siguen siendo pequeñas, aunque su etiqueta es clicable.
+
+## V-177 · Tercera pasada: el dossier no bloquea
+
+- Requisito: el dossier debe dejar continuar; revisar con pensamiento crítico lo que aún podía parar al usuario.
+- Commit: ver historial (fix(dossier): no bloquear …).
+- Entorno: contenedor Linux; Postgres/Redis de test; Chromium (móvil 390×844) contra un servidor temporal con la red de precios caída.
+- Ejecución: tests de API (token caducado + tema → se rehace; precios caídos → vídeo normal con las noticias; sin noticias ni datos → mensaje claro), unitarios (límite de tiempo del contraste, símbolo raro), e2e del worker (el contraste cuenta como fuente al editar), `npx vitest run` completo y comprobación en el navegador del botón y los avisos.
+- Esperado: nunca un 4xx por un dossier imperfecto si hay noticias o datos; el botón sigue activo y lo explica.
+- Observado: antes, con precios caídos o propuesta caducada, «Crear» devolvía 422/410 y el botón estaba desactivado; ahora crea el vídeo normal (o rehace la propuesta). Se detectó además que al editar el guion las cifras del contraste salían como «sin respaldo» (la fuente era solo el texto original): corregido. En el navegador el botón queda activo como «Crear vídeo sin gráficos de bolsa» con el aviso, sin desbordes ni errores.
+- Estado: PASS con red simulada. NOT_RUN: el flujo completo hasta el vídeo renderizado desde un dossier degradado (necesita Ollama real); Yahoo real. Decisión de criterio: si no hay ni una noticia ni un dato, se detiene con un mensaje (no hay de qué partir) en lugar de inventar contenido.

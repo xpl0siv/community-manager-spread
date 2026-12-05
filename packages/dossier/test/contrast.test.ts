@@ -190,3 +190,16 @@ describe("dossierReady", () => {
     );
   });
 });
+
+describe("el contraste nunca bloquea", () => {
+  it("si la red no responde, contrastArticle devuelve vacío al llegar al límite de tiempo", async () => {
+    const t0 = Date.now();
+    const r = await contrastArticle(
+      { title: hit.title, content: hit.text, url: hit.url },
+      { series: () => new Promise(() => undefined) },
+      60
+    );
+    expect(r.block).toBe("");
+    expect(Date.now() - t0).toBeLessThan(1500);
+  });
+});

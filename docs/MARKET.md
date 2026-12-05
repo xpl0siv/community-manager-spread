@@ -199,3 +199,13 @@ Antes de que el modelo escriba el guion, las cifras de la noticia se comprueban 
 ### Lo que no se puede contrastar se omite
 
 Tras escribir el guion, el sistema **poda las frases con cifras de mercado** (%, precio, puntos) sobre un valor contrastado cuando esa cifra no figura entre las verificadas (confirmadas, datos propios o la cifra real de una corrección) o es justo la desmentida. Se sigue adelante con el resto. Las frases sin cifra de mercado no se tocan. Cada frase omitida deja una nota en «Avisos y datos» («Omitido del guion por no poder contrastarse: …»), y las escenas ancladas a ella se colocan por orden. Si al omitir quedaran menos de 2 frases, no se toca el guion y se pide revisión. En el dossier solo cuentan las cifras calculadas (nunca los extractos de la noticia). Límite: solo poda cifras de mercado sobre valores con serie; otras cifras (p. ej. kilómetros de un carril bici) siguen la comprobación de siempre contra el texto de la fuente.
+
+### El dossier no bloquea
+
+Crear el vídeo desde «Bolsa: analizar tema» siempre te deja continuar si hay algo de lo que partir:
+- **Propuesta caducada:** el panel manda también el tema; si el servidor ya no la tiene, la rehace sola y sigue (con un aviso).
+- **Sin valores con serie o hechos verificables** (precios caídos, límite de la API…): se crea como **vídeo normal** con las noticias leídas (y el contraste si lo hay), sin gráficos de bolsa. El botón pasa a «Crear vídeo sin gráficos de bolsa».
+- **Formato no válido:** los textos y listas se ajustan a los límites y un símbolo raro solo desactiva el refresco de ese valor; si aun así no cumple, se sigue como vídeo normal.
+- **Una noticia que miente** (cifras desmentidas) también se puede crear: se cuenta con los datos reales.
+- Solo se detiene cuando no hay **ni noticias ni datos** (mensaje: prueba otras palabras o usa «Mi propio texto»).
+- El contraste en artículos normales nunca retrasa el guion más de 20 s y las cifras del contraste cuentan como fuente al editar el guion (no salen como «sin respaldo»).
