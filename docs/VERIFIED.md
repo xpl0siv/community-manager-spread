@@ -1035,6 +1035,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la documentación NO responde a ninguna de las dos preguntas (no menciona «Something went wrong» ni «client_key» como causa; no dice que Sandbox tenga claves distintas). Sí dice: la demo de revisión debe grabarse en Sandbox si la app nunca fue aprobada; hay que verificar la Terms URL, la Privacy URL y la Web/Desktop URL (apps creadas desde el 9-sep-2024); Web exige redirect https; Desktop admite http://127.0.0.1:PUERTO y PKCE. Se corrige un texto mío anterior que afirmaba que cada entorno tiene su propia clave (no verificado). El fallo real de tu app sigue SIN diagnosticar
 - status: PASS
 
+### V-140 Aviso de Redirect URI no https en TikTok (app Web)
+- requirement: avisar cuando TikTok Web va a recibir una Redirect URI http://127.0.0.1 (no https) y mostrarla
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium; TikTok SIMULADO
+- execution: `apps/api/test/oauth.test.ts` (con y sin relé), `tests/admin-ux.test.ts`; Playwright con el diálogo real
+- expected: sin relé, aviso con `OAUTH_RELAY_URL`; con relé, sin aviso; el diálogo enseña la Redirect URI enviada
+- observed: se cumple (sin relé 1 aviso; con relé `warnings: []` y `redirectUri` = relé; en el navegador sale «Redirect URI enviada: http://127.0.0.1:3100/oauth/callback/tiktok…»). El error «client_key» de tu app sigue SIN diagnosticar: no sé si usas el relé en tu docker.env
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

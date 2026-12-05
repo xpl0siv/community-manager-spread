@@ -317,7 +317,10 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     // el panel enseña qué clave se envió (enmascarada) para diagnosticar «client_key»
     const s2 = (await post("/v1/admin/oauth/start", { platform: "tiktok" })).json();
     expect(s2.clientKeyHint).toBe("tt-c…ey (13 caracteres)");
-    expect(s2.warnings).toEqual([]);
+    // sin relé la Redirect URI es http://127.0.0.1: para TikTok Web (https obligatorio) se avisa
+    expect(s2.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback\/tiktok$/);
+    expect(s2.warnings).toHaveLength(1);
+    expect(s2.warnings[0]).toMatch(/no es https.*OAUTH_RELAY_URL/);
     expect(JSON.stringify(s2.clientKeyHint)).not.toContain("tt-client-key");
     // el intercambio del código lleva el verificador cuyo SHA-256 (hex) se envió antes
     const tokenCall = calls.find((c) => c.url.startsWith("https://open.tiktokapis.com/v2/oauth/token"))!;
@@ -419,6 +422,8 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
         await app3.inject({ method: "POST", url: "/v1/admin/oauth/start", headers: h, payload: { platform: "tiktok" } })
       ).json();
       expect(s.state).toMatch(/^tiktok~\d+~[\w-]{43}$/);
+      expect(s.warnings).toEqual([]); // con relé https no hay aviso
+      expect(s.redirectUri).toBe(relay);
       expect(new URL(s.url).searchParams.get("redirect_uri")).toBe(relay);
       expect(
         (await app3.inject({ url: `/oauth/callback/tiktok?code=good-code&state=${encodeURIComponent(s.state)}` }))

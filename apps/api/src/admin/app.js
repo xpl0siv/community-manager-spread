@@ -5494,6 +5494,13 @@ function connectWizard(p, reconnectLabel) {
                     `Se envió ${p.fields?.idLabel || "la clave"}: ${r.clientKeyHint}. Si la red dice que no reconoce la clave, comprueba que es esa.`
                   )
                 : null,
+              r.redirectUri
+                ? el(
+                    "div",
+                    { class: "dim" },
+                    `Redirect URI enviada: ${r.redirectUri} (debe estar registrada tal cual en la red).`
+                  )
+                : null,
               ...(r.warnings || []).map((w) => el("div", { class: "rv-warn" }, `⚠ ${w}`))
             )
           );
