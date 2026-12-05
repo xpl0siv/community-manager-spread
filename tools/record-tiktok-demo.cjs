@@ -202,8 +202,25 @@ const main = async () => {
       "Step 3 · Videos: every generated video is reviewed by the owner before anything is published.",
       4000
     );
-    await page.locator(".vm-card").first().click();
-    await page.waitForSelector("video");
+    // el primer vídeo que se pueda publicar en TikTok (aprobado, con la cuenta de TikTok activa y SIN publicar ya en ella); si ninguno
+    // lo permite, se para aquí: grabar una demo sin la pantalla de publicación no sirve para TikTok
+    const cards = page.locator(".vm-card");
+    const total = await cards.count();
+    let found = false;
+    for (let k = 0; k < total && !found; k++) {
+      await cards.nth(k).click();
+      await page.waitForSelector("video");
+      if (await page.locator("label:has-text('tiktok') input[type=checkbox]:not([disabled])").count()) found = true;
+      else {
+        await page.click(".vm-head button:has-text('Vídeos')");
+        await page.waitForSelector(".vm-card");
+      }
+    }
+    if (!found)
+      throw new Error(
+        "No hay ningún vídeo que se pueda publicar ahora en TikTok (los aprobados ya están publicados en esa cuenta, o la cuenta no está activa). " +
+          "Genera y aprueba un vídeo NUEVO («Nueva publicación» → Revisión → Aprobar) y activa la cuenta de TikTok en «Cuentas»; después repite la demo."
+      );
     await caption(page, "The owner watches the video, its text and sources.", 4500);
     const card = page.locator(".card:has-text('Publicar en tus cuentas')");
     await card.scrollIntoViewIfNeeded();
