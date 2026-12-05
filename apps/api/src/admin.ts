@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
-import { setAccountEnabled } from "@cms/database";
+import { z } from "zod";
+import { getChannelContext, listChannelContexts, setAccountEnabled, setChannelContext } from "@cms/database";
 import { resolveInside } from "@cms/storage";
 import { analytics } from "./analytics.js";
 import { registerAdminFeeds } from "./admin-feeds.js";
@@ -184,13 +185,60 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   }));
 
   // Nunca se devuelven credenciales; `config` son identificadores públicos (pageId, chatId…).
-  app.get("/v1/admin/accounts", async () => ({
-    items: (
-      await pool.query(
-        "SELECT id, platform, label, enabled, config, created_at FROM social_accounts ORDER BY platform, label"
-      )
-    ).rows
-  }));
+  app.get("/v1/admin/accounts", async () => {
+    const ctx = await listChannelContexts(pool);
+    return {
+      items: (
+        await pool.query(
+          "SELECT id, platform, label, enabled, config, created_at FROM social_accounts ORDER BY platform, label"
+        )
+      ).rows.map((a) => ({
+        ...a,
+        context: ctx[a.id]
+          ? { seconds: ctx[a.id]!.seconds, default: ctx[a.id]!.default, hasText: !!ctx[a.id]!.text }
+          : null
+      }))
+    };
+  });
+
+  const audit = (actor: string, action: string, target: string, detail: object) =>
+    pool.query("INSERT INTO audit_logs (actor, action, target, detail) VALUES ($1,$2,$3,$4)", [
+      actor,
+      action,
+      target,
+      JSON.stringify(detail)
+    ]);
+  // Contexto predeterminado de la cuenta (p. ej. «porquecae»): instrucción fija para el guion de la IA y duración objetivo.
+  const ContextBody = z
+    .object({
+      text: z.string().max(1500),
+      seconds: z.number().int().min(20).max(90),
+      default: z.boolean()
+    })
+    .strict();
+  app.get<{ Params: { id: string } }>("/v1/admin/accounts/:id/context", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    return (await getChannelContext(pool, req.params.id)) ?? { text: "", seconds: 40, default: false };
+  });
+  app.put<{ Params: { id: string } }>("/v1/admin/accounts/:id/context", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    const b = ContextBody.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "invalid_context", issues: b.error.issues });
+    if (!(await pool.query("SELECT 1 FROM social_accounts WHERE id=$1", [req.params.id])).rowCount)
+      return reply.code(404).send({ error: "not_found" });
+    const text = b.data.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
+    if (b.data.default && !text)
+      return reply.code(400).send({ error: "context_empty", message: "Para usarlo por defecto escribe el contexto." });
+    await setChannelContext(pool, req.params.id, text || b.data.seconds !== 40 ? { ...b.data, text } : null);
+    await audit("admin-panel", "account.context", req.params.id, { seconds: b.data.seconds, default: b.data.default });
+    return { ok: true };
+  });
+  app.delete<{ Params: { id: string } }>("/v1/admin/accounts/:id/context", async (req, reply) => {
+    if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    await setChannelContext(pool, req.params.id, null);
+    await audit("admin-panel", "account.context_removed", req.params.id, {});
+    return { ok: true };
+  });
 
   app.post<{ Params: { id: string }; Body: { enabled?: unknown } }>(
     "/v1/admin/accounts/:id/enabled",

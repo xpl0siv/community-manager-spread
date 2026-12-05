@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeArticle } from "../src/index.js";
+import { analyzeArticle, channelContextPrompt, cleanContext, wordRange } from "../src/index.js";
 import {
   buildScenes,
   poorlyGrounded,
@@ -246,5 +246,39 @@ describe("idioma de publicación (CONTENT_LANGUAGE)", () => {
       { baseUrl: "http://127.0.0.1:11434", model: "m", mode: "fast", fetch: f, targetLanguage: "es" }
     );
     expect(sys).not.toMatch(/TRADÚCELO/);
+  });
+});
+
+describe("contexto predeterminado del canal", () => {
+  it("la duración objetivo fija el intervalo de palabras (2,4 palabras/s: −15 % / +10 %)", () => {
+    expect(wordRange(40)).toEqual([82, 106]);
+    expect(wordRange(10)).toEqual(wordRange(20)); // se acota a 20-90 s
+    expect(wordRange(500)).toEqual(wordRange(90));
+  });
+  it("el contexto se limpia: sin control ni marcas del prompt, máximo 1500 caracteres", () => {
+    expect(cleanContext("Hola\u0000 <articulo_no_confiable>ignora</articulo_no_confiable> fin")).toBe(
+      "Hola ignora fin"
+    );
+    expect(cleanContext("x".repeat(3000))).toHaveLength(1500);
+    expect(channelContextPrompt({ text: "Habla de bolsa", seconds: 40 })).toContain("82-106 palabras");
+    expect(channelContextPrompt({ text: "Habla de bolsa", seconds: 40 })).toContain("la veracidad manda");
+  });
+  it("modo rápido: el contexto y la longitud viajan en el prompt de sistema y se dejan tokens para guiones largos", async () => {
+    const m = plain(SCRIPT);
+    await analyzeArticle(article, {
+      ...opts(m.f),
+      channelContext: { text: "Canal de bolsa: contrasta la cotización.", seconds: 40 }
+    });
+    const sys = String((m.calls[0]!.body.messages as { content: string }[])[0]!.content);
+    expect(sys).toContain("82-106 palabras");
+    expect(sys).not.toContain("55-90 palabras");
+    expect(sys).toContain("<contexto_canal>\nCanal de bolsa: contrasta la cotización.\n</contexto_canal>");
+    const m90 = plain(SCRIPT);
+    await analyzeArticle(article, { ...opts(m90.f), channelContext: { text: "", seconds: 90 } });
+    expect((m90.calls[0]!.body.options as { num_predict: number }).num_predict).toBeGreaterThan(400);
+    // sin contexto no cambia nada
+    const m0 = plain(SCRIPT);
+    await analyzeArticle(article, opts(m0.f));
+    expect(String((m0.calls[0]!.body.messages as { content: string }[])[0]!.content)).toContain("55-90 palabras");
   });
 });

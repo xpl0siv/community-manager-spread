@@ -4,13 +4,15 @@ import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "
 import {
   AiError,
   assertLocalBaseUrl,
+  channelContextPrompt,
   languageName,
   needsTranslation,
   numberInterpretations,
   ollamaDown,
   ollamaHttpError,
   readStats,
-  verify
+  verify,
+  wordRange
 } from "./index.js";
 
 /**
@@ -463,8 +465,16 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
         ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.`
         : "")
     : SYSTEM;
+  const cc = opts.channelContext;
+  // tokens que caben: ≈ 2 por palabra del tope del guion (con un contexto de 90 s los 260 por defecto cortarían el guion)
+  const predict = cc ? Math.max(260, wordRange(cc.seconds)[1] * 2 + 60) : 260;
   const messages = [
-    { role: "system", content: system },
+    {
+      role: "system",
+      content: cc
+        ? system.replace("55-90 palabras", `${wordRange(cc.seconds).join("-")} palabras`) + channelContextPrompt(cc)
+        : system
+    },
     { role: "user", content: user }
   ];
   let script = "",
@@ -482,7 +492,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
           messages,
           stream: false,
           keep_alive: "30m",
-          options: { temperature: 0.3, num_ctx: opts.numCtx ?? 12288, num_predict: 260 }
+          options: { temperature: 0.3, num_ctx: opts.numCtx ?? 12288, num_predict: predict }
         }),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });

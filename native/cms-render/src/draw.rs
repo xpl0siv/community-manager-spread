@@ -502,7 +502,10 @@ pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Opti
     let tf = parent.pre_translate(pr.x + pr.xp * p.bw / 100.0, pr.y + pr.yp * p.bh / 100.0).pre_translate(ox, oy).pre_rotate(pr.rot).pre_scale(pr.sx, pr.sy)
         .pre_concat(Transform::from_skew(n.f("skx", 0.0).to_radians().tan(), 0.0)).pre_translate(-ox, -oy);
     let layer = n.b("layer") && a < 0.999;
-    let want_clip = n.b("clip") || pr.clip_r > 0.01;
+    // un recorte rectangular que ya cubre el lienzo entero (p. ej. el grupo de una foto a pantalla completa) no recorta nada: se evita crear y aplicar la máscara en cada fotograma
+    let covers_canvas = pr.clip_r <= 0.01 && n.f("rad", 0.0) <= 0.0 && n.f("radp", 0.0) <= 0.0 && tf.is_identity()
+        && p.bx <= 0.0 && p.by <= 0.0 && p.bx + p.bw >= cw as f32 && p.by + p.bh >= ch as f32;
+    let want_clip = (n.b("clip") || pr.clip_r > 0.01) && !covers_canvas;
     let clip_path = if want_clip {
         let r = n.f("rad", 0.0).max(n.f("radp", 0.0) / 100.0 * p.bw.min(p.bh));
         rrect_path(p.bx, p.by, (p.bw * (1.0 - pr.clip_r / 100.0)).max(0.1), p.bh, if n.b("clip") { r } else { 0.0 })

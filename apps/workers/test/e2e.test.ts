@@ -19,7 +19,8 @@ import {
   receiveArticle,
   requestReconcile,
   requestRegenerate,
-  saveVideoEdits
+  saveVideoEdits,
+  setChannelContext
 } from "@cms/database";
 import { EditorialAnalysis } from "@cms/contracts";
 import { existsSync } from "node:fs";
@@ -796,6 +797,60 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect((await status(c)).status).toBe("RENDERED");
     expect(flat(seen.root).some((n) => n.k === "par")).toBe(false);
     expect(estimated).toHaveLength(1);
+  });
+  it("contexto predeterminado de la cuenta: el análisis recibe su instrucción y su duración objetivo", async () => {
+    const acc = (
+      await pool.query(
+        "INSERT INTO social_accounts (platform, label, credentials_encrypted, enabled) VALUES ('youtube','ctx-e2e','\\x00',false) RETURNING id"
+      )
+    ).rows[0].id as string;
+    try {
+      await setChannelContext(pool, acc, { text: "Canal de bolsa", seconds: 40, default: true });
+      let seen: unknown = "no llamado";
+      const d2: Deps = {
+        ...deps,
+        analyze: (a, o) => {
+          seen = o.channelContext;
+          return deps.analyze(a, o);
+        }
+      };
+      await receiveArticle(pool, { ...ARTICLE, externalId: "ctx-e2e-1" });
+      await drain("editorial", (_d, p) => editorialHandler(d2, p));
+      expect(seen).toEqual({ text: "Canal de bolsa", seconds: 40 });
+      // sin contexto predeterminado no se envía nada
+      await setChannelContext(pool, acc, null);
+      seen = "no llamado";
+      await receiveArticle(pool, { ...ARTICLE, externalId: "ctx-e2e-2" });
+      await drain("editorial", (_d, p) => editorialHandler(d2, p));
+      expect(seen).toBeUndefined();
+    } finally {
+      await setChannelContext(pool, acc, null);
+      await pool.query("DELETE FROM social_accounts WHERE id=$1", [acc]);
+    }
+  });
+  it("rendimiento: la voz, las fotos y los datos reales se piden a la vez (no una detrás de otra)", async () => {
+    const ev: string[] = [];
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const d2: Deps = {
+      ...deps,
+      tts: async (o) => {
+        ev.push("tts:start");
+        await sleep(250);
+        const r = await deps.tts(o);
+        ev.push("tts:end");
+        return r;
+      },
+      fetchImages: async (q, o) => {
+        ev.push("images:start");
+        await sleep(100);
+        return deps.fetchImages(q, o);
+      }
+    };
+    const id = await toPublish("g-perf1", d2);
+    expect((await status(id)).status).toBe("RENDERED");
+    // las fotos empiezan mientras la voz sigue generándose
+    expect(ev.indexOf("images:start")).toBeGreaterThan(-1);
+    expect(ev.indexOf("images:start")).toBeLessThan(ev.indexOf("tts:end"));
   });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');
