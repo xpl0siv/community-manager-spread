@@ -736,6 +736,67 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
       0
     );
   });
+  it("parallax: con el motor nativo y el modelo, cada foto lleva su mapa de profundidad; sin ellos va plana y se avisa", async () => {
+    let seen: any;
+    const estimated: string[] = [];
+    const warns: string[] = [];
+    const mk = (depthOk: boolean, over: object = {}): Deps => ({
+      ...deps,
+      log: { ...deps.log, warn: (_o: object, m?: string) => warns.push(String(m)) } as Deps["log"],
+      nativeAvailable: () => true,
+      config: { ...deps.config, PARALLAX_DEFAULT: true, ...over } as Deps["config"],
+      depth: {
+        available: async () => (depthOk ? { ok: true } : { ok: false, reason: "falta el modelo de prueba" }),
+        estimate: async (img: string, out: string) => {
+          estimated.push(img);
+          writeFileSync(out, "gris");
+        }
+      } as never,
+      renderNative: async (o) => {
+        seen = o.plan;
+        ffmpeg(
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=blue:s=1080x1920:d=4",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=d=4",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest",
+          o.output
+        );
+        return { stdout: "", stderr: "" };
+      }
+    });
+    const flat = (n: any): any[] => [n, ...(n.kids ?? []).flatMap(flat)];
+    const a = await toPublish("g-par1", mk(true));
+    expect((await status(a)).status).toBe("RENDERED");
+    const par = flat(seen.root).filter((n) => n.k === "par");
+    expect(par).toHaveLength(1);
+    expect(par[0].st.depth).toMatch(/img0\.jpg\.depth\.png$/);
+    expect(par[0].tw.some((t: any) => t.p === "val" && t.f === 0 && t.t === 1)).toBe(true);
+    expect(estimated).toHaveLength(1);
+
+    const b = await toPublish("g-par2", mk(false));
+    expect((await status(b)).status).toBe("RENDERED");
+    expect(flat(seen.root).some((n) => n.k === "par")).toBe(false);
+    expect(flat(seen.root).some((n) => n.k === "img" && String(n.st?.path).endsWith("img0.jpg"))).toBe(true);
+    expect(warns.join("\n")).toContain("parallax omitido: falta el modelo de prueba");
+    expect(estimated).toHaveLength(1); // sin modelo no se intenta
+
+    // apagado por defecto: no se toca nada
+    const c = await toPublish("g-par3", mk(true, { PARALLAX_DEFAULT: false }));
+    expect((await status(c)).status).toBe("RENDERED");
+    expect(flat(seen.root).some((n) => n.k === "par")).toBe(false);
+    expect(estimated).toHaveLength(1);
+  });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');
   });

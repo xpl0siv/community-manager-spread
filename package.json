@@ -23,6 +23,7 @@
     "a11y:audit": "node tools/a11y-audit.cjs",
     "a11y:flows": "node tools/a11y-flows.cjs",
     "demo:tiktok": "node tools/record-tiktok-demo.cjs",
+    "parallax:setup": "node tools/parallax-setup.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

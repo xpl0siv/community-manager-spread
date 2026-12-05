@@ -1,0 +1,56 @@
+/**
+ * Prepara el efecto «parallax» (profundidad en CPU): instala onnxruntime-node (sin tocar package.json) y deja el modelo de profundidad
+ * Depth Anything V2 Small (Apache-2.0, 19 MB) en <DATA_ROOT>/models/. El modelo se toma del paquete npm `img-auto-parallax` (MIT, de Anthony Fu),
+ * que lo incluye sin modificar, y se comprueba su SHA-256 antes de usarlo.
+ *
+ *   DATA_ROOT=D:\MediaEngine\data npm run parallax:setup        (o:  npm run parallax:setup -- <carpeta de datos>)
+ */
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const PKG = "img-auto-parallax@0.3.2";
+const ORT = "onnxruntime-node@1.31.1";
+const FILE = "depth-anything-v2-small-q4f16.onnx";
+const SHA256 = "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e";
+
+const root = process.argv[2] || process.env.DATA_ROOT;
+if (!root) {
+  console.error(
+    "Indica la carpeta de datos:  DATA_ROOT=<ruta> npm run parallax:setup   (la misma DATA_ROOT de tu .env / docker.env)"
+  );
+  process.exit(1);
+}
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const sh = process.platform === "win32";
+const dest = path.join(path.resolve(root), "models", FILE);
+
+console.log(`▶ 1/2 ${ORT} (inferencia en CPU)`);
+execFileSync(npm, ["install", "--no-save", "--no-audit", "--no-fund", ORT], { stdio: "inherit", shell: sh });
+
+console.log(`▶ 2/2 modelo de profundidad (${FILE}) → ${dest}`);
+const tmp = mkdtempSync(path.join(os.tmpdir(), "cms-parallax-"));
+try {
+  execFileSync(npm, ["pack", PKG, "--silent", "--pack-destination", tmp], {
+    stdio: ["ignore", "pipe", "inherit"],
+    shell: sh
+  });
+  const tgz = readdirSync(tmp).find((f) => f.endsWith(".tgz"));
+  if (!tgz) throw new Error("npm pack no descargó el paquete");
+  // `tar` viene con Windows 10+, macOS y Linux
+  execFileSync("tar", ["-xzf", tgz, "-C", tmp, `package/models/${FILE}`], { cwd: tmp, stdio: "inherit" });
+  const src = path.join(tmp, "package", "models", FILE);
+  const got = createHash("sha256").update(readFileSync(src)).digest("hex");
+  if (got !== SHA256)
+    throw new Error(`El SHA-256 del modelo no coincide (esperado ${SHA256}, obtenido ${got}): no se instala.`);
+  mkdirSync(path.dirname(dest), { recursive: true });
+  copyFileSync(src, dest);
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+console.log(
+  "✔ Listo. Activa «Parallax» en la edición de un vídeo (Fondos) o PARALLAX_DEFAULT=true, y reinicia los workers."
+);
+console.log("  Requiere el motor de render nativo (cms-render). Licencias: ver THIRD_PARTY_NOTICES.md.");

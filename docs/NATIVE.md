@@ -38,3 +38,13 @@ Con el motor nativo se añaden, configurables con `VIRAL_HOOK`, `VIRAL_PUNCH`, `
 - **Efectos de sonido sintéticos** (whoosh, pop, hit) generados por ffmpeg y mezclados bajo la voz; sin ficheros externos.
 - **Tarjeta final:** pregunta para abrir el debate (según categoría e idioma) y «Guárdalo · Compártelo».
 - Se mantiene la neutralidad: no se fabrica indignación ni se exagera; el gancho es curiosidad sobre un dato real.
+
+## Parallax (fotos con profundidad y luz, sin GPU)
+
+Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para todos (`PARALLAX_DEFAULT=true`). Solo con el motor nativo; con HyperFrames las fotos van planas.
+
+1. **Profundidad:** `npm run parallax:setup` instala `onnxruntime-node` (sin tocar `package.json`) y deja **Depth Anything V2 Small** (Apache-2.0, 19 MB, SHA-256 comprobado) en `<DATA_ROOT>/models/`. Cada foto se procesa **en CPU** (≈ 0,6–1 s) a un mapa de 518×518 (blanco = cerca) que se guarda junto a la foto.
+2. **Movimiento y luz** (`native/cms-render/src/parallax.rs`, nodo `par`): por fotograma, un **trazado de rayos sobre el mapa de profundidad** (como el «parallax occlusion mapping») desplaza cada píxel según su profundidad y lo cercano tapa a lo lejano; las **normales** salen del propio mapa y se ilumina con una **luz que se mueve** (Lambert por píxel) más una niebla suave que oscurece lo lejano. No hay G-Buffer real, GPU ni path tracing: es una aproximación 2,5D barata.
+3. **Si falta algo** (modelo, librería, una foto que falla) esa foto va plana y se avisa en el log; el vídeo no se rompe.
+
+**Coste medido** (4 núcleos, 1080×1920, 30 fps, una foto a pantalla completa): ≈ 67 ms por fotograma con parallax frente a ≈ 20 ms sin él; un vídeo de 8 s pasó de ≈ 11 s a ≈ 21 s de render. Los límites: no hay información detrás de los objetos (los bordes de lo cercano se «estiran» un poco), el mapa de profundidad es una estimación y el velo oscuro que garantiza el contraste de los subtítulos reduce lo que se aprecia del efecto.

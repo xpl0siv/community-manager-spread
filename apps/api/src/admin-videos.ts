@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
@@ -11,7 +11,14 @@ import { resolveInside, sha256File } from "@cms/storage";
 import { resolveMarketChart } from "@cms/market";
 import { LAND_PATH, resolveQuake } from "@cms/quakes";
 import { resolveMatch, withBadges } from "@cms/sports";
-import { COVER_VARIANTS, loadWatermark, nativeBinary, renderCover, type CoverVariant } from "@cms/renderer";
+import {
+  COVER_VARIANTS,
+  depthModelPath,
+  loadWatermark,
+  nativeBinary,
+  renderCover,
+  type CoverVariant
+} from "@cms/renderer";
 import { assessScript, fixScriptWithOllama, ollamaErrorKind } from "@cms/ai";
 import {
   getArticleSource,
@@ -59,6 +66,8 @@ const Patch = z
       .max(8)
       .optional(),
     imageQueries: z.array(z.string().trim().min(2).max(60)).max(3).optional(),
+    /** Efecto «parallax» en las fotos de fondo (profundidad + luz en movimiento, solo motor nativo). */
+    parallax: z.boolean().optional(),
     images: z
       .object({
         mode: z.enum(["auto", "none", "pinned"]),
@@ -393,6 +402,11 @@ export function registerAdminVideos(
       })),
       imageQueries: a?.imageQueries ?? [],
       imagesMode: a?.imagesMode ?? "auto",
+      parallax: a?.parallax ?? config.PARALLAX_DEFAULT,
+      parallaxReady: await access(depthModelPath(config)).then(
+        () => true,
+        () => false
+      ),
       pinned,
       backgrounds,
       overlay,
@@ -537,6 +551,10 @@ export function registerAdminVideos(
         if (d.images.mode === "none") next.pinnedImages = [];
       }
       changed.push("images");
+    }
+    if (d.parallax !== undefined && d.parallax !== (next.parallax ?? config.PARALLAX_DEFAULT)) {
+      next.parallax = d.parallax;
+      changed.push("parallax");
     }
     if (d.overlay !== undefined) {
       if (d.overlay === null) {

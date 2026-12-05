@@ -3549,6 +3549,7 @@ const views = {
           scenes: d.scenes.map((s) => s.icons.map((i) => i.key)),
           imageQueries: [...d.imageQueries],
           mode: d.imagesMode,
+          parallax: d.parallax,
           pinned: d.pinned.map((p) => ({
             keep: p.index,
             own: p.own,
@@ -3583,6 +3584,7 @@ const views = {
         );
         if (sc.length) c.scenes = sc;
         if (JSON.stringify(D.imageQueries) !== JSON.stringify(d.imageQueries)) c.imageQueries = D.imageQueries;
+        if (D.parallax !== d.parallax) c.parallax = D.parallax;
         const pk = (p) =>
           p.token ? `t${p.token}` : p.file ? `f${p.file}` : p.visual !== undefined ? `v${p.visual}` : `k${p.keep}`;
         const pinSame = JSON.stringify(D.pinned.map(pk)) === JSON.stringify(d.pinned.map((p) => `k${p.index}`));
@@ -4501,6 +4503,36 @@ const views = {
                           modeBtn("none", "Sin fotos")
                         ),
                         D.mode === "auto" ? field("Búsqueda automática", q, "separa con comas, hasta 3") : null,
+                        D.mode !== "none"
+                          ? el(
+                              "div",
+                              { class: "vm-par" },
+                              (() => {
+                                const c = el("input", { type: "checkbox", disabled: !d.editable });
+                                c.checked = D.parallax;
+                                c.addEventListener("change", () => {
+                                  D.parallax = c.checked;
+                                  paint();
+                                });
+                                return el(
+                                  "label",
+                                  { class: "tt-chk" },
+                                  c,
+                                  el("span", {}, "Parallax"),
+                                  el("span", { class: "dim" }, " · profundidad y luz en movimiento sobre las fotos")
+                                );
+                              })(),
+                              D.parallax
+                                ? el(
+                                    "p",
+                                    { class: d.parallaxReady ? "dim" : "rv-warn", role: "status" },
+                                    d.parallaxReady
+                                      ? "Solo con el motor nativo (cms-render). Cada foto tarda ≈ 1 s más en prepararse y el render algo más. Se aplica al regenerar el vídeo."
+                                      : "Falta el modelo de profundidad: ejecuta «npm run parallax:setup» en el servidor. Mientras tanto las fotos irán planas."
+                                  )
+                                : null
+                            )
+                          : null,
                         D.pinned.length
                           ? el(
                               "div",

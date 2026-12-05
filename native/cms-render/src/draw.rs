@@ -17,6 +17,8 @@ pub enum Extra {
     Wedges { mask: Option<Mask> },
     Darken(Vec<f32>),
     Gif { frames: Vec<(Pixmap, f32)>, total: f32 },
+    /// foto con profundidad: se desplaza e ilumina en cada fotograma (ver parallax.rs)
+    Parallax(Option<crate::parallax::ParData>),
 }
 
 pub struct Prep { pub n: Node, pub bx: f32, pub by: f32, pub bw: f32, pub bh: f32, pub base: f32, pub sprite: Option<Sprite>, pub extra: Extra, pub kids: Vec<Prep> }
@@ -353,6 +355,36 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             }
             extra = Extra::Gif { frames, total };
         }
+        "par" => {
+            // foto con parallax: `path` (foto) y `depth` (mapa de profundidad, gris: blanco = cerca) se alinean al tamaño del nodo (cubrir)
+            let photo = n.s("path").and_then(|_| img_sprite(n, n.w, n.h));
+            let depth_im = n.s("depth").and_then(open_limited);
+            extra = Extra::Parallax(match (photo, depth_im) {
+                (Some(ph), Some(dm)) => {
+                    let (pw, ph_) = (ph.pm.width() as usize, ph.pm.height() as usize);
+                    let mut dp = Pixmap::new(pw as u32, ph_ as u32).unwrap();
+                    let mut src = Pixmap::new(dm.width(), dm.height()).unwrap();
+                    for (s, d) in dm.pixels().zip(src.data_mut().chunks_exact_mut(4)) { d.copy_from_slice(&[s.0[0], s.0[0], s.0[0], 255]); }
+                    let (iw, ih) = (dm.width() as f32, dm.height() as f32);
+                    // la foto original se «cubre» al nodo con la misma regla que img_sprite: el mapa (que cubre TODA la foto) usa la misma transformación
+                    let (nw, nh) = (n.w, n.h);
+                    let sc = (nw / iw).max(nh / ih);
+                    dp.draw_pixmap(0, 0, src.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_translate((nw - iw * sc) / 2.0, (nh - ih * sc) / 2.0).pre_scale(sc, sc), None);
+                    let mut depth: Vec<f32> = dp.data().chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect();
+                    // un suavizado leve del mapa evita bordes dentados al desplazar
+                    let mut g = Pixmap::new(pw as u32, ph_ as u32).unwrap();
+                    for (v, d) in depth.iter().zip(g.data_mut().chunks_exact_mut(4)) { let b = (v * 255.0) as u8; d.copy_from_slice(&[b, b, b, 255]); }
+                    blur(&mut g, n.f("dblur", 2.0));
+                    for (v, p) in depth.iter_mut().zip(g.data().chunks_exact(4)) { *v = p[0] as f32 / 255.0; }
+                    let nrm = crate::parallax::normals(&depth, pw, ph_, n.f("relief", 60.0));
+                    let rgb = ph.pm.data().to_vec();
+                    Some(crate::parallax::ParData { w: pw, h: ph_, rgb, depth, nrm })
+                }
+                _ => None,
+            });
+            // sin profundidad (fichero ausente o ilegible) la foto se dibuja plana, como una imagen normal
+            if matches!(extra, Extra::Parallax(None)) { sprite = img_sprite(n, n.w, n.h); }
+        }
         "darken" => {
             // alfa por fila a partir de paradas [[pos, alfa]] (negro); h = alto del lienzo
             let stops: Vec<(f32, f32)> = n.v("stops").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|e| Some((e.get(0)?.as_f64()? as f32, e.get(1)?.as_f64()? as f32))).collect()).unwrap_or_default();
@@ -611,6 +643,20 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             cv.draw_pixmap(0, 0, pmx.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tt, mask);
             return;
         }
+        Extra::Parallax(Some(pd)) => {
+            let u = pr.val.clamp(0.0, 1.0);
+            let arr = |k: &str, d: [f32; 4]| -> [f32; 4] { n.v(k).and_then(|v| v.as_array()).filter(|a| a.len() == 4).map(|a| [a[0].as_f64().unwrap_or(0.0) as f32, a[1].as_f64().unwrap_or(0.0) as f32, a[2].as_f64().unwrap_or(0.0) as f32, a[3].as_f64().unwrap_or(0.0) as f32]).unwrap_or(d) };
+            let (cam, light) = (arr("cam", [-1.0, -0.4, 1.0, 0.4]), arr("light", [-0.7, -0.6, 0.7, -0.2]));
+            let l = |a: f32, b: f32| a + (b - a) * u;
+            let fr = crate::parallax::ParFrame { cx: l(cam[0], cam[2]), cy: l(cam[1], cam[3]), amp: n.f("amp", 24.0), focus: n.f("focus", 0.45), lx: l(light[0], light[2]), ly: l(light[1], light[3]), lit: n.f("lit", 0.45), fog: n.f("fog", 0.25) };
+            let data = crate::parallax::render(pd, &fr);
+            if let Some(mut pmx) = Pixmap::new(pd.w as u32, pd.h as u32) {
+                pmx.data_mut().copy_from_slice(&data);
+                let tt = tf.pre_translate(p.bx, p.by);
+                cv.draw_pixmap(0, 0, pmx.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tt, mask);
+            }
+            return;
+        }
         Extra::Darken(rows) => {
             // oscurecimiento vertical (sombreado de legibilidad): una multiplicación por fila, sin mezclar píxel a píxel
             let (cw, ch) = (cv.width() as usize, cv.height() as usize);
@@ -621,7 +667,7 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             }
             return;
         }
-        Extra::None => {}
+        Extra::None | Extra::Parallax(None) => {}
     }
     if n.b("opaque") && a >= 0.999 && mask.is_none() && tf.is_identity() {
         if let Some(sp) = &p.sprite { if sp.pm.width() == cv.width() && sp.pm.height() == cv.height() { cv.data_mut().copy_from_slice(sp.pm.data()); return; } }

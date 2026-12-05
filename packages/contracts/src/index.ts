@@ -180,6 +180,8 @@ export const EditorialAnalysis = z.object({
   notes: z.array(z.string()).default([]),
   /** Fondos: automático (consultas), sin fotos, o los elegidos a mano. Los edita el panel; el modelo no los produce. */
   imagesMode: z.enum(["auto", "none", "pinned"]).optional(),
+  /** Efecto «parallax» en las fotos de fondo (profundidad estimada + luz en movimiento; solo motor nativo). Lo activa el panel; el modelo no lo produce. */
+  parallax: z.boolean().optional(),
   pinnedImages: z.array(PinnedImage).max(3).optional(),
   overlay: Overlay.optional()
 }); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)

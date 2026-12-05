@@ -183,6 +183,15 @@ describe("TikTok: también al aprobar en Revisión", () => {
   });
 });
 
+describe("panel: parallax en la edición del vídeo", () => {
+  it("hay un interruptor «Parallax» bajo Fondos que viaja en el cambio y avisa si falta el modelo", () => {
+    expect(flat).toContain("parallax: d.parallax");
+    expect(flat).toContain("if (D.parallax !== d.parallax) c.parallax = D.parallax;");
+    expect(flat).toContain('el("span", {}, "Parallax")');
+    expect(flat).toContain("npm run parallax:setup");
+  });
+});
+
 describe("demo de TikTok: privacidad", () => {
   it("la demo elige «Solo yo» (SELF_ONLY), la única privacidad que acepta una app sin auditar", () => {
     const demo = readFileSync(new URL("../tools/record-tiktok-demo.cjs", import.meta.url), "utf8");

@@ -3108,14 +3108,37 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       kids: []
     };
     // «cristal esmerilado» a pantalla completa: foto con un desenfoque sutil (una sola vez al cargar) bajo un sombreado algo más oscuro
-    const pic: N = { k: "img", x: 0, y: 0, w: width, h: height, st: { path: im.path, blur: 6 } };
+    // Con mapa de profundidad (parallax): la foto se mueve por capas y se ilumina con una luz que se desplaza (nodo «par», en CPU); el
+    // zoom es más suave porque el movimiento lo pone el propio parallax. Sin mapa: el movimiento de siempre.
+    const pic: N = im.depthPath
+      ? {
+          k: "par",
+          x: 0,
+          y: 0,
+          w: width,
+          h: height,
+          st: {
+            path: im.path,
+            depth: im.depthPath,
+            amp: Math.round(width * 0.03),
+            cam: dir > 0 ? [-1, -0.4, 1, 0.4] : [1, -0.4, -1, 0.4],
+            light: dir > 0 ? [-0.7, -0.6, 0.7, -0.2] : [0.7, -0.6, -0.7, -0.2],
+            lit: 0.5,
+            fog: 0.25
+          }
+        }
+      : { k: "img", x: 0, y: 0, w: width, h: height, st: { path: im.path, blur: 6 } };
     anim(ph, { opacity: 0 }, { opacity: 1, duration: n === 0 ? 0.01 : 0.6, ease: "none" }, start);
-    anim(
-      pic,
-      { scale: 1.02, x: -20 * dir, y: 0 },
-      { scale: 1.16, x: 28 * dir, y: -18, duration: dur, ease: "none" },
-      start
-    );
+    if (im.depthPath) {
+      anim(pic, { val: 0 }, { val: 1, duration: dur, ease: "none" }, start);
+      anim(pic, { scale: 1.06 }, { scale: 1.14, duration: dur, ease: "none" }, start);
+    } else
+      anim(
+        pic,
+        { scale: 1.02, x: -20 * dir, y: 0 },
+        { scale: 1.16, x: 28 * dir, y: -18, duration: dur, ease: "none" },
+        start
+      );
     ph.kids!.push(pic);
     K.push(ph);
   });
