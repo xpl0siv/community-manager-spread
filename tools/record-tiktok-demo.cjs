@@ -42,10 +42,12 @@ if (!key) {
   process.exit(1);
 }
 
-console.log(
-  "AVISO: este vídeo se graba con las credenciales de SANDBOX de tu app de TikTok (no las de producción), con tu cuenta como «Target user»\n" +
-    "y la Redirect URI https del relé registrada. Con credenciales de producción de una app sin aprobar TikTok responde «client_key».\n"
-);
+if (require.main === module)
+  console.log(
+    "AVISO: este vídeo se graba con las credenciales de SANDBOX de tu app de TikTok (no las de producción), con tu cuenta como «Target user»,\n" +
+      "la Redirect URI registrada en TikTok (la del relé https o http://127.0.0.1:3100/... si es Desktop) y la cuenta de TikTok en PRIVADO\n" +
+      "(una app sin auditar solo publica en privado). Con credenciales de producción de una app sin aprobar TikTok responde «client_key».\n"
+  );
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Rótulo visible en el vídeo (se dibuja con CSSOM: la CSP del panel prohíbe estilos en línea). */
 async function caption(page, text, ms = 3500) {
@@ -76,12 +78,30 @@ async function caption(page, text, ms = 3500) {
     .catch(() => undefined);
   await sleep(ms);
 }
+/**
+ * Espera a que la publicación de la red figure como publicada (o fallida) en «Publicaciones». La lista no se refresca sola, así que se recarga
+ * cada `pollMs`. Devuelve "published", "failed" o "timeout" (nunca se queda esperando más de `timeoutMs`). El estado se llama «Publicada» en el panel.
+ */
+async function waitForPublished(page, platform, { timeoutMs = 90_000, pollMs = 4_000 } = {}) {
+  const t0 = Date.now();
+  for (;;) {
+    const rows = await page.locator("tbody tr").allInnerTexts();
+    const mine = rows.find((r) => r.toLowerCase().includes(platform));
+    const text = (mine || "").toLowerCase();
+    if (/publicada|published/.test(text)) return "published";
+    if (/fallida|failed/.test(text)) return "failed";
+    if (Date.now() - t0 >= timeoutMs) return "timeout";
+    await sleep(pollMs);
+    await page.reload();
+    await page.waitForSelector("table, .empty, .card");
+  }
+}
 const step = async (label, fn) => {
   console.log(`▶ ${label}`);
   await fn();
 };
 
-(async () => {
+const main = async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({
     headless: process.env.HEADLESS === "1",
@@ -201,14 +221,22 @@ const step = async (label, fn) => {
     await page.waitForSelector("table, .empty, .card");
     await caption(page, "Step 5 · Publications: the app uploads the file to TikTok and tracks the result.", 4000);
     if (!stub) {
-      await page
-        .waitForSelector("tr:has-text('PUBLISHED'), tr:has-text('Publicado')", { timeout: 120_000 })
-        .catch(() => console.log("   (aún no figura como publicado)"));
+      const r = await waitForPublished(page, "tiktok");
+      console.log(`   Resultado en el panel: ${r}`);
+      if (r === "published")
+        await caption(
+          page,
+          "TikTok accepted and published the video. The app is not audited yet, so the post is private (only the owner can see it).",
+          5500
+        );
+      else if (r === "failed")
+        await caption(page, "TikTok rejected the post: the reason is shown in the Result column.", 5000);
+      else console.log("   (no llegó a figurar como publicada en 90 s: revisa «Publicaciones»)");
     }
     await caption(
       page,
-      "Done. Open TikTok on the account to show the post (record this part yourself and append it).",
-      4500
+      "Final step: the owner opens TikTok → Profile → lock tab to see the private post (recorded on the phone and appended).",
+      4000
     );
   });
 
@@ -226,7 +254,10 @@ const step = async (label, fn) => {
   console.log(
     `\nVídeo: ${f} (${(fs.statSync(f).size / 1048576).toFixed(1)} MB)${ff.status === 0 ? "" : " — instala ffmpeg para convertir a mp4 (TikTok no acepta webm)"}`
   );
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+};
+module.exports = { waitForPublished };
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

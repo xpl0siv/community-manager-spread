@@ -46,6 +46,16 @@ Ejecútalo **desde la carpeta del proyecto**: la clave se lee sola de `API_KEY` 
 
 Se genera `demo-out/tiktok-demo.mp4` (necesita `ffmpeg`; sin él deja un `.webm`, que TikTok no acepta).
 
+**Cuánto dura y cuándo termina:** tras pulsar «Publicar ahora», el guion recarga «Publicaciones» cada 4 s hasta que la publicación de TikTok figura como **Publicada** (o **Fallida**) y entonces cierra con un rótulo; como máximo espera 90 s (antes esperaba 120 s buscando un texto que no existía, «Published», y por eso parecía colgado). La publicación privada no tiene enlace: el panel muestra «Publicada solo para ti (privada). Ábrela en TikTok: Perfil → pestaña del candado 🔒».
+
+**Parte final con el móvil (cuenta privada):** graba la pantalla del móvil (Perfil → pestaña del candado 🔒, donde aparece el vídeo publicado) y únela al final. En PowerShell, con `ffmpeg` (el vídeo del móvil se centra con barras negras a 1280×720 y el resultado debe pesar ≤ 50 MB, mp4 o mov):
+
+```powershell
+ffmpeg -y -i demo-out\tiktok-demo.mp4 -i movil.mp4 -filter_complex "[0:v]scale=1280:720,setsar=1[a];[1:v]scale=-2:720,pad=1280:720:(ow-iw)/2:0:black,setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p -crf 26 demo-out\tiktok-demo-final.mp4
+```
+
+Si pesa demasiado, sube `-crf` (28–30). El comando se probó aquí con dos vídeos de prueba (1280×720 y vertical): sale un mp4 de 1280×720 con la duración sumada.
+
 Cosas que el guion NO puede hacer por ti:
 
 - **Mostrar la publicación en TikTok**: abre la app o la web de TikTok y graba esa parte (con cualquier grabadora de pantalla); añádela al final.

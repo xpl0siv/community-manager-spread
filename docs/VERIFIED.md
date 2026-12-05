@@ -1116,6 +1116,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: en el vídeo la conexión y el inicio de la publicación funcionan (hasta el `init` de Direct Post); TikTok responde 403 con ese código, que la documentación define como «Unaudited clients can only post to a private account» y las guías concretan: la cuenta debe estar en privado en el momento de publicar. Nuestro envío ya usa `privacy_level: SELF_ONLY`. «Reintentar» sin cambiar la cuenta falla igual (comportamiento correcto, pero no se explicaba). Ahora el resultado incluye la causa y la acción. La documentación NO dice dónde se pone la cuenta en privado; la ruta Perfil → ☰ → Ajustes y privacidad → Visibilidad → Cuenta privada se comprobó con tres capturas del usuario (5-dic-2026, TikTok en español; el perfil muestra «Tu cuenta es privada»). NO probado contra TikTok real
 - status: PASS
 
+### V-149 Demo de TikTok: espera infinita corregida y publicación privada sin enlace
+- requirement: que la demo termine al publicarse y que el panel explique que una publicación privada de TikTok no tiene enlace
+- commit: cambios de esta sesión
+- environment: sandbox con la API real y Chromium; lista de publicaciones simulada; ffmpeg real para el montaje
+- execution: prueba de `waitForPublished` (exportada por el guion) contra el panel real con tres escenarios; comprobación de la nota en la tabla; prueba del comando de montaje con dos vídeos sintéticos
+- expected: la espera acaba al ver «Publicada» o «Fallida» y nunca supera el tope; la nota aparece cuando no hay enlace
+- observed: «publica» terminó a los 2 s (3 consultas, recargando la lista), «falla» se detectó y «nunca» agotó el tope de 6 s fijado en la prueba (7 consultas). La causa de la espera larga: el guion buscaba el texto «PUBLISHED»/«Publicado» pero el panel dice «Publicada», y la lista no se refrescaba sola. La fila de TikTok sin enlace muestra la nota del candado. El montaje final produjo 1280×720 de la duración sumada. NO probado con TikTok real (la parte de TikTok la grabaste tú) ni que `ffmpeg` de tu equipo tenga los mismos códecs
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
