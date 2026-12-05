@@ -1,6 +1,6 @@
 /** Sistema de diseño de las composiciones: paletas, estados de ánimo (movimiento) y transiciones. Todo son constantes fijas. */
 
-export type PaletteName = "teal" | "amber" | "crimson" | "azure" | "violet" | "emerald" | "slate";
+export type PaletteName = "teal" | "amber" | "crimson" | "azure" | "violet" | "emerald" | "slate" | "gold";
 export type MoodName = "serious" | "urgent" | "calm" | "energetic" | "positive" | "somber";
 export type TransitionName = "fade" | "push" | "zoom" | "wipe";
 export type BackdropName = "aurora" | "grid" | "rays" | "dots" | "waves" | "spotlight";
@@ -25,7 +25,9 @@ export const PALETTES: Record<PaletteName, Pal> = {
   azure: { name: "azure", a: "#60a5fa", b: "#818cf8", bg0: "#08122b", bg1: "#14295f", ...BASE },
   violet: { name: "violet", a: "#c4b5fd", b: "#f472b6", bg0: "#1a0b2e", bg1: "#35195f", ...BASE },
   emerald: { name: "emerald", a: "#34d399", b: "#a3e635", bg0: "#04211a", bg1: "#0b4030", ...BASE },
-  slate: { name: "slate", a: "#94a3b8", b: "#e2e8f0", bg0: "#0b1220", bg1: "#1c2a42", ...BASE }
+  slate: { name: "slate", a: "#94a3b8", b: "#e2e8f0", bg0: "#0b1220", bg1: "#1c2a42", ...BASE },
+  // formato de bolsa («porquecae»): marino muy oscuro con acento dorado; verde y rojo vivos para subidas y bajadas
+  gold: { name: "gold", a: "#f5c542", b: "#e8a317", bg0: "#060a14", bg1: "#0d1730", ink: "#f8fafc", dim: "#9aa6bd", good: "#22d17a", bad: "#ff4d5e" }
 };
 
 const CATEGORY_PALETTE: Record<string, PaletteName> = {

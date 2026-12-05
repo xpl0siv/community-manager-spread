@@ -177,6 +177,72 @@ export async function fetchChart(i: Instrument, rangeDays: number, o: MarketOpti
   return c;
 }
 
+/** Serie diaria completa (sin reducir puntos): para fechar hechos y calcular movimientos reales. Cierres ordenados por fecha. */
+export interface SeriesFull {
+  id: string;
+  ticker: string;
+  name: string;
+  kind: Instrument["kind"];
+  currency: string;
+  proxy?: string;
+  mark: Mark;
+  source: string;
+  dates: string[];
+  closes: number[];
+  asOf: string;
+}
+export async function fetchSeries(i: Instrument, days: number, o: MarketOptions = {}): Promise<SeriesFull> {
+  const f = o.fetch ?? fetch,
+    now = (o.now ?? (() => new Date()))();
+  const cacheFile = o.cacheDir
+    ? path.join(o.cacheDir, `${i.id}-series-${days}-${now.toISOString().slice(0, 10)}.json`)
+    : undefined;
+  if (cacheFile) {
+    try {
+      const st = await stat(cacheFile);
+      if (now.getTime() - st.mtimeMs < (o.cacheMinutes ?? 180) * 60_000)
+        return JSON.parse(await readFile(cacheFile, "utf8")) as SeriesFull;
+    } catch {
+      /* sin caché */
+    }
+  }
+  let raw: Raw, source: string;
+  if (i.provider === "binance") {
+    raw = await binance(i, days, f);
+    source = "Binance";
+  } else {
+    if (!o.twelveDataKey) throw new Error("falta TWELVEDATA_API_KEY (clave gratuita de twelvedata.com)");
+    raw = await twelveData(i, days, f, o.twelveDataKey);
+    source = "Twelve Data";
+  }
+  const n = raw.closes.length;
+  if (n < 8 || raw.dates.length !== n || raw.closes.some((c) => !Number.isFinite(c) || c <= 0))
+    throw new Error(`datos de ${i.ticker} no fiables o insuficientes`);
+  if (raw.dates.some((d, k) => k > 0 && d <= raw.dates[k - 1]!)) throw new Error(`fechas de ${i.ticker} desordenadas`);
+  const out: SeriesFull = {
+    id: i.id,
+    ticker: i.ticker,
+    name: i.name,
+    kind: i.kind,
+    currency: i.currency,
+    proxy: i.proxy,
+    mark: i.mark,
+    source,
+    dates: raw.dates,
+    closes: raw.closes,
+    asOf: raw.dates[n - 1]!
+  };
+  if (cacheFile) {
+    try {
+      await mkdir(path.dirname(cacheFile), { recursive: true });
+      await writeFile(cacheFile, JSON.stringify(out));
+    } catch {
+      /* caché opcional */
+    }
+  }
+  return out;
+}
+
 /** Inferencia completa: noticia → instrumento → periodo → serie real. `undefined` (con aviso) si no procede o falla: el vídeo sale igual sin gráfico. */
 export async function resolveMarketChart(
   title: string,

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
 import {
+  PALETTES,
   pickBackdrop,
   pickMood,
   pickPalette,
@@ -27,6 +28,7 @@ import {
 } from "./project.js";
 import type { ChartSeries, Layout, PlannedScene, QuakeScene, ScoreData } from "./scenes.js";
 import { alignCaptions } from "./speech.js";
+import { dossierScenes } from "./dossier-plan.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -3071,6 +3073,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     "other"
   ];
   const cat = (i.category && cats.includes(i.category) ? i.category : "other") as keyof typeof L;
+  if (i.dossier && width < height) return buildDossierNativePlan(i, { width, height, lang });
   const breaking = (i.urgency ?? 0) >= 0.8;
   const pal = pickPalette(i.direction?.palette, cat, breaking);
   const mood = pickMood(i.direction?.mood, cat, i.urgency ?? 0);
@@ -3790,3 +3793,101 @@ export async function writeNativePlan(file: string, plan: NativePlan): Promise<v
   await writeFile(file, JSON.stringify(plan));
 }
 export type { Layout };
+
+/** Plan del formato de bolsa: fondo marino con halo dorado, escenas del dossier, subtítulos, pie y barra de progreso dorada. */
+function buildDossierNativePlan(
+  i: BuildProjectInput,
+  g: { width: number; height: number; lang: string }
+): NativeBuildOut {
+  const { width, height } = g;
+  const P = LAYOUT[i.template];
+  const pal =
+    i.direction?.palette && i.direction.palette !== "auto"
+      ? pickPalette(i.direction.palette, "economy", false)
+      : PALETTES.gold;
+  const mood = pickMood(i.direction?.mood, "economy", 0);
+  const duration = r3(i.audioDurationSec + 1);
+  const root: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };
+  const K = root.kids!;
+  K.push({
+    k: "group",
+    x: 0,
+    y: 0,
+    w: width,
+    h: height,
+    kids: [
+      { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true } },
+      circ(width / 2, height * 0.1, width * 0.7, pal.a, 0.12)
+    ]
+  });
+  const { scenes, times } = dossierScenes(i.dossier!, { W: width, H: height, duration, pal, brand: i.brand });
+  K.push(...scenes);
+  const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = times
+    .slice(1)
+    .map((s) => ({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" }));
+  // subtítulos por trozos (mismo sistema que el formato de noticias)
+  const { chunks } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, 70);
+  chunks.forEach((ch) => {
+    const cap: N = {
+      k: "words",
+      x: P.pad,
+      y: height - P.capBottom,
+      w: P.capWidth,
+      vis: [ch.start, r3(ch.start + ch.duration)],
+      st: {
+        va: "bottom",
+        fs: P.caption,
+        fw: 700,
+        lh: 1.22,
+        tw: P.capWidth,
+        balance: true,
+        accent: pal.a,
+        ha: "center",
+        tsh: { dx: 0, dy: 3, b: 14, c: "rgba(0,0,0,.85)" },
+        words: ch.words.map((w) => ({ t: w.text, s: r3(w.start), e: r3(w.end) }))
+      }
+    };
+    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
+    K.push(cap);
+  });
+  // pie: datos y aviso; aviso de voz sintética (contenido generado con IA)
+  const lines = [i.dataLine ?? "Datos de mercado · No es asesoramiento financiero", "Voz sintética generada por IA"];
+  lines.forEach((t, k) =>
+    K.push({
+      k: "text",
+      x: width / 2,
+      y: height - P.footerBottom - (lines.length - 1 - k) * R(P.footer * 1.5),
+      w: 0,
+      st: { text: t, fs: P.footer, fw: 500, lh: 1.2, color: pal.dim, ha: "center", va: "bottom", op: 0.85 }
+    })
+  );
+  if (i.progressBar !== false) {
+    K.push({ k: "rect", x: 0, y: 0, w: width, h: 12, st: { fill: "rgba(255,255,255,.16)" } });
+    const fill: N = { k: "rect", x: 0, y: 0, w: width, h: 12, ox: 0, oy: 0.5, st: { fill: pal.a } };
+    anim(fill, { scaleX: 0 }, { scaleX: 1, duration, ease: "none" }, 0);
+    K.push(fill);
+  }
+  const plan: NativePlan = { version: 1, width, height, fps: 24, duration, audio: i.audioPath, sfx, root };
+  return {
+    plan,
+    result: {
+      durationSec: duration,
+      width,
+      height,
+      captions: chunks.length,
+      images: 0,
+      chart: i.dossier!.tickers.length ? "line" : null,
+      breaking: false,
+      cuesUsed: (i.cues?.length ?? 0) > 0,
+      scenes: times.length,
+      sceneLayouts: times.map((t) => t.name),
+      wordLevel: false,
+      scenesInferred: false,
+      palette: pal.name,
+      mood: mood.name,
+      backdrop: "dossier",
+      transition: "fade",
+      icons: 0
+    }
+  };
+}

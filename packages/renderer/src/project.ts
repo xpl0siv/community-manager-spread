@@ -172,6 +172,12 @@ export interface BuildProjectInput {
   watermark?: { path: string; width: number; height: number };
   /** Barra de progreso arriba (color principal): por defecto sí. */
   progressBar?: boolean;
+  /** Formato de bolsa («porquecae»): escenas con datos verificados (gancho, gráfico con hechos, balance, ranking, veredicto). Solo motor nativo vertical. */
+  dossier?: import("./dossier-plan.js").DossierIn;
+  /** Nombre del canal para el aviso del cierre del dossier. */
+  brand?: string;
+  /** Línea de datos del pie (p. ej. «Datos: Twelve Data · No es asesoramiento financiero»). */
+  dataLine?: string;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
