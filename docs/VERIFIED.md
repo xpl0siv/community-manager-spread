@@ -1191,3 +1191,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Iconos profesionales por defecto; el emoji es un toque opcional** (`emoji:<clave>`). La IA no escribe claves: da un nombre libre
   y `resolveIcon` lo resuelve o lo descarta.
 - **Doble aprobación** (guion y vídeo final) en `review_all`; `UNKNOWN` en publicación nunca se reintenta a ciegas.
+
+### V-152 Desconectar la cuenta de TikTok y segundo vídeo de demostración (64a59371)
+- requirement: poder repetir la demo desde cero (desconectar → conectar → publicar) y detectar vídeos de demostración inservibles
+- commit: ver historial (fix(tiktok): desconectar olvida los ajustes del creador)
+- environment: sandbox (PostgreSQL y Redis locales de tests, TikTok simulado)
+- execution: `apps/api/test/tiktok-post.test.ts` (nueva prueba: desconectar deja `enabled=false`, credenciales `{}` y vacía la caché de 30 s de `creator_info`); suite completa 67 ficheros / 571 pruebas; revisión con ffmpeg del vídeo 64a59371 (1:27, 4,2 MB)
+- expected: tras desconectar no queda token ni ajustes del creador; el guion avisa si la publicación falla
+- observed: PASS en tests. Antes del cambio la caché del creador sobrevivía 30 s a la desconexión (cuenta eliminada → seguía respondiendo). El vídeo 64a59371 ya mostraba la pantalla de TikTok completa, pero acababa con la publicación FALLIDA (`unaudited_client_can_only_post_to_private_accounts`, la cuenta ya no era privada), sin la parte del móvil y con avisos de ayuda en español en el diálogo de conexión (ahora el guion los oculta). NOT_RUN: la demo completa de conexión en vivo contra TikTok Sandbox.
+- status: PASS (tests) / NOT_RUN (demo real)

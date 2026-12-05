@@ -101,6 +101,9 @@ const step = async (label, fn) => {
   await fn();
 };
 
+/** Si no es null al terminar, el vídeo NO sirve para TikTok: se avisa con claridad al final. */
+let publishProblem = null;
+
 const main = async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({
@@ -151,6 +154,12 @@ const main = async () => {
     await caption(page, "Step 1 · Accounts: the owner connects their own TikTok account.", 3000);
     await page.click(".cn-card:has-text('TikTok') button");
     await page.waitForSelector("dialog[open] .cn-steps");
+    // los avisos de ayuda para el dueño (en español, con consejos de depuración) no forman parte de lo que se enseña a TikTok
+    await page
+      .evaluate(() => {
+        for (const w of document.querySelectorAll("dialog[open] .rv-warn")) w.style.display = "none";
+      })
+      .catch(() => undefined);
     await caption(
       page,
       "The app shows the redirect URI and the permissions it requests: user.info.basic (profile name) and video.publish (post the approved video).",
@@ -277,9 +286,11 @@ const main = async () => {
           "TikTok accepted and published the video. The app is not audited yet, so the post is private (only the owner can see it).",
           5500
         );
-      else if (r === "failed")
+      else if (r === "failed") {
         await caption(page, "TikTok rejected the post: the reason is shown in the Result column.", 5000);
-      else console.log("   (no llegó a figurar como publicada en 90 s: revisa «Publicaciones»)");
+        publishProblem =
+          "TikTok rechazó la publicación (casi seguro: la cuenta de TikTok NO es privada; Perfil → ☰ → Ajustes y privacidad → Cuenta privada).";
+      } else publishProblem = "La publicación no llegó a figurar como publicada en 90 s: revisa «Publicaciones».";
     }
     await caption(
       page,
@@ -302,6 +313,10 @@ const main = async () => {
   console.log(
     `\nVídeo: ${f} (${(fs.statSync(f).size / 1048576).toFixed(1)} MB)${ff.status === 0 ? "" : " — instala ffmpeg para convertir a mp4 (TikTok no acepta webm)"}`
   );
+  if (publishProblem) {
+    console.error(`\n⛔ NO subas este vídeo a TikTok: ${publishProblem}\n   Corrígelo y vuelve a grabar.`);
+    process.exitCode = 2;
+  }
 };
 module.exports = { waitForPublished };
 if (require.main === module)

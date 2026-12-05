@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { addAccount, getSetting, listAccounts, setAccountEnabled, setSetting } from "@cms/database";
 import { decrypt, encrypt, parseKey } from "@cms/secrets";
+import { forgetTikTokCreator } from "./admin-tiktok.js";
 import { GUIDES } from "./oauth/guides.js";
 import {
   PROVIDERS,
@@ -298,6 +299,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
         config: d.config,
         enabled: enabled(d)
       });
+      forgetTikTokCreator(id); // reconectar = sesión nueva: no se reutilizan ajustes del creador de la anterior
       out.push({ id, platform: d.platform, label: d.label });
     }
     return out;
@@ -679,6 +681,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
     );
     if (!r.rows[0]) return reply.code(404).send({ error: "not_found" });
     await setAccountEnabled(pool, req.params.id, false);
+    forgetTikTokCreator(req.params.id);
     await audit("admin-panel", "account.disconnected", req.params.id, { platform: r.rows[0].platform });
     return { disconnected: true };
   });
