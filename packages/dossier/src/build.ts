@@ -185,6 +185,8 @@ export interface BuildInput {
   series: Map<string, SeriesFull>;
   now?: Date;
   maxTickers?: number;
+  /** Ids cuya serie se pidió de verdad: los demás instrumentos citados no se descargaron y no deben avisar de «sin serie». */
+  attempted?: Set<string>;
 }
 
 /** Dossier completo: instrumentos → hechos verificados con la serie → gancho, balance y veredicto. Todo determinista. */
@@ -197,6 +199,7 @@ export function buildDossier(inp: BuildInput): Dossier {
     if (tickers.length >= (inp.maxTickers ?? 3)) break;
     const s = inp.series.get(i.id);
     if (!s) {
+      if (inp.attempted && !inp.attempted.has(i.id)) continue;
       warnings.push(`Sin serie de precios para ${i.ticker}: no se incluye.`);
       continue;
     }
