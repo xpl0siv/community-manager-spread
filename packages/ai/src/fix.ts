@@ -27,7 +27,11 @@ export function assessScript(
   const notes: string[] = [];
   const invented = inventedNumbers(norm(text), script);
   if (invented.length) reasons.push(`El guion contiene cifras que no aparecen en la fuente: ${invented.join(", ")}`);
-  notes.push(...missingContext(text, extractLocation(text), guessCategory(text)).map((r) => `Contexto: ${r}`));
+  notes.push(
+    ...missingContext(text, extractLocation(text), guessCategory(text), article.language ?? "es").map(
+      (r) => `Contexto: ${r}`
+    )
+  );
   const len = article.content.trim().length;
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
   if (len < 120) reasons.push(limited);

@@ -1342,3 +1342,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: `ffmpeg -f lavfi -i testsrc2=s=1280x720:d=2 -c:v h264_nvenc -f null -` y `/opt/cms/cms-render --gpu-selftest`
 - observed: **NVENC funciona** (50 fotogramas, 3,56× tiempo real). **El motor nativo no ve ningún adaptador** («No suitable graphics adapter found… vulkan drivers/libraries could not be loaded»): en WSL2 no hay Vulkan de NVIDIA en el contenedor, como se esperaba; el render sigue en CPU sin error. Fuera de Docker el parallax en GPU sí funciona (V-165).
 - status: USER_REPORTED
+
+### V-169 Falso aviso «Contexto: «mayor» aparece sin nombre» en español (corregido)
+- requirement: entender y arreglar el aviso «Contexto: «mayor» aparece sin nombre» que salía en un guion en español
+- commit: ver historial (fix(ai): «mayor» solo es cargo en inglés)
+- environment: sandbox; lectura del código y pruebas
+- execution: `missingContext` busca cargos (concejal, portavoz, ministro, alcalde, director… y, en inglés, mayor) en el TEXTO DE LA FUENTE sin un nombre propio de dos palabras a ≤ 70 caracteres detrás o ≤ 40 delante. «mayor» estaba en la lista de cargos por el inglés («alcalde»), pero en español es el adjetivo más común («la mayor subida»): falso positivo. Ahora solo cuenta como cargo si el idioma de la fuente es inglés. El aviso es informativo (no bloquea la publicación)
+- observed: PASS (pruebas: español sin aviso, inglés con y sin nombre, «portavoz» sin nombre sigue avisando)
+- status: PASS

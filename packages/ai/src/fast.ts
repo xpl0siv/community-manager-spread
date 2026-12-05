@@ -95,18 +95,21 @@ export function extractLocation(text: string): string | undefined {
 }
 
 const ROLES =
-  /\b(concejal[a]?|portavoz|ministr[oa]|president[ea]|alcalde(?:sa)?|director[a]?|consejer[oa]|senador[a]?|diputad[oa]|secretari[oa]|fiscal|juez[a]?|jueza|councillor|spokesperson|minister|mayor)\b/gi;
+  /\b(concejal[a]?|portavoz|ministr[oa]|president[ea]|alcalde(?:sa)?|director[a]?|consejer[oa]|senador[a]?|diputad[oa]|secretari[oa]|fiscal|juez[a]?|jueza|councillor|spokesperson|minister)\b/gi;
+/** «mayor» es un cargo (alcalde) solo en inglés; en español es el adjetivo más común («la mayor subida»): ahí NO es un cargo sin nombre. */
+const ROLE_MAYOR_EN = /\bmayor\b/gi;
 const PERSON = new RegExp(`[${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+`, "u");
 
 const NEWSY = new Set(["local", "politics", "world", "society", "sports"]);
 
 /** Las 5W (solo aviso, y solo en noticias de actualidad): devuelve lo que falta en la fuente (lugar, protagonistas con cargo pero sin nombre). */
-export function missingContext(text: string, location?: string, category = "other"): string[] {
+export function missingContext(text: string, location?: string, category = "other", lang = "es"): string[] {
   const out: string[] = [];
   // el lugar solo importa en noticias de actualidad; una guía, un tutorial o un artículo técnico no tienen por qué darlo
   if (!location && NEWSY.has(category)) out.push("no se indica el lugar");
   const nameless = new Set<string>();
-  for (const m of text.matchAll(ROLES)) {
+  const roles = [...text.matchAll(ROLES), ...(lang.toLowerCase().startsWith("en") ? text.matchAll(ROLE_MAYOR_EN) : [])];
+  for (const m of roles) {
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 70);
     const before = text.slice(Math.max(0, m.index! - 60), m.index!);
     if (!PERSON.test(after) && !PERSON.test(before.slice(-40))) nameless.add(m[0].toLowerCase());
@@ -521,7 +524,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const points = extractDataPoints(source, script, translated ? srcLang : lang);
   // Validación laxa: cualquier tipo de contenido es válido (guías, listas, opinión, ciencia…). Solo lo grave bloquea; el resto son avisos.
   const reasons: string[] = [];
-  const notes = missingContext(text, location, category).map((r) => `Contexto: ${r}`);
+  const notes = missingContext(text, location, category, srcLang).map((r) => `Contexto: ${r}`);
   const len = article.content.trim().length;
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
   if (len < 120) reasons.push(limited);
