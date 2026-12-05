@@ -1236,3 +1236,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: sin ajustes elegidos a mano no se aprueba ni se encola nada para TikTok
 - observed: PASS. LIMITACIONES conocidas: la publicación automática sin revisión humana (modo `auto`) y la CLI (`video:approve`) siguen enviando a TikTok con los valores seguros por defecto (SELF_ONLY, todo desactivado) y sin consentimiento por publicación; no se ha cambiado. NOT_RUN: publicación real en TikTok.
 - status: PASS (tests y navegador) / NOT_RUN (TikTok real)
+
+### V-157 Tercer vídeo de demostración (3d17034f): flujo completo correcto; falta la parte del móvil
+- requirement: comprobar si la demo ya se puede subir a TikTok y publicar un ejemplo en la documentación sin datos sensibles
+- commit: ver historial (docs(tiktok): ejemplo grabado…)
+- environment: sandbox (revisión de fotogramas con ffmpeg); TikTok real no consultado por mí
+- execution: 24 fotogramas + capturas a 1280 px de la conexión, la autorización, la pantalla de publicación y el resultado
+- expected: conexión, pantalla de TikTok completa (privacidad a mano, permisos, música, consentimiento), publicación «Publicada», sin secretos
+- observed: PASS en el flujo: 1920×1080, 2:00, 4,1 MB; se ve la conexión desde cero, la autorización de Sandbox, el panel con «Solo yo», comentarios marcado, dúo/stitch desactivados, divulgación apagada, consentimiento, y la publicación «Publicada» (solo para ti). Pendientes: (1) el rótulo final dice que el móvil está añadido y NO lo está; (2) la etiqueta «Falló» de un intento anterior aparece junto a TikTok al publicar; (3) el diálogo de conexión muestra textos de ayuda en español; (4) la demo recorre vídeos hasta encontrar uno publicable (se ve saltar). Datos sensibles vistos: Client key de Sandbox (visible) y código QR de inicio de sesión; el secreto sale enmascarado. Documentación: tres capturas de una copia con ambos pixelados (ffmpeg) en `docs/media/tiktok-demo-*.png`; el `.mp4` no se sube (el repositorio ignora `*.mp4`).
+- status: PASS (flujo) / NOT_RUN (aceptación por TikTok)

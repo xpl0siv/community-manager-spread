@@ -97,3 +97,15 @@ Lo elegido se guarda con el trabajo de publicación (`publication_jobs.options`,
 5. **Parte del móvil añadida al final** (Perfil → candado 🔒 con el vídeo publicado) con el comando de `ffmpeg` de arriba; ≤ 50 MB, mp4 o mov.
 6. **Demo completa desde cero (conexión incluida):** en «Cuentas» pulsa **Desconectar** en la fila de TikTok. La cuenta no desaparece de la lista: queda «Desactivada» y con las credenciales BORRADAS (token, clave y secreto de esa cuenta; los datos de la app de TikTok guardados en «Conectar» se conservan). Al volver a conectar se reutiliza la misma fila (mismo nombre) y el historial se mantiene, por eso los vídeos ya publicados en ella siguen con la casilla desactivada: elige un vídeo aprobado que no esté publicado en TikTok. La cuenta sale desactivada: el guion pulsa «Activar». Si TikTok rechaza la publicación, el guion termina con un aviso «NO subas este vídeo» (casi siempre: la cuenta dejó de ser privada).
 7. Revisar el vídeo entero antes de enviarlo: no deben verse claves secretas, correos ni datos personales (la clave de cliente de Sandbox y el nombre de la cuenta de pruebas sí pueden verse).
+
+## 5. Ejemplo grabado (con datos sensibles pixelados)
+
+Capturas de una demostración real grabada con `npm run demo:tiktok` contra TikTok **Sandbox** con una cuenta de pruebas privada (1920×1080, ≈ 2 min). El vídeo en sí (`.mp4`) no se guarda en el repositorio (`.gitignore` excluye `*.mp4`); estas capturas salen de la copia con los datos sensibles pixelados.
+
+| Conexión (Login Kit) | Pantalla de publicación | Resultado |
+| --- | --- | --- |
+| ![Conexión](media/tiktok-demo-conexion.png) | ![Pantalla de TikTok](media/tiktok-demo-pantalla.png) | ![Resultado](media/tiktok-demo-resultado.png) |
+
+La demostración recorre: conexión con Login Kit desde cero, cuenta conectada, aprobación del vídeo, pantalla de publicación (privacidad «Solo yo» elegida a mano, comentarios marcado, dúo/stitch desactivados por la cuenta, divulgación comercial apagada, confirmación de música y consentimiento) y publicación privada.
+
+**Pixelado:** la *Client key* de Sandbox y el código QR de inicio de sesión de TikTok. Se dejan visibles el nombre de la app, el nombre de la cuenta de pruebas y la etiqueta de un canal de YouTube de pruebas. **No incluye** la parte final del móvil (Perfil → candado 🔒), que hay que grabar y añadir aparte (§2). Sirve de referencia; el vídeo que se envía a TikTok no debe pixelarse.
