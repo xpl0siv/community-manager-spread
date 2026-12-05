@@ -5491,7 +5491,7 @@ function connectWizard(p, reconnectLabel) {
                 ? el(
                     "div",
                     { class: "dim" },
-                    `Se envió ${p.appFields.idLabel}: ${r.clientKeyHint}. Si la red dice que no reconoce la clave, comprueba que es esa.`
+                    `Se envió ${p.fields?.idLabel || "la clave"}: ${r.clientKeyHint}. Si la red dice que no reconoce la clave, comprueba que es esa.`
                   )
                 : null,
               ...(r.warnings || []).map((w) => el("div", { class: "rv-warn" }, `⚠ ${w}`))

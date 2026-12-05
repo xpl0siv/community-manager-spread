@@ -147,7 +147,7 @@ describe("panel: seguimiento con progreso y menos peticiones", () => {
 describe("panel: conectar cuentas", () => {
   it("al pulsar «Conectar» se enseña la clave enviada (enmascarada) y los avisos sobre confusiones", () => {
     expect(flat).toContain("r.clientKeyHint");
-    expect(flat).toContain("`Se envió ${p.appFields.idLabel}: ${r.clientKeyHint}.");
+    expect(flat).toContain('`Se envió ${p.fields?.idLabel || "la clave"}: ${r.clientKeyHint}.');
     expect(flat).toContain("(r.warnings || []).map");
   });
 });
