@@ -119,6 +119,24 @@ describe("modo rápido", () => {
       ).map((d) => d.value)
     ).toEqual([12.5, 2300]);
     expect(missingContext("El alcalde Juan Pérez habló en Madrid", "Madrid")).toEqual([]);
+    // «mayor» es un cargo solo en inglés: en español es el adjetivo («la mayor subida») y no debe avisar
+    expect(
+      missingContext(
+        "Es la mayor subida del año y la mayor parte de los jóvenes lo nota en Madrid",
+        "Madrid",
+        "economy",
+        "es"
+      )
+    ).toEqual([]);
+    expect(missingContext("The mayor said prices will rise in Madrid", "Madrid", "economy", "en")).toEqual([
+      "«mayor» aparece sin nombre"
+    ]);
+    expect(missingContext("The mayor Jane Smith said prices will rise in Madrid", "Madrid", "economy", "en")).toEqual(
+      []
+    );
+    expect(missingContext("El portavoz anunció la medida en Madrid", "Madrid", "politics", "es")).toEqual([
+      "«portavoz» aparece sin nombre"
+    ]);
   });
   it("una frase que el artículo no sustenta (invención del modelo) pide revisión humana; las frases fieles no", async () => {
     const inventado =
