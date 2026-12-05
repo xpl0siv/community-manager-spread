@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeArticle } from "@cms/ai";
 import { loadConfig } from "@cms/config";
+import { INSTRUMENTS } from "@cms/market";
 import {
   addAccount,
   assertTestDatabase,
@@ -20,7 +21,8 @@ import {
   requestReconcile,
   requestRegenerate,
   saveVideoEdits,
-  setChannelContext
+  setChannelContext,
+  setSetting
 } from "@cms/database";
 import { EditorialAnalysis } from "@cms/contracts";
 import { existsSync } from "node:fs";
@@ -851,6 +853,123 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     // las fotos empiezan mientras la voz sigue generándose
     expect(ev.indexOf("images:start")).toBeGreaterThan(-1);
     expect(ev.indexOf("images:start")).toBeLessThan(ev.indexOf("tts:end"));
+  });
+  it("formato de bolsa: el dossier se adjunta al análisis, se recalcula con las series del día y el vídeo usa sus escenas (sin fotos)", async () => {
+    const ins = INSTRUMENTS.find((x) => x.id === "NVDA")!;
+    const dates: string[] = [];
+    const closes: number[] = [];
+    for (let t = Date.parse("2026-06-01"); t <= Date.parse("2026-12-04"); t += 86400000) {
+      const dd = new Date(t);
+      if ([0, 6].includes(dd.getUTCDay())) continue;
+      const iso = dd.toISOString().slice(0, 10);
+      closes.push(iso === "2026-07-14" ? 45.3 : iso > "2026-07-14" ? 33 : 30);
+      dates.push(iso);
+    }
+    const serie = {
+      id: "NVDA",
+      ticker: "NVDA",
+      name: ins.name,
+      kind: ins.kind,
+      currency: "USD",
+      mark: ins.mark,
+      source: "Twelve Data",
+      dates,
+      closes,
+      asOf: dates.at(-1)!
+    };
+    const ev = {
+      date: "2026-07-14",
+      excerpt: "NVIDIA se disparó un 51 % en bolsa.",
+      source: "Ejemplo",
+      url: "https://e.example/a",
+      statedPct: 51,
+      dayMovePct: 51,
+      label: "14 jul +51 %",
+      verified: true
+    };
+    const dossier = {
+      topic: "Nvidia y el Pentágono",
+      kicker: "REPASO · 2026",
+      headline: "NVIDIA Y EL PENTÁGONO",
+      hook: { value: "+51 %", text: "en un solo día. ¿Y ahora?", tone: "up" as const },
+      tickers: [
+        {
+          id: "NVDA",
+          ticker: "NVDA",
+          name: ins.name,
+          currency: "USD",
+          kind: ins.kind,
+          source: "Twelve Data",
+          dates: ["2026-07-13", "2026-07-14"],
+          points: [30, 45.3],
+          last: 45.3,
+          asOf: "2026-07-14",
+          events: [ev],
+          sincePct: 51,
+          fromPeakPct: 0
+        }
+      ],
+      balance: [],
+      verdict: { text: "x" },
+      sources: [],
+      asOf: "2026-07-14",
+      warnings: []
+    };
+    const id = (await receiveArticle(pool, { ...ARTICLE, externalId: "dossier-e2e" })).id;
+    await setSetting(pool, `dossier:${id}`, dossier);
+    let seen: any;
+    let imagesAsked = 0;
+    const d2: Deps = {
+      ...deps,
+      nativeAvailable: () => true,
+      fetchImages: async (q, o) => {
+        imagesAsked++;
+        return deps.fetchImages(q, o);
+      },
+      dossierSeries: async () => serie,
+      renderNative: async (o) => {
+        seen = o.plan;
+        ffmpeg(
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=blue:s=1080x1920:d=4",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=d=4",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest",
+          o.output
+        );
+        return { stdout: "", stderr: "" };
+      }
+    };
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    const saved = EditorialAnalysis.parse(
+      (await pool.query("SELECT analysis FROM editorial_reviews WHERE article_id=$1", [id])).rows[0].analysis
+    );
+    expect(saved.dossier?.tickers[0]?.ticker).toBe("NVDA"); // se adjuntó al análisis
+    await decideReview(pool, id, "approve", "t");
+    await drain("render", (_d, p) => renderHandler(d2, p));
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    const flat = (n: any): any[] => [n, ...(n.kids ?? []).flatMap(flat)];
+    const texts = flat(seen.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining(["NVIDIA Y EL PENTÁGONO", "+51 %", "EL VEREDICTO", "Voz sintética generada por IA"])
+    );
+    // el precio de HOY (33), no el guardado (45,3)
+    expect(texts.some((t) => /^33 \$$/.test(t) || t === "33,00 $")).toBe(true);
+    expect(texts.some((t) => /Datos: Twelve Data · No es asesoramiento financiero/.test(t))).toBe(true);
+    expect(imagesAsked).toBe(0); // no se buscan fotos
+    expect(flat(seen.root).some((n) => n.k === "img")).toBe(false);
   });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');

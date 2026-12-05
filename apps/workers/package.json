@@ -9,6 +9,7 @@
     "@cms/contracts": "*",
     "@cms/database": "*",
     "@cms/domain": "*",
+    "@cms/dossier": "*",
     "@cms/indicators": "*",
     "@cms/culture": "*",
     "@cms/facts": "*",

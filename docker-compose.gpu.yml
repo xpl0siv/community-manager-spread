@@ -1,10 +1,22 @@
-# GPU NVIDIA para la imagen «todo en 1» (opcional). Se suma al compose principal:
+# GPU NVIDIA para la imagen «todo en 1» (opcional). Compose NO tiene un flag --gpus: la GPU se reserva en el YAML (deploy.resources.reservations.devices),
+# y este fichero lo hace por ti para `workers` y `api` (con capacidades compute, utility → nvidia-smi, video → NVENC y graphics → Vulkan).
 #
-#   docker compose -f docker-compose.full.yml -f docker-compose.gpu.yml --env-file docker.env up -d --build
+# FORMA SENCILLA (una vez): en docker.env añade estas dos líneas (la coma funciona igual en Windows y en Linux)
+#     COMPOSE_PATH_SEPARATOR=,
+#     COMPOSE_FILE=docker-compose.full.yml,docker-compose.gpu.yml
+#   y arranca como siempre:   docker compose --env-file docker.env up -d --build
+# O bien indicando los dos ficheros:
+#     docker compose -f docker-compose.full.yml -f docker-compose.gpu.yml --env-file docker.env up -d --build
 #
+# Comprobar que el contenedor ve la GPU:   docker compose --env-file docker.env exec workers nvidia-smi
 # y en docker.env:   RENDER_NATIVE_GPU=true     RENDER_NATIVE_ENCODER=nvenc   (nvenc = codificación de vídeo en la GPU; RENDER_NATIVE_GPU = efecto parallax)
 #
-# Requisitos: controladores NVIDIA y NVIDIA Container Toolkit en el anfitrión (Linux), o Docker Desktop con WSL2 y controladores NVIDIA (Windows).
+# Por qué no está dentro de docker-compose.full.yml: con ese bloque activo, `docker compose up` falla en los equipos SIN GPU NVIDIA o sin
+# NVIDIA Container Toolkit («could not select device driver "nvidia"»). Si prefieres un solo fichero, pega en `workers` de docker-compose.full.yml:
+#     deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu, compute, utility, video, graphics] }] } } }
+#
+# Requisitos: controladores NVIDIA y NVIDIA Container Toolkit (Linux) o Docker Desktop con WSL2 y controladores NVIDIA (Windows). Usa Docker Compose v2
+# (`docker compose`); el antiguo `docker-compose` v1 no soporta este bloque (necesitaría `runtime: nvidia` y NVIDIA_VISIBLE_DEVICES=all): actualízalo.
 # Aviso (sin comprobar en un equipo real): en WSL2 los contenedores ven la GPU para CUDA y NVENC, pero NVIDIA no ofrece Vulkan allí, así que
 # RENDER_NATIVE_GPU=true puede no encontrar adaptador (el render sigue en CPU, sin error). Para el parallax en GPU en Windows, usa el motor nativo
 # fuera de Docker (scripts\dev.ps1), donde Vulkan/DirectX 12 sí ven la RTX. Comprueba:  docker compose ... exec workers /opt/cms/cms-render --gpu-selftest

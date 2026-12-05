@@ -3,9 +3,11 @@ import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, type analyzeArticle } from "@cms/ai";
+import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
+import { refreshDossier, type Dossier } from "@cms/dossier";
 import { creditLine, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
-import { EditorialAnalysis, type Platform } from "@cms/contracts";
+import { DossierData, EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
   addReviewFlags,
   claimArticle,
@@ -14,6 +16,7 @@ import {
   getArticle,
   getDefaultChannelContext,
   getRenderInput,
+  getSetting,
   loadPublicationJob,
   saveAnalysis,
   saveRender,
@@ -70,6 +73,8 @@ export interface Deps {
   nativeAvailable?: () => boolean;
   /** Solo tests: sustituye `fetch` en la descarga de series de mercado. */
   marketFetch?: typeof fetch;
+  /** Series de precios del día del render para el formato de bolsa (por defecto, Binance/Twelve Data con caché). Solo tests la sustituyen. */
+  dossierSeries?: (i: Instrument, days: number) => Promise<SeriesFull>;
   /** Descarga un fondo elegido a mano en el panel (con las protecciones SSRF). */
   downloadImage?: typeof import("@cms/media-search").downloadImage;
   /** Busca y descarga un sticker de GIPHY (opcional). Devuelve el archivo local y su ficha de licencia. */
@@ -110,6 +115,9 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
       mode: d.config.AI_MODE,
       targetLanguage: d.config.CONTENT_LANGUAGE
     });
+    // formato de bolsa: el dossier verificado (creado desde un tema) se adjunta al análisis; el modelo solo escribió el guion
+    const ds = DossierData.safeParse(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined));
+    if (ds.success) analysis.dossier = ds.data;
     const next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
     d.log.info(
       { id, correlationId: article.correlation_id, next, droppedFacts, flagged: analysis.needsHumanReview },
@@ -156,6 +164,10 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const video = resolveInside(root, "renders", `${id}.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
     await mkdir(path.dirname(video), { recursive: true });
+    // Formato de bolsa: solo con el motor nativo. Las fotos y las escenas de datos genéricas no se usan (el dossier ya trae sus datos).
+    const dossierWanted = !!a?.dossier && d.config.RENDER_ENGINE !== "hyperframes" && !!d.nativeAvailable?.();
+    if (a?.dossier && !dossierWanted)
+      d.log.warn({ id }, "formato de bolsa omitido: requiere el motor de render nativo (cms-render)");
     // Limpieza previa (una sola vez, ANTES de lanzar las tareas en paralelo: comparten la carpeta de imágenes)
     await rm(projectDir, { recursive: true, force: true });
     await rm(imageDir, { recursive: true, force: true });
@@ -189,6 +201,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       const imgMode = a?.imagesMode ?? "auto";
       if (
         d.config.IMAGES_ENABLED &&
+        !dossierWanted &&
         imgMode !== "none" &&
         ((imgMode === "pinned" && a?.pinnedImages?.length) || a?.imageQueries.length)
       ) {
@@ -344,7 +357,46 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       }
     })();
 
+    // Datos del día del render para el dossier: se recalculan precios, cambio desde el primer hecho, balance y veredicto con la serie de hoy
+    let dossier: Dossier | undefined;
+    const dossierTask = (async () => {
+      if (!dossierWanted || !a?.dossier) return;
+      const base = a.dossier as unknown as Dossier;
+      const get =
+        d.dossierSeries ??
+        ((i: Instrument, days: number) =>
+          fetchSeries(i, days, {
+            twelveDataKey: d.config.TWELVEDATA_API_KEY || undefined,
+            cacheDir: resolveInside(root, "market"),
+            cacheMinutes: 60
+          }));
+      const fresh = new Map<string, SeriesFull>();
+      await Promise.all(
+        base.tickers.map(async (t) => {
+          const ins = INSTRUMENTS.find((x) => x.id === t.id);
+          if (!ins) return;
+          try {
+            fresh.set(t.id, await get(ins, 400));
+          } catch (e) {
+            d.log.warn({ id }, `bolsa: se usan los precios guardados de ${t.ticker} (${msg(e)})`);
+          }
+        })
+      );
+      dossier = refreshDossier(base, fresh);
+    })();
     const dataTask = (async () => {
+      if (dossierWanted && a?.dossier) {
+        const bad = a.dossier.tickers.flatMap((t) =>
+          t.events.filter((e) => !e.verified).map((e) => `${t.ticker} ${e.date}: ${e.note ?? "hecho sin verificar"}`)
+        );
+        return {
+          reasons: bad.map((x) => `Hecho de bolsa sin verificar (${x})`),
+          notes: [
+            `Formato de bolsa: ${a.dossier.tickers.map((t) => `${t.ticker} (${t.source})`).join(", ")}; datos al ${a.dossier.asOf} recalculados el día del render.`,
+            ...a.dossier.warnings.slice(0, 3)
+          ]
+        } as Awaited<ReturnType<typeof resolveDataScenes>>;
+      }
       // escena de datos reales (bolsa, marcador, indicador o terremoto): inferida de la noticia; si el texto la contradice se pide revisión
       return resolveDataScenes({
         config: d.config,
@@ -367,7 +419,9 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       if (bad) throw (bad as PromiseRejectedResult).reason;
       return r.map((x) => (x as PromiseFulfilledResult<unknown>).value) as T;
     };
-    const [tts, , , , data] = await settle(ttsTask, visualsTask, overlayTask, stickerTask, dataTask);
+    const [tts, , , , data] = await settle(ttsTask, visualsTask, overlayTask, stickerTask, dataTask, dossierTask).then(
+      (r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, Awaited<typeof dataTask>]
+    );
     const { cues, ttsSource, audioInfo } = tts;
     const { market, score, indicator, quake, local, person, rank, table, fact } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
@@ -387,6 +441,11 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       sticker,
       overlay,
       progressBar: d.config.PROGRESS_BAR,
+      dossier: dossier as BuildProjectInput["dossier"],
+      brand: d.config.CHANNEL_BRAND || undefined,
+      dataLine: dossier
+        ? `Datos: ${[...new Set(dossier.tickers.map((t) => t.source))].join(" · ") || "mercado"} · No es asesoramiento financiero`
+        : undefined,
       watermark: d.config.WATERMARK ? loadWatermark(d.config.WATERMARK_PATH || undefined) : undefined,
       market,
       score,

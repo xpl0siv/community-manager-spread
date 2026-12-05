@@ -141,6 +141,84 @@ export const Overlay = z.object({
 });
 export type Overlay = z.infer<typeof Overlay>;
 
+/** Dossier de bolsa («porquecae»): hechos con fecha verificados contra series reales. Lo construye el código (@cms/dossier), nunca el modelo. */
+export const DossierData = z
+  .object({
+    topic: z.string().max(200),
+    kicker: z.string().max(60),
+    headline: z.string().max(80),
+    hook: z.object({ value: z.string().max(12), text: z.string().max(80), tone: z.enum(["up", "down"]) }),
+    tickers: z
+      .array(
+        z.object({
+          id: z.string().max(20),
+          ticker: z.string().max(20),
+          name: z.string().max(60),
+          currency: z.string().max(8),
+          kind: z.string().max(12),
+          proxy: z.string().max(60).optional(),
+          source: z.string().max(40),
+          dates: z.array(z.string().max(10)).max(400),
+          points: z.array(z.number()).max(400),
+          last: z.number(),
+          asOf: z.string().max(10),
+          events: z
+            .array(
+              z.object({
+                date: z.string().max(10),
+                excerpt: z.string().max(300),
+                source: z.string().max(120),
+                url: z.string().max(500),
+                statedPct: z.number().optional(),
+                dayMovePct: z.number(),
+                label: z.string().max(40),
+                verified: z.boolean(),
+                note: z.string().max(200).optional()
+              })
+            )
+            .max(6),
+          sincePct: z.number(),
+          fromPeakPct: z.number()
+        })
+      )
+      .max(4),
+    balance: z
+      .array(
+        z.object({
+          kind: z.enum(["ticker", "news"]),
+          label: z.string().max(80),
+          text: z.string().max(300),
+          tone: z.enum(["up", "down", "news"]),
+          source: z.string().max(120).optional()
+        })
+      )
+      .max(6),
+    verdict: z.object({ text: z.string().max(300) }),
+    ranking: z
+      .object({
+        title: z.string().max(80),
+        period: z.string().max(60),
+        up: z.array(z.object({ ticker: z.string(), name: z.string(), pct: z.number() })).max(3),
+        down: z.array(z.object({ ticker: z.string(), name: z.string(), pct: z.number() })).max(3),
+        all: z.array(z.object({ ticker: z.string(), name: z.string(), pct: z.number() })).max(24)
+      })
+      .optional(),
+    sources: z
+      .array(
+        z.object({
+          title: z.string().max(300),
+          url: z.string().max(500),
+          source: z.string().max(120),
+          published: z.string().max(10)
+        })
+      )
+      .max(12),
+    asOf: z.string().max(10),
+    warnings: z.array(z.string().max(300)).max(20)
+  })
+  .strict();
+export type DossierData = z.infer<typeof DossierData>;
+
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
   title: z.string().min(1).max(100),
@@ -180,6 +258,8 @@ export const EditorialAnalysis = z.object({
   notes: z.array(z.string()).default([]),
   /** Fondos: automático (consultas), sin fotos, o los elegidos a mano. Los edita el panel; el modelo no los produce. */
   imagesMode: z.enum(["auto", "none", "pinned"]).optional(),
+  /** Formato de bolsa: datos verificados del tema (se adjunta al crear el vídeo desde un tema; el modelo no lo produce). */
+  dossier: DossierData.optional(),
   /** Efecto «parallax» en las fotos de fondo (profundidad estimada + luz en movimiento; solo motor nativo). Lo activa el panel; el modelo no lo produce. */
   parallax: z.boolean().optional(),
   pinnedImages: z.array(PinnedImage).max(3).optional(),

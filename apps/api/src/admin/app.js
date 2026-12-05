@@ -1327,6 +1327,7 @@ const views = {
   async nueva() {
     const root = el("div", { class: "nw" });
     const W = {
+      dossier: null,
       step: "source",
       mode: "catalog",
       q: "",
@@ -1467,6 +1468,7 @@ const views = {
               class: `chip ${W.mode === m ? "on" : ""}`,
               onclick: () => {
                 W.mode = m;
+                W.dossier = null;
                 W.q = "";
                 W.err = "";
                 if (m === "catalog" || m === "mine") go(loadFeeds);
@@ -1635,7 +1637,89 @@ const views = {
         u.addEventListener("keydown", (e) => {
           if (e.key === "Enter") run();
         });
-        body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Buscar noticias"));
+        // Formato de bolsa: del tema a un dossier con hechos con fecha verificados contra series de precios reales (la persona lo revisa antes de crear)
+        const analyze = (ranking) =>
+          go(async () => {
+            const q = u.value.trim();
+            if (q.length < 3) throw new Error("Escribe un tema (mínimo 3 letras).");
+            W.dossier = await post("/v1/admin/sources/dossier", { q, ranking });
+          });
+        const createDossier = () =>
+          go(async () => {
+            if (!(await ensureOllama(createDossier))) return;
+            const r = await post("/v1/admin/sources/dossier/create", { token: W.dossier.token });
+            W.dossier = null;
+            await startFollow(r.id);
+          });
+        const dd = W.dossier?.dossier;
+        const sgn = (n) =>
+          `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)
+            .toFixed(Math.abs(n) >= 10 ? 0 : 1)
+            .replace(".", ",")} %`;
+        body = el(
+          "div",
+          {},
+          el(
+            "div",
+            { class: "row" },
+            u,
+            el("button", { class: "on", onclick: run }, "Buscar noticias"),
+            el(
+              "button",
+              {
+                onclick: () => analyze(false),
+                title: "Analiza el tema, detecta valores y hechos con fecha y los contrasta con precios reales"
+              },
+              "Bolsa: analizar tema"
+            )
+          ),
+          dd
+            ? el(
+                "div",
+                { class: "card" },
+                el("h3", {}, `Dossier de bolsa · ${dd.headline}`),
+                dd.tickers.length
+                  ? dd.tickers.map((t) =>
+                      el(
+                        "div",
+                        {},
+                        el("strong", {}, `${t.name} (${t.ticker})`),
+                        el(
+                          "span",
+                          { class: "dim" },
+                          ` · ${t.source} · ${t.last.toFixed(2)} ${t.currency} · ${sgn(t.sincePct)} desde el primer hecho`
+                        ),
+                        t.events.map((e) =>
+                          el(
+                            "div",
+                            { class: e.verified ? "dim" : "rv-warn" },
+                            `${e.verified ? "✓" : "⚠"} ${e.date} · ${sgn(e.dayMovePct)} · «${e.excerpt.slice(0, 140)}» (${e.source})${e.note ? ` — ${e.note}` : ""}`
+                          )
+                        )
+                      )
+                    )
+                  : el("p", { class: "rv-warn" }, "No se encontraron valores con hechos verificables en las noticias."),
+                dd.hook.value ? el("p", {}, `Gancho: ${dd.hook.value} ${dd.hook.text}`) : null,
+                dd.warnings.length
+                  ? el(
+                      "div",
+                      { class: "rv-warn" },
+                      dd.warnings.map((w) => el("div", {}, `⚠ ${w}`))
+                    )
+                  : null,
+                el(
+                  "p",
+                  { class: "dim" },
+                  "Las cifras salen de las series de precios y se recalculan el día del render; la IA solo escribe el guion con estos datos. Revisa los hechos antes de crear."
+                ),
+                el(
+                  "button",
+                  { class: "on", disabled: W.dossier.ready ? null : "", onclick: createDossier },
+                  "Crear vídeo de bolsa"
+                )
+              )
+            : null
+        );
       } else {
         const ti = el("input", {
             type: "text",
