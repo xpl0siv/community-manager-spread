@@ -121,6 +121,32 @@ export const challengeOf = (verifier: string, encoding: "base64url" | "hex" = "b
     ? createHash("sha256").update(verifier).digest("hex")
     : b64u(createHash("sha256").update(verifier).digest());
 
+/** Máscara de una clave para mostrarla sin exponerla entera: «awxx…yz (18 caracteres)». */
+export const maskKey = (k: string) =>
+  k.length <= 8
+    ? `${k.slice(0, 2)}… (${k.length} caracteres)`
+    : `${k.slice(0, 4)}…${k.slice(-2)} (${k.length} caracteres)`;
+
+/**
+ * Avisos sobre el identificador de la app que se va a enviar a la red (la causa más habitual de «client_key» en TikTok es una clave
+ * equivocada). Son orientativos: no se bloquea nada.
+ */
+export function clientKeyWarnings(platform: string, clientId: string, clientSecret?: string): string[] {
+  const w: string[] = [];
+  if (platform !== "tiktok") return w;
+  if (clientSecret && clientId === clientSecret)
+    w.push("La Client key y el Client secret son iguales: seguramente has pegado el secret en los dos campos.");
+  else if (/^[0-9a-f]{32}$/i.test(clientId))
+    w.push(
+      "Esa clave tiene 32 caracteres hexadecimales: parece un Client secret, no la Client key. La Client key es más corta y empieza por letras (p. ej. «aw…»)."
+    );
+  if (/^sb/i.test(clientId))
+    w.push(
+      "Parece una clave de SANDBOX: solo funciona con la app en modo Sandbox y con tu cuenta añadida como «Target User». Una clave de producción empieza distinto."
+    );
+  return w;
+}
+
 /** URL a la que se envía a la persona para que dé el permiso. */
 export function buildAuthUrl(
   p: ProviderSpec,

@@ -1008,6 +1008,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple en los tests (64 caracteres hexadecimales, coincide con el SHA-256 del `code_verifier` enviado al endpoint de token). La documentación dice literalmente «You must use hex encoding of SHA256». NO verificado contra el TikTok real; si tu app es Web (no Desktop), la guía web no menciona PKCE y no sé si TikTok lo aceptará igualmente: si vuelve a fallar, copia el mensaje exacto
 - status: PASS
 
+### V-137 Diagnóstico del error «client_key» de TikTok
+- requirement: poder ver qué clave se envía a TikTok y detectar confusiones habituales
+- commit: cambios de esta sesión
+- environment: sandbox; TikTok SIMULADO
+- execution: `apps/api/test/oauth.test.ts` (máscara, avisos y respuesta de `/oauth/start`), `tests/admin-ux.test.ts`
+- expected: la respuesta de inicio incluye la clave enmascarada y avisos (secret pegado, claves iguales, clave de Sandbox) sin exponer la clave entera
+- observed: se cumple en los tests. La causa REAL de tu error no la puedo determinar desde aquí (no hay acceso a tu app de TikTok ni a su respuesta): se listan las causas habituales y el panel enseña la clave enviada para comparar. La regla «las claves de Sandbox empiezan por sb» es una convención que recuerdo y NO está comprobada en la documentación
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

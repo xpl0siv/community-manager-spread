@@ -143,3 +143,11 @@ describe("panel: seguimiento con progreso y menos peticiones", () => {
     expect(flat).toContain("S.progress?.waitingForYou && tick % 3");
   });
 });
+
+describe("panel: conectar cuentas", () => {
+  it("al pulsar «Conectar» se enseña la clave enviada (enmascarada) y los avisos sobre confusiones", () => {
+    expect(flat).toContain("r.clientKeyHint");
+    expect(flat).toContain("`Se envió ${p.appFields.idLabel}: ${r.clientKeyHint}.");
+    expect(flat).toContain("(r.warnings || []).map");
+  });
+});

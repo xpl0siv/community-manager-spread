@@ -5486,7 +5486,15 @@ function connectWizard(p, reconnectLabel) {
               el("span", { class: "vm-spin" }),
               " Esperando a que aceptes los permisos en la otra ventana… (si no se abrió, ",
               el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "ábrela aquí ↗"),
-              ")"
+              ")",
+              r.clientKeyHint
+                ? el(
+                    "div",
+                    { class: "dim" },
+                    `Se envió ${p.appFields.idLabel}: ${r.clientKeyHint}. Si la red dice que no reconoce la clave, comprueba que es esa.`
+                  )
+                : null,
+              ...(r.warnings || []).map((w) => el("div", { class: "rv-warn" }, `⚠ ${w}`))
             )
           );
           const t0 = Date.now();

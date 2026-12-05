@@ -7,8 +7,10 @@ import { GUIDES } from "./oauth/guides.js";
 import {
   PROVIDERS,
   buildAuthUrl,
+  clientKeyWarnings,
   exchangeCode,
   isOAuthPlatform,
+  maskKey,
   newState,
   newVerifier,
   type AccountPlatform,
@@ -232,7 +234,10 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
     return {
       state,
       url: buildAuthUrl(p, { clientId: a.clientId, redirectUri: redirectUri(platform), state, verifier }),
-      redirectUri: redirectUri(platform)
+      redirectUri: redirectUri(platform),
+      // lo que se envía a la red, enmascarado: si responde «client_key» se ve enseguida qué clave se usó
+      clientKeyHint: maskKey(a.clientId),
+      warnings: clientKeyWarnings(platform, a.clientId, a.clientSecret)
     };
   });
 
