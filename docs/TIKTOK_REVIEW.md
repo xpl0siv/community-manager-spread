@@ -23,6 +23,13 @@ TikTok exige ver **el flujo completo y real** en el entorno **Sandbox**: autoriz
 (`tools/record-tiktok-demo.cjs`) conduce nuestra aplicación y pone rótulos en inglés, pero **la pantalla de TikTok y la publicación son
 reales**: se abre una ventana, tú inicias sesión con tu cuenta Sandbox y aceptas. No simula nada de TikTok.
 
+**Importante: el vídeo se graba con las credenciales de SANDBOX, no con las de producción.** TikTok dice que, si la app nunca ha sido aprobada, la demo debe usar el Sandbox; y una app de producción sin aprobar probablemente no puede iniciar sesión todavía (la documentación no lo dice expresamente; es lo que cuadra con un error «client_key» que no se explica por la clave, la Redirect URI ni el PKCE). Cómo:
+
+1. En el portal de TikTok for Developers, abre tu app y cambia el interruptor de arriba de **Production** a **Sandbox** (se pueden crear hasta 5 sandboxes).
+2. En el Sandbox añade los productos **Login Kit** y **Content Posting API** (con «Direct Post»), registra la **misma Redirect URI https** del relé y añade tu cuenta en **Target users** (hasta 10, cuentas tuyas).
+3. En **App details → Credentials** del Sandbox copia su **Client key** y **Client secret** (no son los de producción: las claves de producción que ya probaste empiezan por «aw…»; no está confirmado en la documentación que las de Sandbox sean distintas, pero es lo habitual del portal). Pégalas en `/admin → Cuentas → TikTok → Guardar credenciales`.
+4. Pulsa «Conectar» (o ejecuta `npm run demo:tiktok`) y graba el vídeo. Cuando TikTok apruebe la app, vuelve a guardar las credenciales de **producción**.
+
 Requisitos previos: la app de TikTok guardada en `/admin → Cuentas → TikTok` (el secreto no se teclea en el vídeo), tu cuenta añadida como
 «Target user» en Sandbox, la redirección registrada (ver [OAUTH.md](OAUTH.md), relé https) y **un vídeo ya aprobado** (estado RENDERED).
 

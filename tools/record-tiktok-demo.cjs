@@ -42,6 +42,10 @@ if (!key) {
   process.exit(1);
 }
 
+console.log(
+  "AVISO: este vídeo se graba con las credenciales de SANDBOX de tu app de TikTok (no las de producción), con tu cuenta como «Target user»\n" +
+    "y la Redirect URI https del relé registrada. Con credenciales de producción de una app sin aprobar TikTok responde «client_key».\n"
+);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Rótulo visible en el vídeo (se dibuja con CSSOM: la CSP del panel prohíbe estilos en línea). */
 async function caption(page, text, ms = 3500) {
