@@ -178,3 +178,28 @@ describe("panel: publicada sin enlace", () => {
     expect(flat).toContain("TikTok no da enlace a los vídeos privados.");
   });
 });
+
+describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)", () => {
+  it("nickname, privacidad sin valor por defecto, interacciones sin marcar y desactivadas si el creador las tiene desactivadas", () => {
+    expect(flat).toContain("/v1/admin/accounts/${accId}/tiktok/creator");
+    expect(flat).toContain('el("option", { value: "" }, "Elige quién puede ver el vídeo…")');
+    expect(flat).toContain('privacy: "", // sin valor por defecto');
+    expect(flat).toContain("disabled: i.commentDisabled");
+    expect(flat).toContain("disabled: i.duetDisabled");
+    expect(flat).toContain("disabled: i.stitchDisabled");
+  });
+  it("divulgación comercial apagada por defecto, textos y avisos de la guía, declaración con enlaces y consentimiento expreso", () => {
+    expect(flat).toContain("Your photo/video will be labeled as 'Paid partnership'");
+    expect(flat).toContain("Your photo/video will be labeled as 'Promotional content'");
+    expect(flat).toContain("Branded content visibility cannot be set to private.");
+    expect(flat).toContain("You need to indicate if your content promotes yourself, a third party, or both.");
+    expect(flat).toContain("music-usage-confirmation/en");
+    expect(flat).toContain("bc-policy/en");
+    expect(flat).toContain("Autorizo que Community Manager Spread envíe este vídeo");
+  });
+  it("el botón de publicar queda bloqueado hasta cumplirlo todo y lo elegido viaja con el consentimiento", () => {
+    expect(flat).toContain("go.disabled = !pick.size || !!bad;");
+    expect(flat).toContain("...(Object.keys(options).length ? { options, consent } : {})");
+    expect(flat).toContain("d.watermark");
+  });
+});

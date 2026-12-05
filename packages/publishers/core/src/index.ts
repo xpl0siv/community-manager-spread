@@ -11,6 +11,8 @@ export interface PublishInput {
   publicUrl?: string;
   /** Miniatura (JPEG) elegida en el panel; solo la usan las plataformas que permiten subirla (YouTube). */
   thumbnailPath?: string;
+  /** Ajustes elegidos en el panel para esta cuenta (TikTok: privacidad, interacciones, contenido comercial). Cada publicador valida los suyos. */
+  platformOptions?: Record<string, unknown>;
 }
 
 /**

@@ -1125,6 +1125,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: «publica» terminó a los 2 s (3 consultas, recargando la lista), «falla» se detectó y «nunca» agotó el tope de 6 s fijado en la prueba (7 consultas). La causa de la espera larga: el guion buscaba el texto «PUBLISHED»/«Publicado» pero el panel dice «Publicada», y la lista no se refrescaba sola. La fila de TikTok sin enlace muestra la nota del candado. El montaje final produjo 1280×720 de la duración sumada. NO probado con TikTok real (la parte de TikTok la grabaste tú) ni que `ffmpeg` de tu equipo tenga los mismos códecs
 - status: PASS
 
+### V-150 Pantalla de publicación de TikTok según las Content Sharing Guidelines
+- requirement: cumplir lo que TikTok pide en la UI para la demo y la auditoría (nickname, privacidad a mano, interacciones, contenido comercial, música, consentimiento)
+- commit: cambios de esta sesión
+- environment: sandbox con la API real, PostgreSQL de test (migración 0006) y Chromium; TikTok SIMULADO; guías y referencias de Direct Post / creator info leídas el 5-dic-2026
+- execution: `packages/publishers/tiktok/test/tiktok.test.ts` (9), `apps/api/test/tiktok-post.test.ts` (5, BD), `tests/admin-ux.test.ts`; Playwright con la pantalla real (9 pasos)
+- expected: botón bloqueado hasta cumplirlo todo; privacidad sin valor por defecto; interacciones sin marcar y desactivadas si el creador las desactivó; divulgación apagada; textos de la guía; el servidor rechaza sin consentimiento u opciones; el publicador respeta `creator_info`
+- observed: se cumple todo en los tests y en el navegador (botón deshabilitado al inicio, con privacidad aún bloqueado por el consentimiento, con divulgación activada y sin elegir bloqueado con el texto de la guía, «Branded content» + «Solo yo» bloqueado con «Branded content visibility cannot be set to private.», y al final se envió `{privacy: SELF_ONLY, allowComment: true, …, yourBrand: true}` con `consent: true`). NO probado contra TikTok real: los campos `brand_content_toggle`/`brand_organic_toggle` los recoge la documentación pero su columna «obligatorio» era ambigua; la UI no permite editar el texto antes de publicar («should» en la guía); hay que quitar la marca de agua (`WATERMARK=false`) para cumplir «sin logotipos»; no se leyeron las páginas de Music Usage Confirmation ni Branded Content Policy ni la de requisitos de auditoría (401)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
