@@ -204,3 +204,99 @@ describe("dossier", () => {
     expect(signedPct(0.01)).toBe("0 %");
   });
 });
+
+import { analyzeTopic, refreshDossier, pool } from "../src/index.js";
+
+describe("tema → dossier", () => {
+  const deps = (over: Partial<Parameters<typeof analyzeTopic>[1]> = {}) => ({
+    search: async () =>
+      hits.map((h) => ({
+        title: h.title,
+        url: h.url,
+        source: h.source,
+        published: h.published,
+        summary: h.text.slice(0, 40)
+      })),
+    read: async (h: { url: string }) => hits.find((x) => x.url === h.url)!.text,
+    series: async (i: { id: string }) => {
+      if (i.id !== "NVDA") throw new Error("sin datos de prueba");
+      return mp;
+    },
+    now: () => new Date("2026-12-05T10:00:00Z"),
+    ...over
+  });
+  it("busca, lee, detecta instrumentos, descarga series y verifica los hechos", async () => {
+    const d = await analyzeTopic("Nvidia y el Pentágono", deps());
+    expect(d.tickers.map((t) => t.ticker)).toEqual(["NVDA"]);
+    expect(d.hook.value).toBe("+51 %");
+    expect(d.sources).toHaveLength(2);
+  });
+  it("los fallos de red son avisos, no errores: sin búsqueda, sin lectura (resumen) o sin serie", async () => {
+    const nosearch = await analyzeTopic(
+      "x",
+      deps({
+        search: async () => {
+          throw new Error("sin red");
+        }
+      })
+    );
+    expect(nosearch.warnings.join(" ")).toMatch(/No se pudieron buscar noticias: sin red/);
+    expect(nosearch.tickers).toEqual([]);
+    const noread = await analyzeTopic(
+      "x",
+      deps({
+        read: async () => {
+          throw new Error("403");
+        }
+      })
+    );
+    expect(noread.warnings.join(" ")).not.toMatch(/Error/);
+    const noseries = await analyzeTopic(
+      "x",
+      deps({
+        series: async () => {
+          throw new Error("límite de la API");
+        }
+      })
+    );
+    expect(noseries.warnings.join(" ")).toMatch(/Sin serie de NVDA: límite de la API/);
+  });
+  it("pool respeta la concurrencia máxima", async () => {
+    let live = 0,
+      max = 0;
+    await pool([1, 2, 3, 4, 5, 6], 2, async () => {
+      live++;
+      max = Math.max(max, live);
+      await new Promise((r) => setTimeout(r, 5));
+      live--;
+    });
+    expect(max).toBe(2);
+  });
+  it("el día del render los precios y el veredicto se recalculan con la serie nueva; los hechos y las noticias se conservan", async () => {
+    const d = await analyzeTopic("Nvidia y el Pentágono", deps());
+    const later = series(
+      "NVDA",
+      (dd, _i, prev) =>
+        dd === "2026-07-14"
+          ? 45.3
+          : dd === "2026-07-21"
+            ? 54.4
+            : dd > "2026-07-21"
+              ? 27
+              : dd > "2026-07-14"
+                ? prev
+                : 30,
+      "2026-01-05",
+      "2026-12-20"
+    );
+    const r = refreshDossier(d, new Map([["NVDA", later]]), new Date("2026-12-21T10:00:00Z"));
+    expect(r.tickers[0]!.last).toBe(27);
+    expect(r.tickers[0]!.sincePct).toBeLessThan(0);
+    expect(r.tickers[0]!.events.map((e) => e.date)).toEqual(d.tickers[0]!.events.map((e) => e.date));
+    expect(r.balance.at(-1)!.kind).toBe("news");
+    expect(r.verdict.text).toMatch(/cotiza −/);
+    expect(r.hook).toEqual(d.hook); // el movimiento histórico no cambia
+    const same = refreshDossier(d, new Map(), new Date("2026-12-21T10:00:00Z"));
+    expect(same.tickers).toEqual(d.tickers); // sin serie nueva, se deja como estaba
+  });
+});

@@ -142,6 +142,8 @@ const Schema = z
       .transform((v) => v === "true"),
     /** Modelo de profundidad ONNX (Depth Anything V2 Small). Vacío = `<DATA_ROOT>/models/depth-anything-v2-small-q4f16.onnx`. */
     PARALLAX_MODEL: z.string().default(""),
+    /** Nombre del canal para el aviso del cierre del formato de bolsa («¿Por Qué Cae? · No es asesoramiento financiero»). Vacío = solo el aviso. */
+    CHANNEL_BRAND: z.string().trim().max(60).default(""),
     /** Barra de progreso arriba del vídeo, con el color principal de la paleta. */
     PROGRESS_BAR: z
       .enum(["true", "false"])

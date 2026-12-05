@@ -159,3 +159,17 @@ En noticias de categoría **otras** que nombran una entidad conocida (una organi
 
 El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`
 y se cambia por un **PNG propio con transparencia** con `WATERMARK_PATH=/ruta/mi-logo.png` (si el archivo no existe o no es un PNG válido, se usa el logotipo del proyecto).
+
+## Formato de bolsa «porquecae» (tema → dossier verificado → vídeo)
+
+Para canales que contrastan **la subida o bajada de un valor con las noticias asociadas** (referencia: los Shorts «Trump y los imanes» y «Bolsa 2026»). Se crea desde **Nueva publicación → Tema → «Bolsa: analizar tema»**; la persona revisa la propuesta antes de crear nada.
+
+1. **Búsqueda y lectura:** se buscan noticias del tema y se lee su texto (con las protecciones SSRF de siempre; si una web no se puede leer se usa el resumen del feed).
+2. **Hechos con fecha (sin IA):** `@cms/dossier` detecta los instrumentos del catálogo cerrado y las frases que los nombran con una fecha (explícita o la de publicación) y, si la dan, una cifra con signo. El extracto es **literal** de la noticia.
+3. **Verificación con series reales:** cada hecho se contrasta con la serie de precios (Twelve Data / Binance). La sesión se elige entre la fecha y los días vecinos según lo que dice la noticia; si la cifra de la noticia y la de la serie difieren (±3 puntos o el 25 %), el hecho se marca **sin verificar** (aviso y revisión humana del vídeo) y se rotula la cifra de la serie. Sin cifra en la noticia solo cuentan los movimientos de ≥ 4 % en un día.
+4. **Todo lo numérico lo calcula el código:** gancho (mayor movimiento verificado en un día), precio actual, cambio desde el cierre previo al primer hecho, distancia al máximo, balance y veredicto. El modelo solo escribe el guion a partir de esos datos (el texto base lleva las cifras y la fuente) y la comprobación de cifras del guion sigue activa.
+5. **Datos del día del render:** al renderizar se vuelven a descargar las series y se recalculan precios, cambios, balance y veredicto; los hechos (fechas, extractos, fuentes) se conservan.
+6. **Escenas** (motor nativo, vertical, paleta marino + dorado): gancho con cifra gigante, ranking opcional (barras de rentabilidad del año, «los que más suben», «los que más caen»), un gráfico de línea por valor con marcas de los hechos y el cambio desde el primero, «El balance», «El veredicto» con botón «COMENTA» y el aviso «No es asesoramiento financiero». Pie con la fuente de los datos y «Voz sintética generada por IA»; barra de progreso dorada.
+
+Ajustes: `CHANNEL_BRAND` (nombre del canal en el aviso final), `PROGRESS_BAR`, contexto de la cuenta (duración objetivo e instrucción del guion), `TWELVEDATA_API_KEY` para acciones. **Límites:** hasta 3 valores por vídeo; las etiquetas de los hechos son «fecha + cifra» (no el nombre del protagonista); los «datos oficiales» (BCE, Fed, INE) **no están implementados**; el ranking de muchos valores usa el catálogo actual (no Brent, plata ni IBEX) y la cuota de la clave gratuita; sin motor nativo el vídeo sale en el formato de siempre.
+

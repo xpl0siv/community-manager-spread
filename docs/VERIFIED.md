@@ -1317,3 +1317,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: adaptador reconocido, coincidencia con la CPU y mejora de velocidad
 - observed: «GPU: NVIDIA GeForce RTX 5060 Ti (DiscreteGpu, Vulkan)», «comprobación inicial contra la CPU: correcta» y, a 1080×1920, **CPU 51,4 ms/fotograma (todos los hilos) frente a GPU 3,2 ms/fotograma incluida la copia a la CPU (≈ 16×)**. Es el paso del parallax, no el vídeo entero: el resto del dibujo sigue en CPU. NO medido todavía: un vídeo completo con `RENDER_NATIVE_GPU=true`.
 - status: USER_REPORTED
+
+### V-166 Formato de bolsa «porquecae»: tema → dossier verificado → vídeo
+- requirement: a partir de un tema, analizar noticias, extraer hechos veraces y montar un vídeo como los Shorts de referencia (gancho con cifra, gráfico con hechos, balance, veredicto, ranking)
+- commit: ver historial (feat(bolsa): …)
+- environment: sandbox (sin acceso a noticias ni a Twelve Data/Binance ni a YouTube; sin Ollama): búsqueda, lectura y series SIMULADAS; render real de los fotogramas con el binario nativo; Chromium para el panel
+- execution: referencias: dos vídeos del usuario (66 s y 73 s, 720×1280, 30 fps) estudiados por fotogramas. `@cms/dossier` (16 pruebas: fechas, cifras con signo, sesión elegida, verificación, gancho, balance, veredicto, ranking, tema→dossier, recálculo del día del render, concurrencia), escenas nativas (5 pruebas de estructura y render real revisado a ojo), API `POST /v1/admin/sources/dossier` y `/create` (3 pruebas), worker (prueba de extremo a extremo: el dossier se adjunta al análisis, el render usa el precio de HOY y no busca fotos), panel (flujo real en Chromium: «Bolsa: analizar tema» → propuesta con hechos ✓/⚠ y botón crear)
+- expected: cifras solo de series reales, hechos contrastados, vídeo parecido al de referencia
+- observed: PASS en pruebas y en el render. LO QUE NO SE HA VERIFICADO: noticias y series reales (la extracción de fechas y cifras por reglas puede fallar con frases complejas o en otros idiomas), que el guion de la IA use bien los datos (sin Ollama), el audio y el ritmo, la comparación fina con tus vídeos (solo vi fotogramas), el panel «crear» (pide Ollama), y todo en el equipo del usuario. NO IMPLEMENTADO: datos oficiales (BCE/Fed/INE), etiquetas con el nombre del protagonista del hecho, instrumentos como Brent, plata o IBEX, más de 3 valores.
+- status: PASS (pruebas, render) / NOT_RUN (datos reales, equipo del usuario)
