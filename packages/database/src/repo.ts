@@ -1019,5 +1019,16 @@ export async function getArticleSource(
   pool: Pool,
   articleId: string
 ): Promise<{ title: string; content: string; url: string; language: string | null } | undefined> {
-  return (await pool.query("SELECT title, content, url, language FROM articles WHERE id=$1", [articleId])).rows[0];
+  const a = (await pool.query("SELECT title, content, url, language FROM articles WHERE id=$1", [articleId]))
+    .rows[0] as { title: string; content: string; url: string; language: string | null } | undefined;
+  if (!a) return undefined;
+  // el contraste con datos reales también es «fuente» del guion: sus cifras (confirmadas, datos propios, cifra real) no deben salir como «sin respaldo» al editar
+  const c = (
+    await pool
+      .query("SELECT value FROM system_settings WHERE key=$1", [`contrast:${articleId}`])
+      .catch(() => ({ rows: [] }))
+  ).rows[0]?.value as { block?: unknown } | undefined;
+  return typeof c?.block === "string" && !a.content.includes("CONTRASTE DE DATOS")
+    ? { ...a, content: `${c.block}\n\n${a.content}` }
+    : a;
 }

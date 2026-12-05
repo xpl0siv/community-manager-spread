@@ -14,6 +14,7 @@ import {
   createPool,
   decideReview,
   decideVideo,
+  getArticleSource,
   dispatchOutbox,
   getVideoEditRow,
   migrate,
@@ -879,6 +880,9 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(saved).toContain("carril bici");
     expect(saved).not.toContain("3,62");
     expect(saved).not.toContain("25.000");
+    // al editar el guion después, las cifras del contraste cuentan como fuente (no salen como «sin respaldo»)
+    const aid = (await pool.query("SELECT id FROM articles WHERE external_id='contrast-e2e-1'")).rows[0].id as string;
+    expect((await getArticleSource(pool, aid))?.content).toContain("CONTRASTE DE DATOS");
     // una noticia sin valores no cambia nada
     seen = "";
     await receiveArticle(pool, { ...ARTICLE, externalId: "contrast-e2e-2" });

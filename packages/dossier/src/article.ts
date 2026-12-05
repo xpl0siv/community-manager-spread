@@ -22,6 +22,27 @@ export async function contrastArticle(
   deps: {
     series: (i: Instrument, days: number) => Promise<SeriesFull>;
     lookup?: (name: string) => Promise<Instrument | undefined>;
+  },
+  timeoutMs = 20_000
+): Promise<ArticleContrast> {
+  const empty: ArticleContrast = { block: "", checks: [], own: [], aliases: [] };
+  // el contraste nunca retrasa el guion más de `timeoutMs`: si la red va lenta se sigue sin él
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<ArticleContrast>((r) => {
+    timer = setTimeout(() => r(empty), timeoutMs);
+  });
+  try {
+    return await Promise.race([run(a, deps), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function run(
+  a: { title: string; content: string; url: string; published?: string; source?: string },
+  deps: {
+    series: (i: Instrument, days: number) => Promise<SeriesFull>;
+    lookup?: (name: string) => Promise<Instrument | undefined>;
   }
 ): Promise<ArticleContrast> {
   try {
@@ -116,4 +137,22 @@ export function verifiedTextOfDossier(d: {
     ]),
     ...(d.ranking?.all ?? []).map((r) => `${f(r.pct)} %`)
   ].join(" ");
+}
+
+/**
+ * Texto base cuando el dossier NO puede llevar gráficos de bolsa (sin valores con serie o formato no válido): las noticias leídas con su fuente
+ * más el contraste y los datos propios si los hay. Así el vídeo se puede crear igualmente como una noticia normal, sin bloquear a nadie.
+ */
+export function fallbackContent(
+  d: { topic: string; checks?: Check[]; own?: string[]; sources: { source: string; title: string }[] },
+  hits: { title: string; source?: string; text: string }[]
+): string {
+  const block = contrastBlock(d.checks ?? [], d.own ?? []);
+  const news = hits
+    .filter((h) => h.text.trim() || h.title.trim())
+    .slice(0, 6)
+    .map((h) => `Según ${h.source || "la fuente"}: ${h.title}. ${h.text.replace(/\s+/g, " ").trim().slice(0, 1500)}`);
+  const parts = [`Tema: ${d.topic}.`, ...(block ? [block] : []), ...news];
+  if (d.sources.length) parts.push(`Fuentes:\n${d.sources.map((x) => `- ${x.source}: ${x.title}`).join("\n")}`);
+  return parts.join("\n\n");
 }

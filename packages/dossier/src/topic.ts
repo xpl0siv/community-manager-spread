@@ -48,7 +48,7 @@ export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>
 export async function analyzeTopic(
   topic: string,
   deps: TopicDeps,
-  o: { maxHits?: number; maxTickers?: number; ranking?: boolean; days?: number } = {}
+  o: { maxHits?: number; maxTickers?: number; ranking?: boolean; days?: number; hitsOut?: DossierHit[] } = {}
 ): Promise<Dossier> {
   const now = (deps.now ?? (() => new Date()))();
   const warnings: string[] = [];
@@ -73,6 +73,7 @@ export async function analyzeTopic(
       text: text || h.content || h.summary || ""
     };
   });
+  o.hitsOut?.push(...hits); // quien lo pide conserva el texto leído (para seguir aunque el dossier salga sin gráficos)
   const days = o.days ?? 400;
   // empresas citadas que no están en el catálogo: se buscan en Yahoo con coincidencia estricta de nombre
   const extra: Instrument[] = [];
