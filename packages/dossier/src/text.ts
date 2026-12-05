@@ -74,9 +74,9 @@ export function dateInSentence(sentence: string, fallbackYear: number): string |
 }
 
 const UP =
-  /\b(sube|subio|suben|subieron|sube?n?do|se dispara|se disparo|disparan|dispara|se revaloriza|revaloriza|gana|gano|ganan|escala|escalo|repunta|repunto|salta|salto|rebota|rebote|avanza|avanzo|sobe|soars|surges|jumps|rises|climbs|gains|rallies)\b/;
+  /\b(sube|subio|suben|subieron|sube?n?do|se dispara|se disparo|disparan|dispara|se revaloriza|revaloriza|gana|gano|ganan|escala|escalo|repunta|repunto|salta|salto|rebota|rebote|avanza|avanzo|alza|revalorizacion|revalorizado|acumula un alza|repunte|ganancia|sobe|soars|surges|jumps|rises|climbs|gains|rallies)\b/;
 const DOWN =
-  /\b(cae|cayo|caen|cayeron|se desploma|se desplomo|desploma|se hunde|se hundio|hunde|pierde|perdio|pierden|baja|bajo|bajan|retrocede|retrocedio|tumba|se deja|cede|cedio|plunges|falls|drops|slides|sinks|tumbles|slumps)\b/;
+  /\b(cae|cayo|caen|cayeron|se desploma|se desplomo|desploma|se hunde|se hundio|hunde|pierde|perdio|pierden|baja|bajo|bajan|retrocede|retrocedio|caida|descenso|retroceso|perdida|desplome|tumba|se deja|cede|cedio|plunges|falls|drops|slides|sinks|tumbles|slumps)\b/;
 
 /**
  * Porcentaje con signo que la frase atribuye al movimiento: «sube un 51 %» → +51, «cae un 12,5 %» → −12,5, «−7 %» → −7. Si hay varias cifras se

@@ -4,7 +4,7 @@ import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, type analyzeArticle } from "@cms/ai";
 import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
-import { refreshDossier, type Dossier } from "@cms/dossier";
+import { contrastArticle, refreshDossier, type Dossier } from "@cms/dossier";
 import { creditLine, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
 import { DossierData, EditorialAnalysis, type Platform } from "@cms/contracts";
@@ -118,7 +118,34 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
           })
         : d.pool.query("DELETE FROM system_settings WHERE key=$1", [`context_used:${id}`])
     ).catch(() => undefined);
-    const { analysis, droppedFacts } = await d.analyze(article, {
+    // CONTRASTE: si la noticia nombra valores o índices se comprueban sus cifras con series reales ANTES de escribir el guion; el modelo recibe
+    // las correcciones y los datos propios y reescribe con ellos (una cifra de prensa no es verdad por salir en prensa)
+    let forAi = article;
+    if (d.config.MARKET_DATA && !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))) {
+      const c = await contrastArticle(
+        { title: article.title, content: article.content, url: article.url },
+        {
+          series: (i, days) =>
+            fetchSeries(i, days, {
+              twelveDataKey: d.config.TWELVEDATA_API_KEY || undefined,
+              cacheDir: resolveInside(d.config.DATA_ROOT, "market"),
+              cacheMinutes: 60,
+              fetch: d.marketFetch
+            })
+        }
+      );
+      if (c.block) {
+        forAi = { ...article, content: `${c.block}\n\nNOTICIA ORIGINAL:\n${article.content}` };
+        await setSetting(d.pool, `contrast:${id}`, { at: new Date().toISOString(), checks: c.checks }).catch(
+          () => undefined
+        );
+        d.log.info(
+          { id, wrong: c.checks.filter((x) => x.verdict === "wrong").length },
+          "contraste: datos añadidos al prompt"
+        );
+      }
+    }
+    const { analysis, droppedFacts } = await d.analyze(forAi, {
       channelContext: ctx ? { text: ctx.text, seconds: ctx.seconds } : undefined,
       baseUrl: d.config.OLLAMA_BASE_URL,
       model: d.config.OLLAMA_MODEL,

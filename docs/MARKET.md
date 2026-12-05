@@ -185,3 +185,13 @@ Ajustes: `CHANNEL_BRAND` (nombre del canal en el aviso final), `PROGRESS_BAR`, c
 - **Movimiento continuo**: zoom lento en cada escena, latido de la cifra del gancho, de los marcadores y del punto vivo del último precio.
 - `npm run market:check [-- ID…]` descarga la serie de cada instrumento del catálogo y dice cuáles fallan (carga `.env`; respeta el límite de Twelve Data).
 - Límite conocido: esto solo actúa en el formato dossier («Bolsa: analizar tema»); los vídeos normales siguen graficando solo el catálogo.
+
+## Contraste de la noticia con datos reales («no es verdad por salir en prensa»)
+
+Antes de que el modelo escriba el guion, las cifras de la noticia se comprueban con series reales (`@cms/dossier` → `contrast.ts`, `article.ts`):
+
+- **Qué se contrasta:** el movimiento de un día («cayó un 3,62 % tras las elecciones»), la variación «desde» una fecha («alza del 22 % desde…») y el precio o nivel actual («cotiza a 65,96 €», «19.466 puntos»). Cada afirmación queda como ✓ confirmada o ✗ corregida, con la frase literal, la fuente, lo que decía la noticia y el dato real.
+- **Dónde actúa:** en el formato dossier (bolsa desde un tema) y en **cualquier artículo** que nombre valores del catálogo o empresas halladas por búsqueda (si `MARKET_DATA` está activo). Se guarda en `contrast:<id>`.
+- **Qué recibe el modelo:** un bloque «CONTRASTE DE DATOS» al principio del artículo con las correcciones, lo confirmado y datos propios (cierre, variación 1/5/21 sesiones). El prompt le dice que esa parte manda, que no repita las cifras corregidas y que reescriba con los datos reales y el contexto del canal.
+- **Qué se ve:** en el editor, «Avisos y datos» (plegado) lleva un contador de cifras corregidas y la lista del contraste; la vista previa del dossier también.
+- **Límites (honestos):** solo se contrasta lo que tiene una serie de datos (bolsa, cripto, divisas del catálogo y valores hallados en Yahoo). No se verifica **quién dijo qué** (p. ej. que una cifra sea de OCU y no de otra fuente), ni hechos sin serie (política, sucesos), ni se contrasta contra otras noticias. Marcadores deportivos y terremotos siguen contrastándose al renderizar (revisión humana), sin reescritura automática. Sin red o sin serie, el flujo sigue como antes.

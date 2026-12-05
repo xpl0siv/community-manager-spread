@@ -281,4 +281,12 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain('class: "card vm-cover"');
     expect(flat).toContain('class: "card vm-news"');
   });
+  it("editor: avisos plegados con contador, noticia bajo Contenido, portada junto a iconos y portada con imagen elegible", () => {
+    expect(flat).toContain('class: `card vm-warns ${d.reasons.length ? "has" : ""}`');
+    expect(flat).toContain("cifras corregidas");
+    expect(flat).toContain('{ class: "vm-pair" }');
+    expect(flat).toContain('newsCard(), el( "div", { class: "vm-pair" }'.replace(/\\"/g, '"'));
+    expect(flat).toContain("bgImage: CV.bgImg.body");
+    expect(flat).toContain("const contrastList = (checks) =>");
+  });
 });

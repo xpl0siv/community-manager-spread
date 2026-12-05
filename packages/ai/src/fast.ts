@@ -5,6 +5,7 @@ import {
   AiError,
   assertLocalBaseUrl,
   channelContextPrompt,
+  contrastPrompt,
   languageName,
   needsTranslation,
   numberInterpretations,
@@ -474,9 +475,10 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const messages = [
     {
       role: "system",
-      content: cc
-        ? system.replace("55-90 palabras", `${wordRange(cc.seconds).join("-")} palabras`) + channelContextPrompt(cc)
-        : system
+      content:
+        (cc
+          ? system.replace("55-90 palabras", `${wordRange(cc.seconds).join("-")} palabras`) + channelContextPrompt(cc)
+          : system) + contrastPrompt(article.content)
     },
     { role: "user", content: user }
   ];

@@ -1,4 +1,5 @@
 import type { Instrument } from "@cms/market";
+import type { Check } from "./contrast.js";
 
 /** Noticia de entrada (ya leída): titular, fuente, fecha de publicación y texto. */
 export interface DossierHit {
@@ -81,6 +82,10 @@ export interface Dossier {
   ranking?: { title: string; period: string; up: RankingRow[]; down: RankingRow[]; all: RankingRow[] };
   sources: { title: string; url: string; source: string; published: string }[];
   asOf: string;
+  /** Contraste de lo que dicen las noticias con las series reales (confirmado / corregido). */
+  checks: Check[];
+  /** Datos propios (último cierre y variaciones) con los que se reescribe. */
+  own: string[];
   /** Avisos para quien revisa: hechos que no coinciden, instrumentos sin serie… */
   warnings: string[];
 }
