@@ -81,3 +81,7 @@ npm run a11y:flows                                 # 19 flujos con teclado (salt
 ## Editor de vídeo: orden de las cajas y portada
 
 «Avisos y datos» va plegado con un contador (⚠ avisos, ✗ cifras corregidas). Bajo «Contenido» está la «Noticia original» plegada. «Portada» e «Iconos» van lado a lado. En la portada se elige la imagen de fondo entre las fotos del render, las elegidas a mano, las propias y las de la búsqueda abierta (también sirve si el vídeo no lleva fotos): se baja el original con la misma protección SSRF y solo se usa para la portada.
+
+## Móvil
+
+El panel se usa en pantallas desde 320 px: sin desbordes horizontales en ninguna sección (revisado en Chromium a 320, 360, 390 y 768 px), cabecera compacta (sin versión, atajos ni ayuda), menú en tira con scroll que deja la sección activa centrada, columnas del editor que se apilan, y en pantallas táctiles se ocultan los atajos de una tecla y los controles tienen al menos 40 px de alto.

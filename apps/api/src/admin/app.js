@@ -6704,6 +6704,10 @@ function buildNav() {
       )
     );
   }
+  // en móvil el menú es una tira con scroll: la sección activa queda a la vista
+  queueMicrotask(() =>
+    document.querySelector('#side [aria-current="page"]')?.scrollIntoView?.({ inline: "center", block: "nearest" })
+  );
 }
 const go = (t) => {
   tab = t;

@@ -3137,3 +3137,82 @@ ul.cal li {
 .vm-cover .vm-lb {
   width: 84px;
 }
+
+/* Móvil: nada ancla el ancho (rejillas con minmax(0,…), columnas que pueden encogerse) */
+.vm-cols > *,
+.vm-left > *,
+.vm-right > *,
+.vm-pair > * {
+  min-width: 0;
+}
+.vm-lastrow {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vm-lb img {
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .vm-left {
+    position: static;
+  }
+}
+
+/* Móvil: cabecera compacta, sin atajos de teclado, objetivos táctiles cómodos */
+@media (max-width: 700px) {
+  .top {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .brand {
+    font-size: 14px;
+  }
+  .top-tools {
+    gap: 4px;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  #build,
+  #btn-keys,
+  #btn-help {
+    display: none;
+  }
+  #btn-palette kbd {
+    display: none;
+  }
+  .top-tools button {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .main {
+    padding: 12px;
+  }
+  .side {
+    padding: 6px;
+    scroll-snap-type: x proximity;
+  }
+  .side button {
+    scroll-snap-align: center;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  .card {
+    padding: 12px;
+  }
+}
+@media (pointer: coarse) {
+  /* sin teclado físico los atajos de una tecla sobran */
+  button .kbd,
+  button kbd,
+  .kbd {
+    display: none;
+  }
+  button,
+  select,
+  input[type="text"],
+  input[type="search"],
+  input[type="url"],
+  input[type="password"] {
+    min-height: 40px;
+  }
+}

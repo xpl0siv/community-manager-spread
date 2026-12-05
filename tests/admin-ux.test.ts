@@ -289,4 +289,11 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain("bgImage: CV.bgImg.body");
     expect(flat).toContain("const contrastList = (checks) =>");
   });
+  it("móvil: columnas que pueden encogerse, cabecera compacta, sin atajos de teclado y menú con la sección activa a la vista", () => {
+    const c = css.replace(/\s+/g, " ");
+    expect(c).toContain(".vm-cols > *, .vm-left > *, .vm-right > *, .vm-pair > * { min-width: 0; }");
+    expect(c).toContain("@media (pointer: coarse)");
+    expect(c).toContain("#build, #btn-keys, #btn-help { display: none; }");
+    expect(flat).toContain('scrollIntoView?.({ inline: "center", block: "nearest" })');
+  });
 });

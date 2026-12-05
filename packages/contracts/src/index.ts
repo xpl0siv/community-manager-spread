@@ -159,7 +159,7 @@ export const DossierData = z
           proxy: z.string().max(60).optional(),
           symbol: z
             .string()
-            .regex(/^[A-Z0-9][A-Z0-9.\-]{0,11}$/)
+            .regex(/^[A-Z0-9^][A-Z0-9.\-=/^]{0,15}$/)
             .optional(),
           provider: z.enum(["twelvedata", "binance", "yahoo"]).optional(),
           source: z.string().max(40),
