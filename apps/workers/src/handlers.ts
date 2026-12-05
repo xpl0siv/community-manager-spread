@@ -26,6 +26,9 @@ import {
   loadWatermark,
   buildNativePlan,
   buildProject,
+  depthAvailable,
+  depthModelPath,
+  estimateDepth,
   normalizeImage,
   normalizeOverlay,
   type BuildProjectInput,
@@ -54,6 +57,8 @@ export interface Deps {
   config: Config;
   log: Logger;
   encryptionKey: Buffer | null;
+  /** Solo tests: sustituyen la estimación de profundidad (por defecto, Depth Anything V2 Small en CPU). */
+  depth?: { available: typeof depthAvailable; estimate: typeof estimateDepth };
   analyze: typeof analyzeArticle;
   tts: typeof synthesize;
   render: typeof renderProject;
@@ -240,6 +245,29 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         } catch (e) {
           d.log.warn({ id }, `imágenes: descartada (${msg(e)})`);
         }
+      }
+    }
+
+    // «Parallax»: mapa de profundidad de cada foto (CPU, ≈ 0,6 s por foto). Solo el motor nativo lo dibuja; si falta el modelo o la librería,
+    // o una foto falla, esa foto va plana y se avisa (nunca se rompe el vídeo).
+    if ((a?.parallax ?? d.config.PARALLAX_DEFAULT) && visuals.length) {
+      if (d.config.RENDER_ENGINE === "hyperframes" || !d.nativeAvailable?.())
+        d.log.warn({ id }, "parallax omitido: requiere el motor de render nativo (cms-render)");
+      else {
+        const model = depthModelPath(d.config);
+        const dep = d.depth ?? { available: depthAvailable, estimate: estimateDepth };
+        const ok = await dep.available(model);
+        if (!ok.ok) d.log.warn({ id }, `parallax omitido: ${ok.reason}`);
+        else
+          for (const v of visuals) {
+            const out = `${v.path}.depth.png`;
+            try {
+              await dep.estimate(v.path, out, { model, ffmpeg: d.config.FFMPEG_PATH });
+              v.depthPath = out;
+            } catch (e) {
+              d.log.warn({ id }, `parallax: profundidad no disponible para una foto (${msg(e)})`);
+            }
+          }
       }
     }
 

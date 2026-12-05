@@ -7,3 +7,4 @@ export * from "./native.js";
 export * from "./native-run.js";
 export * from "./cover.js";
 export * from "./watermark.js";
+export * from "./depth.js";

@@ -220,6 +220,13 @@ describe.skipIf(!DB)("panel de administración", () => {
       (await pool.query("SELECT detail FROM audit_logs WHERE action='video.edit' AND target=$1", [A])).rows[0].detail
         .changed
     ).toContain("script");
+    // «parallax»: apagado por defecto, se activa y se desactiva desde el panel; sin cambios no se guarda nada
+    expect(d1).toMatchObject({ parallax: false, parallaxReady: false });
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { parallax: false })).json().changed).toEqual([]);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { parallax: true })).json().changed).toEqual(["parallax"]);
+    expect((await call("GET", `/v1/admin/videos/${A}`)).json().parallax).toBe(true);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { parallax: "si" })).statusCode).toBe(400);
+    expect((await call("PATCH", `/v1/admin/videos/${A}`, { parallax: false })).json().changed).toEqual(["parallax"]);
     // validaciones
     for (const bad of [
       { scenes: [{ index: 0, icons: ["no-existe"] }] },

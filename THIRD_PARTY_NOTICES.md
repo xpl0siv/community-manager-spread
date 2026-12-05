@@ -29,3 +29,8 @@ Los iconos se obtuvieron vía los paquetes `@iconify-json/ph@1.2.2` y `@iconify-
 ## Natural Earth (contorno del mundo del mapa de terremotos)
 
 `packages/quakes/src/land.ts` contiene tierra firme de Natural Earth 1:110m (https://www.naturalearthdata.com), **dominio público**, simplificada a una cifra decimal. Los sismos son datos del USGS (dominio público de EE. UU.).
+
+## Efecto «parallax» (opcional)
+
+- **Depth Anything V2 Small** (modelo de profundidad, `depth-anything-v2-small-q4f16.onnx`) — © Lihe Yang et al., licencia **Apache-2.0**. No se incluye en el repositorio: `npm run parallax:setup` lo descarga del paquete npm `img-auto-parallax` (MIT, © Anthony Fu), que lo redistribuye sin modificar, y comprueba su SHA-256. Los pesos Base y Large son CC-BY-NC-4.0 y NO se usan.
+- **onnxruntime-node** (inferencia en CPU) — MIT; se instala con `npm install --no-save`, no forma parte de `package.json`.

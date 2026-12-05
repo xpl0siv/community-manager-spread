@@ -121,6 +121,13 @@ const Schema = z
     EGRESS_MAX_PER_HOUR: z.coerce.number().int().min(10).max(100000).default(1500),
     /** Tope de servidores distintos contactados por hora y proceso. */
     EGRESS_MAX_NEW_HOSTS_PER_HOUR: z.coerce.number().int().min(5).max(100000).default(400),
+    /** «Parallax» en las fotos de fondo de TODOS los vídeos nuevos (se puede cambiar por vídeo en el panel). Requiere `npm run parallax:setup`. */
+    PARALLAX_DEFAULT: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    /** Modelo de profundidad ONNX (Depth Anything V2 Small). Vacío = `<DATA_ROOT>/models/depth-anything-v2-small-q4f16.onnx`. */
+    PARALLAX_MODEL: z.string().default(""),
     /** Logotipo pequeño como marca de propiedad en los vídeos y las portadas. `WATERMARK_PATH`: PNG propio con transparencia (por defecto, el logotipo del proyecto). */
     WATERMARK: z
       .enum(["true", "false"])

@@ -108,6 +108,8 @@ export interface ChartPoint {
 export interface VisualInput {
   path: string;
   credit?: string;
+  /** Mapa de profundidad (PNG gris, blanco = cerca) para el efecto «parallax». Solo lo dibuja el motor nativo; con HyperFrames la foto va plana. */
+  depthPath?: string;
 }
 
 /** Escena tal como la entrega la IA (ya verificada en @cms/ai); aquí se vuelve a normalizar por seguridad. */
