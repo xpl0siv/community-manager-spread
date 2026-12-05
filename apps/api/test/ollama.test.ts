@@ -94,6 +94,17 @@ describe.skipIf(!DB)("Ollama caído: aviso y reintento", () => {
     expect((await get(`/v1/articles/${id}`)).json()).toMatchObject({ status: "FAILED", errorKind: "OLLAMA_DOWN" });
   });
 
+  it("las noticias que fallaron antes de publicar salen en «Publicaciones → Fallidas» (lista, calendario y contador)", async () => {
+    const f = (await get("/v1/admin/failures")).json();
+    const mine = f.items.find((x: { id: string }) => x.id === id);
+    expect(mine).toMatchObject({ title: "Titular", errorKind: "OLLAMA_DOWN" });
+    expect(mine.error).toContain("tras 3 intentos");
+    expect(f.byDay.reduce((n: number, d: { n: number }) => n + d.n, 0)).toBeGreaterThanOrEqual(1);
+    const q = (await get("/v1/admin/queue")).json();
+    expect(q.publications.articlesFailed).toBeGreaterThanOrEqual(1);
+    expect((await app.inject({ method: "GET", url: "/v1/admin/failures" })).statusCode).toBe(401);
+  });
+
   it("reintentar con Ollama aún apagado NO gasta otro intento: 409 con el motivo", async () => {
     ollamaProbeDeps.fetch = (async () => {
       throw new TypeError("fetch failed");

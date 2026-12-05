@@ -13,6 +13,7 @@ import { registerAdminFeeds } from "./admin-feeds.js";
 import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
 import { registerAdminOAuth } from "./admin-oauth.js";
+import { ollamaErrorKind } from "@cms/ai";
 import { registerAdminOllama } from "./admin-ollama.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -111,6 +112,21 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
        FROM publication_jobs j JOIN social_accounts s ON s.id=j.account_id
        WHERE j.updated_at > now() - make_interval(days => $1) GROUP BY 1,2,3 ORDER BY 1 DESC, 2`,
         [lim(req.query.days, 30, 120)]
+      )
+    ).rows
+  }));
+
+  // Fallos ANTES de publicar: noticias cuyo guion o vídeo no se pudo generar (p. ej. Ollama apagado). Se muestran en «Publicaciones → Fallidas».
+  app.get("/v1/admin/failures", async () => ({
+    items: (
+      await pool.query<{ id: string; title: string; url: string; error: string | null; at: string }>(
+        "SELECT id, title, url, error, received_at AS at FROM articles WHERE status='FAILED' ORDER BY received_at DESC LIMIT 100"
+      )
+    ).rows.map((r) => ({ ...r, errorKind: ollamaErrorKind(r.error) ?? null })),
+    byDay: (
+      await pool.query(
+        `SELECT to_char(date_trunc('day', received_at), 'YYYY-MM-DD') AS day, count(*)::int AS n FROM articles
+         WHERE status='FAILED' AND received_at > now() - interval '120 days' GROUP BY 1 ORDER BY 1 DESC`
       )
     ).rows
   }));
