@@ -175,3 +175,13 @@ Para canales que contrastan **la subida o bajada de un valor con las noticias as
 
 Ajustes: `CHANNEL_BRAND` (nombre del canal en el aviso final), `PROGRESS_BAR`, contexto de la cuenta (duración objetivo e instrucción del guion), `TWELVEDATA_API_KEY` para acciones. **Límites:** hasta 3 valores por vídeo; las etiquetas de los hechos son «fecha + cifra» (no el nombre del protagonista); los «datos oficiales» (BCE, Fed, INE) **no están implementados**; el ranking de muchos valores usa el catálogo actual (no Brent, plata ni IBEX) y la cuota de la clave gratuita; sin motor nativo el vídeo sale en el formato de siempre.
 
+
+## Valores fuera del catálogo y comparativa (dossier)
+
+- Al analizar un tema, además del catálogo cerrado se buscan **empresas citadas en las noticias** (nombres propios repetidos en frases con contexto bursátil) con la búsqueda de Yahoo Finance (`/v1/finance/search`, sin clave). La coincidencia es **estricta**: solo se acepta una *acción* cuyo nombre empieza, como palabra completa, por el nombre citado (se prefiere la Bolsa de Madrid). Ante la duda no hay gráfico.
+- La moneda sale de la propia serie (Yahoo la declara); monedas en peniques (p. ej. GBp) se rechazan para no mostrar cifras ×100.
+- El valor encontrado guarda `symbol` y `provider` en el dossier para recalcular su serie el día del render.
+- Los gráficos salen **en el orden en que se nombran** los valores (hasta 4) y, con 2 o más, hay una escena **comparativa base 100**.
+- **Movimiento continuo**: zoom lento en cada escena, latido de la cifra del gancho, de los marcadores y del punto vivo del último precio.
+- `npm run market:check [-- ID…]` descarga la serie de cada instrumento del catálogo y dice cuáles fallan (carga `.env`; respeta el límite de Twelve Data).
+- Límite conocido: esto solo actúa en el formato dossier («Bolsa: analizar tema»); los vídeos normales siguen graficando solo el catálogo.

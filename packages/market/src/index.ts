@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
+export { lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
 export interface MarketChart {
@@ -75,6 +76,8 @@ const downsample = <T>(xs: T[]): T[] => {
 interface Raw {
   dates: string[];
   closes: number[];
+  /** Moneda que declara el proveedor (Yahoo la da en la serie); manda sobre la del catálogo. */
+  currency?: string;
 }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -125,7 +128,11 @@ async function yahoo(i: Instrument, days: number, f: typeof fetch): Promise<Raw>
   if (!res.ok) throw new Error(`Yahoo Finance respondió HTTP ${res.status}`);
   const j = (await res.json()) as {
     chart?: {
-      result?: { timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }[];
+      result?: {
+        meta?: { currency?: string };
+        timestamp?: number[];
+        indicators?: { quote?: { close?: (number | null)[] }[] };
+      }[];
       error?: { description?: string } | null;
     };
   };
@@ -144,7 +151,9 @@ async function yahoo(i: Instrument, days: number, f: typeof fetch): Promise<Raw>
     dates.push(d);
     closes.push(c);
   });
-  return { dates, closes };
+  const cur = r?.meta?.currency;
+  if (typeof cur === "string" && !/^[A-Z]{3}$/.test(cur)) throw new Error(`moneda no soportada (${cur.slice(0, 6)})`); // p. ej. GBp = peniques
+  return { dates, closes, currency: typeof cur === "string" ? cur : undefined };
 }
 
 /** Valida y resume una serie. Devuelve undefined si no es fiable (pocos puntos, valores no numéricos o fechas desordenadas). */
@@ -227,6 +236,9 @@ export interface SeriesFull {
   currency: string;
   proxy?: string;
   mark: Mark;
+  /** Cómo volver a pedirla el día del render (instrumentos que no están en el catálogo). */
+  symbol?: string;
+  provider?: Instrument["provider"];
   source: string;
   dates: string[];
   closes: number[];
@@ -236,7 +248,10 @@ export async function fetchSeries(i: Instrument, days: number, o: MarketOptions 
   const f = o.fetch ?? fetch,
     now = (o.now ?? (() => new Date()))();
   const cacheFile = o.cacheDir
-    ? path.join(o.cacheDir, `${i.id}-series-${days}-${now.toISOString().slice(0, 10)}.json`)
+    ? path.join(
+        o.cacheDir,
+        `${i.id.replace(/[^A-Za-z0-9_-]/g, "_")}-series-${days}-${now.toISOString().slice(0, 10)}.json`
+      )
     : undefined;
   if (cacheFile) {
     try {
@@ -268,9 +283,11 @@ export async function fetchSeries(i: Instrument, days: number, o: MarketOptions 
     ticker: i.ticker,
     name: i.name,
     kind: i.kind,
-    currency: i.currency,
+    currency: raw.currency ?? i.currency,
     proxy: i.proxy,
     mark: i.mark,
+    symbol: i.symbol,
+    provider: i.provider,
     source,
     dates: raw.dates,
     closes: raw.closes,

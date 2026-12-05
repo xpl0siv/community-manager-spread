@@ -1,5 +1,6 @@
 import type { Instrument, SeriesFull } from "@cms/market";
-import { INSTRUMENTS } from "@cms/market";
+import { INSTRUMENTS, normName } from "@cms/market";
+import { companyCandidates } from "./candidates.js";
 import { balanceOf, buildDossier, buildRanking, rankInstruments, tickerFor, verdictOf } from "./build.js";
 import { dayMove, shortDate, signedPct } from "./moves.js";
 import type { Dossier, DossierEvent, DossierHit } from "./types.js";
@@ -18,6 +19,8 @@ export interface TopicDeps {
   /** Texto de la noticia (página completa o, si no se puede leer, el del feed). Puede lanzar: se usa el resumen. */
   read: (hit: NewsHitLike) => Promise<string>;
   series: (i: Instrument, days: number) => Promise<SeriesFull>;
+  /** Busca una acción por el nombre que cita la noticia (fuera del catálogo). Sin ella solo se usa el catálogo. */
+  lookup?: (name: string) => Promise<Instrument | undefined>;
   now?: () => Date;
 }
 
@@ -70,7 +73,16 @@ export async function analyzeTopic(
     };
   });
   const days = o.days ?? 400;
-  const ranked = rankInstruments(hits).slice(0, (o.maxTickers ?? 3) + 1);
+  // empresas citadas que no están en el catálogo: se buscan en Yahoo con coincidencia estricta de nombre
+  const extra: Instrument[] = [];
+  if (deps.lookup) {
+    const catalog = new Set(INSTRUMENTS.flatMap((i) => i.aliases.map(normName)));
+    const names = companyCandidates(hits, (k) => catalog.has(k));
+    const found2 = await pool(names, 2, async (n) => deps.lookup!(n).catch(() => undefined));
+    for (const i of found2)
+      if (i && !extra.some((x) => x.id === i.id) && !INSTRUMENTS.some((x) => x.id === i.id)) extra.push(i);
+  }
+  const ranked = rankInstruments(hits, extra).slice(0, (o.maxTickers ?? 4) + 1);
   const series = new Map<string, SeriesFull>();
   await pool(ranked, 2, async ({ i }) => {
     try {
@@ -85,6 +97,7 @@ export async function analyzeTopic(
     series,
     now,
     maxTickers: o.maxTickers,
+    extra,
     attempted: new Set(ranked.map((r) => r.i.id))
   });
   d.warnings.unshift(...warnings);

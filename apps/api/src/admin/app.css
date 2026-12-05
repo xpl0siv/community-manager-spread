@@ -3082,3 +3082,24 @@ ul.cal li {
 .vm-cover h2 {
   font-size: 15px;
 }
+
+/* Editor: misma separación en las dos columnas y cajas plegables con la misma altura de cabecera */
+.vm-left {
+  gap: 14px;
+}
+.vm-left .card,
+.vm-right .card {
+  padding: 14px;
+}
+.vm-right details.card > summary,
+.vm-left details.card > summary {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+}
+.vm-right .card > h2,
+.vm-left .card > h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 24px;
+}

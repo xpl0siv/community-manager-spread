@@ -19,9 +19,9 @@ export interface Mention {
 }
 
 /** Instrumentos del catálogo cerrado nombrados en las noticias, con una puntuación (el título pesa ×3). */
-export function rankInstruments(hits: DossierHit[]): { i: Instrument; score: number }[] {
+export function rankInstruments(hits: DossierHit[], extra: Instrument[] = []): { i: Instrument; score: number }[] {
   const out: { i: Instrument; score: number }[] = [];
-  for (const i of INSTRUMENTS) {
+  for (const i of [...INSTRUMENTS, ...extra]) {
     const re = aliasRe(i);
     let score = 0;
     for (const h of hits) score += (strip(h.title).match(re) ?? []).length * 3 + (strip(h.text).match(re) ?? []).length;
@@ -127,6 +127,8 @@ export function tickerFor(s: SeriesFull, events: DossierEvent[]): DossierTicker 
     currency: s.currency,
     kind: s.kind,
     proxy: s.proxy,
+    symbol: s.symbol,
+    provider: s.provider,
     source: s.source,
     dates: r.dates,
     points: r.points,
@@ -185,6 +187,8 @@ export interface BuildInput {
   series: Map<string, SeriesFull>;
   now?: Date;
   maxTickers?: number;
+  /** Instrumentos hallados por búsqueda (fuera del catálogo). */
+  extra?: Instrument[];
   /** Ids cuya serie se pidió de verdad: los demás instrumentos citados no se descargaron y no deben avisar de «sin serie». */
   attempted?: Set<string>;
 }
@@ -193,10 +197,10 @@ export interface BuildInput {
 export function buildDossier(inp: BuildInput): Dossier {
   const now = inp.now ?? new Date();
   const warnings: string[] = [];
-  const ranked = rankInstruments(inp.hits);
+  const ranked = rankInstruments(inp.hits, inp.extra);
   const tickers: DossierTicker[] = [];
   for (const { i } of ranked) {
-    if (tickers.length >= (inp.maxTickers ?? 3)) break;
+    if (tickers.length >= (inp.maxTickers ?? 4)) break;
     const s = inp.series.get(i.id);
     if (!s) {
       if (inp.attempted && !inp.attempted.has(i.id)) continue;
@@ -211,6 +215,16 @@ export function buildDossier(inp: BuildInput): Dossier {
     }
     tickers.push(tickerFor(s, evs));
   }
+  // los gráficos salen en el orden en que se nombran en las noticias (relato), no por puntuación
+  const firstAt = (t: DossierTicker) => {
+    const i = [...INSTRUMENTS, ...(inp.extra ?? [])].find((x) => x.id === t.id);
+    if (!i) return Infinity;
+    const re = aliasRe(i);
+    const txt = strip(inp.hits.map((h) => `${h.title}. ${h.text}`).join(" "));
+    re.lastIndex = 0;
+    return re.exec(txt)?.index ?? Infinity;
+  };
+  tickers.sort((a, b) => firstAt(a) - firstAt(b));
   const all = tickers.flatMap((t) => t.events.map((e) => ({ t, e })));
   const best = all.filter((x) => x.e.verified).sort((a, b) => Math.abs(b.e.dayMovePct) - Math.abs(a.e.dayMovePct))[0];
   const years = all.map((x) => Number(x.e.date.slice(0, 4)));

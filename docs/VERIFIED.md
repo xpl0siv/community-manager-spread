@@ -1372,3 +1372,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: las cadenas/estructura nuevas existen y las pruebas pasan.
 - Observado: 42 pruebas OK, tsc sin errores.
 - Estado: PASS para lo estático. NOT_RUN: comprobación en Chromium de este cambio concreto y en la pantalla del usuario.
+
+## V-172 · Dossier: valores fuera del catálogo, comparativa base 100 y movimiento continuo
+
+- Requisito: gráficos no limitados a una lista fija; varios gráficos en orden de mención con comparativa; dinamismo constante.
+- Commit: ver historial (feat(dossier) valores dinámicos, comparativa y movimiento).
+- Entorno: contenedor Linux sin red; vitest con red simulada; binario `cms-render` de `native/cms-render/target/release` para fotogramas.
+- Ejecución: `npx vitest run packages/market packages/dossier packages/renderer`; render de un plan de 2 valores con `cms-render --snap` y revisión visual de los fotogramas (gráfico NVDA, gráfico Fluidra, comparativa).
+- Esperado: coincidencia estricta de nombre; el dossier incluye el valor hallado por búsqueda ordenado por mención; la comparativa aparece con 2+ valores; todas las escenas llevan zoom y hay latidos.
+- Observado: tests en verde; los fotogramas muestran la comparativa (leyenda de mejor a peor, +92,0 % / +29,3 % sobre datos sintéticos), el gráfico con punto vivo y el subtitulado.
+- Estado: PASS con datos sintéticos y red simulada. NOT_RUN: búsqueda real de Yahoo (/v1/finance/search) y que el movimiento se perciba bien en vídeo (solo fotogramas sueltos); ajuste de alturas del editor sin ver en navegador.

@@ -385,7 +385,22 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       const fresh = new Map<string, SeriesFull>();
       await Promise.all(
         base.tickers.map(async (t) => {
-          const ins = INSTRUMENTS.find((x) => x.id === t.id);
+          const ins: Instrument | undefined =
+            INSTRUMENTS.find((x) => x.id === t.id) ??
+            // valor hallado por búsqueda al crear el dossier: se reconstruye desde lo guardado (símbolo validado por el contrato)
+            (t.symbol && t.provider
+              ? {
+                  id: t.id,
+                  ticker: t.ticker,
+                  name: t.name,
+                  kind: "stock",
+                  provider: t.provider,
+                  symbol: t.symbol,
+                  currency: t.currency,
+                  aliases: [],
+                  mark: { glyph: t.ticker }
+                }
+              : undefined);
           if (!ins) return;
           try {
             fresh.set(t.id, await get(ins, 400));
