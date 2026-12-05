@@ -2924,3 +2924,43 @@ ul.cal li {
   margin: 8px 0;
   font-size: 13px;
 }
+
+/* avisos plegables de las guías de conexión: una línea de título y el detalle a petición */
+.rv-fold {
+  padding: 0;
+}
+.rv-fold summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+.rv-fold p {
+  margin: 0;
+  padding: 0 12px 10px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+/* nombres de cuenta largos: una línea con puntos suspensivos (completo al pasar el ratón) o partidos en el panel de TikTok */
+.rv-targets .rv-t {
+  min-width: 0;
+  max-width: 100%;
+}
+.rv-name {
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tt-nick {
+  overflow-wrap: anywhere;
+}
+.tt-plain {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+
+.tt-panel select {
+  width: 100%;
+  max-width: 100%;
+}

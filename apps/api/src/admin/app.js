@@ -3643,7 +3643,7 @@ const views = {
                 return el(
                   "div",
                   { class: "card tt-panel" },
-                  el("h3", {}, `TikTok · ${acc.label}`),
+                  el("h3", { class: "tt-nick" }, `TikTok · ${acc.label}`),
                   el(
                     "p",
                     { class: s.err ? "rv-warn" : "dim" },
@@ -3686,6 +3686,13 @@ const views = {
                       el("a", { href: MUSIC, target: "_blank", rel: "noopener noreferrer" }, "Music Usage Confirmation")
                     ]
               );
+              const friendly = el(
+                "p",
+                { class: "dim tt-plain" },
+                s.disclose && s.branded
+                  ? "En palabras simples: usa solo música que tengas derecho a usar, y las colaboraciones pagadas deben ir marcadas como tales (TikTok no las permite en privado)."
+                  : "En palabras simples: usa solo música que tengas derecho a usar. Al publicar aceptas las normas de TikTok sobre música y contenido."
+              );
               const problem = ttProblem(s);
               return el(
                 "div",
@@ -3695,8 +3702,8 @@ const views = {
                   "p",
                   {},
                   "Cuenta: ",
-                  el("strong", {}, i.nickname || acc.label),
-                  i.username ? el("span", { class: "dim" }, ` @${i.username}`) : null
+                  el("strong", { class: "tt-nick" }, i.nickname || acc.label),
+                  i.username ? el("span", { class: "dim tt-nick" }, ` @${i.username}`) : null
                 ),
                 el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, "¿Quién puede ver este vídeo?"), sel),
                 el(
@@ -3757,6 +3764,7 @@ const views = {
                     )
                   : null,
                 music,
+                friendly,
                 chk(
                   "Autorizo que Community Manager Spread envíe este vídeo a mi cuenta de TikTok",
                   s.consent,
@@ -3787,7 +3795,7 @@ const views = {
             { class: "rv-t", for: `pub-${a.id}` },
             cb,
             el("strong", {}, a.platform),
-            el("span", { class: "dim" }, a.label),
+            el("span", { class: "dim rv-name", title: a.label }, a.label),
             st ? el("span", { class: `tag ${st}` }, PUB_ES[st] || st) : null,
             !a.enabled ? el("span", { class: "dim" }, "desactivada: actívala en «Cuentas»") : null
           );
@@ -5572,7 +5580,18 @@ function connectWizard(p, reconnectLabel) {
           el("a", { href: g.docs.url, target: "_blank", rel: "noopener noreferrer" }, `${g.docs.label} ↗`)
         ),
         g.warnings.map((w) =>
-          el("div", { class: w.level === "warn" ? "rv-warn" : "dim" }, `${w.level === "warn" ? "⚠" : "ℹ"} ${w.text}`)
+          w.title
+            ? el(
+                "details",
+                { class: w.level === "warn" ? "rv-warn rv-fold" : "rv-fold dim" },
+                el("summary", {}, `${w.level === "warn" ? "⚠" : "ℹ"} ${w.title}`),
+                el("p", {}, w.text)
+              )
+            : el(
+                "div",
+                { class: w.level === "warn" ? "rv-warn" : "dim" },
+                `${w.level === "warn" ? "⚠" : "ℹ"} ${w.text}`
+              )
         ),
         el("h3", {}, "Pasos"),
         stepsList,

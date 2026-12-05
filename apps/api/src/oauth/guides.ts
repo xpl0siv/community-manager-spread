@@ -14,7 +14,8 @@ export interface Guide {
   minutes: number;
   docs: { label: string; url: string };
   steps: GuideStep[];
-  warnings: { level: "info" | "warn"; text: string }[];
+  /** `title`: frase corta; el panel muestra los avisos largos plegados bajo ese título y el detalle se despliega a petición. */
+  warnings: { level: "info" | "warn"; title?: string; text: string }[];
   verified: string[];
   unverified: string[];
 }
@@ -58,6 +59,7 @@ export const GUIDES: Record<string, Guide> = {
       { level: "info", text: "Cuota por defecto: 100 subidas al día por proyecto." },
       {
         level: "warn",
+        title: "Las cuentas nuevas nacen desactivadas",
         text: "Las cuentas nuevas nacen desactivadas y el proyecto publica por defecto en privado; actívalas y cambia la privacidad cuando hayas probado."
       }
     ],
@@ -101,6 +103,7 @@ export const GUIDES: Record<string, Guide> = {
     warnings: [
       {
         level: "warn",
+        title: "Instagram necesita S3/R2 para publicar",
         text: "Instagram necesita que el vídeo esté en una URL pública: configura S3/R2 (variables S3_*) o la publicación en Instagram fallará."
       },
       { level: "info", text: "El token de Página que se guarda no caduca mientras no revoques el acceso." }
@@ -146,6 +149,7 @@ export const GUIDES: Record<string, Guide> = {
     warnings: [
       {
         level: "warn",
+        title: "Sin renovación automática del token",
         text: "Sin renovación automática: los refresh tokens de LinkedIn solo existen para algunos socios."
       }
     ],
@@ -183,6 +187,7 @@ export const GUIDES: Record<string, Guide> = {
     warnings: [
       {
         level: "warn",
+        title: "Subir vídeo a X puede ser de pago",
         text: "Subir vídeo a X puede requerir un plan de pago de la API: compruébalo antes de depender de esta red (no se pudo verificar)."
       }
     ],
@@ -226,14 +231,17 @@ export const GUIDES: Record<string, Guide> = {
     warnings: [
       {
         level: "warn",
+        title: "Error «scope»: faltan permisos en tu app",
         text: "Si TikTok responde «scope», la app no tiene habilitado alguno de los permisos pedidos. user.info.basic va incluido con Login Kit; video.publish exige añadir el producto «Content Posting API» (con Direct Post) y, en la sección «Scopes» de la app, pulsar «Add Scopes» (la documentación dice además que video.publish requiere aprobación de la app). La documentación no explica el error exacto ni si Sandbox admite video.publish. Para comprobar solo el inicio de sesión: TIKTOK_SCOPES=user.info.basic en docker.env, reinicia y vuelve a conectar; el diálogo muestra los permisos pedidos."
       },
       {
         level: "warn",
+        title: "Error «client_key»: TikTok no reconoce la clave",
         text: "Si TikTok responde «client_key» al conectar, la red no reconoce la clave enviada. Causas habituales (no puedo saber cuál es la tuya): 1) pegaste el Client secret o el App ID en vez de la «Client key»; 2) app de producción aún sin aprobar: la documentación de TikTok no dice si su clave de producción puede iniciar sesión antes de la aprobación (sí dice que, si la app nunca se aprobó, el vídeo de demostración debe grabarse en Sandbox, donde solo entran tus «Target Users»); no confirmado: si fuera ese el caso, tendrías que pasar la revisión primero; 3) la app no tiene añadido el producto «Login Kit» o no se guardaron los cambios; 4) espacios o saltos de línea al copiar. Al pulsar «Conectar» el panel muestra la clave enviada, enmascarada (primeras letras y longitud) para que la compares."
       },
       {
         level: "warn",
+        title: "Sin auditoría de TikTok solo se publica en privado",
         text: "Sin auditoría, todo el contenido queda en modo privado (verificado en la documentación). No tiene sentido empezar por esta red."
       }
     ],

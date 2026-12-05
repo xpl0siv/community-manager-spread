@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { GUIDES } from "../apps/api/src/oauth/guides.js";
 
 // Comprobaciones estáticas de dos arreglos de usabilidad (el comportamiento real se probó con Chromium, ver docs/VERIFIED.md V-128).
 const js = readFileSync(new URL("../apps/api/src/admin/app.js", import.meta.url), "utf8");
 const flat = js.replace(/\s+/g, " ");
+const css = readFileSync(new URL("../apps/api/src/admin/app.css", import.meta.url), "utf8");
 
 describe("panel: buscador de feeds de «Nueva publicación»", () => {
   it("el campo de búsqueda no repinta la pantalla (go/paint) al escribir: solo se rehace la lista", () => {
@@ -149,6 +151,25 @@ describe("panel: conectar cuentas", () => {
     expect(flat).toContain("r.clientKeyHint");
     expect(flat).toContain('`Se envió ${p.fields?.idLabel || "la clave"}: ${r.clientKeyHint}.');
     expect(flat).toContain("(r.warnings || []).map");
+  });
+});
+
+describe("panel: avisos plegables, nombres largos y política de TikTok", () => {
+  it("los avisos largos de las guías llevan título y se despliegan a petición", () => {
+    expect(flat).toContain("w.title");
+    expect(flat).toContain('el("summary", {}');
+    expect(
+      GUIDES.tiktok!.warnings.filter((w) => w.level === "warn").every((w) => !!w.title && w.title.length <= 60)
+    ).toBe(true);
+  });
+  it("el nombre largo de una cuenta no desborda la fila de publicación ni el panel de TikTok", () => {
+    expect(flat).toContain('class: "dim rv-name", title: a.label');
+    expect(flat).toContain('"strong", { class: "tt-nick" }');
+    expect(css).toContain("text-overflow: ellipsis");
+  });
+  it("la frase exigida por TikTok se conserva y se añade una explicación sencilla", () => {
+    expect(flat).toContain("By posting, you agree to TikTok's ");
+    expect(flat).toContain("En palabras simples:");
   });
 });
 

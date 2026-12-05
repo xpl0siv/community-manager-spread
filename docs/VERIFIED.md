@@ -1200,3 +1200,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: tras desconectar no queda token ni ajustes del creador; el guion avisa si la publicación falla
 - observed: PASS en tests. Antes del cambio la caché del creador sobrevivía 30 s a la desconexión (cuenta eliminada → seguía respondiendo). El vídeo 64a59371 ya mostraba la pantalla de TikTok completa, pero acababa con la publicación FALLIDA (`unaudited_client_can_only_post_to_private_accounts`, la cuenta ya no era privada), sin la parte del móvil y con avisos de ayuda en español en el diálogo de conexión (ahora el guion los oculta). NOT_RUN: la demo completa de conexión en vivo contra TikTok Sandbox.
 - status: PASS (tests) / NOT_RUN (demo real)
+
+### V-153 Avisos plegables en «Conectar», nombres largos de cuenta y política de TikTok en lenguaje claro
+- requirement: modal de conexión de TikTok menos denso; nombres de cuenta largos sin romper el diseño; política de TikTok comprensible
+- commit: ver historial (feat(panel): avisos plegables…)
+- environment: sandbox (Chromium con Playwright contra la API real con TikTok simulado; PostgreSQL y Redis de tests)
+- execution: servidor temporal con una cuenta de TikTok de nombre muy largo y un vídeo aprobado; captura del modal y de «Publicar en tus cuentas»; suite completa 67 ficheros / 574 pruebas
+- expected: avisos plegados con título corto; nombre recortado con «…» en la fila y partido en el panel; frase exigida por TikTok intacta
+- observed: PASS. 3 avisos plegados al abrir (0 abiertos), se despliegan al pulsar; la fila de la cuenta recorta el nombre (completo al pasar el ratón) y sin desbordamiento horizontal de la página; nickname y usuario largos se parten dentro del panel. «En palabras simples» se añade DEBAJO de la frase de TikTok, que no se cambia. NOT_RUN: pantallas reales de TikTok y revisión humana en móvil.
+- status: PASS
