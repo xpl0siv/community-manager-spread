@@ -963,6 +963,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: sin el arreglo 490 px (880 px de ancho) y 387 px (600 px); con el arreglo 65 px en ambos. El aviso de versión nueva solo está comprobado con una prueba estática (el comportamiento en el navegador NO se probó)
 - status: PASS
 
+### V-132 Vistas previas de imágenes candidatas (Flickr/Openverse sin miniatura)
+- requirement: que las vistas previas de los fondos no fallen tanto (Flickr vía Openverse) y que se vea por qué cuando fallan
+- commit: cambios de esta sesión
+- environment: sandbox SIN acceso a Openverse ni a Flickr (DNS bloqueado); servidores SIMULADOS; Chromium para la interfaz
+- execution: `apps/api/test/thumbs.test.ts` (6), `tests/admin-ux.test.ts`; prueba en Chromium de `previewImg` con tres miniaturas (buena, siempre rota, rota la primera vez)
+- expected: respaldo a la imagen original, un reintento en fallos pasajeros, máximo 3 descargas simultáneas, identificación del proyecto solo para Openverse, sin pausar servidores por 429, motivo visible
+- observed: todo se cumple en los tests; en el navegador la buena carga, la que falla una vez se recupera a los 6 s y la siempre rota pasa a «Sin vista previa | miniatura: HTTP 424 · original: HTTP 403». La causa REAL de los fallos que ves no la he podido confirmar (no hay red a Openverse/Flickr desde aquí): las hipótesis tratadas son los 424/429 de la miniatura de Openverse para Flickr, la ráfaga de peticiones, la identificación genérica y la pausa por rechazos que introduje con los límites de salida (la miniatura de Openverse recibía 429 y el servidor entero quedaba en pausa). Si siguen apareciendo, el motivo del cuadro y el registro del servidor (`vista previa no disponible`) dirán cuál es
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

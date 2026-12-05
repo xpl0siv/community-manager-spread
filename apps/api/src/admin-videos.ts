@@ -25,7 +25,7 @@ import {
   saveVideoEdits
 } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
-import { downloadImage, searchImages, searchPixabay, type ImageCandidate } from "@cms/media-search";
+import { downloadImage, searchImages, searchPixabay, USER_AGENT, type ImageCandidate } from "@cms/media-search";
 
 /**
  * Editor de vídeos de /admin: ver (y cambiar) título, texto, categoría, iconos de cada escena y fondos; guardar y mandar a regenerar.
@@ -94,6 +94,9 @@ interface Thumb {
   at: number;
   bytes?: Buffer;
   type?: string;
+  /** Último fallo (motivo legible) y cuándo: durante 5 s no se vuelve a insistir con el mismo candidato. */
+  err?: string;
+  errAt?: number;
 }
 const thumbs = new Map<string, Thumb>();
 const TTL = 20 * 60 * 1000;
@@ -106,6 +109,62 @@ function putThumb(cand: ImageCandidate): string {
   return t;
 }
 export const _thumbs = thumbs; // tests
+
+// Descargas de miniaturas: como mucho 3 a la vez (el navegador pide 12-24 de golpe y las APIs de miniaturas limitan por ráfaga).
+let thumbBusy = 0;
+const thumbWaiters: (() => void)[] = [];
+async function withThumbSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (thumbBusy >= 3) await new Promise<void>((r) => thumbWaiters.push(r));
+  thumbBusy++;
+  try {
+    return await fn();
+  } finally {
+    thumbBusy--;
+    thumbWaiters.shift()?.();
+  }
+}
+/** Solo para tests: cuántas descargas simultáneas hay y la espera entre reintentos. */
+export const thumbTuning: { retryWaitMs: number; peak: number; lookup?: (host: string) => Promise<string[]> } = {
+  retryWaitMs: 1500,
+  peak: 0
+};
+
+/**
+ * Descarga la vista previa de un candidato: primero su miniatura y, si falla, la imagen original; cada una con un reintento si el fallo
+ * parece pasajero (429, 5xx, tiempo agotado). Openverse recibe la identificación del proyecto (su API la pide); el resto, la neutra.
+ * Los rechazos no ponen el servidor en pausa (el control de ráfagas es el límite de 3 a la vez). Lanza con el motivo de cada intento.
+ */
+async function fetchPreview(cand: ImageCandidate): Promise<{ data: Buffer; contentType: string }> {
+  const sources = [
+    ...(cand.thumbUrl ? [{ label: "miniatura", url: cand.thumbUrl, max: 3 * 1024 * 1024 }] : []),
+    { label: "original", url: cand.url, max: 8 * 1024 * 1024 }
+  ];
+  const why: string[] = [];
+  for (const s of sources) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const host = new URL(s.url).hostname;
+        thumbTuning.peak = Math.max(thumbTuning.peak, thumbBusy);
+        return await downloadImage(s.url, {
+          maxBytes: s.max,
+          timeoutMs: 15_000,
+          pause: false,
+          lookup: thumbTuning.lookup,
+          userAgent: host === "api.openverse.org" ? USER_AGENT : undefined
+        });
+      } catch (e) {
+        const m = (e as Error).message;
+        const transient = /HTTP (429|5\d\d)|abort|timeout|tiempo/i.test(m);
+        if (attempt === 1 || !transient) {
+          why.push(`${s.label}: ${m}`);
+          break;
+        }
+        await new Promise((r) => setTimeout(r, thumbTuning.retryWaitMs));
+      }
+    }
+  }
+  throw new Error(why.join(" · "));
+}
 /** Solo para tests: sustituye `fetch` en las llamadas a Ollama. */
 export const ollamaFetch: { fn?: typeof fetch } = {};
 
@@ -891,17 +950,20 @@ export function registerAdminVideos(
   app.get<{ Params: { token: string } }>("/media/thumb/:token", async (req, reply) => {
     const t = TOKEN.test(req.params.token) ? thumbs.get(req.params.token) : undefined;
     if (!t || Date.now() - t.at > TTL) return reply.code(404).send({ error: "not_found" });
-    try {
-      if (!t.bytes) {
-        const dl = await downloadImage(t.cand.thumbUrl ?? t.cand.url, {
-          maxBytes: t.cand.thumbUrl ? 3 * 1024 * 1024 : 8 * 1024 * 1024,
-          timeoutMs: 15_000
-        });
+    if (!t.bytes) {
+      if (t.err && Date.now() - (t.errAt ?? 0) < 5_000)
+        return reply.code(502).send({ error: "preview_unavailable", reason: t.err });
+      try {
+        const dl = await withThumbSlot(() => fetchPreview(t.cand));
         t.bytes = dl.data;
         t.type = dl.contentType;
+        t.err = undefined;
+      } catch (e) {
+        t.err = (e as Error).message.slice(0, 300);
+        t.errAt = Date.now();
+        req.log.warn({ provider: t.cand.provider, reason: t.err }, "vista previa no disponible");
+        return reply.code(502).send({ error: "preview_unavailable", reason: t.err });
       }
-    } catch {
-      return reply.code(502).send({ error: "preview_unavailable" });
     }
     return reply
       .header("content-type", t.type ?? "image/jpeg")

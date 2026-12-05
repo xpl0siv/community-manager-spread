@@ -223,6 +223,8 @@ export interface FollowOptions {
   headers: Record<string, string>;
   timeoutMs: number;
   maxHops?: number;
+  /** false: los rechazos 403/429 de este servidor no lo ponen en pausa (APIs de miniaturas con su propio control de concurrencia). */
+  pause?: boolean;
 }
 export interface Followed {
   res: Response;
@@ -250,7 +252,7 @@ export async function fetchFollowing(url: string, o: FollowOptions): Promise<Fol
     chain.push(u.href);
     egress.before(u.hostname, egressConfig());
     const res = await f(u, { redirect: "manual", headers: o.headers, signal: AbortSignal.timeout(o.timeoutMs) });
-    egress.after(u.hostname, res.status);
+    if (o.pause !== false) egress.after(u.hostname, res.status);
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       await res.body?.cancel().catch(() => undefined);

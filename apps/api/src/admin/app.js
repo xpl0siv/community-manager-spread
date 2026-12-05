@@ -341,6 +341,44 @@ const setBadge = (id, n) => {
 const badge = (n) => setBadge("revision", n);
 
 /**
+ * Imagen de vista previa que no se queda en un icono roto: si falla, reintenta una vez a los 6 s y, si sigue sin cargar, muestra «Sin vista
+ * previa» con el motivo que dio el servidor (por ejemplo «miniatura: HTTP 429 · original: HTTP 403»). La tarjeta sigue pudiéndose elegir.
+ */
+function previewImg(src, props = {}) {
+  const img = el("img", { src, loading: "lazy", ...props });
+  let retried = false;
+  img.addEventListener("error", async () => {
+    if (!retried) {
+      retried = true;
+      await new Promise((r) => setTimeout(r, 6000));
+      if (img.isConnected) img.src = `${src}${src.includes("?") ? "&" : "?"}r=1`;
+      return;
+    }
+    let reason = "";
+    try {
+      const r = await fetch(src);
+      if (!r.ok) reason = String((await r.json()).reason || "");
+    } catch {
+      /* sin motivo */
+    }
+    img.replaceWith(
+      el(
+        "div",
+        {
+          class: "vm-nop",
+          role: "img",
+          "aria-label": "Sin vista previa",
+          title: reason || "No se pudo cargar la vista previa; puedes elegirla igualmente"
+        },
+        el("span", {}, "Sin vista previa"),
+        reason ? el("small", {}, reason.slice(0, 80)) : null
+      )
+    );
+  });
+  return img;
+}
+
+/**
  * Ayuda cuando Ollama no responde o falta el modelo: qué pasa, cómo arrancarlo (comandos para copiar), comprobación automática cada 4 s y
  * «Comprobar de nuevo» / «Reintentar». El panel no puede arrancar programas de tu equipo: lo arrancas tú y él detecta que ya responde.
  */
@@ -3403,7 +3441,7 @@ const views = {
                               paint();
                             }
                           },
-                          el("img", { src: r.thumb, alt: "", loading: "lazy" }),
+                          previewImg(r.thumb, { alt: "" }),
                           el("span", { class: "vm-badge" }, r.provider),
                           on ? el("span", { class: "vm-check" }, "✓") : null
                         );
@@ -4111,10 +4149,7 @@ const views = {
                                   el(
                                     "figure",
                                     { class: "vm-bgf", role: "listitem", title: "Arrastra para cambiar el orden" },
-                                    el("img", {
-                                      src: p.thumb,
-                                      alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}`
-                                    }),
+                                    previewImg(p.thumb, { alt: `Fondo ${i + 1}${p.own ? " (imagen propia)" : ""}` }),
                                     el(
                                       "figcaption",
                                       { class: "row" },
