@@ -151,3 +151,9 @@ describe("panel: conectar cuentas", () => {
     expect(flat).toContain("(r.warnings || []).map");
   });
 });
+
+describe("panel: conectar cuentas (Redirect URI)", () => {
+  it("enseña la Redirect URI enviada para compararla con la registrada en la red", () => {
+    expect(flat).toContain("Redirect URI enviada: ${r.redirectUri}");
+  });
+});

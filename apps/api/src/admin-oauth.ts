@@ -237,7 +237,15 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       redirectUri: redirectUri(platform),
       // lo que se envía a la red, enmascarado: si responde «client_key» se ve enseguida qué clave se usó
       clientKeyHint: maskKey(a.clientId),
-      warnings: clientKeyWarnings(platform, a.clientId, a.clientSecret)
+      warnings: [
+        ...clientKeyWarnings(platform, a.clientId, a.clientSecret),
+        // TikTok Web (Login Kit) exige una Redirect URI https: sin relé se enviaría http://127.0.0.1 y TikTok la rechazaría
+        ...(platform === "tiktok" && !redirectUri(platform).startsWith("https://")
+          ? [
+              `La Redirect URI enviada es «${redirectUri(platform)}» y no es https: si tu app de TikTok es Web, no la aceptará. Configura OAUTH_RELAY_URL (la página docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok.`
+            ]
+          : [])
+      ]
     };
   });
 
