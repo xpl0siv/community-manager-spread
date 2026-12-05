@@ -3260,7 +3260,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     const sp = spoken(points);
     const tData = r3(Math.max(2.0, Math.min(duration - 4.5, (sp ?? duration * 0.3) - 0.4)));
     const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
-    const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData);
+    const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData, height > width ? height : 0);
     chartN = c.node;
     chartMode = c.mode;
     squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
@@ -3632,7 +3632,9 @@ function chartNode(
   P: (typeof LAYOUT)["news-vertical"],
   pal: Pal,
   tData: number,
-  dData: number
+  dData: number,
+  /** Alto del lienzo si es vertical (0 = horizontal): la tarjeta se coloca para no pisar los subtítulos. */
+  canvasH = 0
 ): { node: N; mode: "bars" | "stat" } {
   const num = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
   const pts = points.slice(0, 4),
@@ -3695,7 +3697,7 @@ function chartNode(
     pts.forEach((p, k) => {
       const valText = `${num(p.value)} ${p.unit ?? ""}`.trim();
       const vW = Math.min(inner * 0.35, valText.length * rf * 0.62);
-      const rowH = Math.max(34, rf * 1.21 * 2);
+      const rowH = Math.max(34, rf * 1.21 * (canvasH ? 1.35 : 2));
       kids.push({
         k: "text",
         x: pad + 8,
@@ -3734,7 +3736,7 @@ function chartNode(
         w: 0,
         st: { text: valText, fs: rf, fw: 800, lh: 1.21, color: pal.ink, ha: "right" }
       });
-      y += rowH + 36;
+      y += rowH + (canvasH ? 18 : 36);
     });
   }
   if (source) {
@@ -3752,7 +3754,15 @@ function chartNode(
   const node: N = {
     k: "rect",
     x: P.chart.left,
-    y: P.chart.top,
+    // vertical: la tarjeta acaba antes de los subtítulos (2 líneas) y empieza bajo la escena encogida; así nunca los tapa
+    y: canvasH
+      ? Math.round(
+          Math.max(
+            P.stage.top + P.stage.height * P.squeeze.scale + 12,
+            Math.min(P.chart.top, canvasH - P.capBottom - P.caption * 1.22 * 2 - 14 - h)
+          )
+        )
+      : P.chart.top,
     w: W,
     h,
     vis: [tData, r3(tData + dData)],

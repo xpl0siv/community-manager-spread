@@ -47,6 +47,15 @@ const Schema = z
     /** Intérprete de Python con edge_tts (vacío = autodetectar: py -3 / python / python3). */
     TTS_PYTHON: z.string().default(""),
     TTS_VOICE: z.string().default(""),
+    /** Velocidad y tono de la voz (Edge TTS): «+5%» / «-3%» y «+2Hz» / «-3Hz». Pruébalos con `npm run cms -- tts:samples`. */
+    TTS_RATE: z
+      .string()
+      .regex(/^[+-]\d{1,2}%$/, "formato +5% o -5%")
+      .default("+0%"),
+    TTS_PITCH: z
+      .string()
+      .regex(/^[+-]\d{1,2}Hz$/, "formato +2Hz o -2Hz")
+      .default("+0Hz"),
     /** "local" usa la versión fijada de HyperFrames instalada en node_modules. */
     HYPERFRAMES_CLI: z.string().default("local"),
     FFMPEG_PATH: z.string().default("ffmpeg"),

@@ -52,7 +52,7 @@ import { DEMO_ARTICLE } from "./demo.js";
 import { devSession } from "./dev.js";
 import { selfTest } from "./selftest.js";
 import { ensureDataDirs } from "@cms/storage";
-import { findPythonWithEdgeTts } from "@cms/tts";
+import { findPythonWithEdgeTts, synthesize as ttsSynthesize } from "@cms/tts";
 import { createRequire } from "node:module";
 
 const run = promisify(execFile);
@@ -109,6 +109,7 @@ const HELP = `cms <comando>
   feeds:check [mismos filtros] [--limit 40|all] [--deep] [--out informe.json]   Comprueba cuáles responden hoy, cuántos traen texto completo y cuán recientes son (nota A/B/C/X)
   feeds:export [mismos filtros] [--out feeds.opml]   Exporta la selección como OPML (n8n, lectores RSS…)
   ai:test | tts:test | render:test   Prueba cada pieza por separado (Ollama real / Edge TTS real / HyperFrames+FFmpeg), sin BD
+  tts:samples [voz…] [--rate +5%] [--pitch -2Hz]   Genera un mp3 con cada voz (por defecto, las de España) en DATA_ROOT/tts-samples para escucharlas y elegir TTS_VOICE, TTS_RATE y TTS_PITCH
   giphy:test ["<palabra>"]            Comprueba GIPHY_API_KEY (una llamada; límite 100/hora) y descarga un sticker de prueba
   images:test "<búsqueda>"           Comprueba la búsqueda de fotos libres (licencias de IMAGE_LICENSES)`;
 
@@ -789,6 +790,52 @@ async function main() {
               ? "Vídeo aprobado: publicación encolada."
               : "Vídeo rechazado: publicaciones canceladas."
             : "El artículo no está pendiente de aprobación de vídeo."
+        );
+        break;
+      }
+      case "tts:samples": {
+        const voices = pos.length
+          ? pos
+          : [
+              "es-ES-ElviraNeural",
+              "es-ES-AlvaroNeural",
+              "es-ES-XimenaNeural",
+              "es-ES-ArabellaMultilingualNeural",
+              "es-ES-TristanMultilingualNeural",
+              "es-ES-VeraNeural",
+              "es-ES-AbrilNeural",
+              "es-ES-DarioNeural"
+            ];
+        const rate = flags.rate ?? config.TTS_RATE,
+          pitch = flags.pitch ?? config.TTS_PITCH;
+        const text =
+          "Buenas noches. El Gobierno ha aprobado este martes un plan de 250 millones de euros para ampliar la red de cercanías. Según el ministerio, el 15 % de los usuarios ya viaja cada día en tren, y las obras comenzarán en septiembre. Seguimos informando.";
+        const dir = path.join(config.DATA_ROOT, "tts-samples");
+        await mkdir(dir, { recursive: true });
+        console.log(
+          `Ritmo ${rate} · tono ${pitch} · carpeta ${dir}\n(el texto de prueba se envía al servicio de Microsoft)`
+        );
+        for (const v of voices) {
+          const out = path.join(dir, `${v}_${rate.replace("%", "pct")}_${pitch}.mp3`);
+          try {
+            await ttsSynthesize({
+              text,
+              outPath: out,
+              voice: v,
+              command: config.TTS_COMMAND,
+              wordTimings: false,
+              rate,
+              pitch
+            });
+            console.log(`OK    ${v}  →  ${out}`);
+          } catch (e) {
+            console.log(
+              `FALLA ${v}: ${(e as Error).message.split("\n")[0]?.slice(0, 120)} (puede que Microsoft no la ofrezca)`
+            );
+          }
+        }
+        console.log(
+          "\nEscúchalas y copia la elegida a tu .env:  TTS_VOICE=es-ES-…Neural   TTS_RATE=+5%   TTS_PITCH=-2Hz"
         );
         break;
       }

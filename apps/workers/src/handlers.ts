@@ -44,7 +44,7 @@ import {
 import { resolveDataScenes } from "./data-scenes.js";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
-import { pickVoice, type synthesize } from "@cms/tts";
+import { defaultVoice, pickVoice, type synthesize } from "@cms/tts";
 
 export interface Logger {
   info(o: object, m?: string): void;
@@ -156,6 +156,9 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       text: input.script,
       outPath: audio,
       voice: pickVoice(input.language, d.config.TTS_VOICE),
+      rate: d.config.TTS_RATE,
+      pitch: d.config.TTS_PITCH,
+      fallbackVoice: defaultVoice(input.language),
       command: d.config.TTS_COMMAND,
       wordTimings: d.config.TTS_WORDS,
       python: d.config.TTS_PYTHON || undefined

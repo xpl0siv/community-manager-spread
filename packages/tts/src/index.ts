@@ -17,6 +17,19 @@ const DEFAULT_VOICES: Record<string, string> = {
   pt: "pt-PT-RaquelNeural",
   it: "it-IT-ElsaNeural"
 };
+/** Ritmo y tono de Edge TTS: «+5%» / «-3%» y «+2Hz» / «-4Hz» (nada más: van a la línea de comandos). */
+const RATE = /^[+-]\d{1,2}%$/;
+const PITCH = /^[+-]\d{1,2}Hz$/;
+export function checkProsody(rate: string, pitch: string): void {
+  if (!RATE.test(rate)) throw new Error(`Ritmo no válido: ${rate} (formato +5% o -5%)`);
+  if (!PITCH.test(pitch)) throw new Error(`Tono no válido: ${pitch} (formato +2Hz o -2Hz)`);
+}
+
+/** Voz por defecto de un idioma (la que se usa si la elegida falla). */
+export function defaultVoice(language: string | null | undefined): string {
+  return DEFAULT_VOICES[(language ?? "es").slice(0, 2).toLowerCase()] ?? DEFAULT_VOICES.es!;
+}
+
 export function pickVoice(language: string | null | undefined, override = ""): string {
   const v = override || DEFAULT_VOICES[(language ?? "es").slice(0, 2).toLowerCase()] || DEFAULT_VOICES.es!;
   if (!VOICE.test(v)) throw new Error(`Voz no válida: ${v}`);
@@ -127,11 +140,28 @@ export interface SynthesizeOptions {
   /** Pedir tiempos por palabra (por defecto sí, si hay Python con edge_tts). */
   wordTimings?: boolean;
   python?: string;
+  /** Velocidad (+5%) y tono (-2Hz) de la voz. Por defecto, los de Edge TTS (+0% y +0Hz). */
+  rate?: string;
+  pitch?: string;
+  /** Si la voz elegida falla (p. ej. una voz que Microsoft retiró), se repite una vez con esta. */
+  fallbackVoice?: string;
 }
 
 /** Edge TTS. Aviso: el texto se envía al servicio online de Microsoft (no es 100 % local). */
 export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult> {
+  try {
+    return await synthesizeOnce(o);
+  } catch (e) {
+    if (!o.fallbackVoice || o.fallbackVoice === o.voice || !VOICE.test(o.fallbackVoice)) throw e;
+    return synthesizeOnce({ ...o, voice: o.fallbackVoice });
+  }
+}
+
+async function synthesizeOnce(o: SynthesizeOptions): Promise<SynthesizeResult> {
   if (!VOICE.test(o.voice)) throw new Error(`Voz no válida: ${o.voice}`);
+  const rate = o.rate ?? "+0%",
+    pitch = o.pitch ?? "+0Hz";
+  checkProsody(rate, pitch);
   if (!o.text.trim()) throw new Error("Texto vacío");
   const dir = await mkdtemp(path.join(os.tmpdir(), "cms-tts-"));
   try {
@@ -146,7 +176,20 @@ export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult
         try {
           await run(
             py.cmd,
-            [...py.pre, HELPER, "--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-words", words],
+            [
+              ...py.pre,
+              HELPER,
+              "--file",
+              txt,
+              "--voice",
+              o.voice,
+              `--rate=${rate}`,
+              `--pitch=${pitch}`,
+              "--write-media",
+              o.outPath,
+              "--write-words",
+              words
+            ],
             { timeout: o.timeoutMs ?? 120_000, windowsHide: true }
           );
           if ((await stat(o.outPath)).size > 0) {
@@ -161,7 +204,19 @@ export async function synthesize(o: SynthesizeOptions): Promise<SynthesizeResult
     const srt = path.join(dir, "out.srt");
     await run(
       o.command ?? "edge-tts",
-      ["--file", txt, "--voice", o.voice, "--write-media", o.outPath, "--write-subtitles", srt, "--no-progress"],
+      [
+        "--file",
+        txt,
+        "--voice",
+        o.voice,
+        `--rate=${rate}`,
+        `--pitch=${pitch}`,
+        "--write-media",
+        o.outPath,
+        "--write-subtitles",
+        srt,
+        "--no-progress"
+      ],
       { timeout: o.timeoutMs ?? 120_000, windowsHide: true }
     );
     if ((await stat(o.outPath)).size === 0) throw new Error("Edge TTS generó un archivo vacío");

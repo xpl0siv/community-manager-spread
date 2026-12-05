@@ -4,7 +4,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { findPythonWithEdgeTts, parseSubtitles, pickVoice, synthesize } from "../src/index.js";
+import {
+  checkProsody,
+  defaultVoice,
+  findPythonWithEdgeTts,
+  parseSubtitles,
+  pickVoice,
+  synthesize
+} from "../src/index.js";
 
 describe("tts", () => {
   it("elige voz por idioma y valida el formato", () => {
@@ -29,6 +36,49 @@ describe("tts", () => {
       { start: 1.5, end: 3, text: "Segunda frase" }
     ]);
     expect(r.source).toBe("sentences");
+  });
+
+  it("ritmo y tono se validan y viajan a la CLI; si la voz elegida falla se repite con la de por defecto", async () => {
+    expect(() => checkProsody("+5%", "-2Hz")).not.toThrow();
+    for (const bad of [
+      ["5%", "+0Hz"],
+      ["+5%; id", "+0Hz"],
+      ["+5%", "+2"],
+      ["+100%", "+0Hz"]
+    ])
+      expect(() => checkProsody(bad[0]!, bad[1]!)).toThrow();
+    expect(defaultVoice("es")).toBe("es-ES-ElviraNeural");
+    expect(defaultVoice("en")).toBe("en-US-AriaNeural");
+    if (process.platform === "win32") return;
+    const d = await mkdtemp(path.join(os.tmpdir(), "cms-"));
+    const fake = path.join(d, "fake-edge-tts"),
+      log = path.join(d, "args.log");
+    await writeFile(
+      fake,
+      `#!/bin/sh\necho "$@" >> "${log}"\nfor a in "$@"; do [ "$a" = "es-ES-RetiradaNeural" ] && exit 1; done\nwhile [ $# -gt 0 ]; do case "$1" in --file) f="$2";; --write-media) o="$2";; esac; shift; done\ncp "$f" "$o"\n`
+    );
+    await chmod(fake, 0o755);
+    const out = path.join(d, "o.mp3");
+    await synthesize({
+      text: "Hola.",
+      outPath: out,
+      voice: "es-ES-RetiradaNeural",
+      fallbackVoice: "es-ES-ElviraNeural",
+      command: fake,
+      wordTimings: false,
+      rate: "+5%",
+      pitch: "-2Hz"
+    });
+    const calls = (await readFile(log, "utf8")).trim().split("\n");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain("es-ES-RetiradaNeural");
+    expect(calls[1]).toContain("--voice es-ES-ElviraNeural");
+    expect(calls[1]).toContain("--rate=+5%");
+    expect(calls[1]).toContain("--pitch=-2Hz");
+    // sin voz de respaldo, el fallo se propaga
+    await expect(
+      synthesize({ text: "Hola.", outPath: out, voice: "es-ES-RetiradaNeural", command: fake, wordTimings: false })
+    ).rejects.toThrow();
   });
 
   it("parsea SRT y VTT, ignora bloques corruptos", () => {
