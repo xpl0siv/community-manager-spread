@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "@cms/config";
 import { addAccount, assertTestDatabase, createPool, migrate, receiveArticle, setArticleStatus } from "@cms/database";
-import { encrypt, generateKey, parseKey } from "@cms/secrets";
+import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { tiktokDeps } from "../src/admin-tiktok.js";
 import { buildServer } from "../src/server.js";
 
@@ -190,5 +190,17 @@ describe.skipIf(!DB)("TikTok: ajustes elegidos a mano", () => {
     const r = await post({ accountIds: [yt] });
     expect(r.statusCode).toBe(200);
     expect(r.json().queued).toEqual([yt]);
+  });
+
+  it("desconectar la cuenta de TikTok borra sus credenciales, la desactiva y olvida los ajustes del creador guardados", async () => {
+    const creator = () => app.inject({ url: `/v1/admin/accounts/${tt}/tiktok/creator`, headers: h });
+    expect((await creator()).json().cached).toBe(true); // venía de la consulta anterior
+    const r = await app.inject({ method: "POST", url: `/v1/admin/accounts/${tt}/disconnect`, headers: h, payload: {} });
+    expect(r.json()).toEqual({ disconnected: true });
+    const row = (await pool.query("SELECT credentials_encrypted, enabled FROM social_accounts WHERE id=$1", [tt]))
+      .rows[0];
+    expect(row.enabled).toBe(false);
+    expect(JSON.parse(decrypt(parseKey(encKey), row.credentials_encrypted))).toEqual({}); // sin token, clave ni secreto
+    expect((await creator()).json().cached).toBe(false); // ya no se sirve nada de la sesión anterior
   });
 });

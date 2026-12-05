@@ -12,6 +12,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cache = new Map<string, { at: number; info: TikTokCreatorInfo }>();
 const TTL = 30_000;
 
+/** Olvida los ajustes del creador guardados de una cuenta: al desconectarla o reconectarla no puede quedar nada de la sesión anterior. */
+export function forgetTikTokCreator(accountId: string): void {
+  cache.delete(accountId);
+}
+
 /**
  * Pantalla de publicación de TikTok (Content Sharing Guidelines): consulta de los ajustes vigentes del creador (nickname, privacidades
  * permitidas, interacciones desactivadas, duración máxima) y validación de lo que el usuario eligió a mano antes de enviar nada.
