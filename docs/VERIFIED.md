@@ -1402,3 +1402,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: el guion guardado conserva lo confirmado y lo que no lleva cifra de mercado, y no contiene las dos frases; con menos de 2 frases restantes no se toca y se pide revisión.
 - Observado: tests en verde (unitarios de poda, notas y anclas, y e2e del guion guardado).
 - Estado: PASS con modelo y red simulados. NOT_RUN: poda sobre guiones de un modelo real; el prompt nuevo («OMÍTELA») no se ha medido con Ollama real. La poda es por frase: una frase con una parte buena y una cifra mala se omite entera.
+
+## V-175 · Dossier válido con ^IBEX / EUR/USD y panel responsive en móvil
+
+- Requisito: crear el vídeo desde el dossier no debe dar `dossier_invalid`; el panel debe funcionar en móvil.
+- Commit: ver historial (fix(contracts) símbolo del dossier; feat(admin) responsive).
+- Entorno: contenedor Linux; Chromium (Playwright, `isMobile`) contra un servidor temporal con vídeo, cuentas y feed de prueba.
+- Ejecución: test de contrato con todos los instrumentos del catálogo; recorrido de las 10 secciones a 320/360/390/768 px midiendo `scrollWidth` frente al ancho visible; diálogo de conectar cuenta a 360 y 390 px.
+- Esperado: todos los símbolos del catálogo pasan el contrato; ninguna sección desborda; el diálogo cabe y hace scroll.
+- Observado: el contrato fallaba con `^IBEX` (regex sin `^`), corregido; el recorrido encontró un desborde real en el editor (rejilla de fotos del último render con ancho mínimo), corregido; tras el cambio ninguna sección desborda y el diálogo cabe.
+- Estado: PASS en Chromium de escritorio emulando móvil. NOT_RUN: un teléfono real (táctil y teclado en pantalla); `pointer: coarse` no se activa en el Chromium headless, así que ocultar los atajos y los 40 px táctiles no se han visto en acción.
