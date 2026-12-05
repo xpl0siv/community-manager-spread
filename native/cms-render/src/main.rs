@@ -1,4 +1,4 @@
-mod anim; mod draw; mod ease; mod gfx; mod ir; mod parallax; mod text;
+mod anim; mod draw; mod ease; mod gfx; mod gpu; mod ir; mod parallax; mod text;
 use anyhow::{Context, Result};
 use rayon::prelude::*;
 use resvg::tiny_skia::*;
@@ -37,6 +37,7 @@ fn rgba_to_i420(src: &[u8], w: usize, h: usize) -> Vec<u8> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    if args.iter().any(|a| a == "--gpu-selftest") { std::process::exit(gpu::selftest()); }
     let plan_path = args.first().filter(|a| !a.starts_with("--")).context("uso: cms-render plan.json -o salida.mp4 [--ffmpeg ruta] [--encoder x264|nvenc] [--preset veryfast] [--snap 1.5,3 --snap-dir dir]")?;
     let out = get("-o");
     let ffmpeg = get("--ffmpeg").unwrap_or_else(|| "ffmpeg".into());
@@ -46,6 +47,11 @@ fn main() -> Result<()> {
     let plan: ir::Plan = serde_json::from_slice(&std::fs::read(plan_path)?).context("plan.json no válido")?;
     anyhow::ensure!(plan.version == 1, "versión de plan no soportada: {}", plan.version);
     let (w, h, fps) = (plan.width, plan.height, plan.fps);
+    // GPU opcional (parallax): --gpu on|off (o CMS_GPU). Sin GPU utilizable se sigue en CPU, con el mismo resultado.
+    let gpu_mode = get("--gpu").or_else(|| std::env::var("CMS_GPU").ok()).unwrap_or_else(|| "off".into());
+    if matches!(gpu_mode.as_str(), "on" | "true" | "auto" | "1") {
+        if let Some(g) = gpu::init() { eprintln!("cms-render: GPU {}", g.name); }
+    }
     let t0 = Instant::now();
     let fonts = text::Fonts::new();
     let prep = draw::prepare(&plan.root, &fonts, fps, plan.duration, w, h);

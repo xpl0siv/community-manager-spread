@@ -50,3 +50,13 @@ Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para to
 **Coste medido** (4 núcleos, 1080×1920, 30 fps, una foto a pantalla completa): ≈ 67 ms por fotograma con parallax frente a ≈ 20 ms sin él; un vídeo de 8 s pasó de ≈ 11 s a ≈ 21 s de render. Los límites: no hay información detrás de los objetos (los bordes de lo cercano se «estiran» un poco), el mapa de profundidad es una estimación y el velo oscuro que garantiza el contraste de los subtítulos reduce lo que se aprecia del efecto.
 
 **Con Docker** (`docker-compose.full.yml`): pon `PARALLAX=true` en `docker.env` y reconstruye (`up -d --build`). El `Dockerfile` instala entonces `onnxruntime-node` (solo el binario de la arquitectura de la imagen) y descarga el modelo a `/opt/cms/models`, comprobando su SHA-256 (la imagen crece ≈ 320 MB). Sin `PARALLAX=true` no cambia nada. Después, activa «Parallax» por vídeo en el panel o con `PARALLAX_DEFAULT=true`.
+
+## GPU (opcional, `RENDER_NATIVE_GPU`)
+
+`RENDER_NATIVE_GPU=true|false` (por defecto `false`) y `RENDER_NATIVE_ENCODER=x264|nvenc`. **Hoy la GPU acelera solo el efecto «parallax»** (el paso más caro por fotograma: ≈ 75 ms en CPU con 4 hilos a 1080×1920); el resto del dibujo (fotos, texto, iconos, tarjetas) sigue en CPU, así que un vídeo sin parallax apenas gana. Pasar todo el compositado a la GPU es un proyecto aparte y no está hecho.
+
+- **Cómo funciona** (`native/cms-render/src/gpu.rs`): wgpu (Vulkan en Linux/Windows, DirectX 12 en Windows) con un shader de cómputo que repite el algoritmo de la CPU (trazado sobre la profundidad, normales, luz y niebla). Las fotos se suben una vez a la GPU; por fotograma solo viajan los parámetros y vuelve la imagen. **Nunca es obligatoria:** sin adaptador, con un adaptador solo por software o si una comprobación inicial (un fotograma pequeño, GPU frente a CPU) no coincide, se sigue en CPU con el mismo resultado y un aviso.
+- **Comprobar tu GPU:** `native\bin\cms-render.exe --gpu-selftest` (Linux: `cms-render --gpu-selftest`) dice qué adaptador usa y mide CPU frente a GPU en un fotograma de 1080×1920.
+- **Docker:** `docker compose -f docker-compose.full.yml -f docker-compose.gpu.yml --env-file docker.env up -d --build` con `RENDER_NATIVE_GPU=true` (y `RENDER_NATIVE_ENCODER=nvenc` para codificar en la GPU) en `docker.env`; necesita controladores NVIDIA y NVIDIA Container Toolkit. **En Docker Desktop con WSL2 (Windows) la GPU sirve para NVENC, pero NVIDIA no ofrece Vulkan dentro de WSL2: el parallax en GPU puede no encontrar adaptador. Para eso usa el motor nativo fuera de Docker (`scripts\dev.ps1`), donde Vulkan/DirectX 12 ven la RTX.**
+- **No confundir** con `RENDER_GPU` / `RENDER_BROWSER_GPU`, que son del motor HyperFrames (Chrome).
+

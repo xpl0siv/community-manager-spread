@@ -422,7 +422,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
           output: video,
           planPath: path.join(projectDir, "plan.json"),
           ffmpeg: d.config.FFMPEG_PATH,
-          encoder: d.config.RENDER_NATIVE_ENCODER
+          encoder: d.config.RENDER_NATIVE_ENCODER,
+          gpu: d.config.RENDER_NATIVE_GPU
         });
         proj = nb.result;
         engine = "native";

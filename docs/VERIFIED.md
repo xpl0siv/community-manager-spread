@@ -1299,3 +1299,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: contexto aplicado a los vídeos nuevos; menos tiempo total por vídeo
 - observed: PASS en pruebas y en el render. LO QUE NO SE CONSIGUE: ×100. Ya estaba medido (V-070/V-073): el nativo es ≈ 6× más rápido que HyperFrames; con 4 núcleos el dibujo de fotogramas en CPU es el techo (≈ 28 s para 40 s de vídeo aquí; sin cambiar la calidad). El mayor margen restante es dibujar en GPU (no implementado) o bajar fps/resolución. No medido: la mejora de latencia por el paralelismo (depende de la red del usuario), ni en el equipo del usuario.
 - status: PASS (funcional) / NOT_RUN (equipo del usuario, Shorts de referencia)
+
+### V-164 GPU opcional para el motor nativo (`RENDER_NATIVE_GPU`)
+- requirement: poder ejecutar el render en GPU con una variable de entorno (Docker incluido), sin romper nada si no hay GPU
+- commit: ver historial (feat(gpu): …)
+- environment: sandbox SIN GPU y sin controlador Vulkan (ni se pudo instalar uno por software): el shader NO se ha ejecutado
+- execution: `gpu.rs` (wgpu 31, shader WGSL del parallax = mismo algoritmo que la CPU, búferes subidos una vez, comprobación inicial GPU↔CPU con un fotograma de 96×64); flag `--gpu on` y `cms-render --gpu-selftest`; `RENDER_NATIVE_GPU` en config/worker/compose/env; `docker-compose.gpu.yml` (reserva de GPU NVIDIA) y `libvulkan1` en la imagen. Pruebas: el WGSL se valida con naga (13 pruebas de Rust, incl. esa); sin adaptador el binario avisa («sin adaptador… se dibuja en CPU») y el render termina igual en CPU (120 fotogramas, 10 s); el flag solo viaja si la variable está activa (Vitest)
+- expected: con GPU, el parallax se calcula allí y coincide con la CPU; sin GPU, nada cambia
+- observed: PASS en el fallback y en la validación del shader. NOT_RUN y SIN GARANTÍA: el shader en una GPU real (puede haber errores que solo salgan al ejecutarlo; por eso existe la comprobación inicial contra la CPU y `--gpu-selftest`), la velocidad ganada (no medida) y Docker con GPU. Aviso: en WSL2 NVIDIA no ofrece Vulkan, así que dentro de Docker Desktop (Windows) lo esperable es NVENC sí y parallax en GPU no. Solo acelera el parallax; el resto del dibujo sigue en CPU.
+- status: PASS (fallback, validación) / NOT_RUN (GPU real, Docker con GPU)

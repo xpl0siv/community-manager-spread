@@ -378,7 +378,11 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
                     for (v, p) in depth.iter_mut().zip(g.data().chunks_exact(4)) { *v = p[0] as f32 / 255.0; }
                     let nrm = crate::parallax::normals(&depth, pw, ph_, n.f("relief", 60.0));
                     let rgb = ph.pm.data().to_vec();
-                    Some(crate::parallax::ParData { w: pw, h: ph_, rgb, depth, nrm })
+                    {
+                        let mut pdata = crate::parallax::ParData { w: pw, h: ph_, rgb, depth, nrm, gpu: None };
+                        if let Some(g) = crate::gpu::current() { pdata.gpu = crate::gpu::GpuPar::new(g, &pdata); }
+                        Some(pdata)
+                    }
                 }
                 _ => None,
             });
@@ -652,7 +656,7 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             let (cam, light) = (arr("cam", [-1.0, -0.4, 1.0, 0.4]), arr("light", [-0.7, -0.6, 0.7, -0.2]));
             let l = |a: f32, b: f32| a + (b - a) * u;
             let fr = crate::parallax::ParFrame { cx: l(cam[0], cam[2]), cy: l(cam[1], cam[3]), amp: n.f("amp", 24.0), focus: n.f("focus", 0.45), lx: l(light[0], light[2]), ly: l(light[1], light[3]), lit: n.f("lit", 0.45), fog: n.f("fog", 0.25) };
-            let data = crate::parallax::render(pd, &fr);
+            let data = pd.gpu.as_ref().and_then(|g| g.render(&fr)).unwrap_or_else(|| crate::parallax::render(pd, &fr));
             if let Some(mut pmx) = Pixmap::new(pd.w as u32, pd.h as u32) {
                 pmx.data_mut().copy_from_slice(&data);
                 let tt = tf.pre_translate(p.bx, p.by);

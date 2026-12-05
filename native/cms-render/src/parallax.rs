@@ -11,6 +11,8 @@ pub struct ParData {
     pub rgb: Vec<u8>,
     pub depth: Vec<f32>,
     pub nrm: Vec<(f32, f32)>,
+    /// copia en la GPU (si está activada y disponible): el fotograma se calcula allí
+    pub gpu: Option<crate::gpu::GpuPar>,
 }
 
 /// Parámetros de un fotograma.
@@ -140,7 +142,7 @@ mod tests {
             }
         }
         let nrm = vec![(0.0, 0.0); w * h];
-        ParData { w, h, rgb, depth, nrm }
+        ParData { w, h, rgb, depth, nrm, gpu: None }
     }
     fn f(cx: f32) -> ParFrame { ParFrame { cx, cy: 0.0, amp: 2.0, focus: 0.0, lx: 0.0, ly: 0.0, lit: 0.0, fog: 0.0 } }
 
@@ -170,7 +172,7 @@ mod tests {
         let depth = vec![0.5f32; w * h];
         // normal inclinada hacia +x en el píxel central
         let nrm = vec![(0.0, 0.0), (1.0, 0.0), (0.0, 0.0)];
-        let d = ParData { w, h, rgb, depth, nrm };
+        let d = ParData { w, h, rgb, depth, nrm, gpu: None };
         let fr = |lx: f32| ParFrame { cx: 0.0, cy: 0.0, amp: 0.0, focus: 0.5, lx, ly: 0.0, lit: 0.8, fog: 0.0 };
         let hacia = render(&d, &fr(1.0))[4];
         let contra = render(&d, &fr(-1.0))[4];

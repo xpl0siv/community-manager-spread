@@ -84,6 +84,11 @@ const Schema = z
     RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
     /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
     RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
+    /** Aceleración en GPU del motor nativo (hoy: el efecto «parallax»; Vulkan/DirectX 12). Si no hay GPU utilizable se sigue en CPU. Comprueba con `cms-render --gpu-selftest`. */
+    RENDER_NATIVE_GPU: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     /** GIPHY (guinda opcional): apagado por defecto. Solo con el motor nativo. El vídeo sigue pasando por aprobación humana. */
     /** Idioma de las publicaciones (ISO 639-1). Si la fuente está en otro idioma, Ollama traduce el guion a este. */
     CONTENT_LANGUAGE: z
