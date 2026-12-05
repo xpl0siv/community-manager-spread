@@ -5481,8 +5481,12 @@ function connectWizard(p, reconnectLabel) {
           if (r.insecureRedirect) {
             // no se abre TikTok a ciegas: con una app Web (https obligatorio) acabaría en «client_key» sin explicación
             const goOn = await confirmDialog(
-              "La Redirect URI no es https",
-              `Se enviaría «${r.redirectUri}». Si tu app de TikTok es Web (su Login Kit te pide direcciones https), TikTok la rechazará con un error «client_key». Configura OAUTH_RELAY_URL en docker.env o .env (la dirección de docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok. Continúa solo si tu app es de tipo Desktop.`,
+              r.redirectProblem === "https_loopback"
+                ? "https hacia tu equipo no puede funcionar"
+                : "La Redirect URI no es https",
+              r.redirectProblem === "https_loopback"
+                ? `Se enviaría «${r.redirectUri}», pero el panel solo habla http (no tiene certificado): aunque TikTok la aceptara, el navegador no podría abrirla. Quita OAUTH_REDIRECT_BASE de docker.env o .env, pon OAUTH_RELAY_URL (la dirección de docs/oauth.html en GitHub Pages), reinicia y registra esa dirección en TikTok (plataforma Web).`
+                : `Se enviaría «${r.redirectUri}». Si tu app de TikTok es Web (su Login Kit te pide direcciones https), TikTok la rechazará con un error «client_key». Configura OAUTH_RELAY_URL en docker.env o .env (la dirección de docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok. Continúa solo si tu app es de tipo Desktop.`,
               "Continuar igualmente"
             );
             if (!goOn) {

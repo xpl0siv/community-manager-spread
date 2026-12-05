@@ -69,3 +69,14 @@ La página solo reenvía el navegador a `http://127.0.0.1:<puerto>/oauth/callbac
 ## TikTok: «non_sandbox_target» (progreso confirmado con una prueba real, 5-dic-2026)
 
 Con la clave de **Sandbox** (`sb…`), la Redirect URI https del relé y PKCE, TikTok **aceptó la aplicación** y devolvió a la página relé `error=access_denied&error_type=non_sandbox_target`. Significa que la cuenta de TikTok con la que iniciaste sesión **no está en «Target users»** del Sandbox. Solución: en el portal, **Sandbox → Target users**, añade esa cuenta (hasta 10; la documentación avisa de que puede tardar hasta una hora) e inicia sesión con ella. El panel ahora explica este error en lugar de decir solo «cancelada».
+
+## TikTok: «redirect_uri» con `https://127.0.0.1:3100/…` (segunda prueba real, 5-dic-2026)
+
+En el vídeo, la URL de autorización llevaba `client_key=sbaw…` (Sandbox) y `redirect_uri=https://127.0.0.1:3100/oauth/callback/tiktok`, y TikTok respondió «redirect_uri». Es lo que sale al poner `OAUTH_REDIRECT_BASE=https://127.0.0.1:3100` (y/o quitar el relé): **no puede funcionar** aunque TikTok aceptara esa dirección, porque el panel solo habla http (no tiene certificado) y el navegador no podría abrirla. La dirección que **sí avanzó** en la prueba anterior (hasta `non_sandbox_target`) fue el relé:
+
+```text
+OAUTH_REDIRECT_BASE=            # vacío (quítalo)
+OAUTH_RELAY_URL=https://xpl0siv.github.io/community-manager-spread/oauth.html
+```
+
+y esa misma dirección registrada como Redirect URI en TikTok (plataforma **Web**; en Sandbox, sin verificar prefijo). El panel ahora avisa («https hacia tu equipo no puede funcionar») antes de abrir TikTok.
