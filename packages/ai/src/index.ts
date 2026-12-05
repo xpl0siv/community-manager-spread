@@ -145,7 +145,7 @@ export function cleanContext(text: string): string {
 /** Si el artículo trae el bloque de contraste (lo añade el sistema tras comprobar las cifras con datos reales), el modelo debe reescribir con él. */
 export function contrastPrompt(content: string): string {
   return content.includes("CONTRASTE DE DATOS")
-    ? "\nEl artículo empieza con un bloque «CONTRASTE DE DATOS» que ha comprobado sus cifras con series reales. Esa parte MANDA sobre lo que diga la noticia: usa las cifras confirmadas y los datos propios, NO repitas ninguna cifra marcada como CORRECCIÓN (cuenta, con tus palabras, el dato real) y no atribuyas a una fuente lo que el contraste desmiente. Reescribe la noticia con esos datos."
+    ? "\nEl artículo empieza con un bloque «CONTRASTE DE DATOS» que ha comprobado sus cifras con series reales. Esa parte MANDA sobre lo que diga la noticia: usa las cifras confirmadas y los datos propios, NO repitas ninguna cifra marcada como CORRECCIÓN (cuenta, con tus palabras, el dato real) y no atribuyas a una fuente lo que el contraste desmiente. Reescribe la noticia con esos datos. Si una cifra de mercado (%, precio, puntos) no está CONFIRMADA ni es un DATO PROPIO y no se puede contrastar, OMÍTELA: no la menciones y sigue con lo demás."
     : "";
 }
 

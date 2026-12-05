@@ -1392,3 +1392,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: un −3,62 % desmentido por la serie sale como corrección y llega al modelo en un bloque «CONTRASTE DE DATOS»; el editor carga sin errores de consola con el nuevo orden.
 - Observado: tests en verde (el e2e comprueba el bloque con «CORRECCIÓN IBEX 35»); en Chromium el editor carga sin errores, el orden es Contenido → Noticia → Portada/Iconos → Fondos y la elección de foto cambia el selector de fondo. El navegador detectó un error real (`contrastList` fuera de ámbito) que corregí.
 - Estado: PASS con datos simulados. NOT_RUN: contraste con Yahoo real, que un modelo real reescriba bien con el bloque, generación de portada con imagen elegida (necesita cms-render en el servidor temporal), no se verifica la atribución de fuentes.
+
+## V-174 · Omitir del guion lo que no se puede contrastar
+
+- Requisito: la noticia veraz sale en el guion; lo que no se puede contrastar se omite y se sigue.
+- Commit: ver historial (feat(contrast): omitir …).
+- Entorno: contenedor Linux sin red; Postgres/Redis de test; red de Yahoo simulada.
+- Ejecución: `npx vitest run` completo; e2e del worker con un modelo simulado que «se deja» la cifra falsa (−3,62 %) y una predicción (25.000 puntos).
+- Esperado: el guion guardado conserva lo confirmado y lo que no lleva cifra de mercado, y no contiene las dos frases; con menos de 2 frases restantes no se toca y se pide revisión.
+- Observado: tests en verde (unitarios de poda, notas y anclas, y e2e del guion guardado).
+- Estado: PASS con modelo y red simulados. NOT_RUN: poda sobre guiones de un modelo real; el prompt nuevo («OMÍTELA») no se ha medido con Ollama real. La poda es por frase: una frase con una parte buena y una cifra mala se omite entera.

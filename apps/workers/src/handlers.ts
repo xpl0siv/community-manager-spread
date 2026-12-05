@@ -4,7 +4,15 @@ import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, type analyzeArticle } from "@cms/ai";
 import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
-import { contrastArticle, refreshDossier, type Dossier } from "@cms/dossier";
+import {
+  contrastArticle,
+  omitUnverified,
+  refreshDossier,
+  verifiedTextOf,
+  verifiedTextOfDossier,
+  type Dossier,
+  type Check
+} from "@cms/dossier";
 import { creditLine, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
 import { DossierData, EditorialAnalysis, type Platform } from "@cms/contracts";
@@ -121,6 +129,7 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     // CONTRASTE: si la noticia nombra valores o índices se comprueban sus cifras con series reales ANTES de escribir el guion; el modelo recibe
     // las correcciones y los datos propios y reescribe con ellos (una cifra de prensa no es verdad por salir en prensa)
     let forAi = article;
+    let contrasted: { checks: Check[]; own: string[]; aliases: string[] } | undefined;
     if (d.config.MARKET_DATA && !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))) {
       const c = await contrastArticle(
         { title: article.title, content: article.content, url: article.url },
@@ -135,6 +144,7 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
         }
       );
       if (c.block) {
+        contrasted = { checks: c.checks, own: c.own, aliases: c.aliases };
         forAi = { ...article, content: `${c.block}\n\nNOTICIA ORIGINAL:\n${article.content}` };
         await setSetting(d.pool, `contrast:${id}`, { at: new Date().toISOString(), checks: c.checks }).catch(
           () => undefined
@@ -157,6 +167,22 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     // formato de bolsa: el dossier verificado (creado desde un tema) se adjunta al análisis; el modelo solo escribió el guion
     const ds = DossierData.safeParse(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined));
     if (ds.success) analysis.dossier = ds.data;
+    // lo que no se puede contrastar se omite del guion (cifras de mercado sin verificar o desmentidas) y se sigue
+    const omitted = ds.success
+      ? omitUnverified(analysis, {
+          verifiedText: verifiedTextOfDossier(ds.data),
+          refuted: ds.data.checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
+          aliases: ds.data.tickers.flatMap((t) => [t.ticker, t.name])
+        })
+      : contrasted
+        ? omitUnverified(analysis, {
+            verifiedText: verifiedTextOf(contrasted.checks, contrasted.own),
+            refuted: contrasted.checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
+            aliases: contrasted.aliases
+          })
+        : [];
+    if (omitted.length)
+      d.log.info({ id, omitted: omitted.length }, "contraste: frases omitidas del guion por no poder contrastarse");
     const next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
     d.log.info(
       { id, correlationId: article.correlation_id, next, droppedFacts, flagged: analysis.needsHumanReview },

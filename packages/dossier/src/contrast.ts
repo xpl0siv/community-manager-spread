@@ -155,3 +155,44 @@ export function contrastBlock(checks: Check[], own: string[]): string {
   for (const o of own) lines.push(`- DATO PROPIO ${o}`);
   return lines.join("\n");
 }
+
+/** Cifras (%, precios, puntos) de un texto, ya como números: «19.466 puntos» → 19466, «−3,62 %» → 3.62 (siempre en valor absoluto). */
+export function figuresIn(text: string): number[] {
+  const out: number[] = [];
+  const re = /(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s?(%|por ciento|€|euros?|\$|dólares|dolares|puntos)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const n = Number(m[1]!.replace(/\./g, "").replace(",", "."));
+    if (Number.isFinite(n)) out.push(n);
+  }
+  return out;
+}
+const sameFigure = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.06, Math.abs(b) * 0.015);
+
+/**
+ * Lo que no se puede contrastar se OMITE y se sigue: quita del guion las frases que dan una cifra de mercado (%, precio, puntos) que no figura
+ * entre las verificadas (confirmadas, datos propios o la cifra real de una corrección) o que es justo la cifra desmentida. Las frases sin cifra
+ * de mercado se quedan. Si quedaran menos de 2 frases, no se toca nada (el guion sin cifras no se puede construir): se avisa para revisión.
+ */
+export function pruneScript(
+  script: string,
+  o: { verifiedText: string; refuted: string[]; aliases: string[] }
+): { script: string; omitted: string[]; tooShort: boolean } {
+  const ok = figuresIn(o.verifiedText);
+  const bad = o.refuted.flatMap((r) => figuresIn(r.replace(/(\d)\s?%?$/, "$1 %")));
+  const al = o.aliases.map((a) => strip(a)).filter(Boolean);
+  const sents = splitSentences(script);
+  const keep: string[] = [];
+  const omitted: string[] = [];
+  for (const s of sents) {
+    const figs = figuresIn(s);
+    const mentions = al.some((a) => new RegExp(`(?<![a-z0-9])${esc(a)}(?![a-z0-9])`).test(strip(s)));
+    const refutedHere = figs.some((f) => bad.some((b) => sameFigure(f, b)) && !ok.some((v) => sameFigure(f, v)));
+    const unverified = mentions && figs.length > 0 && figs.some((f) => !ok.some((v) => sameFigure(f, v)));
+    if (refutedHere || unverified) omitted.push(s.trim());
+    else keep.push(s.trim());
+  }
+  if (!omitted.length) return { script, omitted: [], tooShort: false };
+  if (keep.length < 2) return { script, omitted: [], tooShort: true };
+  return { script: keep.join(" "), omitted, tooShort: false };
+}
