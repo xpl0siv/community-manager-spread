@@ -17,6 +17,26 @@ import {
 // ESTADO: sin probar contra la Content Posting API real (sin credenciales). Ver docs/VERIFIED.md (V-053).
 // Las apps de TikTok sin auditar solo pueden publicar en modo privado (SELF_ONLY): es el valor por defecto.
 const API = "https://open.tiktokapis.com/v2";
+
+/**
+ * Qué hacer ante cada código de error del inicio de Direct Post (tabla de la documentación de TikTok, leída el 5-dic-2026). Solo se añade
+ * el texto si el código se conoce; nunca se inventa una causa para uno desconocido.
+ */
+export const TIKTOK_ERROR_HELP: Record<string, string> = {
+  unaudited_client_can_only_post_to_private_accounts:
+    "Mientras tu app de TikTok no esté auditada, la cuenta que publica debe ser PRIVADA en el momento de publicar (guías de TikTok). Ponla en privado en la app de TikTok (Ajustes y privacidad → Privacidad → Cuenta privada) y vuelve a pulsar «Reintentar»; reintentar sin cambiarlo fallará igual.",
+  spam_risk_too_many_posts: "Se alcanzó el tope diario de publicaciones de TikTok para esta cuenta; inténtalo mañana.",
+  spam_risk_user_banned_from_posting: "TikTok ha bloqueado a esta cuenta para publicar; no depende de la app.",
+  reached_active_user_cap:
+    "Tu app alcanzó su tope diario de usuarios que publican (sin auditar: 5 en 24 h); inténtalo más tarde.",
+  scope_not_authorized:
+    "El permiso video.publish no está concedido para esta cuenta: vuelve a conectarla desde Cuentas y acepta todos los permisos.",
+  access_token_invalid: "El token de TikTok caducó o no es válido: vuelve a conectar la cuenta desde Cuentas.",
+  privacy_level_option_mismatch:
+    "La privacidad pedida no está entre las que TikTok permite a esta cuenta (consulta de creador); hoy se envía siempre SELF_ONLY.",
+  url_ownership_unverified: "TikTok exige verificar la propiedad de la URL (no se usa con la subida de archivo).",
+  rate_limit_exceeded: "Demasiadas peticiones seguidas a TikTok; espera un minuto y reintenta."
+};
 const CHUNK = 32 * 1024 * 1024;
 
 export interface TikTokOptions extends Rotating {
@@ -132,7 +152,9 @@ export class TikTokPublisher implements Publisher {
     if (!init.ok || (d?.error?.code && d.error.code !== "ok") || !d?.data?.publish_id || !d.data.upload_url) {
       return {
         status: "FAILED",
-        error: `TikTok rechazó iniciar la publicación (${d?.error?.code ?? apiMessage(init, this.secrets)}: ${d?.error?.message ?? ""})`
+        error: `TikTok rechazó iniciar la publicación (${d?.error?.code ?? apiMessage(init, this.secrets)}: ${d?.error?.message ?? ""})${
+          d?.error?.code && TIKTOK_ERROR_HELP[d.error.code] ? ` → ${TIKTOK_ERROR_HELP[d.error.code]}` : ""
+        }`
       };
     }
     const publishId = d.data.publish_id;
