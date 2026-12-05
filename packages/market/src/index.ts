@@ -104,7 +104,7 @@ async function binance(i: Instrument, days: number, f: typeof fetch): Promise<Ra
 async function twelveData(i: Instrument, days: number, f: typeof fetch, key: string): Promise<Raw> {
   const j = (await getJson(
     f,
-    `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(i.symbol)}&interval=1day&outputsize=${Math.min(400, days)}&apikey=${encodeURIComponent(key)}`
+    `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(i.symbol)}&interval=1day&outputsize=${Math.min(days > 400 ? 1500 : 400, days)}&apikey=${encodeURIComponent(key)}`
   )) as { status?: string; message?: string; values?: { datetime: string; close: string }[] };
   if (j.status === "error" || !Array.isArray(j.values))
     throw new Error(`Twelve Data: ${String(j.message ?? "sin datos").slice(0, 120)}`);
@@ -117,7 +117,7 @@ async function twelveData(i: Instrument, days: number, f: typeof fetch, key: str
  * Se piden «3mo / 1y / 2y» según el periodo; los cierres nulos (días sin sesión) se descartan.
  */
 async function yahoo(i: Instrument, days: number, f: typeof fetch): Promise<Raw> {
-  const range = days <= 60 ? "3mo" : days <= 250 ? "1y" : "2y";
+  const range = days <= 60 ? "3mo" : days <= 250 ? "1y" : days <= 700 ? "2y" : days <= 1800 ? "5y" : "10y";
   const res = await f(
     `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(i.symbol)}?range=${range}&interval=1d&includePrePost=false`,
     {

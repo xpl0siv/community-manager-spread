@@ -187,6 +187,33 @@ export const DossierData = z
         })
       )
       .max(4),
+    comparison: z
+      .object({
+        title: z.string().max(80),
+        ticker: z.string().max(20),
+        name: z.string().max(60),
+        currency: z.string().max(8),
+        kind: z.string().max(12),
+        summary: z.string().max(400),
+        rows: z
+          .array(
+            z.object({
+              label: z.string().max(80),
+              date: z.string().max(10),
+              sessionDate: z.string().max(10),
+              dayPct: z.number(),
+              weekPct: z.number().optional(),
+              monthPct: z.number().optional(),
+              confidence: z.enum(["alta", "media"]),
+              source: z.string().max(120),
+              url: z.string().max(500),
+              excerpt: z.string().max(300)
+            })
+          )
+          .min(1)
+          .max(4)
+      })
+      .optional(),
     checks: z
       .array(
         z.object({

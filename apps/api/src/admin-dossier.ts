@@ -16,7 +16,15 @@ import {
   type TopicDeps
 } from "@cms/dossier";
 import { fetchSeries, lookupInstrument } from "@cms/market";
-import { articleFromHit, planSearch, researchNews, searchNews, type ResearchResult } from "@cms/media-search";
+import { planTopic, type ModelPlan } from "@cms/ai";
+import {
+  articleFromHit,
+  planSearch,
+  researchNews,
+  searchNews,
+  searchWiki,
+  type ResearchResult
+} from "@cms/media-search";
 
 /**
  * Formato de bolsa («porquecae»): de un TEMA a un dossier verificado. Se buscan noticias, se detectan instrumentos y hechos con fecha, se descargan
@@ -33,7 +41,12 @@ const cache = new Map<string, Entry>();
 const TTL = 30 * 60 * 1000;
 export const _dossierCache = cache; // tests
 /** Solo tests: sustituye la red (búsqueda, lectura y series). */
-export const dossierDeps: { deps?: TopicDeps; resetLimit?: () => void } = {};
+export const dossierDeps: {
+  deps?: TopicDeps;
+  resetLimit?: () => void;
+  /** Solo tests: sustituye al modelo local que planifica la búsqueda. */
+  planner?: (text: string) => Promise<{ plan?: ModelPlan; error?: string }>;
+} = {};
 
 export function registerAdminDossier(app: FastifyInstance, config: Config, pool: Pool) {
   let calls: number[] = [];
@@ -49,6 +62,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
   };
   const realDeps = (): TopicDeps => ({
     lookup: (name) => lookupInstrument(name),
+    wiki: (q) => searchWiki(q, { lang: config.CONTENT_LANGUAGE }),
     search: (q) => searchNews(q, { lang: config.CONTENT_LANGUAGE, limit: 10 }),
     read: async (h) => (await articleFromHit(h)).content,
     series: (i, days) =>
@@ -60,18 +74,35 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
 
   const analyze = async (text: string, ranking: boolean) => {
     const hits: DossierHit[] = [];
-    const plan = planSearch(text);
+    const det = planSearch(text);
+    // 1) el modelo local interpreta el tema y decide QUÉ buscar (consultas, valores, hechos con fecha); si no está, se sigue con reglas
+    const planner =
+      dossierDeps.planner ??
+      ((t: string) =>
+        planTopic(t, {
+          baseUrl: config.OLLAMA_BASE_URL,
+          model: config.OLLAMA_MODEL,
+          numCtx: config.OLLAMA_NUM_CTX,
+          allowRemote: config.ALLOW_REMOTE_OLLAMA
+        }));
+    const mp = await planner(text);
+    const model = mp.plan;
     let research: ResearchResult | undefined;
     const base = dossierDeps.deps ?? realDeps();
     const deps: TopicDeps = {
       ...base,
-      // se investiga el TEXTO entero (varias consultas + 2.ª ronda) con el buscador real o el simulado de los tests
+      searchQuery: base.search,
+      // 2) se investiga el texto (consultas del modelo + reglas + 2.ª ronda) con el buscador real o el simulado de los tests
       search: async () => {
-        research = await researchNews(text, (x) => base.search(x), { limit: 10 });
+        research = await researchNews(text, (x) => base.search(x), { limit: 10, queries: model?.queries });
         return research.hits;
       }
     };
-    const d = await analyzeTopic(plan.title || text.slice(0, 80), deps, { ranking, hitsOut: hits });
+    const d = await analyzeTopic(model?.title || det.title || text.slice(0, 80), deps, {
+      ranking,
+      hitsOut: hits,
+      modelPlan: model
+    });
     const now = Date.now();
     for (const [k, v] of cache) if (now - v.at > TTL) cache.delete(k);
     while (cache.size >= 50) cache.delete(cache.keys().next().value as string);
@@ -81,7 +112,19 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     return {
       token,
       entry,
-      plan: { title: plan.title, entities: plan.entities, searched: research?.searched ?? [] }
+      plan: {
+        title: d.topic,
+        entities: det.entities,
+        searched: research?.searched ?? [],
+        model: model
+          ? {
+              used: true,
+              queries: model.queries,
+              instruments: model.instruments,
+              events: model.events.map((e) => e.label)
+            }
+          : { used: false, reason: mp.error ?? "" }
+      }
     };
   };
   /** Se puede seguir con valores y gráficos, o al menos con las noticias leídas (vídeo normal). Solo no hay nada que hacer sin noticias ni datos. */

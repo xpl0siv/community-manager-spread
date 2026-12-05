@@ -204,6 +204,118 @@ describe.skipIf(!DB)("tema → dossier", () => {
     }
   });
 
+  it("el modelo local planifica y el informe sale con la comparativa de hechos (elecciones 2026 respecto a 2023) sin bloquear si el modelo no está", async () => {
+    const mk = (): SeriesFull => {
+      const i2 = INSTRUMENTS.find((x) => x.id === "IBEX")!;
+      const ds: string[] = [];
+      const cs: number[] = [];
+      for (let t = Date.parse("2023-01-02"); t <= Date.parse("2026-12-04"); t += 86400000) {
+        const d2 = new Date(t);
+        if ([0, 6].includes(d2.getUTCDay())) continue;
+        const iso = d2.toISOString().slice(0, 10);
+        ds.push(iso);
+        const prev = cs[cs.length - 1] ?? 10000;
+        cs.push(iso === "2023-07-24" ? prev * 1.006 : iso === "2026-11-30" ? prev * 0.964 : prev * 1.0001);
+      }
+      return {
+        id: "IBEX",
+        ticker: i2.ticker,
+        name: i2.name,
+        kind: i2.kind,
+        currency: i2.currency,
+        mark: i2.mark,
+        symbol: i2.symbol,
+        provider: i2.provider,
+        source: "Yahoo Finance",
+        dates: ds,
+        closes: cs,
+        asOf: ds.at(-1)!
+      };
+    };
+    const ibex = mk();
+    const prevDeps = dossierDeps.deps;
+    const wiki = (title: string, text: string) => ({
+      title,
+      url: `https://es.wikipedia.org/wiki/${title}`,
+      source: "Wikipedia",
+      content: text
+    });
+    const queries: string[] = [];
+    dossierDeps.deps = {
+      search: async (q) => (
+        queries.push(q),
+        [
+          {
+            title: "El IBEX 35 tras las elecciones",
+            url: "https://e.example/n",
+            source: "Diario",
+            published: "Mon, 30 Nov 2026 20:00:00 GMT",
+            content: "El IBEX 35 cayó un 3,6% en la sesión posterior a las elecciones."
+          }
+        ]
+      ),
+      read: async (h) => h.content ?? "",
+      series: async (i) => (i.id === "IBEX" ? ibex : Promise.reject(new Error("no"))),
+      wiki: async (q) => [
+        q.includes("2023")
+          ? wiki(
+              "Elecciones_2023",
+              "Las elecciones generales de España se celebraron el 23 de julio de 2023 en todo el país."
+            )
+          : wiki(
+              "Elecciones_2026",
+              "Las elecciones generales de España se celebraron el 29 de noviembre de 2026 en todo el país."
+            )
+      ],
+      now: () => new Date("2026-12-05T10:00:00Z")
+    };
+    dossierDeps.planner = async () => ({
+      plan: {
+        title: "Bolsa española y elecciones: 2026 frente a 2023",
+        queries: ["IBEX 35 elecciones generales 2026", "IBEX 35 elecciones generales 2023 reacción bolsa"],
+        instruments: ["IBEX 35"],
+        events: [
+          { label: "Elecciones generales 2023", query: "fecha elecciones generales España 2023", year: 2023 },
+          { label: "Elecciones generales 2026", query: "fecha elecciones generales España 2026", year: 2026 }
+        ],
+        compare: true
+      }
+    });
+    try {
+      dossierDeps.resetLimit?.();
+      const j = (
+        await post("/v1/admin/sources/dossier", { q: "bolsa españa con elecciones 2026 respecto 2023" })
+      ).json();
+      expect(queries).toEqual(
+        expect.arrayContaining([
+          "IBEX 35 elecciones generales 2026",
+          "IBEX 35 elecciones generales 2023 reacción bolsa"
+        ])
+      ); // las del modelo
+      expect(j.plan.model).toMatchObject({ used: true, instruments: ["IBEX 35"] });
+      expect(j.dossier.topic).toBe("Bolsa española y elecciones: 2026 frente a 2023");
+      expect(j.dossier.comparison.rows.map((r: { date: string }) => r.date)).toEqual(["2023-07-23", "2026-11-29"]);
+      expect(j.ready).toBe(true);
+      const r = await post("/v1/admin/sources/dossier/create", { token: j.token });
+      expect(r.statusCode, r.body).toBeLessThan(300);
+      ids.push(r.json().id);
+      const art = (await pool.query("SELECT content FROM articles WHERE id=$1", [r.json().id])).rows[0];
+      expect(art.content).toContain("Reacción de IBEX 35");
+      expect(art.content).toContain("Elecciones generales 2023");
+      // el modelo local no está disponible: se sigue con reglas y se explica
+      dossierDeps.planner = async () => ({ error: "Ollama no responde" });
+      dossierDeps.resetLimit?.();
+      const j2 = (
+        await post("/v1/admin/sources/dossier", { q: "bolsa españa con elecciones 2026 respecto 2023" })
+      ).json();
+      expect(j2.plan.model).toMatchObject({ used: false, reason: "Ollama no responde" });
+      expect(j2.canContinue).toBe(true);
+    } finally {
+      dossierDeps.deps = prevDeps;
+      dossierDeps.planner = undefined;
+    }
+  });
+
   it("valida el tema y la clave; sin token ni tema no hay propuesta que recuperar", async () => {
     dossierDeps.resetLimit?.();
     expect((await post("/v1/admin/sources/dossier", { q: "ab" })).statusCode).toBe(400);

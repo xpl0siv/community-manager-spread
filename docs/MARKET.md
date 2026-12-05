@@ -222,3 +222,16 @@ La variante «Tema» (y «Bolsa: analizar tema») acepta ahora **un tema o un te
 El panel muestra, plegado, «Búsquedas realizadas» (con la ronda y cuántas noticias nuevas aportó cada una) y las entidades detectadas, para poder comprobar qué se buscó. El título del tema se resume a partir de las entidades.
 
 Límites: el plan es léxico (no entiende el significado); no usa el modelo. Un tema sin nombres propios cae a su texto. Si quieres, el modelo local podría proponer consultas extra (solo consultas, nunca hechos), pero no está activado.
+
+## Tema → informe con el modelo local → guion (botón «Bolsa: analizar tema»)
+
+Escribe un tema como *«bolsa españa con elecciones 2026 respecto 2023»* y el flujo es:
+
+1. **El modelo local planifica (solo qué buscar).** Ollama devuelve un JSON validado con: consultas de búsqueda, valores a graficar («IBEX 35») y **hechos con fecha cuya fecha hay que buscar** («Elecciones generales 2023», «…2026»). **No escribe cifras ni fechas.** Si Ollama no está o responde algo inválido, se sigue con las reglas (plan léxico) y el panel lo dice.
+2. **Se investiga en internet, no solo en Yahoo:** Bing Noticias con las consultas del modelo + las de reglas + la 2.ª ronda («atar cabos»), y **Wikipedia** como fuente de referencia para fechar los hechos.
+3. **Las fechas salen de las fuentes, por consenso** (`resolveEventDates`): frases que nombran el hecho y dan una fecha completa del año pedido; Wikipedia pesa doble; una fecha con una sola fuente o discrepante se marca como confianza media con aviso; si no se encuentra, se avisa y no se inventa.
+4. **El mercado se mide en la serie real** (`reactionAt`): sesión del hecho (o la siguiente si fue en domingo), a 5 y a 21 sesiones. Yahoo da hasta 5-10 años de histórico, lo que permite comparar con 2023.
+5. **Informe (dossier)**: hechos verificados contra series, contraste de cifras de las noticias, avisos, y la **comparativa de hechos** (tarjetas «Así reaccionó el IBEX 35: elecciones 2023 → +0,6 %; 2026 → −3,6 %»). Se revisa en el panel antes de crear.
+6. **De vuelta al modelo:** el informe (`dossierFacts`: cifras, fuentes, correcciones y la comparativa) es el texto base con el que el modelo escribe el guion, con el contexto del canal; lo no contrastable se omite del guion.
+
+Límites: depende de que las fuentes den la fecha (Wikipedia suele); solo contrasta con series de precios (no INE/BCE/Fed oficiales); la reacción se mide en un único valor (el primero que propone el modelo, o el más citado); los datos de Twelve Data gratis pueden no llegar a 2023. La calidad de las consultas del modelo depende del modelo que uses.

@@ -1,5 +1,6 @@
 import type { Instrument } from "@cms/market";
 import type { Check } from "./contrast.js";
+import type { Comparison } from "./events.js";
 
 /** Noticia de entrada (ya leída): titular, fuente, fecha de publicación y texto. */
 export interface DossierHit {
@@ -82,6 +83,8 @@ export interface Dossier {
   ranking?: { title: string; period: string; up: RankingRow[]; down: RankingRow[]; all: RankingRow[] };
   sources: { title: string; url: string; source: string; published: string }[];
   asOf: string;
+  /** Cómo reaccionó el mercado en cada hecho con fecha (p. ej. elecciones 2026 frente a 2023), con la fecha sacada de las fuentes y las cifras de la serie. */
+  comparison?: Comparison;
   /** Contraste de lo que dicen las noticias con las series reales (confirmado / corregido). */
   checks: Check[];
   /** Datos propios (último cierre y variaciones) con los que se reescribe. */

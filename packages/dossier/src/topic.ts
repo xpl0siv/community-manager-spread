@@ -1,6 +1,7 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { INSTRUMENTS, normName } from "@cms/market";
 import { clampDossier } from "./clamp.js";
+import { buildComparison, resolveEventDates } from "./events.js";
 import { singleSourceFigures } from "./contrast.js";
 import { companyCandidates } from "./candidates.js";
 import { balanceOf, buildDossier, buildRanking, rankInstruments, tickerFor, verdictOf } from "./build.js";
@@ -23,6 +24,10 @@ export interface TopicDeps {
   series: (i: Instrument, days: number) => Promise<SeriesFull>;
   /** Busca una acción por el nombre que cita la noticia (fuera del catálogo). Sin ella solo se usa el catálogo. */
   lookup?: (name: string) => Promise<Instrument | undefined>;
+  /** Búsqueda de UNA consulta concreta (para localizar fechas de hechos); si falta se usa `search`. */
+  searchQuery?: (q: string) => Promise<NewsHitLike[]>;
+  /** Wikipedia u otra fuente de referencia (consulta → páginas con su extracto). Opcional. */
+  wiki?: (q: string) => Promise<NewsHitLike[]>;
   now?: () => Date;
 }
 
@@ -49,7 +54,20 @@ export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>
 export async function analyzeTopic(
   topic: string,
   deps: TopicDeps,
-  o: { maxHits?: number; maxTickers?: number; ranking?: boolean; days?: number; hitsOut?: DossierHit[] } = {}
+  o: {
+    maxHits?: number;
+    maxTickers?: number;
+    ranking?: boolean;
+    days?: number;
+    hitsOut?: DossierHit[];
+    /** Plan del modelo local: valores a graficar y hechos con fecha que hay que localizar. Solo decide QUÉ buscar. */
+    modelPlan?: {
+      title?: string;
+      instruments?: string[];
+      events?: { label: string; query: string; year?: number }[];
+      compare?: boolean;
+    };
+  } = {}
 ): Promise<Dossier> {
   const now = (deps.now ?? (() => new Date()))();
   const warnings: string[] = [];
@@ -108,6 +126,42 @@ export async function analyzeTopic(
   for (const f of singleSourceFigures(hits))
     d.warnings.push(`La cifra ${f.value} solo aparece en 1 de ${f.sources} fuentes (${f.source}): sin corroborar.`);
   if (!hits.length) d.warnings.push("No hay noticias del tema: el dossier queda vacío.");
+  // hechos con fecha que pidió el modelo (p. ej. «elecciones 2023» y «elecciones 2026»): la fecha sale de las fuentes y la reacción, de la serie
+  const plan = o.modelPlan;
+  if (plan?.events?.length) {
+    const dates = await resolveEventDates(plan.events, {
+      search: (q) => (deps.searchQuery ?? deps.search)(q),
+      wiki: deps.wiki,
+      read: async (h) => deps.read(h)
+    });
+    const inst = await pickInstrument(
+      plan.instruments ?? [],
+      ranked.map((r) => r.i),
+      deps
+    );
+    if (!inst) d.warnings.push("No se pudo elegir el valor con el que comparar los hechos.");
+    else {
+      try {
+        const long = await deps.series(inst, 1600);
+        const cmp = buildComparison(long, dates, plan.title ?? topic);
+        d.warnings.push(...cmp.warnings);
+        if (cmp.comparison) {
+          d.comparison = cmp.comparison;
+          if (!d.hook.value) {
+            const big = [...cmp.comparison.rows].sort((a, b) => Math.abs(b.dayPct) - Math.abs(a.dayPct))[0]!;
+            d.hook = {
+              value: signedPct(big.dayPct, 1),
+              text: `en la sesión tras ${big.label.toLowerCase()}`.slice(0, 80),
+              tone: big.dayPct >= 0 ? "up" : "down"
+            };
+          }
+          if (!d.tickers.length) d.verdict = { text: cmp.comparison.summary };
+        }
+      } catch (e) {
+        d.warnings.push(`Sin serie de ${inst.ticker} para comparar los hechos: ${(e as Error).message}`);
+      }
+    }
+  }
   if (o.ranking) {
     const set = INSTRUMENTS.filter((i) =>
       ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AMD", "SPY", "QQQ", "GLD", "BTC", "ETH"].includes(i.id)
@@ -148,7 +202,25 @@ export function refreshDossier(d: Dossier, fresh: Map<string, SeriesFull>, now =
     ...d,
     tickers,
     balance: [...balanceOf(tickers, []), ...news],
-    verdict: { text: verdictOf(tickers) },
+    verdict: tickers.length ? { text: verdictOf(tickers) } : d.verdict, // sin valores (solo comparativa de hechos) se conserva el veredicto de la comparación
     asOf: tickers[0]?.asOf ?? now.toISOString().slice(0, 10)
   };
+}
+
+/** Valor con el que comparar los hechos: el primero que cita el modelo (catálogo o búsqueda en Yahoo) o, si no, el más citado en las noticias. */
+async function pickInstrument(
+  names: string[],
+  ranked: Instrument[],
+  deps: { lookup?: (name: string) => Promise<Instrument | undefined> }
+): Promise<Instrument | undefined> {
+  for (const n of names) {
+    const k = normName(n);
+    const hit = INSTRUMENTS.find(
+      (i) => normName(i.name) === k || normName(i.ticker) === k || i.aliases.some((a) => normName(a) === k)
+    );
+    if (hit) return hit;
+    const found = await deps.lookup?.(n).catch(() => undefined);
+    if (found) return found;
+  }
+  return ranked[0];
 }

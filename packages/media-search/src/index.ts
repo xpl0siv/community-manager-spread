@@ -231,3 +231,4 @@ export {
   type SearchPlan,
   type ResearchResult
 } from "./plan.js";
+export { searchWiki } from "./wiki.js";
