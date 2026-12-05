@@ -1281,3 +1281,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: tarjeta y subtítulos no se pisan; poder ajustar y elegir la voz
 - observed: PASS en (1) y en las pruebas de (2). NO se puede afirmar que la voz suene «más humana»: no la he oído (no hay acceso a Edge TTS desde el sandbox) ni se ha cambiado la voz por defecto (Elvira, es-ES). No se normaliza el texto hablado (p. ej. «15 %» → «15 por ciento») a propósito: los subtítulos salen de los tiempos de las palabras habladas y alterarían el texto que se ve. NOT_RUN: `tts:samples` contra el servicio real; la lista de voces es la que conozco de Microsoft y alguna puede no estar disponible en Edge.
 - status: PASS (diseño y pruebas) / NOT_RUN (audio real)
+
+### V-162 Barra de progreso arriba (color principal)
+- requirement: barra de progreso en la parte superior del vídeo con el color principal (pedida a partir de dos Shorts del canal «porquecae»)
+- commit: ver historial (feat(video): barra de progreso…)
+- environment: sandbox; render nativo real y HTML de HyperFrames generado (sin Chrome)
+- execution: nodo de pista tenue + relleno con la paleta que escala de 0 a 1 durante toda la duración, añadido el último (por encima del gancho); mismo elemento en HyperFrames; `PROGRESS_BAR=true|false` (por defecto sí). Fotogramas a 1 s, 5 s y 9 s de un vídeo de 10 s: relleno al ≈ 10 %, 50 % y 90 %. Pruebas Vitest (nativo, desactivable, HyperFrames)
+- expected: la barra avanza de izquierda a derecha en todo el vídeo, con el color de la paleta
+- observed: PASS en nativo (fotogramas) y en pruebas; HyperFrames solo con el HTML generado (NOT_RUN: render con Chrome). NO he podido ver los dos Shorts del usuario (YouTube no es accesible desde el sandbox ni desde el agente de lectura web), así que el grosor (12 px) y la posición son una elección mía, no copiada de ellos.
+- status: PASS (nativo) / NOT_RUN (HyperFrames real, comparación con los Shorts)

@@ -137,6 +137,11 @@ const Schema = z
       .transform((v) => v === "true"),
     /** Modelo de profundidad ONNX (Depth Anything V2 Small). Vacío = `<DATA_ROOT>/models/depth-anything-v2-small-q4f16.onnx`. */
     PARALLAX_MODEL: z.string().default(""),
+    /** Barra de progreso arriba del vídeo, con el color principal de la paleta. */
+    PROGRESS_BAR: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Logotipo pequeño como marca de propiedad en los vídeos y las portadas. `WATERMARK_PATH`: PNG propio con transparencia (por defecto, el logotipo del proyecto). */
     WATERMARK: z
       .enum(["true", "false"])

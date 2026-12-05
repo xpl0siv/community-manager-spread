@@ -349,6 +349,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       images: visuals,
       sticker,
       overlay,
+      progressBar: d.config.PROGRESS_BAR,
       watermark: d.config.WATERMARK ? loadWatermark(d.config.WATERMARK_PATH || undefined) : undefined,
       market,
       score,

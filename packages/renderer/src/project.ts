@@ -170,6 +170,8 @@ export interface BuildProjectInput {
   fact?: FactScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
+  /** Barra de progreso arriba (color principal): por defecto sí. */
+  progressBar?: boolean;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
@@ -495,6 +497,8 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
       .chart-src { margin-top: 18px; font-size: ${P.footer}px; opacity: .65; }
       .w { opacity: .72; color: #fff; }
       .caption { text-wrap: balance; position: absolute; left: ${P.pad}px; width: ${P.capWidth}px; bottom: ${P.capBottom}px; font-size: ${P.caption}px; font-weight: 700; line-height: 1.22; text-shadow: 0 3px 14px rgba(0,0,0,.85); opacity: 0; }
+      #progress { position: absolute; left: 0; top: 0; width: 100%; height: ${i.template === "news-vertical" ? 12 : 8}px; background: rgba(255,255,255,.18); }
+      #progressFill { display: block; height: 100%; width: 100%; background: ${pal.a}; transform-origin: 0 50%; transform: scaleX(0); }
       #footer { position: absolute; left: ${P.pad}px; right: ${P.pad}px; bottom: ${P.footerBottom}px; font-size: ${P.footer}px; opacity: .8; display: flex; gap: 28px; flex-wrap: wrap; text-shadow: 0 2px 8px rgba(0,0,0,.8); }`;
 
   const html = `<!doctype html>
@@ -512,6 +516,7 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
 ${imgHtml.join("\n")}
     <div id="shade"></div>
     <div id="stage">${built.html}</div>
+    ${i.progressBar === false ? "" : '<div id="progress"><i id="progressFill"></i></div>'}
     <div id="badge" class="clip" data-start="0" data-duration="${duration}" data-track-index="4"><span id="dot"></span>${esc(badgeText)}</div>
 ${loc}
     <h1 id="title" class="clip" data-start="0" data-duration="${duration}" data-track-index="5">${esc(i.title)}</h1>
@@ -522,7 +527,7 @@ ${captions}
     </div>
     <script>
       const tl = gsap.timeline({ paused: true });
-      tl.fromTo("#title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+${i.progressBar === false ? "" : `      tl.fromTo("#progressFill", { scaleX: 0 }, { scaleX: 1, duration: ${duration}, ease: "none" }, 0);\n`}      tl.fromTo("#title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
       tl.fromTo("#badge", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" }, 0);
 ${i.location ? '      tl.fromTo("#loc", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);' : ""}
 ${breaking ? `      tl.to("#dot", { opacity: 0.2, duration: 0.45, yoyo: true, repeat: ${Math.max(1, Math.floor(duration / 0.45) - 1)}, ease: "none" }, 0);` : ""}
