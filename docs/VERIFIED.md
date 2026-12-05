@@ -1134,6 +1134,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: se cumple todo en los tests y en el navegador (botón deshabilitado al inicio, con privacidad aún bloqueado por el consentimiento, con divulgación activada y sin elegir bloqueado con el texto de la guía, «Branded content» + «Solo yo» bloqueado con «Branded content visibility cannot be set to private.», y al final se envió `{privacy: SELF_ONLY, allowComment: true, …, yourBrand: true}` con `consent: true`). NO probado contra TikTok real: los campos `brand_content_toggle`/`brand_organic_toggle` los recoge la documentación pero su columna «obligatorio» era ambigua; la UI no permite editar el texto antes de publicar («should» en la guía); hay que quitar la marca de agua (`WATERMARK=false`) para cumplir «sin logotipos»; no se leyeron las páginas de Music Usage Confirmation ni Branded Content Policy ni la de requisitos de auditoría (401)
 - status: PASS
 
+### V-151 Revisión del primer vídeo de demostración completo (36a82fac, 1:24, 2,7 MB)
+- requirement: decidir si el vídeo se puede enviar a TikTok
+- commit: cambios de esta sesión
+- environment: vídeo del usuario analizado fotograma a fotograma (17 fotogramas, uno cada 5 s) con ffprobe/ffmpeg
+- execution: revisión visual frente a la lista de requisitos de TikTok y de privacidad
+- expected: se ve el flujo completo incluida la pantalla de publicación con nickname, privacidad a mano, interacciones, música y consentimiento, y el resultado
+- observed: formato válido (mp4, H.264, 1280×720, 84 s, 2,7 MB), conexión con Login Kit y cuenta conectada bien mostradas, secreto oculto. PERO el paso de publicar muestra el rótulo «(No hay cuenta de TikTok activa o el vídeo no está aprobado)» porque el vídeo elegido ya estaba publicado en TikTok (casilla desactivada, etiqueta «Publicado»): NO aparece la pantalla de publicación, y el resultado final es una publicación antigua (hace 33 min). La parte del móvil aún no está añadida. Conclusión: no subir este vídeo. Se corrige el guion para que busque un vídeo publicable y se detenga con un mensaje si no lo hay
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox

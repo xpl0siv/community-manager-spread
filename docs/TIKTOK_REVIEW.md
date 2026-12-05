@@ -85,3 +85,12 @@ Documentado en las [Content Sharing Guidelines](https://developers.tiktok.com/do
 Lo elegido se guarda con el trabajo de publicación (`publication_jobs.options`, migración `0006`) y el publicador lo valida otra vez contra `creator_info` antes de enviar nada. **No se ha probado contra TikTok real**: los nombres de campo (`brand_content_toggle`, `brand_organic_toggle`, `disable_*`, `privacy_level`) y los textos salen de la documentación, y la columna «obligatorio» de su tabla era ambigua. Con una app sin auditar, TikTok solo ofrecerá (o aceptará) `SELF_ONLY`.
 
 **Marca de agua:** nuestros vídeos llevan por defecto el logotipo del proyecto en una esquina. TikTok dice «avoid adding unwanted material… watermarks, logos, promotion». Para la auditoría conviene `WATERMARK=false` en `docker.env` y regenerar el vídeo antes de publicar en TikTok (no hay todavía un interruptor por vídeo).
+
+## 4. Lista de comprobación antes de subir el vídeo
+
+1. **Un vídeo nuevo sin publicar en TikTok** (aprobado, estado RENDERED) y la cuenta de TikTok **activa**: si el vídeo ya se publicó en esa cuenta, la casilla sale desactivada y no aparece la pantalla de publicación. El guion ahora lo detecta y se detiene con un mensaje en lugar de grabar una demo vacía.
+2. **Se ve la pantalla de TikTok completa**: «Cuenta: nickname», privacidad sin valor por defecto, comentarios/dúo/stitch sin marcar, divulgación comercial apagada, la declaración «By posting, you agree to TikTok's Music Usage Confirmation» y el consentimiento.
+3. **`WATERMARK=false`** y el vídeo regenerado (sin logotipos superpuestos).
+4. **Credenciales de Sandbox, tu cuenta como Target user y la cuenta de TikTok en privado.**
+5. **Parte del móvil añadida al final** (Perfil → candado 🔒 con el vídeo publicado) con el comando de `ffmpeg` de arriba; ≤ 50 MB, mp4 o mov.
+6. Revisar el vídeo entero antes de enviarlo: no deben verse claves secretas, correos ni datos personales (la clave de cliente de Sandbox y el nombre de la cuenta de pruebas sí pueden verse).
