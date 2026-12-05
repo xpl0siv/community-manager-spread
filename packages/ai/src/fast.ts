@@ -7,6 +7,8 @@ import {
   languageName,
   needsTranslation,
   numberInterpretations,
+  ollamaDown,
+  ollamaHttpError,
   readStats,
   verify
 } from "./index.js";
@@ -450,7 +452,7 @@ function pickFacts(article: ArticleInput, script: string, location?: string): st
 }
 
 export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
-  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
+  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
@@ -485,9 +487,9 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });
     } catch (e) {
-      throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true);
+      throw ollamaDown(e, opts.baseUrl);
     }
-    if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
+    if (!res.ok) throw await ollamaHttpError(res, opts.model);
     const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
     stats = readStats(body) ?? stats;
     const cleaned = cleanScript(body.message?.content ?? "");

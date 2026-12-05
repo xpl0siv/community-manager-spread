@@ -13,6 +13,7 @@ import { registerAdminFeeds } from "./admin-feeds.js";
 import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
 import { registerAdminOAuth } from "./admin-oauth.js";
+import { registerAdminOllama } from "./admin-ollama.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
@@ -115,6 +116,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   }));
 
   registerAdminFeeds(app, pool);
+  registerAdminOllama(app, config, pool);
   registerAdminSources(app, config, pool);
   registerAdminOAuth(app, config, pool);
   registerAdminVideos(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));

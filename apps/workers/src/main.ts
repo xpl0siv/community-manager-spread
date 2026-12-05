@@ -103,7 +103,14 @@ function start<T>(
     const final = job && job.attemptsMade >= (job.opts.attempts ?? 1);
     const articleId = (job?.data as { articleId?: string } | undefined)?.articleId;
     if (final && articleId && name !== "publish")
-      await setArticleStatus(pool, articleId, "FAILED", err.message).catch(() => undefined);
+      await setArticleStatus(
+        pool,
+        articleId,
+        "FAILED",
+        job.attemptsMade > 1 && !/\(tras \d+ intentos\)$/.test(err.message)
+          ? `${err.message} (tras ${job.attemptsMade} intentos)`
+          : err.message
+      ).catch(() => undefined);
   });
   return w;
 }

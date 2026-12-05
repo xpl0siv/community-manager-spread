@@ -38,10 +38,17 @@ export async function migrate(pool: Pool, dir: string): Promise<string[]> {
   return applied;
 }
 
-/** Protección: los tests destructivos solo pueden ejecutarse contra una BD cuyo nombre acabe en `_test`. */
+/**
+ * Protección: los tests destructivos (`DROP SCHEMA`) solo pueden ejecutarse contra una BD cuyo nombre acabe en `_test` Y que esté en
+ * esta misma máquina (127.0.0.1, ::1 o localhost): una BD «_test» de otro servidor nunca se toca.
+ */
 export function assertTestDatabase(url: string): string {
-  const name = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
+  const u = new URL(url);
+  const name = decodeURIComponent(u.pathname.replace(/^\//, ""));
   if (!/_test$/.test(name))
     throw new Error(`TEST_DATABASE_URL debe apuntar a una BD que acabe en "_test" (recibido: "${name}")`);
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (!["127.0.0.1", "::1", "localhost"].includes(host))
+    throw new Error(`TEST_DATABASE_URL debe ser una BD local (127.0.0.1/localhost), no «${host}»`);
   return url;
 }

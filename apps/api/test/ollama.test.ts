@@ -1,0 +1,128 @@
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "@cms/config";
+import { assertTestDatabase, createPool, migrate, receiveArticle, setArticleStatus } from "@cms/database";
+import { ollamaProbeDeps } from "../src/admin-ollama.js";
+import { buildServer } from "../src/server.js";
+
+/**
+ * Cuando Ollama no responde: estado, motivo claro y reintento SIN perder la noticia. Ollama SIMULADO.
+ * No borra nada ajeno: no hace DROP SCHEMA; solo crea una noticia con identificador propio y al final borra lo suyo.
+ */
+const DB = process.env.TEST_DATABASE_URL;
+const migrations = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../infra/migrations");
+const h = { "x-api-key": "k".repeat(32) };
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+const DOWN =
+  "No se pudo contactar con Ollama en 127.0.0.1:11434: conexión rechazada (Ollama no está arrancado) (tras 3 intentos)";
+
+describe.skipIf(!DB)("Ollama caído: aviso y reintento", () => {
+  const pool = createPool(DB ? assertTestDatabase(DB) : "");
+  let app: ReturnType<typeof buildServer>;
+  let id = "";
+  const queued = async () =>
+    (
+      await pool.query("SELECT count(*)::int AS n FROM outbox WHERE queue='editorial' AND payload->>'articleId'=$1", [
+        id
+      ])
+    ).rows[0].n as number;
+
+  beforeAll(async () => {
+    await migrate(pool, migrations); // idempotente: solo aplica lo que falte
+    app = buildServer(
+      loadConfig({
+        APP_ENV: "test",
+        API_KEY: "k".repeat(32),
+        DATABASE_URL: "x",
+        REDIS_URL: "y",
+        DATA_ROOT: "/tmp/cms-ollama",
+        OLLAMA_MODEL: "qwen3:8b"
+      }),
+      pool
+    );
+    id = (
+      await receiveArticle(pool, {
+        sourceId: "ollama-test",
+        externalId: randomUUID(),
+        url: "https://e.example/a",
+        title: "Titular",
+        content: "Texto. ".repeat(40)
+      })
+    ).id;
+    await setArticleStatus(pool, id, "FAILED", DOWN);
+  });
+  afterAll(async () => {
+    ollamaProbeDeps.fetch = undefined;
+    if (id) {
+      await pool.query("DELETE FROM outbox WHERE payload->>'articleId'=$1", [id]);
+      await pool.query("DELETE FROM audit_logs WHERE target=$1", [id]);
+      await pool.query("DELETE FROM article_sources WHERE article_id=$1", [id]);
+      await pool.query("DELETE FROM articles WHERE id=$1", [id]);
+    }
+    await app.close();
+    await pool.end();
+  });
+  const get = (url: string) => app.inject({ method: "GET", url, headers: h });
+  const retry = () => app.inject({ method: "POST", url: `/v1/admin/articles/${id}/retry`, headers: h, payload: {} });
+
+  it("el estado distingue apagado, modelo sin descargar y listo", async () => {
+    ollamaProbeDeps.fetch = (async () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+    }) as unknown as typeof fetch;
+    expect((await get("/v1/admin/ollama/status")).json()).toMatchObject({
+      reachable: false,
+      problem: "down",
+      model: "qwen3:8b",
+      host: "127.0.0.1:11434"
+    });
+    ollamaProbeDeps.fetch = (async () => json({ models: [{ name: "llama3:8b" }] })) as unknown as typeof fetch;
+    expect((await get("/v1/admin/ollama/status")).json()).toMatchObject({
+      reachable: true,
+      modelInstalled: false,
+      problem: "model_missing",
+      models: ["llama3:8b"]
+    });
+    ollamaProbeDeps.fetch = (async () => json({ models: [{ name: "qwen3:8b" }] })) as unknown as typeof fetch;
+    expect((await get("/v1/admin/ollama/status")).json()).toMatchObject({ reachable: true, modelInstalled: true });
+    expect((await app.inject({ method: "GET", url: "/v1/admin/ollama/status" })).statusCode).toBe(401);
+  });
+
+  it("la noticia fallida indica el tipo de error para que el panel explique cómo arreglarlo", async () => {
+    expect((await get(`/v1/articles/${id}`)).json()).toMatchObject({ status: "FAILED", errorKind: "OLLAMA_DOWN" });
+  });
+
+  it("reintentar con Ollama aún apagado NO gasta otro intento: 409 con el motivo", async () => {
+    ollamaProbeDeps.fetch = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    const r = await retry();
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ error: "ollama_unavailable", status: { reachable: false, problem: "down" } });
+    expect((await get(`/v1/articles/${id}`)).json().status).toBe("FAILED");
+    expect(await queued()).toBe(1); // solo el trabajo original
+  });
+
+  it("con Ollama ya arrancado vuelve a poner la noticia en cola (queda auditado); no se puede repetir", async () => {
+    ollamaProbeDeps.fetch = (async () => json({ models: [{ name: "qwen3:8b" }] })) as unknown as typeof fetch;
+    const r = await retry();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ status: "RECEIVED" });
+    expect((await get(`/v1/articles/${id}`)).json()).toMatchObject({
+      status: "RECEIVED",
+      error: null,
+      errorKind: null
+    });
+    expect(await queued()).toBe(2);
+    expect(
+      (await pool.query("SELECT 1 FROM audit_logs WHERE action='article.retry_editorial' AND target=$1", [id])).rowCount
+    ).toBe(1);
+    expect((await retry()).statusCode).toBe(409); // ya no está fallida
+    expect(
+      (await app.inject({ method: "POST", url: "/v1/admin/articles/no-es-un-id/retry", headers: h, payload: {} }))
+        .statusCode
+    ).toBe(400);
+  });
+});

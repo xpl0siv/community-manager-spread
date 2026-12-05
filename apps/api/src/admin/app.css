@@ -2688,3 +2688,28 @@ login,
   min-height: 1.4em;
   margin: 0.3rem 0;
 }
+
+.rv-step.fail {
+  border-color: var(--bad);
+}
+.rv-step.fail .rv-k {
+  color: var(--bad);
+}
+.ol-t {
+  margin: 0 0 6px;
+}
+.ol-cmd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 10px;
+}
+.ol-cmd code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}

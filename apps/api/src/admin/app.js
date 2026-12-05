@@ -339,6 +339,158 @@ const setBadge = (id, n) => {
 const badge = (n) => setBadge("revision", n);
 
 /**
+ * Ayuda cuando Ollama no responde o falta el modelo: qué pasa, cómo arrancarlo (comandos para copiar), comprobación automática cada 4 s y
+ * «Comprobar de nuevo» / «Reintentar». El panel no puede arrancar programas de tu equipo: lo arrancas tú y él detecta que ya responde.
+ */
+function ollamaPanel(st, { onRetry, retryLabel = "Reintentar" }) {
+  const box = el("div", { class: "card attn ol", role: "alert" });
+  let cur = st,
+    note = "",
+    busy = false,
+    retrying = false;
+  const ok = () => cur.reachable && cur.modelInstalled;
+  const cmd = (text) =>
+    el(
+      "div",
+      { class: "ol-cmd" },
+      el("code", {}, text),
+      el(
+        "button",
+        {
+          class: "ghost",
+          type: "button",
+          "aria-label": `Copiar: ${text}`,
+          onclick: async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+              toast("Copiado");
+            } catch {
+              toast("No se pudo copiar: selecciónalo a mano", true);
+            }
+          }
+        },
+        "Copiar"
+      )
+    );
+  const draw = () => {
+    const m = cur.model || "<modelo>";
+    const title = ok()
+      ? "✓ Ollama ya responde"
+      : cur.problem === "model_missing"
+        ? `Falta el modelo «${cur.model}» en Ollama`
+        : cur.problem === "not_configured"
+          ? "No hay ningún modelo configurado"
+          : cur.problem === "not_allowed"
+            ? "La dirección de Ollama no está permitida"
+            : "No se pudo contactar con Ollama";
+    const why = ok()
+      ? `Responde en ${cur.host} y tiene «${cur.model}».`
+      : cur.problem === "model_missing"
+        ? `Ollama responde, pero no tiene «${cur.model}».${cur.models.length ? ` Instalados: ${cur.models.join(", ")}.` : ""}`
+        : cur.problem === "not_configured"
+          ? "Define OLLAMA_MODEL en tu .env o docker.env con uno de los modelos instalados."
+          : cur.problem === "not_allowed"
+            ? cur.detail || ""
+            : `El guion lo escribe Ollama y no responde en ${cur.host}${cur.detail ? ` (${cur.detail})` : ""}. Se ha parado tras 3 intentos para no dejarte esperando.`;
+    const steps = ok()
+      ? []
+      : cur.problem === "model_missing"
+        ? [
+            el("p", {}, "Descarga el modelo (una sola vez) y vuelve aquí:"),
+            cmd(`ollama pull ${m}`),
+            cur.models.length
+              ? el(
+                  "p",
+                  { class: "dim" },
+                  `O cambia OLLAMA_MODEL en tu .env / docker.env a uno de los instalados y reinicia.`
+                )
+              : null
+          ]
+        : cur.problem === "not_configured"
+          ? [el("p", {}, "Mira qué modelos tienes:"), cmd("ollama list")]
+          : cur.problem === "not_allowed"
+            ? []
+            : [
+                el(
+                  "p",
+                  {},
+                  "1. Arranca Ollama: abre la aplicación Ollama (icono de la bandeja de Windows) o ejecuta en una terminal:"
+                ),
+                cmd("ollama serve"),
+                el("p", {}, "2. Comprueba que responde y que ves tu modelo:"),
+                cmd("ollama list"),
+                el("p", { class: "dim" }, "Si usas el Ollama de Docker:"),
+                cmd("docker compose -f docker-compose.full.yml --env-file docker.env --profile ollama up -d ollama")
+              ];
+    box.replaceChildren(
+      ...[
+        el("h3", { class: "ol-t" }, title),
+        el("p", {}, why),
+        ...steps,
+        el(
+          "div",
+          { class: "row" },
+          el(
+            "button",
+            { type: "button", disabled: busy, onclick: () => check(true) },
+            busy ? "Comprobando…" : "Comprobar de nuevo"
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "on",
+              disabled: !ok() || retrying,
+              onclick: async () => {
+                retrying = true;
+                draw();
+                try {
+                  await onRetry();
+                } catch (e) {
+                  toast(e.message, true);
+                  retrying = false;
+                  draw();
+                }
+              }
+            },
+            retrying ? "Reintentando…" : retryLabel
+          ),
+          el(
+            "span",
+            { class: "dim", role: "status" },
+            note || (ok() ? "Listo: pulsa «" + retryLabel + "»." : "Se comprueba solo cada 4 s.")
+          )
+        )
+      ].filter(Boolean)
+    );
+  };
+  const check = async (manual) => {
+    if (busy || retrying) return;
+    busy = true;
+    if (manual) draw();
+    try {
+      cur = await api("/v1/admin/ollama/status");
+      note = manual && !ok() ? "Sigue sin responder." : "";
+    } catch (e) {
+      note = e.message;
+    }
+    busy = false;
+    if (box.isConnected) draw();
+  };
+  draw();
+  const t = setInterval(() => {
+    if (!box.isConnected) {
+      // aún no está en la página (se está montando) o ya se quitó: solo se detiene si ya estuvo montado
+      if (box.dataset.mounted) clearInterval(t);
+      return;
+    }
+    box.dataset.mounted = "1";
+    if (!ok()) check(false);
+  }, 4000);
+  return box;
+}
+
+/**
  * Reproductor con «poster»: si hay portada elegida se ve entera (sin recortar) encima del vídeo, con un botón de play en el centro
  * a modo de previsualización. Al pulsar (o reproducir con los controles) el botón desaparece.
  */
@@ -754,7 +906,9 @@ const views = {
       busy: "",
       err: "",
       created: null,
-      child: null
+      child: null,
+      ollama: null,
+      draft: { url: "", topic: "", title: "", body: "", lang: "" }
     };
     root.cleanup = () => {
       W.child?.cleanup?.();
@@ -847,8 +1001,19 @@ const views = {
         W.art = await post("/v1/admin/sources/resolve", { token });
         W.step = "confirm";
       });
+    // Antes de crear: si Ollama no responde se explica aquí (con cómo arrancarlo) en vez de crear un vídeo que fallará.
+    const ensureOllama = async (again) => {
+      const st = await api("/v1/admin/ollama/status");
+      if (st.reachable && st.modelInstalled) {
+        W.ollama = null;
+        return true;
+      }
+      W.ollama = { st, again };
+      return false;
+    };
     const create = () =>
       go(async () => {
+        if (!(await ensureOllama(create))) return;
         const r = W.art.token ? await post("/v1/admin/sources/create", { token: W.art.token }) : null;
         await startFollow(r.id);
       });
@@ -999,8 +1164,10 @@ const views = {
           placeholder: "https://… (URL de una noticia o de un feed RSS/Atom)",
           "aria-label": "URL de una noticia o de un feed",
           class: "fm-search",
-          autocomplete: "off"
+          autocomplete: "off",
+          value: W.draft.url
         });
+        u.addEventListener("input", () => (W.draft.url = u.value));
         const run = () =>
           go(async () => {
             const r = await post("/v1/admin/sources/url", { url: u.value.trim() });
@@ -1022,8 +1189,10 @@ const views = {
           placeholder: "Tema a buscar (p. ej. «carril bici Valencia»)",
           "aria-label": "Tema a buscar",
           class: "fm-search",
-          autocomplete: "off"
+          autocomplete: "off",
+          value: W.draft.topic
         });
+        u.addEventListener("input", () => (W.draft.topic = u.value));
         const run = () =>
           go(async () => {
             W.items = (await post("/v1/admin/sources/news", { q: u.value.trim() })).items;
@@ -1040,7 +1209,8 @@ const views = {
             maxlength: 300,
             placeholder: "Título",
             "aria-label": "Título",
-            class: "fm-search"
+            class: "fm-search",
+            value: W.draft.title
           }),
           ta = el("textarea", {
             rows: 9,
@@ -1052,7 +1222,23 @@ const views = {
             maxlength: 2,
             placeholder: "es",
             class: "fm-num",
-            "aria-label": "Idioma ISO"
+            "aria-label": "Idioma ISO",
+            value: W.draft.lang
+          });
+        // lo escrito se conserva aunque la pantalla se repinte (un error, el aviso de Ollama…)
+        ta.value = W.draft.body;
+        ti.addEventListener("input", () => (W.draft.title = ti.value));
+        ta.addEventListener("input", () => (W.draft.body = ta.value));
+        lg.addEventListener("input", () => (W.draft.lang = lg.value));
+        const submit = () =>
+          go(async () => {
+            if (!(await ensureOllama(submit))) return;
+            const r = await post("/v1/admin/sources/text", {
+              title: W.draft.title,
+              content: W.draft.body,
+              language: W.draft.lang.trim()
+            });
+            await startFollow(r.id);
           });
         body = el(
           "div",
@@ -1060,22 +1246,7 @@ const views = {
           field("Título", ti),
           field("Texto", ta, "el vídeo usará solo esto"),
           field("Idioma", lg, "ISO de 2 letras; vacío = el de tus publicaciones"),
-          el(
-            "button",
-            {
-              class: "on",
-              onclick: () =>
-                go(async () => {
-                  const r = await post("/v1/admin/sources/text", {
-                    title: ti.value,
-                    content: ta.value,
-                    language: lg.value.trim()
-                  });
-                  await startFollow(r.id);
-                })
-            },
-            "Crear vídeo con este texto"
-          )
+          el("button", { class: "on", onclick: submit }, "Crear vídeo con este texto")
         );
       }
       return el(
@@ -1236,6 +1407,16 @@ const views = {
             ? el("div", { class: "card rv-proc" }, el("span", { class: "vm-spin" }), el("span", {}, "Trabajando…"))
             : null,
           W.err ? el("div", { class: "rv-warn" }, `⚠ ${W.err}`) : null,
+          W.ollama && !W.busy
+            ? ollamaPanel(W.ollama.st, {
+                retryLabel: "Crear el vídeo",
+                onRetry: async () => {
+                  const again = W.ollama.again;
+                  W.ollama = null;
+                  again();
+                }
+              })
+            : null,
           W.step === "source" ? sourceStep() : W.step === "pick" ? pickStep() : confirmStep()
         ])
       );
@@ -1338,9 +1519,19 @@ const views = {
       body.classList.remove("out");
     };
 
+    // El paso que parpadea es el que está trabajando de verdad: «P» (guion IA) mientras Ollama escribe, «E» (renderizar) mientras se genera el vídeo.
+    const working = () => {
+      const w = new Map();
+      for (const x of S.q.processing) {
+        const i = x.status === "APPROVED" || x.status === "RENDERING" ? 3 : 1;
+        w.set(i, (w.get(i) || 0) + 1);
+      }
+      return w;
+    };
     const track = () => {
       const cur = stageOf(S.q.items.find((x) => x.id === S.cur)),
-        busy = S.q.processing.length;
+        work = working(),
+        failedAt = S.focus && S.fs?.status === "FAILED" ? (S.fs.errorKind ? 1 : 3) : -1; // un fallo de Ollama es del paso «Guion IA»
       const steps = [
         ["S", "Fuente"],
         ["P", "Guion IA"],
@@ -1356,12 +1547,12 @@ const views = {
           el(
             "div",
             {
-              class: `rv-step ${i === cur ? "on" : i < cur ? "done" : ""} ${i === 3 && busy ? "work" : ""}`,
+              class: `rv-step ${i === cur ? "on" : i < cur ? "done" : ""} ${work.has(i) ? "work" : ""} ${i === failedAt ? "fail" : ""}`,
               role: "listitem"
             },
-            el("span", { class: "rv-k" }, i < cur ? "✓" : k),
-            el("span", { class: "rv-n" }, name),
-            i === 3 && busy ? el("span", { class: "rv-bd" }, busy) : null
+            el("span", { class: "rv-k" }, i === failedAt ? "!" : i < cur ? "✓" : k),
+            el("span", { class: "rv-n" }, i === failedAt ? `${name} (falló)` : name),
+            work.has(i) ? el("span", { class: "rv-bd" }, work.get(i)) : null
           )
         )
       );
@@ -1810,13 +2001,52 @@ const views = {
       const it = S.q.items.find((x) => x.id === S.cur);
       if (!it && S.focus) {
         const st = S.fs?.status || "RECEIVED",
-          fail = st === "FAILED" || (S.fs?.error && (st === "APPROVED" || st === "RECEIVED"));
+          ollamaKind = S.fs?.errorKind,
+          // la noticia vuelve a «RECEIVED» con el error guardado mientras se reintenta (máx. 3 intentos): no es un fallo final todavía
+          retrying = !!ollamaKind && (st === "RECEIVED" || st === "ANALYZING"),
+          fail = !retrying && (st === "FAILED" || (S.fs?.error && (st === "APPROVED" || st === "RECEIVED")));
+        if (ollamaKind && st === "FAILED") {
+          // fallo final de Ollama: se explica qué pasa, cómo arrancarlo y se puede reintentar sin perder la noticia
+          if (!S.olp || S.olp.id !== S.focus) {
+            S.olp = { id: S.focus, el: el("div", {}, el("span", { class: "vm-spin" }), " Comprobando Ollama…") };
+            api("/v1/admin/ollama/status")
+              .then((ost) =>
+                S.olp.el.replaceChildren(
+                  ollamaPanel(ost, {
+                    retryLabel: "Reintentar el guion",
+                    onRetry: async () => {
+                      await post(`/v1/admin/articles/${S.focus}/retry`, {});
+                      S.olp = null;
+                      await loadQueue();
+                      paintBody();
+                      paintHead();
+                    }
+                  })
+                )
+              )
+              .catch((e) => S.olp.el.replaceChildren(el("p", { class: "rv-warn" }, e.message)));
+          }
+          body.replaceChildren(S.olp.el);
+          return;
+        }
         const phase = {
           RECEIVED: "Ollama está escribiendo el guion con los hechos de la noticia…",
           ANALYZING: "Ollama está escribiendo el guion con los hechos de la noticia…",
           APPROVED: "Generando la voz y el vídeo con el motor nativo…",
           RENDERING: "Generando la voz y el vídeo con el motor nativo…"
         }[st];
+        if (retrying) {
+          body.replaceChildren(
+            el(
+              "div",
+              { class: "card rv-empty" },
+              el("span", { class: "vm-spin big" }),
+              el("h2", {}, "Ollama no responde: reintentando…"),
+              el("p", { class: "dim" }, `${S.fs.error} · se prueba hasta 3 veces y después te explico cómo arrancarlo.`)
+            )
+          );
+          return;
+        }
         body.replaceChildren(
           ...clean([
             S.flash ? el("div", { class: `rv-flash ${S.flash.ok ? "ok" : "no"}` }, S.flash.text) : null,
@@ -2012,12 +2242,17 @@ const views = {
       async () => {
         try {
           const before = S.q.items.length;
+          const sigBefore = `${S.fs?.status}|${S.fs?.error}`;
           await loadQueue();
           paintHead();
           if (!S.cur && S.q.items.length) await select(order()[0].id);
           else if (S.cur && !S.q.items.some((x) => x.id === S.cur)) {
             await select(order()[0]?.id || null);
-          } else if (before !== S.q.items.length && !S.cur) paintBody();
+          } else if (
+            !S.cur &&
+            (before !== S.q.items.length || (S.focus && sigBefore !== `${S.fs?.status}|${S.fs?.error}`))
+          )
+            paintBody(); // también cuando la noticia seguida cambia de estado (p. ej. de «reintentando» a «falló»): antes se quedaba el aviso de «escribiendo el guion» para siempre
         } catch {
           /* reintenta */
         }

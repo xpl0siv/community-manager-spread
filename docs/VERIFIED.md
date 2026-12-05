@@ -936,6 +936,24 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: el mismo campo (marca conservada), foco conservado, sin estado ocupado, lista final de «abc» (la respuesta tardía de «a» no la pisó); `PATCH {"title":"Título editado"}` enviado antes de abrir el editor, el editor mostró «← Volver a la revisión» y el botón volvió a `#/revision` con la tarjeta. NO probado: con datos reales de un vídeo ni con el flujo de «Nueva publicación» completo (en ese flujo el botón lleva a la Revisión enfocada en ese vídeo, no al asistente), ni lectores de pantalla
 - status: PASS
 
+### V-129 Ollama apagado: 3 intentos, aviso claro, ayuda para arrancarlo y reintento
+- requirement: si Ollama no responde, parar tras 3 intentos, decirlo en la interfaz, ayudar a arrancarlo y poder reintentar; que el indicador marque el paso correcto
+- commit: cambios de esta sesión
+- environment: sandbox con la API real, PostgreSQL de test local (`media_test`), Redis local en la base 15 y Chromium (Playwright); Ollama NO está instalado aquí (es el caso real que se quería probar); respuestas del flujo de vídeo SIMULADAS en el navegador
+- execution: `packages/ai/test/ai.test.ts` (clasificación de fallos), `packages/queue/test/queue.test.ts` (3 intentos reales en BullMQ), `apps/api/test/ollama.test.ts` (estado y reintento), `packages/database/test/guard.test.ts`, `tests/admin-ux.test.ts`; script de Playwright contra el endpoint REAL `/v1/admin/ollama/status`
+- expected: máximo 3 intentos del guion; mensaje con host y causa; modelo sin descargar sin reintentos; panel con comandos; detección automática al arrancar Ollama; reintento sin gastar otro intento si sigue apagado; «Guion IA» marcado en el fallo; el texto escrito no se pierde
+- observed: BullMQ ejecutó el trabajo exactamente 3 veces; el endpoint real devolvió «conexión rechazada: Ollama no está arrancado»; en el navegador salió el panel (texto y título conservados), se habilitó «Crear el vídeo» al responder Ollama (detección automática), el indicador marcó «P» trabajando y luego «Guion IA (falló)» con «!», y «Reintentar el guion» llamó al endpoint de reintento. Se corrigió además un fallo que sí existía: el seguimiento del vídeo no se repintaba al pasar de «reintentando» a «falló», por lo que la pantalla se quedaba en «Ollama está escribiendo el guion…» (probablemente lo que viste). NO probado: con Ollama real arrancándose, con el modelo realmente sin descargar en la interfaz (solo en los tests del servidor), ni en Docker Desktop
+- status: PASS
+
+### V-130 Protecciones de los tests destructivos
+- requirement: que un test automatizado no pueda tocar datos de desarrollo o producción
+- commit: cambios de esta sesión
+- environment: sandbox
+- execution: `packages/database/test/guard.test.ts`, `packages/queue/test/queue.test.ts`
+- expected: `assertTestDatabase` exige nombre `_test` y host local; los tests que vacían Redis exigen host local y base 1–15 (nunca la 0); los tests nuevos no hacen `DROP SCHEMA` ni `FLUSHDB`
+- observed: los rechazos se comprueban con URLs de ejemplo; la suite completa pasa con `TEST_REDIS_URL=redis://127.0.0.1:6379/15` y la base 0 conserva sus claves (5 antes y 5 después). Los tests antiguos de PostgreSQL siguen haciendo `DROP SCHEMA` en la BD de test (ahora solo si es local y `_test`); el CI usa la base 15 de Redis. NO se cambiaron esos tests antiguos
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
