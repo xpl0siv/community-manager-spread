@@ -229,7 +229,8 @@ export const LAYOUT: Record<TemplateId, Layout_> = {
     title: 72,
     titleTop: 190,
     caption: 54,
-    capBottom: 250,
+    // zona segura: las redes (TikTok, Reels, Shorts) tapan la parte inferior con el título/descripción fijos; los subtítulos acaban a 1480 px de 1920
+    capBottom: 440,
     capWidth: 936,
     chart: { top: 960, height: 520, left: 72, width: 936 },
     footer: 26,

@@ -1263,3 +1263,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: instala solo la arquitectura de la imagen, no borra las dependencias de desarrollo (`tsx`), verifica el SHA-256 del modelo
 - observed: PASS en la simulación (sintaxis sh correcta; `is-odd` de desarrollo se conserva; solo queda `linux/x64`; «SHA-256: OK»; sesión de inferencia creada sin el script de postinstalación). NOT_RUN: `docker build` real (sin demonio), la imagen resultante, ARM, y el efecto dentro del contenedor (sistema de ficheros de solo lectura con `/tmp` en tmpfs).
 - status: NOT_RUN (construcción real) / PASS (simulación)
+
+### V-160 Parallax: bordes más limpios y subtítulos a la zona segura
+- requirement: quitar los «cortes» de píxeles que se veían en el parallax (vídeo del usuario 377661dc, 1080×1920, 19,5 s, 24 fps) y subir los subtítulos para que no los tapen los textos fijos de las redes
+- commit: ver historial (fix(parallax): …)
+- environment: sandbox (CPU 4 núcleos); vídeo del usuario revisado con ffmpeg
+- execution: fotogramas del vídeo (el efecto se ve; en el segundo y tercer plano se aprecian escalones y un doble contorno oscuro en los bordes de lo cercano). Causa: el trazado usaba como máximo 14 pasos con saltos de 2–3 px y profundidad sin interpolar. Cambios: hasta 20 pasos de ≈ 1 px con refinado lineal entre los dos últimos niveles, profundidad interpolada en el resultado, mapa más suavizado (3,5 px) y amplitud 2,6 % del ancho (antes 3 %). Medido con la misma escena de prueba: 8,1 s (antes) → 25,4 s (pasos de 0,5 px) → 11,0 s (versión final) para 120 fotogramas. Subtítulos: `capBottom` 250 → 440 (el texto acaba en y ≈ 1480 de 1920 en vez de 1670)
+- expected: bordes continuos y subtítulos por encima de la zona que tapan TikTok/Reels/Shorts
+- observed: PASS en comparación de recortes (antes/después) y en un fotograma del plan completo (subtítulos en y ≈ 1380–1470). Persiste, atenuado, el «estiramiento» oscuro junto a los bordes de lo cercano: no hay información detrás de los objetos. La zona segura de cada red es una estimación mía (no consulté sus especificaciones oficiales ni las comprobé en la app). El pie de «Fuente/Imagen ilustrativa» sigue abajo (puede quedar tapado por la interfaz de la red).
+- status: PASS (comparación visual) / NOT_RUN (vídeo real en cada red)

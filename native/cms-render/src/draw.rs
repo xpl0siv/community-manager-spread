@@ -374,7 +374,7 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
                     // un suavizado leve del mapa evita bordes dentados al desplazar
                     let mut g = Pixmap::new(pw as u32, ph_ as u32).unwrap();
                     for (v, d) in depth.iter().zip(g.data_mut().chunks_exact_mut(4)) { let b = (v * 255.0) as u8; d.copy_from_slice(&[b, b, b, 255]); }
-                    blur(&mut g, n.f("dblur", 2.0));
+                    blur(&mut g, n.f("dblur", 3.5));
                     for (v, p) in depth.iter_mut().zip(g.data().chunks_exact(4)) { *v = p[0] as f32 / 255.0; }
                     let nrm = crate::parallax::normals(&depth, pw, ph_, n.f("relief", 60.0));
                     let rgb = ph.pm.data().to_vec();

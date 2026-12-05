@@ -3120,7 +3120,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
           st: {
             path: im.path,
             depth: im.depthPath,
-            amp: Math.round(width * 0.03),
+            amp: Math.round(width * 0.026),
             cam: dir > 0 ? [-1, -0.4, 1, 0.4] : [1, -0.4, -1, 0.4],
             light: dir > 0 ? [-0.7, -0.6, 0.7, -0.2] : [0.7, -0.6, -0.7, -0.2],
             lit: 0.5,

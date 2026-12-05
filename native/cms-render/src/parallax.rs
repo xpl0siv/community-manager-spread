@@ -60,23 +60,45 @@ pub fn render(d: &ParData, f: &ParFrame) -> Vec<u8> {
     let flat = lz.max(0.05);
     // Trazado de rayos sobre el mapa de profundidad (como un «parallax occlusion mapping»): para cada píxel se baja el rayo por niveles de
     // profundidad, de lo más cercano (1) a lo más lejano (0), y gana la primera superficie que lo cruza. Así lo cercano tapa a lo lejano.
+    // Pasos de ≈ 1 px y refinado lineal entre los dos últimos niveles: con pasos gruesos salían escalones y cortes en los bordes.
     let reach = f.cx.abs().max(f.cy.abs() * 0.7) * f.amp;
-    let steps = (reach.ceil() as usize).clamp(2, 14);
+    let steps = ((reach * 0.8).ceil() as usize).clamp(4, 20);
+    // profundidad con interpolación bilineal (bordes suaves, sin dientes de sierra)
+    let depth_at = |x: f32, y: f32| -> f32 {
+        let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+        let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+        let (tx, ty) = (x - x0 as f32, y - y0 as f32);
+        let a = d.depth[y0 * w + x0] * (1.0 - tx) + d.depth[y0 * w + x1] * tx;
+        let b = d.depth[y1 * w + x0] * (1.0 - tx) + d.depth[y1 * w + x1] * tx;
+        a * (1.0 - ty) + b * ty
+    };
+    let at = |x: usize, y: usize, lvl: f32| -> (f32, f32) {
+        let shift = (lvl - f.focus) * f.amp;
+        ((x as f32 - f.cx * shift).clamp(0.0, (w - 1) as f32), (y as f32 - f.cy * shift * 0.7).clamp(0.0, (h - 1) as f32))
+    };
     out.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
         for x in 0..w {
             let (mut sx, mut sy, mut dp) = (x as f32, y as f32, 0.0f32);
+            let mut prev: Option<(f32, f32)> = None; // (nivel, d - nivel) del paso anterior (aún por encima de la superficie)
             for k in 0..=steps {
                 let lvl = 1.0 - k as f32 / steps as f32;
-                let shift = (lvl - f.focus) * f.amp;
-                let tx = (x as f32 - f.cx * shift).clamp(0.0, (w - 1) as f32);
-                let ty = (y as f32 - f.cy * shift * 0.7).clamp(0.0, (h - 1) as f32);
-                let d = d.depth[(ty + 0.5) as usize * w + (tx + 0.5) as usize];
-                if k == steps || d >= lvl - 1e-3 {
-                    sx = tx;
-                    sy = ty;
-                    dp = d;
+                let (tx, ty) = at(x, y, lvl);
+                // durante el descenso basta el vecino más cercano (el mapa ya está suavizado); el refinado y el resultado usan interpolación
+                let dv = d.depth[(ty + 0.5) as usize * w + (tx + 0.5) as usize];
+                let diff = dv - lvl;
+                if k == steps || diff >= -1e-3 {
+                    // refinado: el cruce está entre el nivel anterior (diff < 0) y este (diff ≥ 0)
+                    let l = match prev {
+                        Some((pl, pd)) if diff - pd > 1e-6 => pl + (lvl - pl) * (-pd / (diff - pd)).clamp(0.0, 1.0),
+                        _ => lvl,
+                    };
+                    let (rx, ry) = at(x, y, l);
+                    sx = rx;
+                    sy = ry;
+                    dp = depth_at(rx, ry);
                     break;
                 }
+                prev = Some((lvl, diff));
             }
             let (x0, y0) = (sx.floor() as usize, sy.floor() as usize);
             let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
