@@ -216,7 +216,7 @@ export const GUIDES: Record<string, Guide> = {
         text: "TikTok Web exige una redirección https (comprobado: rechaza http://127.0.0.1). Solución: publica la página docs/oauth.html del proyecto en GitHub Pages, verifica su prefijo URL en TikTok (App details → URL properties), pon su dirección en OAUTH_RELAY_URL (docker.env o .env), reinicia y registra esa misma dirección como Redirect URI (pestaña Web). La página solo reenvía el navegador a tu 127.0.0.1."
       },
       {
-        text: "Alternativa sin relé: la pestaña «Desktop» de Login Kit. Según su documentación acepta http://127.0.0.1:PUERTO/… (el puerto es obligatorio, sin parámetros ni fragmentos): registra la URL que se muestra más abajo y deja OAUTH_RELAY_URL vacío. Las apps Desktop exigen PKCE: el panel ya lo envía (code_challenge = SHA-256 en hexadecimal, S256). Esto sale de la documentación; no está probado con tu app."
+        text: "La pestaña «Desktop» de Login Kit debería aceptar http://127.0.0.1:PUERTO/… según su documentación, pero en una prueba real (5-dic-2026, Sandbox) la consola respondió «Enter a valid redirect uri (localhost is not supported)». Si te pasa lo mismo, usa la plataforma «Web» con el relé https (paso anterior). El panel envía PKCE (code_challenge = SHA-256 en hexadecimal, S256), que TikTok exigió en la práctica."
       },
       { text: "Copia la Client key y el Client secret y pégalos aquí abajo; pulsa «Conectar» y acepta." },
       {

@@ -147,6 +147,17 @@ export function clientKeyWarnings(platform: string, clientId: string, clientSecr
   return w;
 }
 
+/**
+ * Mensaje claro para los errores que la red devuelve al volver (`error`, `error_type`, `error_description`). Si no se conoce, se muestra lo que
+ * dijo la red.
+ */
+export function explainOAuthError(platform: string, error: string, errorType?: string, description?: string): string {
+  if (platform === "tiktok" && errorType === "non_sandbox_target")
+    return "TikTok: la cuenta con la que iniciaste sesión no está en «Target users» del Sandbox de tu app. En el portal (Sandbox → Target users) añade esa misma cuenta (hasta 10; TikTok avisa de que puede tardar hasta una hora en aplicarse) e inicia sesión con ella. Si usas la app en producción en vez de Sandbox, la clave de Sandbox («sb…») no sirve.";
+  const extra = [errorType, description].filter(Boolean).join(" · ");
+  return `La red canceló la conexión: ${String(extra || error).slice(0, 200)}`;
+}
+
 /** URL a la que se envía a la persona para que dé el permiso. */
 export function buildAuthUrl(
   p: ProviderSpec,

@@ -12,6 +12,7 @@ import {
   buildAuthUrl,
   challengeOf,
   clientKeyWarnings,
+  explainOAuthError,
   maskKey,
   newVerifier
 } from "../src/oauth/providers.js";
@@ -155,6 +156,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     return {
       state,
       url,
+      start: s.json(),
       cb,
       status: (await app.inject({ url: `/v1/admin/oauth/status/${state}`, headers: h })).json()
     };
@@ -272,6 +274,19 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     expect(denied.body).not.toMatch(/<script/i);
   });
 
+  it("TikTok devuelve «non_sandbox_target» (la cuenta no es Target user del Sandbox): se explica en el panel", async () => {
+    await put("/v1/admin/oauth/apps/tiktok", { clientId: "sbawexamplekey123", clientSecret: "tt-secret-1" });
+    const s = (await post("/v1/admin/oauth/start", { platform: "tiktok" })).json();
+    const r = await app.inject({
+      url: `/oauth/callback/tiktok?error=access_denied&error_type=non_sandbox_target&logid=2026&state=${s.state}`
+    });
+    expect(r.body).toContain("Target users");
+    expect(r.body).not.toMatch(/<script/i);
+    const st = (await app.inject({ url: `/v1/admin/oauth/status/${s.state}`, headers: h })).json();
+    expect(st.status).toBe("error");
+    expect(st.error).toMatch(/Target users.*hasta una hora/);
+  });
+
   it("LinkedIn: guarda authorUrn, token y la fecha de caducidad (60 días)", async () => {
     await put("/v1/admin/oauth/apps/linkedin", { clientId: "li-client-id", clientSecret: "li-secret-1" });
     const { status } = await connect("linkedin");
@@ -315,7 +330,7 @@ describe.skipIf(!DB)("conectar cuentas (OAuth simulado)", () => {
     expect(new URL(r.url).searchParams.get("client_key")).toBe("tt-client-key");
     expect(new URL(r.url).searchParams.get("code_challenge")).toMatch(/^[0-9a-f]{64}$/);
     // el panel enseña qué clave se envió (enmascarada) para diagnosticar «client_key»
-    const s2 = (await post("/v1/admin/oauth/start", { platform: "tiktok" })).json();
+    const s2 = r.start;
     expect(s2.clientKeyHint).toBe("tt-c…ey (13 caracteres)");
     // sin relé la Redirect URI es http://127.0.0.1: para TikTok Web (https obligatorio) se avisa
     expect(s2.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback\/tiktok$/);
@@ -485,5 +500,17 @@ describe("avisos sobre la clave de la app (TikTok «client_key»)", () => {
     expect(clientKeyWarnings("tiktok", "0123456789abcdef0123456789abcdef")[0]).toMatch(/parece un Client secret/);
     expect(clientKeyWarnings("tiktok", "sbawabcdefghij1234")[0]).toMatch(/SANDBOX/);
     expect(clientKeyWarnings("youtube", "0123456789abcdef0123456789abcdef")).toEqual([]); // solo para TikTok
+  });
+});
+
+describe("errores que devuelve la red al volver", () => {
+  it("TikTok «non_sandbox_target»: explica que falta la cuenta en «Target users»", () => {
+    const m = explainOAuthError("tiktok", "access_denied", "non_sandbox_target");
+    expect(m).toMatch(/Target users/);
+    expect(m).toMatch(/hasta una hora/);
+    expect(explainOAuthError("tiktok", "access_denied", "otro", "texto")).toBe(
+      "La red canceló la conexión: otro · texto"
+    );
+    expect(explainOAuthError("youtube", "access_denied")).toBe("La red canceló la conexión: access_denied");
   });
 });

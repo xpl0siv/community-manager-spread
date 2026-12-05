@@ -9,6 +9,7 @@ import {
   buildAuthUrl,
   clientKeyWarnings,
   exchangeCode,
+  explainOAuthError,
   isOAuthPlatform,
   maskKey,
   newState,
@@ -277,7 +278,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
   // ---- callback público: lo llama el navegador al volver de la red. Solo vale para flujos iniciados con `state`. ----
   app.get<{
     Params: { platform: string };
-    Querystring: { code?: string; state?: string; error?: string; error_description?: string };
+    Querystring: { code?: string; state?: string; error?: string; error_description?: string; error_type?: string };
   }>("/oauth/callback/:platform", async (req, reply) => {
     const html = (ok: boolean, title: string, msg: string, code = 200) =>
       reply
@@ -290,7 +291,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
         .header("referrer-policy", "no-referrer")
         .header("cache-control", "no-store")
         .send(page(ok, title, msg));
-    const { code, state, error, error_description } = req.query;
+    const { code, state, error, error_description, error_type } = req.query;
     const e = typeof state === "string" ? pending.get(state) : undefined;
     if (!e || e.status !== "waiting" || e.platform !== req.params.platform || Date.now() - e.at > WAIT_TTL)
       return html(
@@ -301,7 +302,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       );
     if (error) {
       e.status = "error";
-      e.error = `La red canceló la conexión: ${String(error_description || error).slice(0, 200)}`;
+      e.error = explainOAuthError(e.platform, String(error), error_type, error_description);
       return html(false, "Conexión cancelada", e.error);
     }
     if (typeof code !== "string" || code.length < 4 || code.length > 2000) {
