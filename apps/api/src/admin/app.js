@@ -4528,7 +4528,7 @@ const views = {
                                     { class: d.parallaxReady ? "dim" : "rv-warn", role: "status" },
                                     d.parallaxReady
                                       ? "Solo con el motor nativo (cms-render). Cada foto tarda ≈ 1 s más en prepararse y el render algo más. Se aplica al regenerar el vídeo."
-                                      : "Falta el modelo de profundidad: ejecuta «npm run parallax:setup» en el servidor. Mientras tanto las fotos irán planas."
+                                      : "Falta el modelo de profundidad: ejecuta «npm run parallax:setup» en el equipo (con Docker: PARALLAX=true en docker.env y reconstruye la imagen con --build). Mientras tanto las fotos irán planas."
                                   )
                                 : null
                             )

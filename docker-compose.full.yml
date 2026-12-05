@@ -8,7 +8,10 @@
 # Solo se publican en 127.0.0.1 el panel/API (3100) y n8n (5679). La red interna no tiene otros puertos abiertos.
 name: media-engine-full
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      PARALLAX: ${PARALLAX:-false}   # true = instala el efecto «parallax» en la imagen (≈ +320 MB)
   image: community-manager-spread:local
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
@@ -39,6 +42,7 @@ x-app: &app
     PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
     MARKET_DATA: ${MARKET_DATA:-true}
     TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
+    PARALLAX_DEFAULT: ${PARALLAX_DEFAULT:-false}
     WATERMARK: ${WATERMARK:-true}
     TECH_DATA: ${TECH_DATA:-true}
     LOCAL_DATA: ${LOCAL_DATA:-true}

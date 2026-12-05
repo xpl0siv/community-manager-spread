@@ -1254,3 +1254,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: el efecto funciona en CPU, es opcional y nunca rompe el vídeo
 - observed: PASS. El efecto se ve en fotogramas con distinta posición de cámara y luz; en el vídeo final lo atenúa el velo oscuro de contraste de los subtítulos. NOT_RUN: una foto real de un banco de imágenes de extremo a extremo (las pruebas usaron recortes de fotos y una imagen sintética: el sandbox no tiene fotos libres), Windows, el modelo en el instalador/Docker (solo `npm run parallax:setup`), `onnxruntime-node` ocupa ≈ 570 MB en `node_modules` (binarios de todas las plataformas) cuando se instala.
 - status: PASS (funcional) / NOT_RUN (Windows, foto real de banco, Docker)
+
+### V-159 Parallax en Docker (opcional, `PARALLAX=true`)
+- requirement: poder usar el parallax con la instalación «todo en 1» (el comando de `npm run parallax:setup` en el equipo no llega al contenedor)
+- commit: ver historial (feat(docker): parallax opcional…)
+- environment: sandbox sin demonio de Docker (no se pudo construir la imagen)
+- execution: el paso `RUN` del `Dockerfile` se extrajo y se ejecutó como script `sh` en un directorio temporal con `NODE_ENV=production` y un proyecto con una dependencia de desarrollo; `onnxruntime-node` 1.31.1 se instaló con `--ignore-scripts` y cargó el modelo en CPU; el compose se analizó como YAML
+- expected: instala solo la arquitectura de la imagen, no borra las dependencias de desarrollo (`tsx`), verifica el SHA-256 del modelo
+- observed: PASS en la simulación (sintaxis sh correcta; `is-odd` de desarrollo se conserva; solo queda `linux/x64`; «SHA-256: OK»; sesión de inferencia creada sin el script de postinstalación). NOT_RUN: `docker build` real (sin demonio), la imagen resultante, ARM, y el efecto dentro del contenedor (sistema de ficheros de solo lectura con `/tmp` en tmpfs).
+- status: NOT_RUN (construcción real) / PASS (simulación)

@@ -48,3 +48,5 @@ Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para to
 3. **Si falta algo** (modelo, librería, una foto que falla) esa foto va plana y se avisa en el log; el vídeo no se rompe.
 
 **Coste medido** (4 núcleos, 1080×1920, 30 fps, una foto a pantalla completa): ≈ 67 ms por fotograma con parallax frente a ≈ 20 ms sin él; un vídeo de 8 s pasó de ≈ 11 s a ≈ 21 s de render. Los límites: no hay información detrás de los objetos (los bordes de lo cercano se «estiran» un poco), el mapa de profundidad es una estimación y el velo oscuro que garantiza el contraste de los subtítulos reduce lo que se aprecia del efecto.
+
+**Con Docker** (`docker-compose.full.yml`): pon `PARALLAX=true` en `docker.env` y reconstruye (`up -d --build`). El `Dockerfile` instala entonces `onnxruntime-node` (solo el binario de la arquitectura de la imagen) y descarga el modelo a `/opt/cms/models`, comprobando su SHA-256 (la imagen crece ≈ 320 MB). Sin `PARALLAX=true` no cambia nada. Después, activa «Parallax» por vídeo en el panel o con `PARALLAX_DEFAULT=true`.
