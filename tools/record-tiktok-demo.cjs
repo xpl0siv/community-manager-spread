@@ -4,7 +4,9 @@
  *
  *   $env:CMS_KEY="<tu API_KEY>"; $env:NODE_PATH=$(npm root -g); node tools/record-tiktok-demo.cjs
  *
- * Variables: CMS_URL (por defecto http://127.0.0.1:3100), CMS_KEY (si falta, se lee API_KEY de docker.env o .env), OUT (carpeta de salida, por defecto ./demo-out).
+ * Variables: CMS_URL (por defecto http://127.0.0.1:3100), CMS_KEY (si falta, se lee API_KEY de docker.env o .env), OUT (carpeta de salida, por defecto ./demo-out),
+ * DEMO_SIZE (tamaño del vídeo, por defecto 1920x1080 = pantalla completa; p. ej. 1280x720 si tu pantalla es pequeña).
+ * La ventana se abre a pantalla completa y sin barra de pestañas; para salir de ella antes de tiempo, Alt+F4 (Ctrl+C en la consola).
  *
  * IMPORTANTE (honestidad hacia TikTok): el script solo conduce NUESTRA aplicación y pone rótulos explicativos. La pantalla de
  * autorización de TikTok y la publicación son REALES: se abre Chromium con ventana y TÚ inicias sesión y aceptas en tu cuenta de
@@ -48,33 +50,42 @@ if (require.main === module)
       "la Redirect URI registrada en TikTok (la del relé https o http://127.0.0.1:3100/... si es Desktop) y la cuenta de TikTok en PRIVADO\n" +
       "(una app sin auditar solo publica en privado). Con credenciales de producción de una app sin aprobar TikTok responde «client_key».\n"
   );
+/** Tamaño del vídeo y de la página («pantalla completa» = 1920x1080 por defecto). */
+const size = (() => {
+  const m = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.DEMO_SIZE || "1920x1080");
+  return m ? { width: +m[1], height: +m[2] } : { width: 1920, height: 1080 };
+})();
+const scale = size.width / 1280; // los rótulos crecen con el vídeo para leerse igual que en 1280 de ancho
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Rótulo visible en el vídeo (se dibuja con CSSOM: la CSP del panel prohíbe estilos en línea). */
 async function caption(page, text, ms = 3500) {
   await page
-    .evaluate((t) => {
-      let d = document.getElementById("demo-cap");
-      if (!d) {
-        d = document.createElement("div");
-        d.id = "demo-cap";
-        d.setAttribute("aria-hidden", "true");
-        Object.assign(d.style, {
-          position: "fixed",
-          left: "0",
-          right: "0",
-          bottom: "0",
-          zIndex: "2147483647",
-          padding: "14px 24px",
-          background: "rgba(0,0,0,.88)",
-          color: "#fff",
-          font: "600 20px/1.35 system-ui,sans-serif",
-          textAlign: "center",
-          pointerEvents: "none"
-        });
-        document.documentElement.appendChild(d);
-      }
-      d.textContent = t;
-    }, text)
+    .evaluate(
+      ([t, sc]) => {
+        let d = document.getElementById("demo-cap");
+        if (!d) {
+          d = document.createElement("div");
+          d.id = "demo-cap";
+          d.setAttribute("aria-hidden", "true");
+          Object.assign(d.style, {
+            position: "fixed",
+            left: "0",
+            right: "0",
+            bottom: "0",
+            zIndex: "2147483647",
+            padding: `${Math.round(14 * sc)}px ${Math.round(24 * sc)}px`,
+            background: "rgba(0,0,0,.88)",
+            color: "#fff",
+            font: `600 ${Math.round(20 * sc)}px/1.35 system-ui,sans-serif`,
+            textAlign: "center",
+            pointerEvents: "none"
+          });
+          document.documentElement.appendChild(d);
+        }
+        d.textContent = t;
+      },
+      [text, scale]
+    )
     .catch(() => undefined);
   await sleep(ms);
 }
@@ -106,13 +117,16 @@ let publishProblem = null;
 
 const main = async () => {
   fs.mkdirSync(out, { recursive: true });
+  const headless = process.env.HEADLESS === "1";
   const browser = await chromium.launch({
-    headless: process.env.HEADLESS === "1",
-    slowMo: process.env.HEADLESS === "1" ? 0 : 250
+    headless,
+    slowMo: headless ? 0 : 250,
+    // ventana a pantalla completa (sin barra de pestañas ni de direcciones)
+    args: headless ? [] : ["--start-fullscreen", "--window-position=0,0", `--window-size=${size.width},${size.height}`]
   });
   const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
-    recordVideo: { dir: out, size: { width: 1280, height: 720 } }
+    viewport: size,
+    recordVideo: { dir: out, size }
   });
   const page = await ctx.newPage();
   // el asistente abre la red en una ventana nueva: aquí se abre en la misma pestaña para grabar un único vídeo continuo
@@ -306,7 +320,7 @@ const main = async () => {
   const mp4 = path.join(out, "tiktok-demo.mp4");
   const ff = spawnSync(
     "ffmpeg",
-    ["-y", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", "-an", mp4],
+    ["-y", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-an", mp4],
     { stdio: "ignore" }
   );
   const f = ff.status === 0 ? mp4 : webm;

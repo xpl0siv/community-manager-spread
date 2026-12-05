@@ -1209,3 +1209,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - expected: avisos plegados con título corto; nombre recortado con «…» en la fila y partido en el panel; frase exigida por TikTok intacta
 - observed: PASS. 3 avisos plegados al abrir (0 abiertos), se despliegan al pulsar; la fila de la cuenta recorta el nombre (completo al pasar el ratón) y sin desbordamiento horizontal de la página; nickname y usuario largos se parten dentro del panel. «En palabras simples» se añade DEBAJO de la frase de TikTok, que no se cambia. NOT_RUN: pantallas reales de TikTok y revisión humana en móvil.
 - status: PASS
+
+### V-154 Demo de TikTok a pantalla completa (1920×1080)
+- requirement: grabar la demo a pantalla completa
+- commit: ver historial (feat(demo): pantalla completa…)
+- environment: sandbox (Chromium headless con Playwright, ffmpeg)
+- execution: grabación de prueba con el mismo contexto (viewport y recordVideo 1920×1080, rótulo escalado ×1,5) convertida con el mismo `ffmpeg`; unión con un vídeo vertical de prueba con el comando de la guía
+- expected: mp4 1920×1080; la unión conserva 1920×1080
+- observed: PASS (1920×1080 en ambos). NOT_RUN: la ventana headed `--start-fullscreen` (solo comprobable en tu equipo; si tu pantalla es menor de 1920×1080 usa `DEMO_SIZE=1280x720`), el peso real de la demo completa y una grabación completa contra TikTok.
+- status: PASS (tamaño) / NOT_RUN (ventana real)
