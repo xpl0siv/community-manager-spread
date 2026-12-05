@@ -80,3 +80,15 @@ OAUTH_RELAY_URL=https://xpl0siv.github.io/community-manager-spread/oauth.html
 ```
 
 y esa misma dirección registrada como Redirect URI en TikTok (plataforma **Web**; en Sandbox, sin verificar prefijo). El panel ahora avisa («https hacia tu equipo no puede funcionar») antes de abrir TikTok.
+
+## TikTok Desktop: Redirect URI `http://127.0.0.1:3100/oauth/callback/tiktok` aceptada (tercera prueba, 5-dic-2026)
+
+La consola de Sandbox dejó guardar esa dirección como Redirect URI de Login Kit. Con ella **no hace falta el relé**:
+
+```text
+TIKTOK_APP_TYPE=desktop
+OAUTH_RELAY_URL=             # vacío
+OAUTH_REDIRECT_BASE=         # vacío
+```
+
+Reconstruye Docker, pulsa «Conectar» y el diálogo debe mostrar «Redirect URI enviada: http://127.0.0.1:3100/oauth/callback/tiktok» sin avisos de https (`TIKTOK_APP_TYPE=desktop` los desactiva; con el valor por defecto `web` siguen apareciendo). El PKCE ya se envía. Sigue siendo necesario que tu cuenta esté en **Sandbox → Target users** (error `non_sandbox_target` si no). No está verificado contra el TikTok real que el resto del flujo (token, `video.publish` en Sandbox) funcione.

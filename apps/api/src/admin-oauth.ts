@@ -243,7 +243,7 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       ...(() => {
         const ru = redirectUri(platform);
         const problem =
-          platform !== "tiktok"
+          platform !== "tiktok" || config.TIKTOK_APP_TYPE === "desktop"
             ? null
             : /^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(ru)
               ? ("https_loopback" as const)
@@ -254,12 +254,14 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
       })(),
       warnings: [
         ...clientKeyWarnings(platform, a.clientId, a.clientSecret),
-        ...(platform === "tiktok" && !redirectUri(platform).startsWith("https://")
+        ...(platform === "tiktok" && config.TIKTOK_APP_TYPE === "web" && !redirectUri(platform).startsWith("https://")
           ? [
               `La Redirect URI enviada es «${redirectUri(platform)}» y no es https: si tu app de TikTok es Web, no la aceptará. Configura OAUTH_RELAY_URL (la página docs/oauth.html en GitHub Pages), reinicia y registra esa misma dirección en TikTok.`
             ]
           : []),
-        ...(platform === "tiktok" && /^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(redirectUri(platform))
+        ...(platform === "tiktok" &&
+        config.TIKTOK_APP_TYPE === "web" &&
+        /^https:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(redirectUri(platform))
           ? [
               `La Redirect URI enviada es «${redirectUri(platform)}»: https hacia tu propio equipo no puede funcionar, porque el panel solo habla http (no tiene certificado). Quita OAUTH_REDIRECT_BASE de docker.env/.env, pon OAUTH_RELAY_URL con la página de GitHub Pages y registra esa dirección en TikTok (plataforma Web).`
             ]
