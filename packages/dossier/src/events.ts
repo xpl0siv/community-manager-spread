@@ -1,6 +1,6 @@
 import type { SeriesFull } from "@cms/market";
 import { indexOnOrAfter, pct, shortDate, signedPct } from "./moves.js";
-import { dateInSentence, splitSentences } from "./text.js";
+import { dateInSentence, splitSentences, yearsIn } from "./text.js";
 
 /**
  * Hechos con fecha (elecciones, reuniones de bancos centrales…) cuya fecha NO la pone el modelo: se busca en las fuentes y se decide por consenso
@@ -73,7 +73,8 @@ export async function resolveEventDates(
         if (keys.length && !keys.some((k) => n.includes(k))) continue;
         const d = dateInSentence(s, ask.year ?? new Date().getUTCFullYear());
         if (!d || (ask.year && Number(d.slice(0, 4)) !== ask.year)) continue;
-        // la fecha debe ir en la propia frase con año explícito o venir del año pedido: así «el 23 de julio» sin año no se atribuye a otro año
+        // con año pedido, la frase debe NOMBRAR ese año (en la fecha o en el texto): «el 29 de noviembre» sin año no se atribuye a unas elecciones de 2023
+        if (ask.year && !yearsIn(s).includes(ask.year)) continue;
         if (seen.has(d)) continue;
         seen.add(d);
         const v = votes.get(d) ?? { w: 0, hosts: new Set<string>(), best: { h, s, w } };

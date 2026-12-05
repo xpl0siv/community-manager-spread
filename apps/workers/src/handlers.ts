@@ -2,12 +2,14 @@ import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
-import { AiError, type analyzeArticle } from "@cms/ai";
+import { AiError, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
+import { reviewScript } from "./script-review.js";
 import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
   contrastArticle,
-  omitUnverified,
   refreshDossier,
+  scriptProblems,
+  verifiedDatesOfDossier,
   verifiedTextOf,
   verifiedTextOfDossier,
   type Dossier,
@@ -73,6 +75,8 @@ export interface Deps {
   /** Solo tests: sustituyen la estimación de profundidad (por defecto, Depth Anything V2 Small en CPU). */
   depth?: { available: typeof depthAvailable; estimate: typeof estimateDepth };
   analyze: typeof analyzeArticle;
+  /** Reescribe un guion según una lista de avisos (Ollama local). Opcional: sin él la revisión solo omite lo no contrastable. */
+  fixScript?: typeof fixScriptWithOllama;
   tts: typeof synthesize;
   render: typeof renderProject;
   probe: typeof probeMedia;
@@ -173,25 +177,57 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     // formato de bolsa: el dossier verificado (creado desde un tema) se adjunta al análisis; el modelo solo escribió el guion
     const ds = DossierData.safeParse(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined));
     if (ds.success) analysis.dossier = ds.data;
-    // lo que no se puede contrastar se omite del guion (cifras de mercado sin verificar o desmentidas) y se sigue
-    const omitted = ds.success
-      ? omitUnverified(analysis, {
+    // REVISIÓN: el guion vuelve al modelo con lo que no cuadra (cifras/fechas fuera del informe, frases sin respaldo); lo que siga sin poder
+    // contrastarse se omite y se sigue. Nunca bloquea: sin modelo o si falla, solo se omite.
+    const prune = ds.success
+      ? {
           verifiedText: verifiedTextOfDossier(ds.data),
           refuted: ds.data.checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
           aliases: [
             ...ds.data.tickers.flatMap((t) => [t.ticker, t.name]),
             ...(ds.data.comparison ? [ds.data.comparison.ticker, ds.data.comparison.name] : [])
-          ]
-        })
+          ],
+          anyFigure: true, // un guion de dossier es todo de mercado: cualquier cifra tiene que figurar en el informe
+          allowedDates: verifiedDatesOfDossier(ds.data),
+          year: Number(ds.data.asOf.slice(0, 4))
+        }
       : contrasted
-        ? omitUnverified(analysis, {
+        ? {
             verifiedText: verifiedTextOf(contrasted.checks, contrasted.own),
             refuted: contrasted.checks.filter((c) => c.verdict === "wrong").map((c) => c.said),
             aliases: contrasted.aliases
-          })
-        : [];
-    if (omitted.length)
-      d.log.info({ id, omitted: omitted.length }, "contraste: frases omitidas del guion por no poder contrastarse");
+          }
+        : undefined;
+    const fix = d.fixScript;
+    const secs = ctx?.seconds;
+    const rev = await reviewScript(analysis, {
+      source: forAi,
+      prune,
+      problems: prune ? (sc) => scriptProblems(sc, prune) : undefined,
+      rewrite:
+        fix && d.config.OLLAMA_MODEL
+          ? async (sc, warnings) =>
+              (
+                await fix(forAi, sc, warnings, {
+                  baseUrl: d.config.OLLAMA_BASE_URL,
+                  model: d.config.OLLAMA_MODEL,
+                  numCtx: d.config.OLLAMA_NUM_CTX,
+                  allowRemote: d.config.ALLOW_REMOTE_OLLAMA,
+                  targetLanguage: d.config.CONTENT_LANGUAGE,
+                  hint: `Usa SOLO las cifras y fechas del informe (bloques de datos verificados y contraste); si una frase señalada no se puede respaldar, quítala. No añadas datos nuevos.${secs ? ` Duración objetivo ≈ ${Math.round(secs)} s.` : ""}`
+                })
+              ).script
+          : undefined,
+      log: (m) => d.log.warn({ id }, m)
+    }).catch((e) => {
+      d.log.warn({ id }, `revisión del guion omitida (${msg(e)})`);
+      return { rounds: 0, rewritten: false, omitted: [] as string[] };
+    });
+    if (rev.rewritten || rev.omitted.length)
+      d.log.info(
+        { id, rounds: rev.rounds, omitted: rev.omitted.length },
+        "guion revisado: corregido por el modelo y/o frases omitidas"
+      );
     const next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
     d.log.info(
       { id, correlationId: article.correlation_id, next, droppedFacts, flagged: analysis.needsHumanReview },

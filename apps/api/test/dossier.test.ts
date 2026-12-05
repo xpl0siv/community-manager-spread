@@ -301,6 +301,11 @@ describe.skipIf(!DB)("tema → dossier", () => {
       ids.push(r.json().id);
       const art = (await pool.query("SELECT content FROM articles WHERE id=$1", [r.json().id])).rows[0];
       expect(art.content).toContain("Reacción de IBEX 35");
+      expect(art.content).toMatch(/^INFORME VERIFICADO/);
+      expect(art.content).toContain(
+        "CONTEXTO DE LAS NOTICIAS (solo para entender el porqué; NO uses cifras ni fechas de esta parte"
+      );
+      expect(art.content.indexOf("Reacción de IBEX 35")).toBeLessThan(art.content.indexOf("CONTEXTO DE LAS NOTICIAS"));
       expect(art.content).toContain("Elecciones generales 2023");
       // el modelo local no está disponible: se sigue con reglas y se explica
       dossierDeps.planner = async () => ({ error: "Ollama no responde" });

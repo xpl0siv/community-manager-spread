@@ -67,3 +67,9 @@ export const monthYear = (iso: string) => {
   return `${m[0]!.toUpperCase()}${m.slice(1)} de ${iso.slice(0, 4)}`;
 };
 export { fmt as fmtNum };
+
+/**
+ * Dos cifras de variación coinciden si difieren menos que esto (puntos porcentuales): el 20 % de la cifra o 0,5 como mínimo. Antes era 3 puntos
+ * (daba por «confirmado» un −1,0 % frente a un −1,97 % real).
+ */
+export const tolerance = (stated: number) => Math.max(0.5, Math.abs(stated) * 0.2);

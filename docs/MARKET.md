@@ -235,3 +235,23 @@ Escribe un tema como *«bolsa españa con elecciones 2026 respecto 2023»* y el 
 6. **De vuelta al modelo:** el informe (`dossierFacts`: cifras, fuentes, correcciones y la comparativa) es el texto base con el que el modelo escribe el guion, con el contexto del canal; lo no contrastable se omite del guion.
 
 Límites: depende de que las fuentes den la fecha (Wikipedia suele); solo contrasta con series de precios (no INE/BCE/Fed oficiales); la reacción se mide en un único valor (el primero que propone el modelo, o el más citado); los datos de Twelve Data gratis pueden no llegar a 2023. La calidad de las consultas del modelo depende del modelo que uses.
+
+## Revisión del guion: el guion vuelve al modelo (y lo no contrastable se omite)
+
+Un modelo local pequeño mezcla datos, extrapola o inventa. Por eso, **después de escribir el guion**, el worker lo revisa (`apps/workers/src/script-review.ts`):
+
+1. **Detección determinista** (`scriptProblems`): frases con una cifra desmentida, una cifra de mercado (%, precio, puntos) que **no figura en el informe** o una **fecha que no está en los datos**; y frases que el informe apenas respalda (comprobación léxica). En un guion de dossier, **cualquier** cifra tiene que estar en el informe.
+2. **El modelo recibe la lista** («la cifra 6 no figura en los datos verificados: «CaixaBank cayó un 6 %…»») y **reescribe** (hasta 2 rondas; no insiste si devuelve lo mismo). Se le pide usar solo cifras y fechas del informe.
+3. **Omisión final**: lo que siga sin poder contrastarse (cifras/fechas) se quita. Si quedaran menos de 2 frases no se toca y se pide revisión.
+4. **Avisos recalculados** y notas en «Avisos y datos»: «Guion revisado por el modelo local (N rondas)» y «Omitido del guion por no poder contrastarse: …». Las escenas ancladas a frases que ya no están se colocan por orden.
+
+Nunca bloquea: sin modelo o si falla, solo omite.
+
+**Qué recibe el modelo para escribir.** Un **INFORME VERIFICADO**: reacción del mercado en cada hecho (comparativa), hechos con fecha, contraste de cifras y datos propios; y, aparte, el **CONTEXTO DE LAS NOTICIAS** leídas (extractos) para explicar el porqué con sus palabras. Del contexto no se pueden sacar cifras ni fechas (el prompt lo prohíbe y la revisión lo comprueba).
+
+**Calidad de los hechos del informe** (corregida tras la primera prueba real):
+- Una frase sobre elecciones de **otros años** («julio de 2023», «noviembre de 2019») ya no se fecha con el día de la noticia.
+- Sin cifra, una mención solo es «hecho» si la frase habla de un movimiento (no «podría pasar factura a Solaria»); el gancho prefiere un hecho que la noticia cuenta con cifra.
+- La fecha de unas elecciones con año pedido solo se acepta si la frase **nombra ese año** (el «29 de noviembre» sin año ya no cuenta para 2023).
+- Tolerancia estricta al contrastar: 20 % de la cifra (mínimo 0,5 puntos); antes 3 puntos daba por «confirmado» un −1,0 % frente a −1,97 %.
+- Objetivos y previsiones («podría llegar a 20.000 puntos») no se «corrigen» como si fueran un precio.

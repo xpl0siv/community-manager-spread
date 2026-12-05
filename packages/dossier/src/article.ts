@@ -94,10 +94,7 @@ interface PrunableAnalysis {
  * «Si algo no se puede contrastar, se omite y p'alante»: poda del guion las frases con cifras de mercado sin verificar o desmentidas, y deja
  * constancia (nota para quien revisa). Si el guion quedaría demasiado corto, no lo toca y pide revisión. Devuelve las frases omitidas.
  */
-export function omitUnverified(
-  a: PrunableAnalysis,
-  o: { verifiedText: string; refuted: string[]; aliases: string[] }
-): string[] {
+export function omitUnverified(a: PrunableAnalysis, o: Parameters<typeof pruneScript>[1]): string[] {
   const r = pruneScript(a.script, o);
   if (r.tooShort) {
     (a.reviewReasons ??= []).push(
@@ -159,4 +156,26 @@ export function fallbackContent(
   const parts = [`Tema: ${d.topic}.`, ...(block ? [block] : []), ...news];
   if (d.sources.length) parts.push(`Fuentes:\n${d.sources.map((x) => `- ${x.source}: ${x.title}`).join("\n")}`);
   return parts.join("\n\n");
+}
+
+/** Fechas (ISO) que figuran en el informe: hechos, sesiones, comparativa, contraste, fecha de los datos y publicación de las fuentes. */
+export function verifiedDatesOfDossier(d: {
+  asOf: string;
+  tickers: { asOf: string; events: { date: string }[] }[];
+  comparison?: { rows: { date: string; sessionDate: string }[] };
+  checks?: { date?: string }[];
+  sources?: { published: string }[];
+}): Set<string> {
+  const out = new Set<string>([d.asOf]);
+  for (const t of d.tickers) {
+    out.add(t.asOf);
+    for (const e of t.events) out.add(e.date);
+  }
+  for (const r of d.comparison?.rows ?? []) {
+    out.add(r.date);
+    out.add(r.sessionDate);
+  }
+  for (const c of d.checks ?? []) if (c.date) out.add(c.date);
+  for (const s of d.sources ?? []) if (s.published) out.add(s.published);
+  return out;
 }

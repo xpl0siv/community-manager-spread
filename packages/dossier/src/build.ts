@@ -1,8 +1,8 @@
 import { INSTRUMENTS, type Instrument, type SeriesFull } from "@cms/market";
-import { SINCE_RE, dateInSentence, publishedDate, splitSentences, statedPct } from "./text.js";
+import { SINCE_RE, dateInSentence, hasMoveVerb, publishedDate, splitSentences, statedPct, yearsIn } from "./text.js";
 import { clampDossier } from "./clamp.js";
 import { buildChecks, contrastBlock, ownData } from "./contrast.js";
-import { fmtNum, monthYear, pickSession, shortDate, signedPct, sinceSession } from "./moves.js";
+import { fmtNum, monthYear, pickSession, shortDate, signedPct, sinceSession, tolerance } from "./moves.js";
 import type { BalanceRow, Dossier, DossierEvent, DossierHit, DossierTicker, RankingRow } from "./types.js";
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -43,7 +43,10 @@ export function mentionsOf(i: Instrument, hits: DossierHit[]): Mention[] {
       re.lastIndex = 0;
       const m = re.exec(strip(s));
       if (!m) continue;
-      const date = dateInSentence(s, year) ?? pub;
+      const explicit = dateInSentence(s, year);
+      // sin fecha propia, la frase cuenta con la de la noticia SALVO que hable de otro año («las de julio de 2023»): es historia, no el hecho de hoy
+      if (!explicit && yearsIn(s).some((y) => y !== year)) continue;
+      const date = explicit ?? pub;
       if (!date) continue;
       out.push({
         instrumentId: i.id,
@@ -68,7 +71,6 @@ const hostOf = (u: string) => {
 /** Un movimiento de al menos este tamaño (%) en un día es noticia aunque la frase no dé cifra. */
 const SIGNIFICANT = 4;
 /** La cifra de la noticia y la de la serie coinciden si difieren menos que esto (puntos porcentuales o 25 % de la cifra, lo mayor). */
-const tolerance = (stated: number) => Math.max(3, Math.abs(stated) * 0.25);
 
 /** Convierte menciones en hechos verificados con la serie. Descarta las que no tienen sesión o no son relevantes; marca las que no coinciden. */
 export function eventsFor(s: SeriesFull, mentions: Mention[], max = 3): DossierEvent[] {
@@ -83,7 +85,7 @@ export function eventsFor(s: SeriesFull, mentions: Mention[], max = 3): DossierE
       m.statedPct === undefined
         ? Math.abs(pick.move) >= SIGNIFICANT
         : Math.abs(pick.move - m.statedPct) <= tolerance(m.statedPct);
-    if (m.statedPct === undefined && !ok) continue; // sin cifra y sin movimiento relevante: no es un hecho
+    if (m.statedPct === undefined && (!ok || !hasMoveVerb(m.excerpt))) continue; // sin cifra: solo vale si la frase habla de un movimiento y la serie lo confirma
     const ev: DossierEvent = {
       date,
       excerpt: m.excerpt,
@@ -238,7 +240,12 @@ export function buildDossier(inp: BuildInput): Dossier {
   const checks = buildChecks(withSeries, inp.hits);
   const own = withSeries.map(({ s }) => ownData(s));
   const all = tickers.flatMap((t) => t.events.map((e) => ({ t, e })));
-  const best = all.filter((x) => x.e.verified).sort((a, b) => Math.abs(b.e.dayMovePct) - Math.abs(a.e.dayMovePct))[0];
+  // el gancho sale de un hecho VERIFICADO; mejor uno que la noticia cuenta con cifra (un movimiento que alguien afirma) que uno solo deducido de la serie
+  const verifiedEvents = all.filter((x) => x.e.verified);
+  const withClaim = verifiedEvents.filter((x) => x.e.statedPct !== undefined);
+  const best = (withClaim.length ? withClaim : verifiedEvents).sort(
+    (a, b) => Math.abs(b.e.dayMovePct) - Math.abs(a.e.dayMovePct)
+  )[0];
   const years = all.map((x) => Number(x.e.date.slice(0, 4)));
   const y0 = years.length ? Math.min(...years) : now.getUTCFullYear();
   const y1 = now.getUTCFullYear();

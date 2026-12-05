@@ -284,6 +284,10 @@ const stem = (w: string) => strip(w).slice(0, 5);
 
 /** Frases del guion cuyas palabras de contenido apenas aparecen en la fuente: el modelo pudo añadir algo que el artículo no dice. */
 export function poorlyGrounded(script: string, sourceText: string): string[] {
+  return weakSentences(script, sourceText).map((s) => trimTo(s, 90));
+}
+/** Igual que `poorlyGrounded` pero con las frases ENTERAS (para devolverlas al modelo o quitarlas). */
+export function weakSentences(script: string, sourceText: string): string[] {
   const known = new Set((sourceText.match(/[\p{L}]{5,}/gu) ?? []).map(stem));
   const out: string[] = [];
   for (const s of splitSentences(script)) {
@@ -291,7 +295,7 @@ export function poorlyGrounded(script: string, sourceText: string): string[] {
     const words = [...new Set((s.match(/(?<![\p{L}])\p{Ll}{5,}(?![\p{L}])/gu) ?? []).filter((w) => !STOP.has(w)))];
     if (words.length < 4) continue;
     const grounded = words.filter((w) => known.has(stem(w))).length;
-    if (grounded / words.length < 0.55) out.push(trimTo(s, 90));
+    if (grounded / words.length < 0.55) out.push(s.trim());
   }
   return out;
 }
