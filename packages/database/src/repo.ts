@@ -173,6 +173,21 @@ export async function setArticleStatus(pool: Pool, id: string, status: ArticleSt
   await pool.query("UPDATE articles SET status=$2, error=$3 WHERE id=$1", [id, status, error ?? null]);
 }
 
+/** Vuelve a lanzar el guion de una noticia que falló (p. ej. porque Ollama estaba apagado). false si no está en un estado reintentable. */
+export async function retryEditorial(pool: Pool, id: string, actor: string): Promise<boolean> {
+  return withTx(pool, async (c) => {
+    const r = await c.query<{ correlation_id: string }>(
+      `UPDATE articles SET status='RECEIVED', error=NULL WHERE id=$1 AND (status='FAILED' OR (status='RECEIVED' AND error IS NOT NULL))
+       RETURNING correlation_id`,
+      [id]
+    );
+    if (!r.rows[0]) return false;
+    await enqueue(c, "editorial", { articleId: id, correlationId: r.rows[0].correlation_id });
+    await audit(c, actor, "article.retry_editorial", id, r.rows[0].correlation_id);
+    return true;
+  });
+}
+
 export async function listAwaitingReview(pool: Pool) {
   return (
     await pool.query(

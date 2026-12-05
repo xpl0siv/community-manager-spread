@@ -1,14 +1,64 @@
 import { EditorialAnalysis, type SceneSpec } from "@cms/contracts";
 import { catalogForPrompt, resolveIcon } from "@cms/icons";
 
+export type OllamaFailure = "OLLAMA_DOWN" | "OLLAMA_MODEL_MISSING" | "OLLAMA_NOT_CONFIGURED";
 export class AiError extends Error {
   constructor(
     message: string,
-    readonly retryable = false
+    readonly retryable = false,
+    /** Si el fallo es de Ollama (no arrancado, modelo sin descargar…), para que el panel explique cómo arreglarlo. */
+    readonly code?: OllamaFailure
   ) {
     super(message);
     this.name = "AiError";
   }
+}
+
+/** No se pudo abrir la conexión con Ollama (apagado, otro puerto, sin red…). Reintentable. */
+export function ollamaDown(e: unknown, baseUrl?: string): AiError {
+  const msg = e instanceof Error ? e.message : String(e);
+  const code = (e as { cause?: { code?: string } })?.cause?.code;
+  const why =
+    code === "ECONNREFUSED"
+      ? "conexión rechazada (Ollama no está arrancado)"
+      : code === "ENOTFOUND" || code === "EAI_AGAIN"
+        ? "no se encuentra el servidor"
+        : /abort|timeout/i.test(msg)
+          ? "no respondió a tiempo"
+          : msg;
+  let at = "";
+  try {
+    if (baseUrl) at = ` en ${new URL(baseUrl).host}`;
+  } catch {
+    /* url inválida: sin host */
+  }
+  return new AiError(`No se pudo contactar con Ollama${at}: ${why}`, true, "OLLAMA_DOWN");
+}
+
+/** Ollama respondió con un error HTTP: «modelo no descargado» (404) se distingue de un fallo del servidor. */
+export async function ollamaHttpError(res: Response, model?: string): Promise<AiError> {
+  let detail = "";
+  try {
+    detail = (await res.text()).slice(0, 300);
+  } catch {
+    /* sin cuerpo */
+  }
+  if (res.status === 404 && /not found|no such model|try pulling/i.test(detail))
+    return new AiError(
+      `El modelo «${model || "?"}» no está descargado en Ollama (ejecuta: ollama pull ${model || "<modelo>"})`,
+      false,
+      "OLLAMA_MODEL_MISSING"
+    );
+  return new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
+}
+
+/** Clasifica el texto de un error guardado para que el panel sepa si es un problema de Ollama y cuál. */
+export function ollamaErrorKind(message: string | null | undefined): OllamaFailure | undefined {
+  const m = message ?? "";
+  if (/No se pudo (contactar con|precargar) Ollama|No se pudo precargar el modelo/.test(m)) return "OLLAMA_DOWN";
+  if (/no está descargado en Ollama/.test(m)) return "OLLAMA_MODEL_MISSING";
+  if (/OLLAMA_MODEL no está configurado/.test(m)) return "OLLAMA_NOT_CONFIGURED";
+  return undefined;
 }
 
 const PRIVATE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/;
@@ -149,7 +199,7 @@ export { assessScript, fixScriptWithOllama } from "./fix.js";
 
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
-  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
+  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ url: article.url, title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
@@ -179,13 +229,13 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
         }),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
       });
-      if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
+      if (!res.ok) throw await ollamaHttpError(res, opts.model);
       const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
       content = body.message?.content ?? "";
       stats = readStats(body);
     } catch (e) {
       if (e instanceof AiError) throw e;
-      throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true);
+      throw ollamaDown(e, opts.baseUrl);
     }
     let parsed: unknown;
     try {
@@ -412,7 +462,7 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
 export async function warmUpModel(
   opts: Pick<AnalyzeOptions, "baseUrl" | "model" | "numCtx" | "allowRemote" | "fetch">
 ): Promise<number> {
-  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado");
+  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const t0 = Date.now();
   try {

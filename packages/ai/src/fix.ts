@@ -5,6 +5,8 @@ import {
   inventedNumbers,
   languageName,
   needsTranslation,
+  ollamaDown,
+  ollamaHttpError,
   type ArticleInput
 } from "./index.js";
 
@@ -60,7 +62,7 @@ export async function fixScriptWithOllama(
   warnings: string[],
   o: FixOptions
 ): Promise<{ script: string; ms: number }> {
-  if (!o.model) throw new AiError("OLLAMA_MODEL no está configurado");
+  if (!o.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(o.baseUrl, o.allowRemote);
   const lang = o.targetLanguage
     ? `${languageName(o.targetLanguage)} (${o.targetLanguage})`
@@ -92,9 +94,9 @@ Devuelve SOLO el guion corregido, en texto plano, sin título ni comentarios.`;
       signal: AbortSignal.timeout(o.timeoutMs ?? 120_000)
     });
   } catch (e) {
-    throw new AiError(`No se pudo contactar con Ollama: ${(e as Error).message}`, true);
+    throw ollamaDown(e, o.baseUrl);
   }
-  if (!res.ok) throw new AiError(`Ollama respondió ${res.status}`, res.status >= 500);
+  if (!res.ok) throw await ollamaHttpError(res, o.model);
   const body = (await res.json()) as { message?: { content?: string } };
   const out = cleanScript(body.message?.content ?? "");
   const words = out.split(/\s+/).filter(Boolean).length;

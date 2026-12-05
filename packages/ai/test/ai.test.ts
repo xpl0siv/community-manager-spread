@@ -1,3 +1,4 @@
+import { ollamaErrorKind } from "../src/index.js";
 import { describe, expect, it } from "vitest";
 import { AiError, analyzeArticle, assertLocalBaseUrl, numberInterpretations, warmUpModel } from "../src/index.js";
 
@@ -502,5 +503,47 @@ describe("corregir avisos del guion (assessScript + Ollama)", () => {
     await expect(
       fixScriptWithOllama(art, "x", ["a"], { ...o, baseUrl: "http://ollama.ejemplo.com:11434" })
     ).rejects.toThrow(/no es local/);
+  });
+});
+
+describe("fallos de Ollama: clasificados para que el panel explique cómo arreglarlos", () => {
+  const OPTS = { baseUrl: "http://127.0.0.1:11434", model: "qwen3:8b", mode: "fast" as const };
+  const ART = { url: "https://e.example/a", title: "Titular de prueba", content: "Texto de la noticia. ".repeat(30) };
+  it("sin conexión: reintentable, con host y causa legibles", async () => {
+    const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+    const e = await analyzeArticle(ART, {
+      ...OPTS,
+      fetch: (async () => {
+        throw refused;
+      }) as unknown as typeof fetch
+    }).catch((x) => x);
+    expect(e).toMatchObject({ retryable: true, code: "OLLAMA_DOWN" });
+    expect(e.message).toBe(
+      "No se pudo contactar con Ollama en 127.0.0.1:11434: conexión rechazada (Ollama no está arrancado)"
+    );
+    expect(ollamaErrorKind(e.message)).toBe("OLLAMA_DOWN");
+  });
+  it("modelo sin descargar: no se reintenta y dice cómo instalarlo", async () => {
+    const e = await analyzeArticle(ART, {
+      ...OPTS,
+      fetch: (async () =>
+        new Response('{"error":"model \\"qwen3:8b\\" not found, try pulling it first"}', {
+          status: 404
+        })) as unknown as typeof fetch
+    }).catch((x) => x);
+    expect(e).toMatchObject({ retryable: false, code: "OLLAMA_MODEL_MISSING" });
+    expect(e.message).toContain("ollama pull qwen3:8b");
+    expect(ollamaErrorKind(e.message)).toBe("OLLAMA_MODEL_MISSING");
+  });
+  it("sin modelo configurado y errores del servidor", async () => {
+    expect((await analyzeArticle(ART, { ...OPTS, model: "" }).catch((x) => x)).code).toBe("OLLAMA_NOT_CONFIGURED");
+    const e = await analyzeArticle(ART, {
+      ...OPTS,
+      fetch: (async () => new Response("x", { status: 503 })) as unknown as typeof fetch
+    }).catch((x) => x);
+    expect(e).toMatchObject({ retryable: true, message: "Ollama respondió 503" });
+    expect(ollamaErrorKind("Ollama respondió 503")).toBeUndefined();
+    expect(ollamaErrorKind("No se pudo contactar con Ollama en x: y (tras 3 intentos)")).toBe("OLLAMA_DOWN");
+    expect(ollamaErrorKind(null)).toBeUndefined();
   });
 });

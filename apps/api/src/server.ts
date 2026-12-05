@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
+import { ollamaErrorKind } from "@cms/ai";
 import { IncomingArticle, ReviewDecision } from "@cms/contracts";
 import {
   feedGroups,
@@ -99,7 +100,15 @@ export function buildServer(config: Config, pool: Pool) {
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     const a = await getArticle(pool, req.params.id);
     if (!a) return reply.code(404).send({ error: "not_found" });
-    return { id: a.id, status: a.status, title: a.title, url: a.url, error: a.error, correlationId: a.correlation_id };
+    return {
+      id: a.id,
+      status: a.status,
+      title: a.title,
+      url: a.url,
+      error: a.error,
+      errorKind: ollamaErrorKind(a.error) ?? null,
+      correlationId: a.correlation_id
+    };
   });
 
   app.get("/v1/review", async () => ({ items: await listAwaitingReview(pool) }));

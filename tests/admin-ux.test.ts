@@ -43,3 +43,29 @@ describe("panel: del editor completo a la revisión", () => {
     expect(flat).toContain("views[tab](review ? { focus: review } : undefined)");
   });
 });
+
+describe("panel: Ollama apagado o sin modelo", () => {
+  it("la noticia seguida se repinta cuando cambia de estado (antes se quedaba el aviso de «escribiendo el guion» para siempre)", () => {
+    expect(flat).toContain("sigBefore !== `${S.fs?.status}|${S.fs?.error}`");
+  });
+  it("antes de crear se comprueba Ollama y lo escrito se conserva aunque la pantalla se repinte", () => {
+    expect(flat).toContain("const ensureOllama = async (again)");
+    expect(flat).toContain("if (!(await ensureOllama(create))) return;");
+    expect(flat).toContain("if (!(await ensureOllama(submit))) return;");
+    expect(flat).toContain("W.draft.body = ta.value");
+    expect(flat).toContain("ta.value = W.draft.body;");
+  });
+  it("el paso que parpadea es el que trabaja (P mientras Ollama escribe, E al renderizar) y un fallo de Ollama marca «Guion IA»", () => {
+    expect(flat).toMatch(/x\.status === "APPROVED" \|\| x\.status === "RENDERING" \? 3 : 1/);
+    expect(flat).toContain('work.has(i) ? "work" : ""');
+    expect(flat).toContain("S.fs.errorKind ? 1 : 3");
+    expect(flat).not.toContain('i === 3 && busy ? "work"');
+  });
+  it("el fallo final muestra el panel con comandos, comprobación automática y reintento que llama al endpoint de reintento", () => {
+    expect(flat).toContain("function ollamaPanel(st,");
+    expect(flat).toContain("setInterval(");
+    expect(flat).toContain("/v1/admin/articles/${S.focus}/retry");
+    expect(flat).toContain("ollama pull ${m}");
+    expect(flat).toContain("Reintentando…");
+  });
+});
