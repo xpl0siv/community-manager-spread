@@ -1,0 +1,21 @@
+# GPU NVIDIA para la imagen «todo en 1» (opcional). Se suma al compose principal:
+#
+#   docker compose -f docker-compose.full.yml -f docker-compose.gpu.yml --env-file docker.env up -d --build
+#
+# y en docker.env:   RENDER_NATIVE_GPU=true     RENDER_NATIVE_ENCODER=nvenc   (nvenc = codificación de vídeo en la GPU; RENDER_NATIVE_GPU = efecto parallax)
+#
+# Requisitos: controladores NVIDIA y NVIDIA Container Toolkit en el anfitrión (Linux), o Docker Desktop con WSL2 y controladores NVIDIA (Windows).
+# Aviso (sin comprobar en un equipo real): en WSL2 los contenedores ven la GPU para CUDA y NVENC, pero NVIDIA no ofrece Vulkan allí, así que
+# RENDER_NATIVE_GPU=true puede no encontrar adaptador (el render sigue en CPU, sin error). Para el parallax en GPU en Windows, usa el motor nativo
+# fuera de Docker (scripts\dev.ps1), donde Vulkan/DirectX 12 sí ven la RTX. Comprueba:  docker compose ... exec workers /opt/cms/cms-render --gpu-selftest
+services:
+  workers:
+    deploy: &gpu
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, compute, utility, video, graphics]
+  api:
+    deploy: *gpu

@@ -29,6 +29,8 @@ export interface NativeRenderOptions {
   bin?: string;
   ffmpeg?: string;
   encoder?: "x264" | "nvenc";
+  /** Aceleración en GPU del motor nativo (RENDER_NATIVE_GPU; hoy: el parallax). Sin GPU utilizable el binario sigue en CPU con el mismo resultado. */
+  gpu?: boolean;
   preset?: string;
   crf?: number;
   timeoutMs?: number;
@@ -51,6 +53,7 @@ export async function renderNative(o: NativeRenderOptions): Promise<{ stdout: st
     } else args.push("-o", o.output);
     if (o.ffmpeg && /[\\/]/.test(o.ffmpeg)) args.push("--ffmpeg", o.ffmpeg);
     if (o.encoder) args.push("--encoder", o.encoder);
+    if (o.gpu) args.push("--gpu", "on");
     if (o.preset) args.push("--preset", o.preset);
     if (o.crf) args.push("--crf", String(o.crf));
     const r = await run(bin, args, { timeout: o.timeoutMs ?? 300_000, windowsHide: true, maxBuffer: 20_000_000 });

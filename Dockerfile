@@ -8,10 +8,12 @@ RUN cd native/cms-render && cargo build --release --locked && cp target/release/
 FROM node:26-bookworm-slim AS app
 ENV NODE_ENV=production CMS_RENDER_BIN=/opt/cms/cms-render RENDER_ENGINE=native PIP_NO_CACHE_DIR=1
 # FFmpeg (codificación y mezcla), Python + edge-tts (voz). Sin herramientas de compilación en la imagen final.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 python3-venv ca-certificates tini \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 python3-venv ca-certificates tini libvulkan1 \
  && python3 -m venv /opt/tts && /opt/tts/bin/pip install "edge-tts" \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 ENV TTS_COMMAND=/opt/tts/bin/edge-tts
+# GPU NVIDIA (opcional, con docker-compose.gpu.yml): el runtime de NVIDIA monta los controladores si se piden estas capacidades
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,video,graphics
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY apps ./apps
