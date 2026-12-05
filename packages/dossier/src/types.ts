@@ -37,6 +37,9 @@ export interface DossierTicker {
   currency: string;
   kind: Instrument["kind"];
   proxy?: string;
+  /** Para volver a pedir la serie el día del render cuando el valor no está en el catálogo. */
+  symbol?: string;
+  provider?: Instrument["provider"];
   source: string;
   /** Serie para dibujar (reducida), siempre con las fechas de los hechos. */
   dates: string[];

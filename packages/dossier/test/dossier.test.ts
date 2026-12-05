@@ -3,6 +3,7 @@ import { INSTRUMENTS, type SeriesFull } from "@cms/market";
 import {
   buildDossier,
   buildRanking,
+  companyCandidates,
   dateInSentence,
   dossierFacts,
   eventsFor,
@@ -307,5 +308,65 @@ describe("tema → dossier", () => {
     expect(r.hook).toEqual(d.hook); // el movimiento histórico no cambia
     const same = refreshDossier(d, new Map(), new Date("2026-12-21T10:00:00Z"));
     expect(same.tickers).toEqual(d.tickers); // sin serie nueva, se deja como estaba
+  });
+  it("candidatos de empresa: nombres propios con contexto bursátil, repetidos, que no están en el catálogo", () => {
+    const hs: DossierHit[] = [
+      {
+        title: "Fluidra se dispara en bolsa",
+        url: "https://e.example/1",
+        text: "Las acciones de Fluidra subieron un 8 % tras resultados. Fluidra cotiza a 20 euros. El Gobierno aprobó una ley. Lunes fue festivo."
+      }
+    ];
+    const c = companyCandidates(hs, (k) => k === "nvidia");
+    expect(c).toContain("Fluidra");
+    expect(c).not.toContain("Gobierno");
+    expect(c).not.toContain("Lunes");
+  });
+  it("tema → dossier con una empresa FUERA del catálogo hallada por búsqueda, graficada en orden de mención", async () => {
+    const fdr = {
+      id: "FDR.MC",
+      ticker: "FDR",
+      name: "Fluidra",
+      kind: "stock" as const,
+      provider: "yahoo" as const,
+      symbol: "FDR.MC",
+      currency: "EUR",
+      aliases: ["fluidra"],
+      mark: { glyph: "FDR" }
+    };
+    const fs = series("NVDA", (d, _i, prev) => (d === "2026-07-14" ? prev * 1.08 : d > "2026-07-14" ? prev : 20));
+    const fluidra: SeriesFull = {
+      ...fs,
+      id: "FDR.MC",
+      ticker: "FDR",
+      name: "Fluidra",
+      currency: "EUR",
+      source: "Yahoo Finance",
+      symbol: "FDR.MC",
+      provider: "yahoo"
+    };
+    const nv = mp;
+    const d = await analyzeTopic(
+      "Fluidra y NVIDIA",
+      {
+        search: async () => [
+          {
+            title: "Fluidra se dispara; NVIDIA también",
+            url: "https://e.example/f",
+            published: "Tue, 14 Jul 2026 21:00:00 GMT",
+            content:
+              "El 14 de julio, Fluidra subió un 8 % en bolsa tras resultados. Las acciones de Fluidra cotizan al alza. El 14 de julio, NVIDIA se disparó un 51 % en bolsa. NVIDIA cotiza al alza."
+          }
+        ],
+        read: async (h) => h.content ?? "",
+        lookup: async (n) => (n === "Fluidra" ? fdr : undefined),
+        series: async (i) => (i.id === "FDR.MC" ? fluidra : i.id === "NVDA" ? nv : Promise.reject(new Error("no"))),
+        now: () => new Date("2026-12-05T10:00:00Z")
+      },
+      {}
+    );
+    const ids = d.tickers.map((t) => t.id);
+    expect(ids).toEqual(["FDR.MC", "NVDA"]); // Fluidra se nombra antes
+    expect(d.tickers[0]).toMatchObject({ symbol: "FDR.MC", provider: "yahoo" });
   });
 });

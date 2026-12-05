@@ -79,6 +79,48 @@ describe("escenas del formato de bolsa", () => {
   });
 });
 
+describe("varios valores: comparativa base 100 y movimiento continuo", () => {
+  const dates = Array.from({ length: 10 }, (_, k) => `2026-07-${String(10 + k).padStart(2, "0")}`);
+  const nv = { ...d.tickers[0]!, dates, points: [30, 31, 33, 45, 46, 44, 43, 42, 41, 41], events: [] };
+  const two: DossierIn = {
+    ...d,
+    ranking: undefined,
+    tickers: [
+      { ...nv, events: [{ date: "2026-07-13", label: "13 jul +51 %", dayMovePct: 51, verified: true }] },
+      {
+        ...nv,
+        ticker: "FDR",
+        name: "Fluidra",
+        currency: "EUR",
+        points: [20, 20, 21, 21, 22, 22, 23, 24, 24, 25],
+        last: 25,
+        sincePct: 25,
+        events: [{ date: "2026-07-13", label: "13 jul +5 %", dayMovePct: 5, verified: true }]
+      }
+    ]
+  };
+  it("con 2+ valores hay una escena de comparación tras los gráficos, con la leyenda ordenada de mejor a peor", () => {
+    const { times, scenes } = dossierScenes(two, opts);
+    expect(times.map((t) => t.name)).toEqual(["hook", "ticker:NVDA", "ticker:FDR", "compare", "balance", "verdict"]);
+    const cmp = flat(scenes[3]!)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(cmp).toEqual(expect.arrayContaining(["COMPARATIVA", "NVIDIA", "Fluidra"]));
+    expect(cmp.some((t) => /^\+25,0%$/.test(t))).toBe(true); // Fluidra 20 → 25
+    expect(cmp.some((t) => /^\+36,7%$/.test(t))).toBe(true); // NVIDIA 30 → 41
+    expect(cmp.indexOf("NVIDIA")).toBeLessThan(cmp.indexOf("Fluidra")); // leyenda de mejor a peor
+  });
+  it("con un solo valor no hay comparación", () => {
+    expect(dossierScenes(d, opts).times.some((t) => t.name === "compare")).toBe(false);
+  });
+  it("ninguna escena queda quieta: zoom lento en todas, y latidos en la cifra, los marcadores y el punto vivo", () => {
+    const { scenes } = dossierScenes(two, opts);
+    for (const sc of scenes) expect(sc.tw?.some((t) => t.p === "s" && t.d! > 1)).toBe(true);
+    const pulses = scenes.flatMap(flat).filter((n) => (n.tw ?? []).filter((t) => t.p === "s").length >= 4);
+    expect(pulses.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("plan completo del formato de bolsa", () => {
   const base = {
     template: "news-vertical" as const,

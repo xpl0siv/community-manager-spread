@@ -52,10 +52,17 @@ export interface DossierSceneOpts {
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
-const SERIES_COLORS = ["#5b9bff", "#b08cff", "#2dd4bf"];
+const SERIES_COLORS = ["#5b9bff", "#b08cff", "#2dd4bf", "#f5c451"];
 
 function tw(n: N, p: string, f: number | undefined, t: number, at: number, d: number, e = "none") {
   (n.tw ??= []).push({ p, f, t, at: r3(at), d: r3(d), e } as Tw);
+}
+/** Latido continuo: escala hasta `amp` y vuelve, cada `period` s, entre `from` y `to` (nada se queda quieto mucho rato). */
+function pulse(n: N, from: number, to: number, amp = 1.3, period = 0.9) {
+  for (let t = from; t + period <= to + 0.01; t += period) {
+    tw(n, "s", 1, amp, t, period / 2, "power1.out");
+    tw(n, "s", amp, 1, t + period / 2, period / 2, "power1.in");
+  }
 }
 /** Entrada suave: aparece y sube. */
 function enter(n: N, at: number, d = 0.45, dy = 28) {
@@ -147,6 +154,7 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     tw(val, "s", 0.6, 1, a + 0.6, 0.55, "back.out(2.2)");
     const sub = text(W / 2, H * 0.43 + 270, d.hook.text, 44, 700, "#ffffff", { tw: W - 160 });
     enter(sub, a + 1.0);
+    pulse(val, a + 1.3, b - 0.3, 1.045, 1.1); // la cifra «respira» mientras se lee
     g.kids!.push(val, sub);
   }
   return { group: g, start: a, end: b };
@@ -246,8 +254,25 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
     });
     for (const nn of [v, dot, lab]) tw(nn, "op", 0, 1, at, 0.3);
     tw(dot, "s", 0.3, 1, at, 0.4, "back.out(2.5)");
+    pulse(dot, at + 0.5 + k * 0.15, b - 0.3, 1.45, 1.0);
     g.kids!.push(v, dot, lab);
   });
+  // punto vivo en el último precio: la serie sigue «en directo» hasta el final de la escena
+  {
+    const lx = ax + aw,
+      ly = ay + (Y(t.points[n - 1]!) / VH) * ah;
+    const live: N = {
+      k: "rect",
+      x: lx - 13,
+      y: ly - 13,
+      w: 26,
+      h: 26,
+      st: { fill: color, bw: 4, bc: "#ffffff", radp: 50 }
+    };
+    tw(live, "op", 0, 1, a + 0.4 + draw, 0.3);
+    pulse(live, a + 0.4 + draw + 0.3, b - 0.3, 1.6, 0.8);
+    g.kids!.push(live);
+  }
   // precio actual y cambio desde el primer hecho
   const up = t.sincePct >= 0,
     col = up ? pal.good : pal.bad;
@@ -267,6 +292,110 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
   const cl = text(W * 0.72, ay + ah + 192, "desde el primer hecho", 26, 600, pal.dim);
   for (const nn of [price, pl, chg, cl]) enter(nn, a + 0.4 + draw * 0.6, 0.5, 20);
   g.kids!.push(price, pl, chg, cl);
+  return { group: g, start: a, end: b };
+}
+
+/** Comparación base 100: todos los valores parten de 100 en la misma fecha y se ve quién va mejor. */
+function compareScene(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const ts = d.tickers.slice(0, 4);
+  const start = ts.map((t) => t.dates[0]!).reduce((x, y) => (x > y ? x : y));
+  const end = ts.map((t) => t.dates[t.dates.length - 1]!).reduce((x, y) => (x < y ? x : y));
+  const days = [...new Set(ts.flatMap((t) => t.dates))].filter((x) => x >= start && x <= end).sort();
+  // valor de cada ticker en cada día común (se arrastra el último conocido) y base 100 en el primer día
+  const lines = ts.map((t) => {
+    let j = 0;
+    const raw = days.map((day) => {
+      while (j + 1 < t.dates.length && t.dates[j + 1]! <= day) j++;
+      return t.points[j]!;
+    });
+    return raw.map((v) => (v / raw[0]!) * 100);
+  });
+  const title = text(W / 2, H * 0.12, "COMPARATIVA", 40, 800, pal.a, { ls: 0.14 });
+  const sub = text(W / 2, H * 0.12 + 62, `Base 100 · desde ${mdate(start)}`, 30, 600, "#ffffff");
+  enter(title, a + 0.1);
+  enter(sub, a + 0.25);
+  g.kids!.push(title, sub);
+  const ax = 50,
+    aw = W - 100,
+    ay = H * 0.24,
+    ah = H * 0.3;
+  const VW = 1000,
+    VH = R((VW * ah) / aw),
+    pad = 30;
+  const all = lines.flat();
+  const lo = Math.min(...all, 100),
+    hi = Math.max(...all, 100),
+    span = hi - lo || 1;
+  const X = (k: number) => R((k / Math.max(1, days.length - 1)) * VW);
+  const Y = (v: number) => R(pad + (1 - (v - lo) / span) * (VH - 2 * pad));
+  const svg = (inner: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${inner}</svg>`;
+  const frame: N = {
+    k: "rect",
+    x: ax - 20,
+    y: ay - 20,
+    w: aw + 40,
+    h: ah + 40,
+    st: { fill: "rgba(10,18,40,.55)", rad: 22 }
+  };
+  tw(frame, "op", 0, 1, a + 0.15, 0.4);
+  const base100 = `<line x1="0" y1="${Y(100)}" x2="${VW}" y2="${Y(100)}" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-dasharray="10 10"/>`;
+  g.kids!.push(frame, { k: "svg", x: ax, y: ay, w: aw, h: ah, st: { svg: svg(base100) } });
+  const draw = 1.8;
+  ts.forEach((t, k) => {
+    const color = SERIES_COLORS[k % SERIES_COLORS.length]!;
+    const pts = lines[k]!.map((v, i) => `${X(i)},${Y(v)}`).join(" ");
+    const ln: N = {
+      k: "group",
+      x: ax,
+      y: ay,
+      w: aw,
+      h: ah,
+      st: { clip: true },
+      kids: [
+        {
+          k: "svg",
+          x: 0,
+          y: 0,
+          w: aw,
+          h: ah,
+          st: {
+            svg: svg(
+              `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`
+            )
+          }
+        }
+      ]
+    };
+    tw(ln, "clipR", 100, 0, a + 0.4, draw, "power2.inOut");
+    g.kids!.push(ln);
+    // punto vivo al final de la línea
+    const last = lines[k]![lines[k]!.length - 1]!;
+    const dot: N = {
+      k: "rect",
+      x: ax + aw - 13,
+      y: ay + (Y(last) / VH) * ah - 13,
+      w: 26,
+      h: 26,
+      st: { fill: color, bw: 4, bc: "#ffffff", radp: 50 }
+    };
+    tw(dot, "op", 0, 1, a + 0.4 + draw, 0.3);
+    pulse(dot, a + 0.4 + draw + 0.3, b - 0.3, 1.6, 0.8);
+    g.kids!.push(dot);
+  });
+  // leyenda ordenada de mejor a peor, con el cambio de cada uno
+  const order = ts.map((t, k) => ({ t, k, pct: lines[k]![lines[k]!.length - 1]! - 100 })).sort((x, y) => y.pct - x.pct);
+  order.forEach(({ t, k, pct }, row) => {
+    const color = SERIES_COLORS[k % SERIES_COLORS.length]!;
+    const y = ay + ah + 90 + row * 92;
+    const chip: N = { k: "rect", x: 90, y: y + 14, w: 26, h: 26, st: { fill: color, radp: 50 } };
+    const name = text(140, y, t.name.length > 16 ? t.ticker : t.name, 46, 800, "#ffffff", { ha: "left", tw: 520 });
+    const val = text(W - 90, y, sgn(pct, 1), 56, 900, pct >= 0 ? pal.good : pal.bad, { ha: "right", tw: 360 });
+    for (const nn of [chip, name, val]) enter(nn, a + 0.5 + draw * 0.55 + row * 0.3, 0.45, 24);
+    g.kids!.push(chip, name, val);
+  });
   return { group: g, start: a, end: b };
 }
 
@@ -404,6 +533,14 @@ function verdict(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene
   return { group: g, start: a, end: b };
 }
 
+/** Días en común entre las series (para decidir si la comparación tiene sentido). */
+function commonDays(d: DossierIn): number {
+  const ts = d.tickers.slice(0, 4);
+  const start = ts.map((t) => t.dates[0]!).reduce((x, y) => (x > y ? x : y));
+  const end = ts.map((t) => t.dates[t.dates.length - 1]!).reduce((x, y) => (x < y ? x : y));
+  return new Set(ts.flatMap((t) => t.dates).filter((x) => x >= start && x <= end)).size;
+}
+
 /** Todas las escenas del dossier repartidas en `duration` segundos. */
 export function dossierScenes(
   d: DossierIn,
@@ -420,6 +557,8 @@ export function dossierScenes(
   d.tickers.forEach((t, k) =>
     parts.push({ name: `ticker:${t.ticker}`, weight: 2, build: (a, b) => tickerScene(t, k, o, a, b) })
   );
+  if (d.tickers.length >= 2 && commonDays(d) >= 8)
+    parts.push({ name: "compare", weight: 2, build: (a, b) => compareScene(d, o, a, b) });
   if (d.balance.length) parts.push({ name: "balance", weight: 1.5, build: (a, b) => balance(d, o, a, b) });
   parts.push({ name: "verdict", weight: 1.2, build: (a, b) => verdict(d, o, a, b) });
   const spans = allocate(
@@ -433,6 +572,8 @@ export function dossierScenes(
     const a = t,
       b = k === parts.length - 1 ? o.duration : t + spans[k]!;
     const s = p.build(a, b);
+    // movimiento de cámara constante: zoom lento (entra / sale alternando) para que ningún plano esté quieto
+    tw(s.group, "s", k % 2 === 0 ? 1 : 1.045, k % 2 === 0 ? 1.045 : 1, a, b - a);
     // salida suave al cambiar de escena
     tw(s.group, "op", undefined as unknown as number, 0, b - 0.25, 0.25);
     scenes.push(s.group);

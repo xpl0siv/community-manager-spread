@@ -6,7 +6,7 @@ import type { Config } from "@cms/config";
 import { DossierData } from "@cms/contracts";
 import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext, setSetting } from "@cms/database";
 import { analyzeTopic, dossierFacts, type Dossier, type TopicDeps } from "@cms/dossier";
-import { fetchSeries } from "@cms/market";
+import { fetchSeries, lookupInstrument } from "@cms/market";
 import { articleFromHit, searchNews } from "@cms/media-search";
 
 /**
@@ -34,6 +34,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     return false;
   };
   const realDeps = (): TopicDeps => ({
+    lookup: (name) => lookupInstrument(name),
     search: (q) => searchNews(q, { lang: config.CONTENT_LANGUAGE, limit: 10 }),
     read: async (h) => (await articleFromHit(h)).content,
     series: (i, days) =>

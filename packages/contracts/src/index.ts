@@ -157,6 +157,11 @@ export const DossierData = z
           currency: z.string().max(8),
           kind: z.string().max(12),
           proxy: z.string().max(60).optional(),
+          symbol: z
+            .string()
+            .regex(/^[A-Z0-9][A-Z0-9.\-]{0,11}$/)
+            .optional(),
+          provider: z.enum(["twelvedata", "binance", "yahoo"]).optional(),
           source: z.string().max(40),
           dates: z.array(z.string().max(10)).max(400),
           points: z.array(z.number()).max(400),
