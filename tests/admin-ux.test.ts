@@ -129,3 +129,17 @@ describe("panel: Panorama 360° → fallidas → marcar como visto", () => {
     expect(flat).toContain('a.acked ? "Quitar «visto»" : "Marcar como visto"');
   });
 });
+
+describe("panel: seguimiento con progreso y menos peticiones", () => {
+  it("el seguimiento usa UNA petición (follow) en vez de cola + noticia, y la barra se actualiza en el sitio", () => {
+    expect(flat).toContain("api(`/v1/admin/follow/${S.focus}`)");
+    expect(flat).not.toContain("api(`/v1/articles/${S.focus}`)");
+    expect(flat).toContain("function progressBar(p)");
+    expect(flat).toContain('el("progress", { max: 100, class: "pg-b" })');
+    expect(flat).toContain("S.pgEl.update(S.progress)");
+  });
+  it("no se consulta con la pestaña oculta y se espacia cuando espera a una persona", () => {
+    expect(flat).toContain("if (document.hidden) return;");
+    expect(flat).toContain("S.progress?.waitingForYou && tick % 3");
+  });
+});
