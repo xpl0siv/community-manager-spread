@@ -187,6 +187,8 @@ const Schema = z
     /** Página https estática que reenvía el código a la API local (para redes que no aceptan http://127.0.0.1, p. ej. TikTok Web). */
     OAUTH_RELAY_URL: z.string().default(""),
     OAUTH_RELAY_PLATFORMS: z.string().default("tiktok"),
+    /** Tipo de app en la consola de TikTok: «web» (Redirect URI https → relé) o «desktop» (acepta http://127.0.0.1:PUERTO/…, sin relé). Solo cambia los avisos del panel. */
+    TIKTOK_APP_TYPE: z.enum(["web", "desktop"]).default("web"),
     /** Almacén S3/R2 opcional: solo para plataformas que exigen una URL pública del vídeo (Instagram). El vídeo se borra tras publicar. */
     S3_ENDPOINT: z.string().default(""),
     S3_REGION: z.string().default("auto"),

@@ -553,3 +553,42 @@ describe.skipIf(!DB)("TikTok con https hacia el propio equipo (OAUTH_REDIRECT_BA
     }
   });
 });
+
+describe.skipIf(!DB)("TikTok como app Desktop (TIKTOK_APP_TYPE=desktop)", () => {
+  it("http://127.0.0.1:PUERTO/oauth/callback/tiktok es la Redirect URI y no hay avisos de https", async () => {
+    const pool3 = createPool(DB ? assertTestDatabase(DB) : "");
+    const app5 = buildServer(
+      loadConfig({
+        APP_ENV: "test",
+        API_KEY: "k".repeat(32),
+        DATABASE_URL: "x",
+        REDIS_URL: "y",
+        DATA_ROOT: "/tmp/cms-oauth5",
+        CREDENTIALS_ENCRYPTION_KEY: generateKey(),
+        TIKTOK_APP_TYPE: "desktop"
+      }),
+      pool3
+    );
+    try {
+      await app5.inject({
+        method: "PUT",
+        url: "/v1/admin/oauth/apps/tiktok",
+        headers: h,
+        payload: { clientId: "awexamplekey1234", clientSecret: "tt-secret-1" }
+      });
+      const s = (
+        await app5.inject({ method: "POST", url: "/v1/admin/oauth/start", headers: h, payload: { platform: "tiktok" } })
+      ).json();
+      const q = new URL(s.url).searchParams;
+      expect(q.get("redirect_uri")).toBe("http://127.0.0.1:3100/oauth/callback/tiktok");
+      expect(q.get("code_challenge")).toMatch(/^[0-9a-f]{64}$/); // las apps Desktop exigen PKCE
+      expect(s.insecureRedirect).toBe(false);
+      expect(s.redirectProblem).toBeNull();
+      expect(s.warnings).toEqual([]);
+      expect(s.state).toMatch(/^[\w-]{43}$/); // sin relé: la state no lleva red y puerto
+    } finally {
+      await app5.close();
+      await pool3.end();
+    }
+  });
+});

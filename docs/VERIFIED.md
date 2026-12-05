@@ -1089,6 +1089,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: la URL llevaba `redirect_uri=https%3A%2F%2F127.0.0.1%3A3100%2Foauth%2Fcallback%2Ftiktok` (no el relé) y `client_key=sbaw…`; TikTok citó solo `redirect_uri`. Los tests confirman el aviso (`redirectProblem: "https_loopback"`) y el diálogo de confirmación. HIPÓTESIS (no confirmada por TikTok): esa dirección no está registrada/validada en su consola; y aunque lo estuviera no funcionaría sin TLS en el panel. Volver al relé fue lo que hizo avanzar a `non_sandbox_target`
 - status: PASS
 
+### V-146 TikTok Desktop con http://127.0.0.1 aceptada por la consola: `TIKTOK_APP_TYPE`
+- requirement: poder usar la Redirect URI de loopback sin relé cuando la app de TikTok es Desktop
+- commit: cambios de esta sesión
+- environment: sandbox; TikTok SIMULADO; la aceptación de la consola es lo que cuenta el usuario
+- execution: `apps/api/test/oauth.test.ts` (servidor con `TIKTOK_APP_TYPE=desktop`); `sync-env` ya cubre la variable nueva
+- expected: con `desktop`, redirect `http://127.0.0.1:3100/oauth/callback/tiktok`, PKCE, `state` sin red/puerto y sin avisos de https; con `web` (por defecto) siguen los avisos
+- observed: se cumple en los tests. El usuario indica que la consola de Sandbox ahora deja guardar esa Redirect URI (antes la rechazó con «localhost is not supported»; la causa del cambio la desconozco). NO probado contra TikTok real el resto del flujo (cuenta como Target user, token, `video.publish`)
+- status: PASS
+
 ## Entorno de desarrollo (sandbox)
 
 ### V-040 Red del sandbox
