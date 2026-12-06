@@ -1,3 +1,4 @@
+import { stripThink, thinkField } from "./think.js";
 import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
@@ -500,6 +501,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
           model: opts.model,
           messages,
           stream: false,
+          ...thinkField(),
           keep_alive: "30m",
           options: { temperature: 0.3, num_ctx: opts.numCtx ?? 12288, num_predict: predict }
         }),
@@ -511,7 +513,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     if (!res.ok) throw await ollamaHttpError(res, opts.model);
     const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
     stats = readStats(body) ?? stats;
-    const cleaned = cleanScript(body.message?.content ?? "");
+    const cleaned = cleanScript(stripThink(body.message?.content ?? ""));
     const words = cleaned.split(/\s+/).filter(Boolean).length;
     if (words < 12 || words > 220) {
       retryErrors.push(`guion de ${words} palabras`);

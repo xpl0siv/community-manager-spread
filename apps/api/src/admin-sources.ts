@@ -1,3 +1,4 @@
+import { netMark, netSince } from "@cms/netwatch";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
@@ -90,11 +91,13 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
     const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
     if (q.length < 2) return reply.code(400).send({ error: "query_too_short" });
     try {
+      const mark = netMark();
       const r = await researchNews(q, (x) => searchNews(x, { lang: config.CONTENT_LANGUAGE, limit: 8 }), { limit: 12 });
       return {
         kind: "feed",
         items: _hits.list(r.hits),
-        plan: { title: r.plan.title, entities: r.plan.entities, searched: r.searched }
+        plan: { title: r.plan.title, entities: r.plan.entities, searched: r.searched },
+        net: netSince(mark)
       };
     } catch (e) {
       return reply.code(502).send(fail(e));

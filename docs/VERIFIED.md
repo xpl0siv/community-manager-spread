@@ -1462,3 +1462,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: sin hechos fabricados por frases históricas o sin movimiento; el guion que cita cifras o fechas fuera del informe vuelve al modelo con la lista de frases y, si no se corrige, se omiten; las frases que sí están en el informe se conservan.
 - Observado: los casos pasan; el guion real del usuario queda con «Indra +2,06 % el 30 nov» y «tras las elecciones de 2026 … 0,04 %», y se omiten las frases del 1 %/CaixaBank/13 de octubre. En el e2e el modelo recibe «la cifra 6 no figura en los datos verificados: «CaixaBank…»».
 - Estado: PASS con modelo simulado. NOT_RUN: con tu Ollama real (que reescriba bien con esa lista; modelos pequeños pueden repetir errores y entonces se omite), el vídeo final desde un informe real, y que el contexto de noticias ayude al modelo a explicar el porqué sin extraer cifras. Las frases genéricas («el mercado sigue atento…») se marcan como poco respaldadas y se devuelven al modelo: puede dejar el guion más seco.
+
+## V-181 · Microcortes de conexión y banco de pruebas de modelos
+
+- Requisito: detectar microcortes y dejar al usuario recrear cuando vuelva la conexión; valorar Qwen4 y mejorar rendimiento/resultados.
+- Commit: ver historial (feat(net): … ; feat(ai): model:bench …).
+- Entorno: contenedor Linux sin red ni GPU; red y modelo simulados; Chromium para el panel (`setOffline`).
+- Ejecución: tests de clasificación de errores de red y de estados ok/flaky/offline; API `net/status` con sondas simuladas (429 = hay conexión; ENOTFOUND = corte) y análisis de tema con fallos durante la operación; navegador: aviso en línea con «Recrear informe», comprobación de conexión, pérdida y vuelta de la conexión con «Reintentar»; tests del banco de modelos con un modelo bueno y uno que inventa; `thinkField`/`stripThink`.
+- Esperado: el aviso aparece solo si hubo fallos de red durante la operación; los botones dejan reintentar a voluntad; el banco distingue un modelo fiel de uno que inventa.
+- Observado: todo lo anterior. El banco destapó un fallo real de la poda de fechas (una frase «en 2023 … el 24 de julio» se comparaba con el año del informe y se marcaba como inventada): corregido. En el navegador, mi primer intento de «Reintentar» no se ocultaba por un selector erróneo del propio test, no del panel.
+- Estado: PASS con red y modelo simulados. NOT_RUN: Qwen4 (no verificable aquí), cualquier modelo real, microcortes reales de tu red, y `think:false` contra tu versión de Ollama (si tu Ollama lo rechazara para un modelo sin razonamiento, deja `OLLAMA_THINK=auto`). El llama-server del post no está soportado.

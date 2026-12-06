@@ -17,6 +17,7 @@ import {
 } from "@cms/dossier";
 import { fetchSeries, lookupInstrument } from "@cms/market";
 import { planTopic, type ModelPlan } from "@cms/ai";
+import { netMark, netSince } from "@cms/netwatch";
 import {
   articleFromHit,
   planSearch,
@@ -74,6 +75,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
 
   const analyze = async (text: string, ranking: boolean) => {
     const hits: DossierHit[] = [];
+    const mark = netMark(); // para saber cuántas peticiones de red fallaron DURANTE este análisis
     const det = planSearch(text);
     // 1) el modelo local interpreta el tema y decide QUÉ buscar (consultas, valores, hechos con fecha); si no está, se sigue con reglas
     const planner =
@@ -112,6 +114,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     return {
       token,
       entry,
+      net: netSince(mark),
       plan: {
         title: d.topic,
         entities: det.entities,
@@ -134,8 +137,15 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
     if (limited()) return reply.code(429).send({ error: "too_many_requests" });
     const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
     if (q.length < 3) return reply.code(400).send({ error: "query_too_short" });
-    const { token, entry, plan } = await analyze(q, req.body?.ranking === true);
-    return { token, dossier: entry.dossier, ready: dossierReady(entry.dossier), canContinue: canContinue(entry), plan };
+    const { token, entry, plan, net } = await analyze(q, req.body?.ranking === true);
+    return {
+      token,
+      dossier: entry.dossier,
+      ready: dossierReady(entry.dossier),
+      canContinue: canContinue(entry),
+      plan,
+      net
+    };
   });
 
   /**

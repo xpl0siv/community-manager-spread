@@ -48,6 +48,123 @@ const toast = (m, isError = false) => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 6000);
 };
+/**
+ * Conexión: aviso global y control manual. Detecta (1) que el navegador pierde la red o el servidor del panel no responde (microcortes) y (2) que
+ * vuelve. Nada se reintenta solo en bucle: la persona decide cuándo «Reintentar». El estado se oculta solo al primer éxito.
+ */
+const NET_KIND = {
+  timeout: "tiempo agotado",
+  dns: "no resuelve nombres (DNS)",
+  reset: "conexión cortada",
+  refused: "conexión rechazada",
+  tls: "error TLS",
+  other: "fallo de red"
+};
+const netUi = (() => {
+  const bar = el("div", { id: "netbar", class: "netbar", role: "status", "aria-live": "polite", hidden: "" });
+  document.body.append(bar);
+  let kind = "ok";
+  const show = (k, text, ...btns) => {
+    kind = k;
+    bar.className = `netbar ${k}`;
+    bar.replaceChildren(el("span", {}, text), ...btns);
+    bar.hidden = false;
+  };
+  const retryBtn = (cls = "on") =>
+    el(
+      "button",
+      {
+        class: cls,
+        onclick: () => {
+          bar.hidden = true;
+          kind = "ok";
+          if (typeof render === "function") render();
+        }
+      },
+      "Reintentar"
+    );
+  const closeBtn = () =>
+    el("button", { class: "ghost", "aria-label": "Cerrar aviso de conexión", onclick: () => (bar.hidden = true) }, "✕");
+  return {
+    offline: () =>
+      show(
+        "offline",
+        "⚠ Sin conexión con el servidor del panel (¿microcorte?). Cuando creas que vuelve, pulsa «Reintentar».",
+        retryBtn("ghost"),
+        closeBtn()
+      ),
+    back: () =>
+      show(
+        "back",
+        "La conexión parece haber vuelto. Pulsa «Reintentar» para rehacer lo que falló.",
+        retryBtn("on"),
+        closeBtn()
+      ),
+    ok: () => {
+      if (kind === "offline") bar.hidden = true;
+    }
+  };
+})();
+window.addEventListener("offline", () => netUi.offline());
+window.addEventListener("online", () => netUi.back());
+/** Comprueba AHORA cada servicio externo (noticias, mercado, referencia) desde el servidor y lo muestra. */
+const checkNet = () =>
+  dialog("Comprobar conexión", (close) => {
+    const out = el("div", { class: "net-probe", role: "status" }, el("p", { class: "dim" }, "Comprobando…"));
+    const run = async () => {
+      out.replaceChildren(el("p", { class: "dim" }, "Comprobando…"));
+      try {
+        const r = await api("/v1/admin/net/status?probe=1");
+        const st = r.status;
+        out.replaceChildren(
+          ...r.probe.map((p) =>
+            el("div", { class: p.ok ? "dim" : "rv-warn" }, `${p.ok ? "✓" : "✗"} ${p.name} · ${p.ms} ms · ${p.detail}`)
+          ),
+          el(
+            "p",
+            { class: "dim" },
+            st.state === "flaky"
+              ? `En los últimos ${Math.round(st.windowMs / 60000)} min hubo ${st.failed} fallo(s) de red y ${st.ok} petición(es) correctas: microcortes.`
+              : st.state === "offline"
+                ? "Los últimos intentos fallaron: sin conexión desde el servidor."
+                : "Sin fallos de red recientes."
+          )
+        );
+      } catch (e) {
+        out.replaceChildren(el("p", { class: "rv-warn" }, `No se pudo preguntar al servidor: ${e.message}`));
+      }
+    };
+    run();
+    return el(
+      "div",
+      {},
+      out,
+      el(
+        "div",
+        { class: "row" },
+        el("button", { class: "on", onclick: run }, "Volver a comprobar"),
+        el("button", { onclick: () => close() }, "Cerrar")
+      )
+    );
+  });
+/** Aviso en línea cuando durante una operación fallaron peticiones de red: dice cuántas, deja recrear y comprobar la conexión. */
+const netNotice = (net, again, label) =>
+  net && net.failed > 0
+    ? el(
+        "div",
+        { class: "rv-warn net-note", role: "status" },
+        el("strong", {}, "⚠ Conexión inestable: "),
+        `${net.failed} de ${net.ok + net.failed} peticiones a internet fallaron (${Object.entries(net.kinds || {})
+          .map(([k, n]) => `${NET_KIND[k] || k}${n > 1 ? ` ×${n}` : ""}`)
+          .join(", ")}). Lo encontrado puede estar incompleto. Cuando creas que vuelve la conexión, pulsa «${label}».`,
+        el(
+          "div",
+          { class: "row" },
+          again ? el("button", { class: "on", onclick: again }, label) : null,
+          el("button", { onclick: checkNet }, "Comprobar conexión")
+        )
+      )
+    : null;
 const prefs = (() => {
   const p = { keys: true, theme: "dark" };
   try {
@@ -240,10 +357,18 @@ function contextDialog(a) {
 }
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, {
-    ...opts,
-    headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) }
-  });
+  let r;
+  try {
+    r = await fetch(path, {
+      ...opts,
+      headers: { "x-api-key": key, ...(opts.body ? { "content-type": "application/json" } : {}) }
+    });
+  } catch (e) {
+    // sin respuesta del servidor del panel: corte o microcorte de la conexión (no un error de la aplicación)
+    netUi.offline();
+    throw new Error("Sin conexión con el servidor del panel (¿microcorte?). Pulsa «Reintentar» cuando vuelva.");
+  }
+  netUi.ok();
   if (r.status === 401) {
     key = "";
     store.set("");
@@ -1745,9 +1870,16 @@ const views = {
             const r = await post("/v1/admin/sources/news", { q: u.value.trim() });
             W.items = r.items;
             W.plan = r.plan || null;
+            W.netTopic = r.net || null;
+            // sin resultados Y con fallos de red: no es «prueba otras palabras», es la conexión: se queda aquí con el botón de repetir
+            if (!W.items.length && W.netTopic && W.netTopic.failed > 0) {
+              W.step = "source";
+              return;
+            }
             W.step = "pick";
             if (!W.items.length) throw new Error("Sin resultados: prueba con otras palabras.");
           });
+        W.rerunTopic = run;
         u.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
@@ -1830,6 +1962,7 @@ const views = {
                         "No se encontraron valores con hechos verificables en las noticias."
                       ),
                 dd.hook.value ? el("p", {}, `Gancho: ${dd.hook.value} ${dd.hook.text}`) : null,
+                netNotice(W.dossier.net, () => analyze(false), "Recrear informe"),
                 planLine(W.dossier.plan),
                 dd.comparison ? compareList(dd.comparison) : null,
                 dd.checks && dd.checks.length ? contrastList(dd.checks) : null,
@@ -1852,7 +1985,9 @@ const views = {
                       "p",
                       { class: W.dossier.canContinue === false ? "rv-warn" : "dim", role: "status" },
                       W.dossier.canContinue === false
-                        ? "No se encontraron noticias ni datos de este tema: prueba otras palabras o pega tu propio texto en «Mi propio texto»."
+                        ? W.dossier.net && W.dossier.net.failed > 0
+                          ? "No se pudo investigar el tema por fallos de conexión: pulsa «Recrear informe» cuando vuelva la red."
+                          : "No se encontraron noticias ni datos de este tema: prueba otras palabras o pega tu propio texto en «Mi propio texto»."
                         : "No hay valores con hechos verificables: puedes continuar y se creará como vídeo normal con las noticias encontradas (sin gráficos de bolsa)."
                     ),
                 ctxPicker(),
@@ -1948,6 +2083,7 @@ const views = {
           ),
           el("h2", {}, "2 · Elige la noticia")
         ),
+        netNotice(W.netTopic, W.rerunTopic, "Repetir búsqueda"),
         planLine(W.plan),
         el(
           "div",
@@ -5000,7 +5136,33 @@ const views = {
                     : " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola."
                 )
               : null,
-            d.error ? el("div", { class: "card attn" }, el("strong", {}, "Último error: "), d.error) : null,
+            d.error
+              ? el(
+                  "div",
+                  { class: "card attn" },
+                  el("strong", {}, "Último error: "),
+                  d.error,
+                  /(fetch failed|ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|UND_ERR|timeout|tiempo agotado|network|sin conexión)/i.test(
+                    d.error
+                  )
+                    ? el(
+                        "div",
+                        { class: "rv-warn net-note", role: "status" },
+                        "Parece un fallo de conexión (microcorte). Cuando creas que ha vuelto, pulsa «Recrear ahora»: vuelve a generar la voz y el vídeo con el texto actual.",
+                        el(
+                          "div",
+                          { class: "row" },
+                          el(
+                            "button",
+                            { class: "on", disabled: !d.canRegenerate, onclick: () => save(true) },
+                            "Recrear ahora"
+                          ),
+                          el("button", { onclick: checkNet }, "Comprobar conexión")
+                        )
+                      )
+                    : null
+                )
+              : null,
             d.reasons.length || d.notes.length || (d.contrast && d.contrast.length)
               ? el(
                   "details",

@@ -325,4 +325,13 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain("con el modelo local");
     expect(flat).toContain("Sin el modelo local (");
   });
+  it("conexión: aviso global sin conexión / ha vuelto, aviso en línea con «Recrear informe» y comprobación de servicios", () => {
+    expect(flat).toContain('window.addEventListener("offline", () => netUi.offline());');
+    expect(flat).toContain('window.addEventListener("online", () => netUi.back());');
+    expect(flat).toContain("const netNotice = (net, again, label) =>");
+    expect(flat).toContain('netNotice(W.dossier.net, () => analyze(false), "Recrear informe")');
+    expect(flat).toContain('netNotice(W.netTopic, W.rerunTopic, "Repetir búsqueda")');
+    expect(flat).toContain("/v1/admin/net/status?probe=1");
+    expect(flat).toContain("Recrear ahora");
+  });
 });

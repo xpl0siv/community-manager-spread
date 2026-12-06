@@ -1,3 +1,4 @@
+import { tracked } from "@cms/netwatch";
 import { assertPublicUrl, fetchFollowing, outboundUserAgent, type FetchDeps } from "./index.js";
 import { attr, blocks, firstBlock, openTags, removeBlocks, removeComments, stripTags } from "./scan.js";
 
@@ -68,7 +69,7 @@ export function decodeEntities(s: string): string {
 }
 const text = (html: string) => decodeEntities(stripTags(html)).replace(/\s+/g, " ").trim();
 
-export async function get(
+async function getRaw(
   url: string,
   o: FetchDeps & {
     maxBytes?: number;
@@ -117,6 +118,11 @@ export async function get(
     }
     return { body, type: (res.headers.get("content-type") ?? "").toLowerCase(), finalUrl, chain, crossSite };
   }
+}
+
+/** GET con SSRF-guard (ver `getRaw`); cada intento queda anotado para detectar cortes y microcortes de conexión. */
+export function get(url: string, o: Parameters<typeof getRaw>[1]): ReturnType<typeof getRaw> {
+  return tracked(url, () => getRaw(url, o));
 }
 
 export function decode(body: Uint8Array, type: string): string {
