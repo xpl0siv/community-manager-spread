@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { tracked } from "@cms/netwatch";
 import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
@@ -82,7 +83,9 @@ interface Raw {
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 async function getJson(f: typeof fetch, url: string): Promise<unknown> {
-  const res = await f(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+  const res = await tracked(url, () =>
+    f(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) })
+  );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -118,12 +121,12 @@ async function twelveData(i: Instrument, days: number, f: typeof fetch, key: str
  */
 async function yahoo(i: Instrument, days: number, f: typeof fetch): Promise<Raw> {
   const range = days <= 60 ? "3mo" : days <= 250 ? "1y" : days <= 700 ? "2y" : days <= 1800 ? "5y" : "10y";
-  const res = await f(
-    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(i.symbol)}?range=${range}&interval=1d&includePrePost=false`,
-    {
+  const yurl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(i.symbol)}?range=${range}&interval=1d&includePrePost=false`;
+  const res = await tracked(yurl, () =>
+    f(yurl, {
       headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; media-factory)" },
       signal: AbortSignal.timeout(15_000)
-    }
+    })
   );
   if (!res.ok) throw new Error(`Yahoo Finance respondió HTTP ${res.status}`);
   const j = (await res.json()) as {

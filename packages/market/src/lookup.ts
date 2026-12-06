@@ -1,3 +1,4 @@
+import { tracked } from "@cms/netwatch";
 import type { Instrument } from "./catalog.js";
 
 /**
@@ -50,12 +51,12 @@ export async function lookupInstrument(
 ): Promise<Instrument | undefined> {
   const f = o.fetch ?? fetch;
   try {
-    const res = await f(
-      `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=6&newsCount=0&lang=es-ES&region=ES`,
-      {
+    const surl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=6&newsCount=0&lang=es-ES&region=ES`;
+    const res = await tracked(surl, () =>
+      f(surl, {
         headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; media-factory)" },
         signal: AbortSignal.timeout(10_000)
-      }
+      })
     );
     if (!res.ok) throw new Error(`Yahoo Finance respondió HTTP ${res.status}`);
     const j = (await res.json()) as { quotes?: YahooQuote[] };

@@ -85,3 +85,11 @@ npm run a11y:flows                                 # 19 flujos con teclado (salt
 ## Móvil
 
 El panel se usa en pantallas desde 320 px: sin desbordes horizontales en ninguna sección (revisado en Chromium a 320, 360, 390 y 768 px), cabecera compacta (sin versión, atajos ni ayuda), menú en tira con scroll que deja la sección activa centrada, columnas del editor que se apilan, y en pantallas táctiles se ocultan los atajos de una tecla y los controles tienen al menos 40 px de alto.
+
+## Cortes y microcortes de conexión
+
+- **Servidor → internet:** cada petición a noticias, Yahoo, Wikipedia… se anota como «llegó» o «no llegó» (`@cms/netwatch`). Un error HTTP (429, 500) cuenta como «llegó»; solo son corte los fallos de red (DNS, conexión cortada, tiempo agotado, rechazo, TLS). Éxitos y fallos mezclados en pocos minutos = **microcortes**.
+- **Al analizar un tema o buscar noticias**, si fallaron peticiones durante la operación el panel avisa: «⚠ Conexión inestable: 1 de 2 peticiones fallaron (conexión cortada). Lo encontrado puede estar incompleto» con **«Recrear informe»** / **«Repetir búsqueda»** para cuando creas que vuelve la conexión, y **«Comprobar conexión»** (sondea ahora Noticias, Mercado y Referencia y dice cuál falla y por qué).
+- **Navegador → panel:** si el navegador pierde la red o el servidor del panel no responde, aparece un aviso fijo («Sin conexión con el servidor del panel»); al volver cambia a «La conexión parece haber vuelto» con **«Reintentar»**. Nada se reintenta solo en bucle: decides tú.
+- **Vídeos fallidos por la red** (el último error menciona `fetch failed`, `ENOTFOUND`, tiempo agotado…): el editor ofrece **«Recrear ahora»** (vuelve a generar voz y vídeo).
+- API: `GET /v1/admin/net/status[?probe=1]`.

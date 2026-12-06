@@ -1,5 +1,6 @@
 import { EditorialAnalysis, type SceneSpec } from "@cms/contracts";
 import { catalogForPrompt, resolveIcon } from "@cms/icons";
+import { stripThink, thinkField } from "./think.js";
 
 export type OllamaFailure = "OLLAMA_DOWN" | "OLLAMA_MODEL_MISSING" | "OLLAMA_NOT_CONFIGURED";
 export class AiError extends Error {
@@ -237,6 +238,7 @@ export function readStats(r: Record<string, number | undefined>): OllamaStats | 
 
 export { assessScript, fixScriptWithOllama } from "./fix.js";
 export { weakSentences } from "./fast.js";
+export { stripThink, thinkField } from "./think.js";
 
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
@@ -269,6 +271,7 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
           messages,
           stream: false,
           format: "json",
+          ...thinkField(),
           keep_alive: "30m",
           options: { temperature: 0.2, num_ctx: opts.numCtx ?? 12288, num_predict: 1600 }
         }),
@@ -276,7 +279,7 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
       });
       if (!res.ok) throw await ollamaHttpError(res, opts.model);
       const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
-      content = body.message?.content ?? "";
+      content = stripThink(body.message?.content ?? "");
       stats = readStats(body);
     } catch (e) {
       if (e instanceof AiError) throw e;

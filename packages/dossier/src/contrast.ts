@@ -1,7 +1,7 @@
 import type { Instrument, SeriesFull } from "@cms/market";
 import { mentionsOf } from "./build.js";
 import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct, tolerance } from "./moves.js";
-import { SINCE_RE, dateInSentence, publishedDate, splitSentences } from "./text.js";
+import { SINCE_RE, dateInSentence, publishedDate, splitSentences, yearsIn } from "./text.js";
 import type { DossierHit } from "./types.js";
 
 /**
@@ -211,8 +211,12 @@ export function scriptProblems(
       continue;
     }
     if (o.allowedDates) {
-      const d = dateInSentence(s, o.year ?? new Date().getUTCFullYear());
-      if (d && !o.allowedDates.has(d))
+      const ys = yearsIn(s);
+      // si la frase nombra un año («las de 2023 … el 24 de julio») ese es el año de la fecha; si no, el del informe
+      const d = dateInSentence(s, ys.length === 1 ? ys[0]! : (o.year ?? new Date().getUTCFullYear()));
+      // sin año en la frase («el 24 de julio», dicho de unas elecciones de 2023) basta con que ese día y mes figuren en los datos
+      const sameDay = (a: string) => a.slice(5) === d?.slice(5);
+      if (d && !o.allowedDates.has(d) && (yearsIn(s).length > 0 || ![...o.allowedDates].some(sameDay)))
         out.push({ sentence: s.trim(), reason: `la fecha ${d} no figura en los datos verificados` });
     }
   }

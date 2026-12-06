@@ -1,3 +1,4 @@
+import { stripThink, thinkField } from "./think.js";
 import { cleanScript, extractLocation, guessCategory, missingContext, poorlyGrounded } from "./fast.js";
 import {
   AiError,
@@ -92,6 +93,7 @@ Devuelve SOLO el guion corregido, en texto plano, sin título ni comentarios.`;
           { role: "user", content: user }
         ],
         stream: false,
+        ...thinkField(),
         keep_alive: "30m",
         options: { temperature: 0.2, num_ctx: o.numCtx ?? 12288, num_predict: 320 }
       }),
@@ -102,7 +104,7 @@ Devuelve SOLO el guion corregido, en texto plano, sin título ni comentarios.`;
   }
   if (!res.ok) throw await ollamaHttpError(res, o.model);
   const body = (await res.json()) as { message?: { content?: string } };
-  const out = cleanScript(body.message?.content ?? "");
+  const out = cleanScript(stripThink(body.message?.content ?? ""));
   const words = out.split(/\s+/).filter(Boolean).length;
   if (words < 12 || words > 220)
     throw new AiError(`Ollama devolvió un guion de ${words} palabras: vuelve a intentarlo`, true);

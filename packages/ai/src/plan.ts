@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assertLocalBaseUrl } from "./index.js";
+import { stripThink, thinkField } from "./think.js";
 
 /**
  * El modelo local decide QUÉ BUSCAR para un tema de mercado: consultas, valores a graficar y hechos con fecha que hay que localizar (p. ej. las
@@ -57,6 +58,7 @@ export async function planTopic(
         model: o.model,
         stream: false,
         format: "json",
+        ...thinkField(),
         keep_alive: "30m",
         messages: [
           { role: "system", content: PLAN_SYSTEM },
@@ -71,7 +73,7 @@ export async function planTopic(
     });
     if (!res.ok) return { error: `Ollama respondió HTTP ${res.status}` };
     const body = (await res.json()) as { message?: { content?: string } };
-    const parsed = ModelPlan.safeParse(JSON.parse(body.message?.content ?? ""));
+    const parsed = ModelPlan.safeParse(JSON.parse(stripThink(body.message?.content ?? "")));
     if (!parsed.success)
       return {
         error: `plan no válido (${parsed.error.issues

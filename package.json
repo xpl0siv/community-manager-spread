@@ -24,6 +24,7 @@
     "a11y:flows": "node tools/a11y-flows.cjs",
     "demo:tiktok": "node tools/record-tiktok-demo.cjs",
     "market:check": "tsx tools/market-check.mts",
+    "model:bench": "tsx tools/model-bench.mts",
     "parallax:setup": "node tools/parallax-setup.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

@@ -164,3 +164,21 @@ describe("el guion de la primera prueba real, revisado", () => {
     expect(r.omitted.length).toBe(2);
   });
 });
+
+describe("fechas del guion sin año", () => {
+  it("«el 24 de julio» (de unas elecciones de 2023) vale si ese día figura en los datos; «el 13 de octubre» no; con año explícito se exige el año", () => {
+    const o = {
+      verifiedText: "−0,3 %",
+      refuted: [],
+      aliases: ["IBEX 35"],
+      allowedDates: new Set(["2023-07-24", "2026-11-30"]),
+      year: 2026
+    };
+    const ok = scriptProblems("Tras las elecciones de 2023, el IBEX 35 cayó un 0,3 % en la sesión del 24 de julio.", o);
+    expect(ok).toEqual([]);
+    const bad = scriptProblems("El IBEX 35 cayó un 0,3 % el 13 de octubre en plena sesión de la tarde.", o);
+    expect(bad[0]?.reason).toMatch(/fecha 2026-10-13/);
+    const wrongYear = scriptProblems("El IBEX 35 cayó un 0,3 % el 24 de julio de 2025 en plena sesión de la tarde.", o);
+    expect(wrongYear.length).toBe(1);
+  });
+});
