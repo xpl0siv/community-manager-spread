@@ -123,7 +123,8 @@ export interface SceneInput {
   value?: number | null;
   unit?: string | null;
   label?: string | null;
-  items?: { label: string; icon?: string | null; value?: string | null }[] | null;
+  context?: string | null;
+  items?: { label: string; icon?: string | null; value?: string | null; unit?: string | null }[] | null;
 }
 export interface DirectionInput {
   palette?: string;
@@ -602,7 +603,12 @@ export function normalizeScene(x: SceneInput): SceneBase | undefined {
     )
   ];
   const items: PlannedItem[] | undefined = x.items
-    ?.map((it) => ({ label: it.label, value: it.value ?? undefined, icon: it.icon ? resolveIcon(it.icon) : undefined }))
+    ?.map((it) => ({
+      label: it.label,
+      value: it.value ?? undefined,
+      icon: it.icon ? resolveIcon(it.icon) : undefined,
+      unit: it.unit ?? undefined
+    }))
     .filter((it) => it.label);
   const base = { anchor: x.anchor ?? undefined, keyword: x.keyword ?? undefined };
   switch (layout) {
@@ -632,11 +638,14 @@ export function normalizeScene(x: SceneInput): SceneBase | undefined {
             value: x.value,
             unit: x.unit ?? undefined,
             label: x.label ?? undefined,
+            context: x.context ?? undefined,
             ...base
           }
         : undefined;
     case "compare":
-      return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 2), ...base } : undefined;
+      return items && items.length >= 2
+        ? { layout, icons: [], items: items.slice(0, 2), context: x.context ?? undefined, ...base }
+        : undefined;
     case "steps":
       return items && items.length >= 2 ? { layout, icons: [], items: items.slice(0, 4), ...base } : undefined;
     case "quote":

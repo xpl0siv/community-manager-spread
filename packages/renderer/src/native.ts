@@ -2218,6 +2218,7 @@ export function scenesToNodes(
           c.from(u, { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.5);
           kids.push(u);
         }
+        // el hrow centra a sus hijos sobre x (left:true las alinea a la izquierda), así que el par número+unidad queda en el eje
         c.add({ k: "hrow", x: cx, y: top, w: 0, h: big, st: { gap: 16, align: "baseline" }, kids });
         let y = top + big;
         if (sc.label) {
@@ -2231,6 +2232,19 @@ export function scenesToNodes(
           });
           c.from(l, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.7);
           y += 14 + lf * 1.21;
+        }
+        // equivalente absoluto de la cifra (p. ej. «≈ 27 M de personas» bajo un «56 %»)
+        if (sc.context) {
+          const cf = c.fs(0.052);
+          const ctxN: N = {
+            k: "text",
+            x: cx,
+            y: y + 12,
+            w: 0,
+            st: { text: sc.context, fs: cf, fw: 700, lh: 1.21, color: pal.a, ha: "center", tw: W * 0.84 }
+          };
+          c.from(ctxN, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 1.1);
+          y += 12 + cf * 1.21;
         }
         const bar = c.add({
           k: "rect",
@@ -2257,6 +2271,12 @@ export function scenesToNodes(
             left = x - cw / 2;
           const pct = vals[k] !== undefined ? Math.max(8, (Math.abs(vals[k]!) / mx) * 100) : undefined;
           const col = k ? pal.b : pal.a;
+          // la unidad viaja en el item; si no, un número puro de 0-100 en un compare se lee como porcentaje
+          const unitTxt =
+            it.unit ??
+            (numOf(it.value) !== undefined && /^\d{1,3}([.,]\d+)?$/.test(it.value ?? "") && numOf(it.value)! <= 100
+              ? "%"
+              : "");
           const kidsN: N[] = [];
           let y = ch * 0.5;
           // el texto más ancho del par (Inter es más ancha que la tipografía del navegador) no debe desbordar la tarjeta
@@ -2294,7 +2314,7 @@ export function scenesToNodes(
                 y: yy,
                 w: cw * 0.9,
                 st: {
-                  text: it.value!,
+                  text: `${it.value}${unitTxt}`,
                   fs: valFs,
                   fw: 900,
                   lh: 1.21,
@@ -2380,7 +2400,7 @@ export function scenesToNodes(
               k: "text",
               x: vsS / 2,
               y: vsS / 2,
-              w: vsS,
+              w: 0,
               st: { text: "VS", fs: c.fs(0.045), fw: 900, lh: 1.21, color: "#0b1220", ha: "center", va: "middle" }
             }
           ]
@@ -2391,6 +2411,17 @@ export function scenesToNodes(
           { scale: 1, rotation: 0, duration: c.du(0.5), ease: "back.out(2.5)" },
           0.5
         );
+        if (sc.context) {
+          const cf = c.fs(0.042);
+          const ctxN: N = {
+            k: "text",
+            x: cx,
+            y: top + ch / 2 + vsS / 2 + 30,
+            w: 0,
+            st: { text: sc.context, fs: cf, fw: 700, lh: 1.21, color: pal.ink, ha: "center", tw: W * 0.86, op: 0.92 }
+          };
+          c.from(ctxN, { opacity: 0 }, { opacity: 0.92, duration: c.du(0.5), ease: "none" }, 1.0);
+        }
         break;
       }
       case "steps": {
@@ -3228,6 +3259,19 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.table) specs = withScene(specs, { layout: "table", icons: [], table: i.table });
   else if (i.fact) specs = withScene(specs, { layout: "fact", icons: [], fact: i.fact });
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  // la primera escena no se anima detrás de la portada del titular: entra justo cuando esta se despeja
+  if (planned.length && planned[0]!.start < 2.4) {
+    const shifted = planned.map((sc) => ({ ...sc }));
+    shifted[0]!.start = 2.4;
+    for (let k = 1; k < shifted.length; k++)
+      shifted[k]!.start = r3(Math.max(shifted[k]!.start, shifted[k - 1]!.start + 1.8));
+    if (shifted.every((sc) => sc.start <= duration - 1.4)) {
+      shifted.forEach((sc, k) => {
+        sc.end = r3(k < shifted.length - 1 ? shifted[k + 1]!.start + 0.25 : duration);
+      });
+      planned.splice(0, planned.length, ...shifted);
+    }
+  }
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
     // «zoom punch»: un pequeño golpe de cámara en cada cambio de escena y, si pasan > 3,2 s, uno extra cada ~2,6 s
@@ -3257,6 +3301,9 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption)
   };
 
+  // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima
+  const INTRO = 3.0;
+
   // gráfico / cifra destacada
   const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
   let chartMode: "bars" | "stat" | null = null;
@@ -3264,7 +3311,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   let chartN: N | undefined;
   if (points.length) {
     const sp = spoken(points);
-    const tData = r3(Math.max(2.0, Math.min(duration - 4.5, (sp ?? duration * 0.3) - 0.4)));
+    // el panel de datos nunca aparece durante la portada del titular
+    const tData = r3(Math.min(Math.max(3.6, (sp ?? duration * 0.3) - 0.4), Math.max(3.6, duration - 4.5)));
     const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
     const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData, height > width ? height : 0);
     chartN = c.node;
@@ -3374,7 +3422,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
     K.push(loc);
   }
-  const titleSize = i.title.length > 80 ? R(P.title * 0.8) : i.title.length > 55 ? R(P.title * 0.9) : P.title;
+  // el titular persistente, compacto y discreto: la portada ya lo mostró grande al inicio
+  const titleSize = i.title.length > 80 ? R(P.title * 0.5) : i.title.length > 55 ? R(P.title * 0.56) : R(P.title * 0.62);
   const title: N = {
     k: "text",
     x: P.pad,
@@ -3383,14 +3432,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     st: {
       text: i.title,
       fs: titleSize,
-      fw: 800,
+      fw: 700,
       lh: 1.12,
-      color: pal.ink,
+      color: pal.dim,
       tw: width - 2 * P.pad,
-      tsh: { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.7)" }
-    }
+      tsh: { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.5)" }
+    },
+    vis: [r3(INTRO - 0.1), duration + 2]
   };
-  anim(title, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+  anim(title, { opacity: 0, y: 16 }, { opacity: 0.9, y: 0, duration: 0.5, ease: "power3.out" }, INTRO + 0.15);
   K.push(title);
   if (chartN) K.push(chartN);
   if (ov) {
@@ -3423,8 +3473,9 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     sfx.push({ t: tA, k: "pop" });
   }
 
-  // subtítulos por trozos
+  // subtítulos por trozos (durante la portada del titular no se muestran: él ya es el texto inicial)
   chunks.forEach((ch) => {
+    if (ch.start < 2.7) return;
     const cap: N = {
       k: "words",
       x: P.pad,
@@ -3447,31 +3498,30 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     K.push(cap);
   });
 
-  // gancho cinético de los 3 primeros segundos: la frase de apertura a gran tamaño, palabra a palabra, sobre un velo oscuro
-  if (viral.hook && i.script.trim()) {
-    const phrase = hookPhrase(i.script);
-    const ws = phrase.split(" ").filter(Boolean);
-    const accentIdx = Math.max(
-      0,
-      ws.findIndex((w) => /\d/.test(w)) >= 0
-        ? ws.findIndex((w) => /\d/.test(w))
-        : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0)
-    );
-    const fsz = ws.length <= 5 ? 132 : ws.length <= 9 ? 108 : 88;
-    const hook: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, 2.7], st: { layer: true }, kids: [] };
-    hook.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: "rgba(0,0,0,.55)" } });
+  // portada de apertura: el titular a gran tamaño, palabra a palabra y sin prisa, sobre fondo propio;
+  // al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
+  if (i.title.trim()) {
+    const ws = i.title.split(/\s+/).filter(Boolean);
+    const digitIdx = ws.findIndex((w) => /\d/.test(w));
+    const accentIdx =
+      digitIdx >= 0
+        ? digitIdx
+        : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0);
+    const fsz = ws.length <= 4 ? 104 : ws.length <= 7 ? 84 : ws.length <= 11 ? 68 : 56;
+    const intro: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, INTRO + 0.05], st: { layer: true }, kids: [] };
+    intro.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]) } });
+    intro.kids!.push(circ(width / 2, height * 0.36, width * 0.95, pal.a, 0.13));
     const flow: N = {
       k: "flow",
       x: P.pad,
-      y: Math.round(height * 0.3),
+      y: Math.round(height * 0.36),
       w: width - 2 * P.pad,
       st: {
         words: ws,
         fs: fsz,
-        fw: 900,
-        lh: 1.05,
-        ls: -0.02,
-        upper: true,
+        fw: 800,
+        lh: 1.1,
+        ls: -0.01,
         color: "#ffffff",
         tw: width - 2 * P.pad,
         accentIdx,
@@ -3484,15 +3534,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       const wn: N = { k: "flowword", st: { i: k } };
       anim(
         wn,
-        { yPercent: 115, rotation: 3, opacity: 0 },
-        { yPercent: 0, rotation: 0, opacity: 1, duration: 0.42, ease: "power3.out" },
-        r3(0.1 + k * 0.085)
+        { yPercent: 115, opacity: 0 },
+        { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
+        r3(0.15 + k * 0.14)
       );
       flow.kids!.push(wn);
     });
-    hook.kids!.push(flow);
-    anim(hook, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.35, ease: "power2.in" }, 2.3);
-    K.push(hook);
+    intro.kids!.push(flow);
+    anim(intro, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, INTRO - 0.5);
+    K.push(intro);
     sfx.push({ t: 0.05, k: "hit" });
   }
   // tarjeta final: pregunta para abrir el debate + «guárdalo/compártelo» (las acciones que más pesan en el algoritmo)
@@ -3703,6 +3753,84 @@ function chartNode(
       ]
     });
     y += nf * 1.05;
+  } else if (pts.length >= 3) {
+    // histograma vertical estilo panel financiero: barras con degradado y brillo, rejilla de fondo y valores sobre cada barra
+    const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);
+    const inner = W - 2 * pad - 8;
+    const plotH = R(canvasH ? 250 : 290);
+    const slot = inner / pts.length;
+    const barW = R(slot * 0.5);
+    const baseY = y + plotH;
+    const vf = R(P.caption * 0.62),
+      lf = R(P.caption * 0.5);
+    [0, 0.5, 1].forEach((g) =>
+      kids.push({
+        k: "rect",
+        x: pad + 8,
+        y: r3(y + plotH * g - 1),
+        w: inner,
+        h: 2,
+        st: { fill: g === 1 ? "rgba(255,255,255,.25)" : "rgba(255,255,255,.08)" }
+      })
+    );
+    pts.forEach((p, k) => {
+      const bh = Math.max(12, (Math.abs(p.value) / max) * (plotH - 52));
+      const bx = r3(pad + 8 + slot * k + (slot - barW) / 2);
+      const bar: N = {
+        k: "rect",
+        x: bx,
+        y: r3(baseY - bh),
+        w: barW,
+        h: r3(bh),
+        ox: 0.5,
+        oy: 1,
+        st: { fill: grad(180, [0, pal.a], [1, pal.b]), rad: 10, sh: [{ dx: 0, dy: 10, b: 26, c: alpha(pal.a, "44") }] }
+      };
+      anim(bar, { scaleY: 0 }, { scaleY: 1, duration: 0.8, ease: "power3.out" }, r3(tData + 0.3 + k * 0.12));
+      kids.push(bar);
+      kids.push({
+        k: "text",
+        x: bx + barW / 2,
+        y: r3(baseY - bh - vf * 1.4),
+        w: 0,
+        st: { text: `${num(p.value)}${p.unit ?? ""}`, fs: vf, fw: 800, lh: 1.21, color: pal.ink, ha: "center" }
+      });
+      kids.push({
+        k: "text",
+        x: bx + barW / 2,
+        y: baseY + 14,
+        w: 0,
+        st: { text: p.label, fs: lf, fw: 600, lh: 1.12, color: pal.dim, ha: "center", tw: slot * 0.92 }
+      });
+    });
+    // línea de tendencia estilo gráfico de bolsa uniendo las cotas de las barras, que se traza al final
+    const tops = pts.map((p, k) => {
+      const bh = Math.max(12, (Math.abs(p.value) / max) * (plotH - 52));
+      return `${r3(slot * k + slot / 2)},${r3(plotH - bh - 6)}`;
+    });
+    const trendWrap: N = {
+      k: "group",
+      x: pad + 8,
+      y: r3(y),
+      w: inner,
+      h: plotH,
+      st: { clip: true },
+      kids: [
+        {
+          k: "svg",
+          x: 0,
+          y: 0,
+          w: inner,
+          h: plotH,
+          st: {
+            svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${inner} ${plotH}"><polyline points="${tops.join(" ")}" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+          }
+        }
+      ]
+    };
+    anim(trendWrap, { clipR: 100 }, { clipR: 0, duration: 1, ease: "power2.inOut" }, r3(tData + 0.9));
+    kids.push(trendWrap);
+    y = baseY + 14 + lf * 1.12 * 2 + 14;
   } else {
     const comparable = pts.length >= 2 && new Set(pts.map((p) => (p.unit ?? "").toLowerCase())).size === 1;
     const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);

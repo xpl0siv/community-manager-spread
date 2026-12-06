@@ -64,7 +64,18 @@ const Patch = z
       .max(10)
       .optional(),
     scenes: z
-      .array(z.object({ index: z.number().int().min(0).max(7), icons: z.array(z.string().max(40)).max(5) }))
+      .array(
+        z.object({
+          index: z.number().int().min(0).max(7),
+          icons: z.array(z.string().max(40)).max(5).optional(),
+          /** Equivalente absoluto de la cifra de la escena (p. ej. «≈ 27 M de personas»). */
+          context: z.string().trim().max(90).optional(),
+          items: z
+            .array(z.object({ index: z.number().int().min(0).max(1), unit: z.string().trim().max(8).optional() }))
+            .max(2)
+            .optional()
+        })
+      )
       .max(8)
       .optional(),
     /** Etiquetas/unidades/valores de los puntos de datos (los alimenta el gráfico DATOS y las escenas compare/stat). */
@@ -520,13 +531,27 @@ export function registerAdminVideos(
       for (const s of d.scenes) {
         const sc = next.scenes[s.index];
         if (!sc) return reply.code(400).send({ error: "unknown_scene", index: s.index });
-        if (!ICON_LAYOUTS.has(sc.layout)) return reply.code(400).send({ error: "scene_has_no_icons", index: s.index });
-        const bad = s.icons.filter((k) => !ICON_KEYS.includes(k) && !(k.startsWith("emoji:") && iconCategory(k)));
-        if (bad.length) return reply.code(400).send({ error: "unknown_icon", icons: bad.slice(0, 5) });
-        if (!s.icons.length) return reply.code(400).send({ error: "scene_needs_an_icon", index: s.index });
-        if (JSON.stringify(sc.icons) !== JSON.stringify(s.icons)) {
-          sc.icons = s.icons;
-          changed.push(`scene${s.index}.icons`);
+        if (s.icons !== undefined) {
+          if (!ICON_LAYOUTS.has(sc.layout)) return reply.code(400).send({ error: "scene_has_no_icons", index: s.index });
+          const bad = s.icons.filter((k) => !ICON_KEYS.includes(k) && !(k.startsWith("emoji:") && iconCategory(k)));
+          if (bad.length) return reply.code(400).send({ error: "unknown_icon", icons: bad.slice(0, 5) });
+          if (!s.icons.length) return reply.code(400).send({ error: "scene_needs_an_icon", index: s.index });
+          if (JSON.stringify(sc.icons) !== JSON.stringify(s.icons)) {
+            sc.icons = s.icons;
+            changed.push(`scene${s.index}.icons`);
+          }
+        }
+        if (s.context !== undefined && s.context !== sc.context) {
+          sc.context = s.context;
+          changed.push(`scene${s.index}.context`);
+        }
+        for (const it of s.items ?? []) {
+          const target = sc.items?.[it.index];
+          if (!target) return reply.code(400).send({ error: "unknown_scene_item", scene: s.index, index: it.index });
+          if (it.unit !== undefined && it.unit !== target.unit) {
+            target.unit = it.unit;
+            changed.push(`scene${s.index}.item${it.index}.unit`);
+          }
         }
       }
     }

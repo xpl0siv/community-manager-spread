@@ -78,7 +78,8 @@ export type SceneLayout = z.infer<typeof SceneLayout>;
 export const SceneItem = z.object({
   label: z.string().min(1).max(40),
   icon: z.string().max(40).nullish(),
-  value: z.string().max(24).nullish()
+  value: z.string().max(24).nullish(),
+  unit: z.string().max(8).nullish()
 });
 export type SceneItem = z.infer<typeof SceneItem>;
 
@@ -96,6 +97,8 @@ export const SceneSpec = z.object({
   value: z.number().finite().nullish(),
   unit: z.string().max(24).nullish(),
   label: z.string().max(60).nullish(),
+  /** Equivalente absoluto entendible de una cifra (p. ej. «≈ 27 M de personas» cuando el guion dice «56 % de los españoles»). */
+  context: z.string().max(90).nullish(),
   items: z.array(SceneItem).max(4).nullish()
 });
 export type SceneSpec = z.infer<typeof SceneSpec>;
