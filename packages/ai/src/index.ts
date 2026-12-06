@@ -532,3 +532,12 @@ export async function warmUpModel(
   return Date.now() - t0;
 }
 export { planTopic, ModelPlan, PLAN_SYSTEM, type PlanOptions } from "./plan.js";
+export {
+  planTopicResearch,
+  verifyTopic,
+  TopicResearchPlan,
+  TopicVerification,
+  TOPIC_RESEARCH_SYSTEM,
+  TOPIC_VERIFY_SYSTEM,
+  type VerifySource
+} from "./topicverify.js";

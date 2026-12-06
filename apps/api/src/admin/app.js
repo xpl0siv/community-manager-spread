@@ -1533,6 +1533,7 @@ const views = {
     const W = {
       ctx: "",
       dossier: null,
+      topicv: null,
       step: "source",
       mode: "catalog",
       q: "",
@@ -1706,6 +1707,7 @@ const views = {
               onclick: () => {
                 W.mode = m;
                 W.dossier = null;
+                W.topicv = null;
                 W.q = "";
                 W.err = "";
                 if (m === "catalog" || m === "mine") go(loadFeeds);
@@ -1895,6 +1897,7 @@ const views = {
             if (q.length < 3) throw new Error("Escribe un tema (mínimo 3 letras).");
             W.dossier = await post("/v1/admin/sources/dossier", { q, ranking });
             W.dossier.q = q; // el texto original: si la propuesta caduca se rehace con él, no con el título
+            W.topicv = null; // solo una propuesta a la vez: la de bolsa sustituye a la verificada
           });
         const createDossier = () =>
           go(async () => {
@@ -1909,11 +1912,44 @@ const views = {
             if (r.degraded && r.notes && r.notes.length) toast(r.notes.join(" "));
             await startFollow(r.id);
           });
+        // Tema verificado: el modelo coteja los hechos entre fuentes reales y propone informe + guion; la persona revisa ANTES de crear el vídeo
+        const verifyTopicFn = () =>
+          go(async () => {
+            const q = u.value.trim();
+            if (q.length < 3) throw new Error("Escribe un tema (mínimo 3 letras).");
+            W.topicv = await post("/v1/admin/topic/verify", { q });
+            W.topicv.q = q; // el texto original: si la propuesta caduca se rehace con él, no con el título
+            W.dossier = null; // solo una propuesta a la vez
+          });
+        const createTopicv = () =>
+          go(async () => {
+            if (!(await ensureOllama(createTopicv))) return;
+            // se manda también el tema: si la propuesta caducó, el servidor la rehace y sigue (no hay que volver a empezar)
+            const r = await post("/v1/admin/topic/create", {
+              token: W.topicv.token,
+              q: W.topicv.q || W.topicv.topic,
+              ...ctxBody()
+            });
+            W.topicv = null;
+            if (r.notes && r.notes.length) toast(r.notes.join(" "));
+            await startFollow(r.id);
+          });
         const dd = W.dossier?.dossier;
         const sgn = (n) =>
           `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)
             .toFixed(Math.abs(n) >= 10 ? 0 : 1)
             .replace(".", ",")} %`;
+        // propuesta de tema verificado: hechos clasificados por el cotejo + informe + guion borrador + fuentes
+        const tv = W.topicv;
+        const tvv = tv ? tv.verification : null;
+        const claimLine = (c, mark, cls) =>
+          el(
+            "div",
+            { class: cls },
+            `${mark} ${c.date ? `${c.date} · ` : ""}${c.statement}${
+              c.sources && c.sources.length > 1 ? ` · ${c.sources.length} fuentes` : ""
+            }`
+          );
         body = el(
           "div",
           {},
@@ -1929,6 +1965,15 @@ const views = {
                 title: "Analiza el tema, detecta valores y hechos con fecha y los contrasta con precios reales"
               },
               "Bolsa: analizar tema"
+            ),
+            el(
+              "button",
+              {
+                onclick: verifyTopicFn,
+                title:
+                  "Investiga el tema en fuentes reales; el modelo coteja los hechos entre ellas (corroborado / una sola fuente / contradicho) y propone informe y guion. Tú lo revisas antes de montar el vídeo"
+              },
+              "Tema verificado"
             )
           ),
           dd
@@ -1998,6 +2043,55 @@ const views = {
                   { class: "on", disabled: W.dossier.canContinue === false ? "" : null, onclick: createDossier },
                   W.dossier.ready ? "Crear vídeo de bolsa" : "Crear vídeo sin gráficos de bolsa"
                 )
+              )
+            : null,
+          tv
+            ? el(
+                "div",
+                { class: "card" },
+                el("h3", {}, `Informe verificado · ${tv.topic || tv.q}`),
+                el(
+                  "p",
+                  { class: "dim" },
+                  "✓ corroborado (dos o más fuentes de acuerdo) · ⚠ una sola fuente · ✕ fuentes contradichas"
+                ),
+                el(
+                  "div",
+                  {},
+                  tvv.claims.filter((c) => c.status === "corroborated").map((c) => claimLine(c, "✓", "dim")),
+                  tvv.claims.filter((c) => c.status === "unverified").map((c) => claimLine(c, "⚠", "dim")),
+                  tvv.claims.filter((c) => c.status === "contradicted").map((c) => claimLine(c, "✕", "rv-warn"))
+                ),
+                el("p", { class: "tv-report" }, tvv.report),
+                el(
+                  "details",
+                  { class: "vm-warns" },
+                  el("summary", {}, "Guion propuesto (borrador de 30-50 s)"),
+                  el("pre", { class: "tv-guion" }, tvv.guion)
+                ),
+                el(
+                  "details",
+                  { class: "vm-warns" },
+                  el("summary", {}, `Fuentes (${tv.sources.length})`),
+                  tv.sources.map((s) =>
+                    el(
+                      "div",
+                      { class: "dim" },
+                      `· ${s.title}${s.source ? ` — ${s.source}` : ""}${s.published ? ` (${s.published})` : ""}${
+                        s.wiki ? " [referencia]" : ""
+                      } · ${s.url}`
+                    )
+                  )
+                ),
+                netNotice(tv.net, () => verifyTopicFn(), "Rehacer informe"),
+                planLine(tv.plan),
+                el(
+                  "p",
+                  { class: "dim" },
+                  "El guion final lo escribe el modelo al montar el vídeo usando SOLO los hechos corroborados del informe; podrás revisarlo antes de renderizar."
+                ),
+                ctxPicker(),
+                el("button", { class: "on", onclick: createTopicv }, "Crear vídeo verificado")
               )
             : null
         );

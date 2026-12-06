@@ -3369,3 +3369,19 @@ ul.cal li {
   border-radius: 12px;
   padding: 14px;
 }
+
+/* ===== Tema verificado: informe cotejado entre fuentes + guion propuesto ===== */
+.tv-report {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tv-guion {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 8px 0 0;
+  font: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
