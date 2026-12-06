@@ -1472,3 +1472,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Esperado: el aviso aparece solo si hubo fallos de red durante la operación; los botones dejan reintentar a voluntad; el banco distingue un modelo fiel de uno que inventa.
 - Observado: todo lo anterior. El banco destapó un fallo real de la poda de fechas (una frase «en 2023 … el 24 de julio» se comparaba con el año del informe y se marcaba como inventada): corregido. En el navegador, mi primer intento de «Reintentar» no se ocultaba por un selector erróneo del propio test, no del panel.
 - Estado: PASS con red y modelo simulados. NOT_RUN: Qwen4 (no verificable aquí), cualquier modelo real, microcortes reales de tu red, y `think:false` contra tu versión de Ollama (si tu Ollama lo rechazara para un modelo sin razonamiento, deja `OLLAMA_THINK=auto`). El llama-server del post no está soportado.
+
+## V-182 · Soporte de llama-server (llama.cpp) y comprobación de los enlaces de Qwen4
+
+- Requisito: Qwen4-35B-A3B necesita llama.cpp reciente (PR #33626, b12974+): poder usar `llama-server`.
+- Commit: ver historial (feat(ai): dialecto llama-server …).
+- Entorno: contenedor Linux sin red; la lectura de páginas se hizo con el agente de lectura web.
+- Ejecución: lectura de los tres enlaces; tests de `chat()` en los dos dialectos (cuerpo, URL, JSON, max_tokens, think off, 503 reintentable, tasas de llama.cpp), del plan y la revisión con llama-server, del estado del panel con `/v1/models`; `npx vitest run` completo.
+- Observado: el PR #33626 de llama.cpp existe y está mergeado (3 dic 2026, commit 74e7f44) según la página; **las dos páginas de Hugging Face no se pudieron leer** (dominio bloqueado) y el número de build no se confirmó (referencias de terceros: b12969 y b12973 del 4 dic). Las tareas del modelo pasan por una única función `chat()`; Ollama se comporta como antes (los 54 tests de `ai` siguen en verde; solo cambió el texto del error HTTP del plan).
+- Estado: PASS con respuestas simuladas. NOT_RUN: un llama-server real, Qwen4, que `enable_thinking:false` sea el nombre correcto en la plantilla de Qwen4, y los parámetros de arranque propuestos (adaptados del post sin validar).

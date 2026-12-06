@@ -277,6 +277,13 @@ async function doctor() {
       }
     });
     await add("Ollama", async () => {
+      if (process.env.LLM_API === "openai") {
+        // llama-server (llama.cpp): /v1/models responde si hay un modelo cargado
+        const r = await fetch(new URL("/v1/models", c.OLLAMA_BASE_URL), { signal: AbortSignal.timeout(5000) });
+        if (!r.ok) throw new Error(`llama-server respondió ${r.status}`);
+        const ids = ((await r.json()) as { data?: { id: string }[] }).data?.map((m) => m.id) ?? [];
+        return `llama-server en ${c.OLLAMA_BASE_URL}${ids.length ? ` · ${ids[0]}` : ""}`;
+      }
       const res = await fetch(new URL("/api/tags", c.OLLAMA_BASE_URL), { signal: AbortSignal.timeout(5000) });
       const names = ((await res.json()) as { models: { name: string }[] }).models.map((m) => m.name);
       if (!c.OLLAMA_MODEL) throw new Error(`OLLAMA_MODEL vacío. Modelos instalados: ${names.join(", ") || "ninguno"}`);

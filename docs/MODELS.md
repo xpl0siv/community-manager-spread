@@ -10,7 +10,7 @@
 - **Lo que de verdad nos importa es la calidad:** que **no invente cifras ni fechas**, que respete el informe, que escriba buen español y que cumpla el JSON del plan. Eso solo se sabe midiendo con nuestras tareas.
 - **Modo razonamiento (`--reasoning on` en el post):** para nuestras tareas (JSON corto, guion de ~200 palabras) el razonamiento solo añade latencia, y con nuestros topes de tokens puede dejar la respuesta **vacía** (se gasta pensando). Recomendado: `OLLAMA_THINK=off`.
 - **Temperatura 1,0 / top-p 0,95 del post:** es un ajuste para conversación. Para JSON y guiones fieles al informe usamos 0,2-0,3; no lo cambies.
-- **Compatibilidad:** la aplicación habla con **Ollama** (`/api/chat`). El `llama-server` del post usa otra API (compatible con OpenAI) que **no está soportada**. Si Ollama ya ofrece el modelo, `ollama pull <nombre>` y `OLLAMA_MODEL=<nombre>`. Si solo funciona con `llama-server`, habría que añadir un adaptador (puedo hacerlo, pero no lo he hecho sin poder probarlo).
+- **Compatibilidad:** la aplicación habla con **Ollama** (`/api/chat`) y, con `LLM_API=openai`, con **`llama-server`** de llama.cpp (ver la sección de abajo). Si Ollama ya ofrece el modelo, `ollama pull <nombre>` y `OLLAMA_MODEL=<nombre>`.
 
 ## Comparar modelos con las tareas reales
 
@@ -32,3 +32,31 @@ Salida: ✓/✗ por tarea, ms y tok/s, y el resumen. Lanza el banco con cada mod
 - Si Ollama carga el modelo cada vez (lento al empezar): `keep_alive` ya se envía a 30 min.
 
 > Estado: el banco y las salvaguardas están probados con un modelo simulado; **no se ha probado con Qwen4 ni con ningún modelo real**.
+
+## Qwen4 con llama.cpp (`llama-server`) — soporte añadido
+
+Lo que consta (leído en la página del PR; las páginas de Hugging Face estaban bloqueadas y **no pude leerlas**): el soporte de Qwen4 en llama.cpp es el PR #33626, **mergeado el 3 dic 2026** (commit `74e7f44`). Tú indicas que hace falta **llama.cpp b12974 o más nuevo** y los pesos `unsloth/Qwen4-35B-A3B-GGUF` (UD-IQ4_XS); yo no he podido comprobar ni el número de build ni el contenido de esas páginas. Como Ollama lleva su propia versión del motor, que lo soporte depende de ellos: si `ollama pull` no lo ofrece, se usa `llama-server`.
+
+La aplicación ya habla con `llama-server` (API compatible con OpenAI):
+
+```
+# .env
+LLM_API=openai
+OLLAMA_BASE_URL=http://127.0.0.1:8080     # el llama-server
+OLLAMA_MODEL=qwen4                         # cualquier nombre; llama-server sirve el modelo con el que se arrancó
+OLLAMA_THINK=off                           # recomendado: sin razonamiento para guiones y JSON
+OLLAMA_NUM_CTX=12288                       # solo informativo con llama-server: el contexto se fija al arrancar (-c)
+```
+
+Arranque de ejemplo, **adaptado de la configuración del post (no verificada)** para esta aplicación: contexto corto (basta con 16K), sin razonamiento por defecto y con la temperatura baja que usamos nosotros (la aplicación la manda en cada petición):
+
+```
+llama-server -m Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf -ngl 99 --n-cpu-moe 25 -c 16384 -fa on --jinja -np 1 --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --port 8080
+```
+Ajusta `--n-cpu-moe` a tu VRAM (tu RTX 5060 Ti tiene 16 GB, más que la 3060 del post). Las opciones de la tabla de n-gramas desde SSD (`--lazy-mode`, `-ot per_layer_token_embd=CPU`, `--cache-ram`) y del proyector de visión (`--mmproj … --no-mmproj-offload`) son del post: no hacen falta para texto y no las he validado. No uses 262K de contexto: no aporta nada aquí.
+
+Qué cambia en la aplicación con `LLM_API=openai`: las tareas (plan, guion, revisión, análisis) usan `POST /v1/chat/completions` con `response_format: json_object` cuando piden JSON, `max_tokens` y la temperatura; `OLLAMA_THINK=off` envía `chat_template_kwargs: {enable_thinking:false}` (nombre típico de la plantilla de Qwen; **si Qwen4 usa otro, el razonamiento no se desactivaría y habría que ver su plantilla**); el estado del panel y `doctor` consultan `/v1/models`; no hay precarga (llama-server ya cargó el modelo). Un 503 mientras carga se trata como reintentable.
+
+Para comparar con tu modelo actual: `LLM_API=openai npm run model:bench` (contra el llama-server) y `npm run model:bench` con Ollama; mismas tareas, mismas comprobaciones.
+
+> Estado: el dialecto llama-server está probado con respuestas simuladas; **no se ha probado contra un llama-server real ni con Qwen4**.

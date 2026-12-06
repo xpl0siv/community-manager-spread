@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
-import { assertLocalBaseUrl, ollamaErrorKind } from "@cms/ai";
+import { assertLocalBaseUrl, llmApi, ollamaErrorKind } from "@cms/ai";
 import { getArticle, retryEditorial } from "@cms/database";
 
 /** Solo para tests: sustituye la conexión con Ollama. */
@@ -37,6 +37,24 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
     return { ...base, problem: "not_allowed", detail: (e as Error).message };
   }
   try {
+    // llama-server (LLM_API=openai): lista de modelos en /v1/models; sirve UN modelo, el que se cargó al arrancar
+    if (llmApi() === "openai") {
+      const r = await (ollamaProbeDeps.fetch ?? fetch)(new URL("/v1/models", config.OLLAMA_BASE_URL), {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(3000)
+      });
+      if (!r.ok) return { ...base, problem: "down", detail: `llama-server respondió ${r.status}` };
+      const jj = (await r.json()) as { data?: { id?: string }[] };
+      const ids = (jj.data ?? []).flatMap((m) => (typeof m.id === "string" ? [m.id] : [])).slice(0, 12);
+      // llama-server no exige que el nombre coincida: si responde, hay un modelo cargado
+      return {
+        ...base,
+        reachable: true,
+        models: ids,
+        modelInstalled: true,
+        problem: model ? undefined : "not_configured"
+      };
+    }
     const res = await (ollamaProbeDeps.fetch ?? fetch)(new URL("/api/tags", config.OLLAMA_BASE_URL), {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(3000)

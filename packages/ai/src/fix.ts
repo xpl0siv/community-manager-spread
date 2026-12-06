@@ -1,4 +1,5 @@
-import { stripThink, thinkField } from "./think.js";
+import { chat } from "./llm.js";
+import { stripThink } from "./think.js";
 import { cleanScript, extractLocation, guessCategory, missingContext, poorlyGrounded } from "./fast.js";
 import {
   AiError,
@@ -81,30 +82,26 @@ Tu tarea: reescribir el guion actual corrigiendo SOLO lo que señalan los <aviso
 Devuelve SOLO el guion corregido, en texto plano, sin título ni comentarios.`;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>\n<guion_actual>\n${script}\n</guion_actual>\n<avisos>\n${warnings.map((w) => `- ${w}`).join("\n")}\n</avisos>${o.hint ? `\n<indicaciones_del_editor>\n${o.hint.slice(0, 300)}\n</indicaciones_del_editor>` : ""}`;
   const t0 = Date.now();
-  let res: Response;
+  let out: string;
   try {
-    res = await (o.fetch ?? fetch)(new URL("/api/chat", o.baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: o.model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user }
-        ],
-        stream: false,
-        ...thinkField(),
-        keep_alive: "30m",
-        options: { temperature: 0.2, num_ctx: o.numCtx ?? 12288, num_predict: 320 }
-      }),
-      signal: AbortSignal.timeout(o.timeoutMs ?? 120_000)
+    const r = await chat({
+      baseUrl: o.baseUrl,
+      model: o.model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user }
+      ],
+      maxTokens: 320,
+      temperature: 0.2,
+      numCtx: o.numCtx,
+      timeoutMs: o.timeoutMs ?? 120_000,
+      fetch: o.fetch
     });
+    out = cleanScript(stripThink(r.content));
   } catch (e) {
+    if (e instanceof AiError) throw e;
     throw ollamaDown(e, o.baseUrl);
   }
-  if (!res.ok) throw await ollamaHttpError(res, o.model);
-  const body = (await res.json()) as { message?: { content?: string } };
-  const out = cleanScript(stripThink(body.message?.content ?? ""));
   const words = out.split(/\s+/).filter(Boolean).length;
   if (words < 12 || words > 220)
     throw new AiError(`Ollama devolvió un guion de ${words} palabras: vuelve a intentarlo`, true);

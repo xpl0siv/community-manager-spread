@@ -1,6 +1,7 @@
 import { EditorialAnalysis, type SceneSpec } from "@cms/contracts";
 import { catalogForPrompt, resolveIcon } from "@cms/icons";
-import { stripThink, thinkField } from "./think.js";
+import { chat, llmApi } from "./llm.js";
+import { stripThink } from "./think.js";
 
 export type OllamaFailure = "OLLAMA_DOWN" | "OLLAMA_MODEL_MISSING" | "OLLAMA_NOT_CONFIGURED";
 export class AiError extends Error {
@@ -239,6 +240,7 @@ export function readStats(r: Record<string, number | undefined>): OllamaStats | 
 export { assessScript, fixScriptWithOllama } from "./fix.js";
 export { weakSentences } from "./fast.js";
 export { stripThink, thinkField } from "./think.js";
+export { chat, llmApi, type LlmApi } from "./llm.js";
 
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
@@ -263,24 +265,19 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     let content: string;
     let stats: OllamaStats | undefined;
     try {
-      const res = await f(new URL("/api/chat", opts.baseUrl), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: opts.model,
-          messages,
-          stream: false,
-          format: "json",
-          ...thinkField(),
-          keep_alive: "30m",
-          options: { temperature: 0.2, num_ctx: opts.numCtx ?? 12288, num_predict: 1600 }
-        }),
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
+      const r = await chat({
+        baseUrl: opts.baseUrl,
+        model: opts.model,
+        messages,
+        json: true,
+        maxTokens: 1600,
+        temperature: 0.2,
+        numCtx: opts.numCtx,
+        timeoutMs: opts.timeoutMs,
+        fetch: opts.fetch
       });
-      if (!res.ok) throw await ollamaHttpError(res, opts.model);
-      const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
-      content = stripThink(body.message?.content ?? "");
-      stats = readStats(body);
+      content = stripThink(r.content);
+      stats = r.stats;
     } catch (e) {
       if (e instanceof AiError) throw e;
       throw ollamaDown(e, opts.baseUrl);
@@ -512,6 +509,7 @@ export async function warmUpModel(
 ): Promise<number> {
   if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
+  if (llmApi() === "openai") return 0; // llama-server carga el modelo al arrancar: no hay nada que precargar
   const t0 = Date.now();
   try {
     const res = await (opts.fetch ?? fetch)(new URL("/api/generate", opts.baseUrl), {

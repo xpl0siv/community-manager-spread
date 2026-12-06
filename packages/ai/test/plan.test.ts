@@ -38,7 +38,7 @@ describe("el modelo local planifica la búsqueda (solo qué buscar)", () => {
     expect((await planTopic("tema", { ...o, fetch: ok("no es json") })).error).toBeTruthy();
     expect((await planTopic("tema", { ...o, fetch: ok({ title: "x" }) })).error).toMatch(/plan no válido/);
     const http500 = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
-    expect((await planTopic("tema", { ...o, fetch: http500 })).error).toMatch(/HTTP 500/);
+    expect((await planTopic("tema", { ...o, fetch: http500 })).error).toMatch(/500/);
     expect((await planTopic("tema", { ...o, baseUrl: "http://ejemplo.com:11434", fetch: ok(plan) })).error).toMatch(
       /no es local/
     );
