@@ -185,7 +185,8 @@ facts (array de 2-3 fragmentos LITERALES del artículo, como strings, que respal
 - direction: dirección de arte {palette, mood, background, transition}. palette: auto|teal|amber|crimson|azure|violet|emerald|slate|gold. mood: auto|serious|urgent|calm|energetic|positive|somber. background: auto|aurora|grid|rays|dots|waves|spotlight. transition: auto|fade|push|zoom|wipe. Usa "auto" si dudas; ajusta el tono a la noticia (tragedia o luto → somber; deporte o éxito → energetic o positive).
 - scenes: de 3 a 6 escenas, EN EL ORDEN del guion, que recrean lo que se cuenta como un montaje de vídeo moderno. Cada una: {layout, anchor, icons, keyword y los campos de su layout}. anchor = frase corta LITERAL del guion (3-6 palabras) donde empieza la escena. Elige el layout que mejor cuente cada frase y no repitas el mismo dos veces seguidas. Cada cifra que se dice en el guion merece su propia escena (stat o compare con su value): no dejes que una escena cubra dos frases con cifras distintas, porque esa cifra se quedaría clavada en pantalla mientras se cuentan las otras. Los iconos ilustran lo que dice LA FRASE ANCLA de esa escena (su objeto o acción), no el tema general del vídeo.
   Layouts con iconos: hero {icons:[1]} el protagonista (objeto, animal, oficio genérico, cosa) | travel {icons:[lo que se desplaza, destino?]} | duo {icons:[2]} dos elementos relacionados | crowd {icons:[1]} varias personas o cosas | rise / fall {icons:[1]} algo que sube o baja | place {icons:["pin"], keyword:lugar}.
-  Layouts con texto y datos: stat {value, unit, label} una cifra clave, value = número tal cual aparece | compare {items:[{label,value?,icon?},{label,value?,icon?}]} dos magnitudes | steps {items:[2-4 de {label,icon?}]} una secuencia o proceso | quote {text, by} cita LITERAL de la fuente y quién la dice | headline {text} frase literal de 2-6 palabras | orbit {icons:[3-5; el primero es el centro]} un tema con elementos relacionados | alert {icons:["siren"], text?} aviso urgente.
+  Layouts con texto y datos: stat {value, unit, label, context?} una cifra clave, value = número tal cual aparece | compare {items:[{label,value?,unit?,icon?},{label,value?,unit?,icon?}]} dos magnitudes | steps {items:[2-4 de {label,icon?}]} una secuencia o proceso | quote {text, by} cita LITERAL de la fuente y quién la dice | headline {text} frase literal de 2-6 palabras | orbit {icons:[3-5; el primero es el centro]} un tema con elementos relacionados | alert {icons:["siren"], text?} aviso urgente.
+  Si un stat o los items de compare expresan porcentajes, pon la unidad en «unit» (p. ej. «%»). Cuando la cifra sea un porcentaje sobre una población o un total, añade además «context» con el equivalente absoluto que se entienda solo (p. ej. guion dice «56 % de los españoles» → context «≈ 27 M de personas»).
   icons: nombres sencillos en inglés de un objeto, animal, oficio o lugar ("bicycle", "city hall", "wind turbine", "doctor"). Vale cualquier sustantivo; NUNCA personas concretas, marcas ni acusaciones. Algunos nombres habituales:
 ${catalogForPrompt()}
   Prefijo "emoji:" (p. ej. "emoji:dog") solo para un toque puntual de ilustración a color.
@@ -436,6 +437,11 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
     const scene = (layout: SceneSpec["layout"], extra: Partial<SceneSpec> = {}): void => {
       out.push({ layout, icons: [], ...base, ...extra } as SceneSpec);
     };
+    // el contexto es un equivalente absoluto derivado (p. ej. «≈ 27 M de personas»), no literal: se sana y se acepta
+    const ctx = (t?: string | null) => {
+      const s = (t ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 90);
+      return s.length >= 4 ? s : undefined;
+    };
     switch (sc.layout) {
       case "hero":
       case "rise":
@@ -470,7 +476,8 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
             icons: icons.slice(0, 1),
             value: sc.value,
             unit: (sc.unit ?? "").replace(/[<>]/g, "").slice(0, 24) || undefined,
-            label: inScript(sc.label) ? sc.label! : undefined
+            label: inScript(sc.label) ? sc.label! : undefined,
+            context: ctx(sc.context)
           });
         }
         break;
@@ -481,9 +488,10 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
           .map((it) => ({
             label: it.label,
             value: inScript(it.value) ? it.value! : undefined,
+            unit: (it.unit ?? "").slice(0, 8) || undefined,
             icon: resolve([it.icon])[0]
           }));
-        if (items.length === 2) scene("compare", { items });
+        if (items.length === 2) scene("compare", { items, context: ctx(sc.context) });
         break;
       }
       case "steps": {
@@ -556,7 +564,7 @@ export function ensureDataScenes(
         layout: "compare",
         icons: [],
         anchor,
-        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ",") }))
+        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ","), unit: g.p.unit }))
       } as SceneSpec);
     else
       added.push({

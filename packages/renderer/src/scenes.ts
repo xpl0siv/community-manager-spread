@@ -31,6 +31,7 @@ export interface PlannedItem {
   label: string;
   icon?: string;
   value?: string;
+  unit?: string;
 }
 /** Serie de precios REAL (de @cms/market) para la escena «chart». Solo la dibuja el motor nativo. */
 export interface ChartSeries {
@@ -164,6 +165,8 @@ export interface PlannedScene {
   value?: number;
   unit?: string;
   label?: string;
+  /** Equivalente absoluto entendible de la cifra (p. ej. «≈ 27 M de personas»). */
+  context?: string;
   items?: PlannedItem[];
   start: number;
   end: number;
