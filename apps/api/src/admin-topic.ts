@@ -1,0 +1,229 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import type { Config } from "@cms/config";
+import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext } from "@cms/database";
+import { planTopicResearch, verifyTopic, type TopicVerification, type VerifySource } from "@cms/ai";
+import { pool as runPool } from "@cms/dossier";
+import { netMark, netSince } from "@cms/netwatch";
+import {
+  articleFromHit,
+  planSearch,
+  researchNews,
+  searchNews,
+  searchWiki,
+  type NewsHit,
+  type ResearchResult
+} from "@cms/media-search";
+
+/**
+ * Tema general → vídeo verificado. El modelo local planifica qué buscar; la app trae las noticias reales (y Wikipedia como referencia) y las lee;
+ * el modelo coteja los hechos entre fuentes (corroborado / una sola fuente / contradicho) y propone informe + guion borrador. La persona ve la
+ * propuesta ANTES de crear nada; al aprobarla se crea el artículo con el informe verificado y el pipeline habitual (guion final solo con datos
+ * corroborados, montaje y render) sigue su curso. Ningún hecho viaja al vídeo sin pasar por el cotejo.
+ */
+interface Entry {
+  at: number;
+  topic: string;
+  verification: TopicVerification;
+  sources: (VerifySource & { wiki?: boolean })[];
+}
+const cache = new Map<string, Entry>();
+const TTL = 30 * 60 * 1000;
+export const _topicCache = cache; // tests
+
+export function registerAdminTopic(app: FastifyInstance, config: Config, pool: Pool) {
+  let calls: number[] = [];
+  const limited = () => {
+    const now = Date.now();
+    calls = calls.filter((t) => now - t < 60_000);
+    if (calls.length >= 6) return true;
+    calls.push(now);
+    return false;
+  };
+  const readOne = async (h: NewsHit) => {
+    let text = "";
+    try {
+      text = (await articleFromHit(h)).content;
+    } catch {
+      /* se usa el resumen */
+    }
+    return { title: h.title, url: h.url, source: h.source, published: h.published, text: text || h.content || h.summary || "" };
+  };
+
+  /** Tema → búsqueda real → lectura → cotejo del modelo → propuesta en caché con token. Nunca lanza: los fallos se devuelven como error. */
+  const analyze = async (text: string) => {
+    const mark = netMark(); // para saber cuántas peticiones de red fallaron DURANTE este análisis
+    const det = planSearch(text);
+    const llm = {
+      baseUrl: config.OLLAMA_BASE_URL,
+      model: config.OLLAMA_MODEL,
+      numCtx: config.OLLAMA_NUM_CTX,
+      allowRemote: config.ALLOW_REMOTE_OLLAMA
+    };
+    // 1) el modelo local decide QUÉ buscar (consultas variadas); si no está, se sigue con las reglas de siempre
+    const mp = await planTopicResearch(text, llm);
+    let research: ResearchResult | undefined;
+    try {
+      research = await researchNews(text, (x) => searchNews(x, { lang: config.CONTENT_LANGUAGE, limit: 10 }), {
+        limit: 12,
+        queries: mp.plan?.queries
+      });
+    } catch {
+      /* researchNews ya captura los fallos por consulta; esto es solo red de seguridad */
+    }
+    // 2) se lee el texto de las noticias más relevantes (con límite de concurrencia para respetar a las fuentes)
+    const sources: (VerifySource & { wiki?: boolean })[] = [];
+    const read = await runPool((research?.hits ?? []).slice(0, 8), 3, readOne);
+    sources.push(...read.filter((s) => s.text.trim() || s.title.trim()));
+    // 3) Wikipedia como fuente de referencia adicional (no sustituye a las noticias: suma una voz independiente)
+    try {
+      const wiki = (await searchWiki(text, { lang: config.CONTENT_LANGUAGE, limit: 2 })).slice(0, 2);
+      const w = await runPool(wiki, 2, readOne);
+      sources.push(...w.map((s) => ({ ...s, wiki: true })));
+    } catch {
+      /* sin Wikipedia se sigue con las noticias */
+    }
+    // 4) el modelo coteja los hechos entre las fuentes y propone informe + guion borrador
+    const v = await verifyTopic(text, sources, llm);
+    if (v.error || !v.verification) throw new Error(v.error ?? "el modelo no devolvió una verificación válida");
+    const now = Date.now();
+    for (const [k, e] of cache) if (now - e.at > TTL) cache.delete(k);
+    while (cache.size >= 50) cache.delete(cache.keys().next().value as string);
+    const token = randomBytes(16).toString("hex");
+    cache.set(token, { at: now, topic: text, verification: v.verification, sources });
+    return {
+      token,
+      entry: cache.get(token)!,
+      net: netSince(mark),
+      plan: {
+        title: mp.plan?.title || det.title || text.slice(0, 80),
+        entities: det.entities,
+        searched: research?.searched ?? [],
+        model: mp.plan
+          ? { used: true, queries: mp.plan.queries, instruments: [], events: [] }
+          : { used: false, reason: mp.error ?? "" }
+      }
+    };
+  };
+
+  app.post<{ Body: { q?: unknown } }>("/v1/admin/topic/verify", async (req, reply) => {
+    if (limited()) return reply.code(429).send({ error: "too_many_requests" });
+    const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
+    if (q.length < 3) return reply.code(400).send({ error: "query_too_short", message: "Escribe un tema (mínimo 3 letras)." });
+    if (!config.OLLAMA_MODEL)
+      return reply.code(409).send({ error: "OLLAMA_NOT_CONFIGURED", message: "Define OLLAMA_MODEL para verificar temas." });
+    let out;
+    try {
+      out = await analyze(q);
+    } catch (e) {
+      return reply.code(502).send({ error: "verify_failed", message: `No se pudo verificar el tema: ${(e as Error).message}` });
+    }
+    if (!out.entry.sources.length)
+      return reply.code(422).send({
+        error: "nothing_to_use",
+        message:
+          "No se encontraron noticias ni fuentes sobre ese tema. Prueba con otras palabras o pega tu propio texto en «Mi propio texto»."
+      });
+    return {
+      token: out.token,
+      topic: out.entry.topic,
+      verification: out.entry.verification,
+      sources: out.entry.sources.map((s) => ({ title: s.title, url: s.url, source: s.source, published: s.published, wiki: !!s.wiki })),
+      net: out.net,
+      plan: out.plan
+    };
+  });
+
+  /**
+   * Crea el artículo con el informe verificado como texto base: el pipeline escribe el guion final SOLO con esos datos (el contrato
+   * «INFORME VERIFICADO» ya lo instruye) y lo monta con cms-render. Si la propuesta caducó se rehace sola con el tema que se mande.
+   */
+  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown } }>(
+    "/v1/admin/topic/create",
+    async (req, reply) => {
+      const t = typeof req.body?.token === "string" && /^[0-9a-f]{32}$/.test(req.body.token) ? req.body.token : "";
+      let e = cache.get(t);
+      let recovered = false;
+      if (!e) {
+        const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
+        if (q.length < 3)
+          return reply.code(410).send({ error: "expired", message: "La propuesta caducó: vuelve a verificar el tema." });
+        if (limited()) return reply.code(429).send({ error: "too_many_requests" });
+        e = (await analyze(q)).entry; // la propuesta caducó: se rehace sola y se sigue
+        recovered = true;
+      }
+      const ent = e;
+      if (!ent.sources.length)
+        return reply.code(422).send({
+          error: "nothing_to_use",
+          message: "No hay fuentes verificables para ese tema. Prueba con otras palabras."
+        });
+      if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
+        return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
+      const v = ent.verification;
+      const by = (st: string) => v.claims.filter((c) => c.status === st);
+      const nameOf = (n: number) => {
+        const s = ent.sources[n - 1];
+        if (!s) return `fuente ${n}`;
+        if (s.source) return s.source;
+        try {
+          return new URL(s.url).hostname.replace(/^www\./, "");
+        } catch {
+          return `fuente ${n}`;
+        }
+      };
+      const line = (c: (typeof v.claims)[number]) =>
+        `- ${c.date ? `${c.date} · ` : ""}${c.statement} (${c.sources.map(nameOf).join(", ") || "sin fuente asignable"})`;
+      // El informe es lo que manda: hechos cotejados entre fuentes. El contexto de las noticias sirve para explicar el porqué con palabras
+      // propias pero NO para sacar cifras ni fechas (esas solo valen si están en el informe).
+      const contexto = ent.sources
+        .filter((s) => s.text.trim() && !s.wiki)
+        .slice(0, 6)
+        .map((s) => `- ${s.source || "Fuente"}: ${s.title}. ${s.text.replace(/\s+/g, " ").trim().slice(0, 600)}`)
+        .join("\n");
+      const content = [
+        "INFORME VERIFICADO (tema general: los hechos fueron cotejados entre varias fuentes por el verificador local; usa como certeza SOLO los hechos corroborados).",
+        "",
+        v.report,
+        by("corroborated").length
+          ? `\nHECHOS CORROBORADOS (dos o más fuentes de acuerdo):\n${by("corroborated").map(line).join("\n")}`
+          : "",
+        by("unverified").length
+          ? `\nHECHOS DE UNA SOLA FUENTE (menciónalos atribuyendo «según …», nunca como certeza):\n${by("unverified").map(line).join("\n")}`
+          : "",
+        by("contradicted").length
+          ? `\nPUNTOS CONTRADICHOS ENTRE FUENTES (no los dé como hecho cerrado; cuente el desacuerdo):\n${by("contradicted").map(line).join("\n")}`
+          : "",
+        `\nFUENTES:\n${ent.sources.map((s) => `- ${s.source || "Fuente"}: ${s.title} (${s.url})`).join("\n")}`,
+        contexto
+          ? `\nCONTEXTO DE LAS NOTICIAS (solo para entender el porqué; NO uses cifras ni fechas de esta parte, solo las del informe):\n${contexto}`
+          : ""
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const key = createHash("sha256")
+        .update(`t|${ent.topic}|${v.report.slice(0, 300)}|${v.claims.length}`)
+        .digest("hex")
+        .slice(0, 24);
+      const r = await receiveArticle(pool, {
+        sourceId: "admin",
+        externalId: `topic:${key}`,
+        url: `https://topic.local/${key}`,
+        title: ent.topic.slice(0, 100),
+        content: content.slice(0, 100_000),
+        language: config.CONTENT_LANGUAGE
+      });
+      const c = req.body?.context;
+      if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
+        await setArticleContext(pool, r.id, c);
+      const notes: string[] = [];
+      if (recovered) notes.push("La propuesta había caducado: se volvió a verificar el tema.");
+      return reply.code(r.created ? 202 : 200).send({
+        status: r.created ? "accepted" : "duplicate",
+        id: r.id,
+        notes
+      });
+    }
+  );
+}
