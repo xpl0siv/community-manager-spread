@@ -67,6 +67,18 @@ const Patch = z
       .array(z.object({ index: z.number().int().min(0).max(7), icons: z.array(z.string().max(40)).max(5) }))
       .max(8)
       .optional(),
+    /** Etiquetas/unidades/valores de los puntos de datos (los alimenta el gráfico DATOS y las escenas compare/stat). */
+    dataPoints: z
+      .array(
+        z.object({
+          index: z.number().int().min(0).max(5),
+          label: z.string().trim().min(1).max(60).optional(),
+          unit: z.string().trim().max(40).optional(),
+          value: z.number().finite().optional()
+        })
+      )
+      .max(6)
+      .optional(),
     imageQueries: z.array(z.string().trim().min(2).max(60)).max(3).optional(),
     /** Efecto «parallax» en las fotos de fondo (profundidad + luz en movimiento, solo motor nativo). */
     parallax: z.boolean().optional(),
@@ -515,6 +527,24 @@ export function registerAdminVideos(
         if (JSON.stringify(sc.icons) !== JSON.stringify(s.icons)) {
           sc.icons = s.icons;
           changed.push(`scene${s.index}.icons`);
+        }
+      }
+    }
+    if (d.dataPoints) {
+      for (const dp of d.dataPoints) {
+        const target = next.dataPoints[dp.index];
+        if (!target) return reply.code(400).send({ error: "unknown_data_point", index: dp.index });
+        if (dp.label !== undefined && dp.label !== target.label) {
+          target.label = dp.label;
+          changed.push(`dataPoint${dp.index}.label`);
+        }
+        if (dp.unit !== undefined && dp.unit !== target.unit) {
+          target.unit = dp.unit;
+          changed.push(`dataPoint${dp.index}.unit`);
+        }
+        if (dp.value !== undefined && dp.value !== target.value) {
+          target.value = dp.value;
+          changed.push(`dataPoint${dp.index}.value`);
         }
       }
     }
