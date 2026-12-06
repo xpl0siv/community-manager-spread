@@ -40,7 +40,10 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
     // llama-server (LLM_API=openai): lista de modelos en /v1/models; sirve UN modelo, el que se cargó al arrancar
     if (llmApi() === "openai") {
       const r = await (ollamaProbeDeps.fetch ?? fetch)(new URL("/v1/models", config.OLLAMA_BASE_URL), {
-        headers: { accept: "application/json" },
+        headers: {
+          accept: "application/json",
+          ...(config.LLM_API_KEY ? { authorization: `Bearer ${config.LLM_API_KEY}` } : {})
+        },
         signal: AbortSignal.timeout(3000)
       });
       if (!r.ok) return { ...base, problem: "down", detail: `llama-server respondió ${r.status}` };

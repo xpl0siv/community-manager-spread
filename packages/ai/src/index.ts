@@ -240,7 +240,13 @@ export function readStats(r: Record<string, number | undefined>): OllamaStats | 
 export { assessScript, fixScriptWithOllama } from "./fix.js";
 export { weakSentences } from "./fast.js";
 export { stripThink, thinkField } from "./think.js";
-export { chat, llmApi, type LlmApi } from "./llm.js";
+export { chat, llmApi, llmApiKey, type LlmApi } from "./llm.js";
+export {
+  generateProductScript,
+  type ProductScriptInput,
+  type ProductScriptOptions,
+  type ProductScriptResult
+} from "./product.js";
 
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
   if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);

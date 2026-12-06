@@ -16,6 +16,8 @@ const Schema = z
     OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).max(131072).default(12288),
     /** Dialecto del modelo local: ollama (por defecto, /api/chat) u openai (llama-server de llama.cpp, /v1/chat/completions). Con openai, OLLAMA_BASE_URL apunta al llama-server. */
     LLM_API: z.enum(["ollama", "openai"]).default("ollama"),
+    /** Clave del endpoint openai (p. ej. la API key del servidor de Strata en el puerto 18500). Vacío = sin cabecera de autorización. */
+    LLM_API_KEY: z.string().default(""),
     /** Modelos con razonamiento («thinking»): off = envía think:false (recomendado para JSON y guiones cortos), on = lo activa, auto = no toca nada. */
     OLLAMA_THINK: z.enum(["auto", "on", "off"]).default("auto"),
     /** "fast" (por defecto): el modelo solo escribe el guion y el código calcula título, cifras, escenas, etc. (≈ 10× más rápido). "full": el modelo propone también escenas, cifras y dirección de arte. */

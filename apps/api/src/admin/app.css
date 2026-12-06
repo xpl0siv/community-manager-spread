@@ -3334,3 +3334,38 @@ ul.cal li {
 .net-note .row {
   margin-top: 8px;
 }
+
+/* ===== Guion de producto: formulario + documento de rodaje generado ===== */
+.ps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 14px;
+}
+.ps-grid .vm-f {
+  margin: 6px 0;
+}
+.ps-grid textarea,
+.ps-grid input,
+.ps-grid select {
+  width: 100%;
+}
+.ps-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.ps-head h2 {
+  margin: 0;
+  flex: 1;
+}
+.ps-out pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  font: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}

@@ -278,8 +278,11 @@ async function doctor() {
     });
     await add("Ollama", async () => {
       if (process.env.LLM_API === "openai") {
-        // llama-server (llama.cpp): /v1/models responde si hay un modelo cargado
-        const r = await fetch(new URL("/v1/models", c.OLLAMA_BASE_URL), { signal: AbortSignal.timeout(5000) });
+        // llama-server (llama.cpp): /v1/models responde si hay un modelo cargado (con LLM_API_KEY si el servidor la pide)
+        const r = await fetch(new URL("/v1/models", c.OLLAMA_BASE_URL), {
+          headers: c.LLM_API_KEY ? { authorization: `Bearer ${c.LLM_API_KEY}` } : {},
+          signal: AbortSignal.timeout(5000)
+        });
         if (!r.ok) throw new Error(`llama-server respondió ${r.status}`);
         const ids = ((await r.json()) as { data?: { id: string }[] }).data?.map((m) => m.id) ?? [];
         return `llama-server en ${c.OLLAMA_BASE_URL}${ids.length ? ` · ${ids[0]}` : ""}`;
