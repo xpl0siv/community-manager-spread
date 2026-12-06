@@ -1481,3 +1481,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Ejecución: lectura de los tres enlaces; tests de `chat()` en los dos dialectos (cuerpo, URL, JSON, max_tokens, think off, 503 reintentable, tasas de llama.cpp), del plan y la revisión con llama-server, del estado del panel con `/v1/models`; `npx vitest run` completo.
 - Observado: el PR #33626 de llama.cpp existe y está mergeado (3 dic 2026, commit 74e7f44) según la página; **las dos páginas de Hugging Face no se pudieron leer** (dominio bloqueado) y el número de build no se confirmó (referencias de terceros: b12969 y b12973 del 4 dic). Las tareas del modelo pasan por una única función `chat()`; Ollama se comporta como antes (los 54 tests de `ai` siguen en verde; solo cambió el texto del error HTTP del plan).
 - Estado: PASS con respuestas simuladas. NOT_RUN: un llama-server real, Qwen4, que `enable_thinking:false` sea el nombre correcto en la plantilla de Qwen4, y los parámetros de arranque propuestos (adaptados del post sin validar).
+
+## V-183 · Configuración del modelo local en Docker y guía de LM Studio
+
+- Hallazgo: `docker-compose.full.yml` solo pasaba `OLLAMA_BASE_URL` y `OLLAMA_MODEL` a los contenedores; `LLM_API`, `OLLAMA_THINK` y `OLLAMA_NUM_CTX` quedaban fuera, así que en Docker el dialecto llama-server/LM Studio no se podía activar.
+- Cambio: las tres variables se pasan desde `docker.env` (con valores por defecto iguales a los anteriores); test que exige las cinco en el compose y en `docker.env.example`; sección «Usar LM Studio» en `docs/MODELS.md`.
+- Estado: PASS (tests estáticos). NOT_RUN: LM Studio real; los nombres de los ajustes de su ventana de carga están escritos de memoria y marcados como no comprobados.
