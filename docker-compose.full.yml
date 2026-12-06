@@ -35,6 +35,7 @@ x-app: &app
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
     LLM_API: ${LLM_API:-ollama}
+    LLM_API_KEY: ${LLM_API_KEY:-}   # clave del endpoint openai si el servidor la pide (p. ej. Strata en el 18500)
     OLLAMA_THINK: ${OLLAMA_THINK:-auto}
     OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-12288}
     AI_MODE: ${AI_MODE:-fast}

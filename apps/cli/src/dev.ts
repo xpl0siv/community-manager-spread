@@ -102,9 +102,9 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
     if (!r.ok) throw new Error(`${p}: ${(j as { error?: string }).error ?? r.status}`);
     return j as any;
   };
-  const ping = async (url: string) => {
+  const ping = async (url: string, headers?: Record<string, string>) => {
     try {
-      return (await fetch(url, { signal: AbortSignal.timeout(2000) })).ok;
+      return (await fetch(url, { headers, signal: AbortSignal.timeout(2000) })).ok;
     } catch {
       return false;
     }
@@ -200,7 +200,12 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   else start("api", "apps/api/src/main.ts");
   start("workers", "apps/workers/src/main.ts");
   items[1]!.ok = true;
-  const ollama = ping(`${config.OLLAMA_BASE_URL}${process.env.LLM_API === "openai" ? "/v1/models" : "/api/tags"}`).then(
+  const llmPingHeaders =
+    process.env.LLM_API === "openai" && config.LLM_API_KEY ? { authorization: `Bearer ${config.LLM_API_KEY}` } : undefined;
+  const ollama = ping(
+    `${config.OLLAMA_BASE_URL}${process.env.LLM_API === "openai" ? "/v1/models" : "/api/tags"}`,
+    llmPingHeaders
+  ).then(
     (r) => {
       items[2]!.ok = r;
       steps.push(

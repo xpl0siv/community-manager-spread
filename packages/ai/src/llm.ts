@@ -11,6 +11,9 @@ import { thinkField } from "./think.js";
 export type LlmApi = "ollama" | "openai";
 export const llmApi = (env: Record<string, string | undefined> = process.env): LlmApi =>
   (env.LLM_API ?? "ollama").trim().toLowerCase() === "openai" ? "openai" : "ollama";
+/** Clave opcional del endpoint openai (LLM_API_KEY): si está definida se envía como `Authorization: Bearer` (p. ej. la API key de Strata). */
+export const llmApiKey = (env: Record<string, string | undefined> = process.env): string =>
+  (env.LLM_API_KEY ?? "").trim();
 
 export interface ChatRequest {
   baseUrl: string;
@@ -35,9 +38,10 @@ export async function chat(r: ChatRequest): Promise<ChatResponse> {
   const api = r.api ?? llmApi();
   const think = thinkField();
   if (api === "openai") {
+    const key = llmApiKey();
     const res = await f(new URL("/v1/chat/completions", r.baseUrl), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify({
         model: r.model || "local",
         messages: r.messages,

@@ -15,12 +15,51 @@ ENV TTS_COMMAND=/opt/tts/bin/edge-tts
 # GPU NVIDIA (opcional, con docker-compose.gpu.yml): el runtime de NVIDIA monta los controladores si se piden estas capacidades
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,video,graphics
 WORKDIR /app
+# Manifiestos primero: así `npm ci` queda en su propia capa y solo se repite si cambian
+# las dependencias, no con cada cambio de código fuente (antes, cualquier archivo de
+# apps/ o packages/ invalidaba la instalación y re-descargaba ~400 MB de npm).
 COPY package.json package-lock.json tsconfig.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/cli/package.json apps/cli/
+COPY apps/workers/package.json apps/workers/
+COPY packages/ai/package.json packages/ai/
+COPY packages/config/package.json packages/config/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/culture/package.json packages/culture/
+COPY packages/database/package.json packages/database/
+COPY packages/domain/package.json packages/domain/
+COPY packages/dossier/package.json packages/dossier/
+COPY packages/facts/package.json packages/facts/
+COPY packages/icons/package.json packages/icons/
+COPY packages/indicators/package.json packages/indicators/
+COPY packages/local/package.json packages/local/
+COPY packages/market/package.json packages/market/
+COPY packages/media-search/package.json packages/media-search/
+COPY packages/netwatch/package.json packages/netwatch/
+COPY packages/politics/package.json packages/politics/
+COPY packages/quakes/package.json packages/quakes/
+COPY packages/queue/package.json packages/queue/
+COPY packages/renderer/package.json packages/renderer/
+COPY packages/secrets/package.json packages/secrets/
+COPY packages/sports/package.json packages/sports/
+COPY packages/storage/package.json packages/storage/
+COPY packages/tech/package.json packages/tech/
+COPY packages/tts/package.json packages/tts/
+COPY packages/publishers/core/package.json packages/publishers/core/
+COPY packages/publishers/facebook/package.json packages/publishers/facebook/
+COPY packages/publishers/instagram/package.json packages/publishers/instagram/
+COPY packages/publishers/linkedin/package.json packages/publishers/linkedin/
+COPY packages/publishers/registry/package.json packages/publishers/registry/
+COPY packages/publishers/telegram/package.json packages/publishers/telegram/
+COPY packages/publishers/tiktok/package.json packages/publishers/tiktok/
+COPY packages/publishers/x/package.json packages/publishers/x/
+COPY packages/publishers/youtube/package.json packages/publishers/youtube/
+RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
+# Ahora sí el código fuente: cambiarlo no re-ejecuta npm ci.
 COPY apps ./apps
 COPY packages ./packages
 COPY infra ./infra
 COPY templates ./templates
-RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
 # Opcional «parallax» (fotos con profundidad en CPU): PARALLAX=true en docker.env y `docker compose ... up -d --build`. Instala onnxruntime-node
 # (solo el binario de la arquitectura de la imagen) y descarga el modelo Depth Anything V2 Small (Apache-2.0, 19 MB) comprobando su SHA-256.
 # Apagado por defecto: sin él la imagen no crece (≈ +320 MB) y las fotos van planas.

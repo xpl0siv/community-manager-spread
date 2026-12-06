@@ -95,3 +95,23 @@ LM Studio expone una API compatible con OpenAI, así que se usa con el mismo dia
 Si necesitas los parámetros exactos (`-ot`, `--cache-ram`), usa `llama-server` directamente, no LM Studio.
 
 > Estado: NO probado contra LM Studio real. Lo que sí está probado (simulado) es el dialecto `openai`. LM Studio puede ignorar `chat_template_kwargs.enable_thinking`; si el modelo razona de todas formas, la aplicación descarta los bloques `<think>` (y LM Studio puede enviar el razonamiento aparte en `reasoning_content`, que no se usa), pero tardará más.
+
+## Usar el motor de Strata (Qwen4 ya servido en el puerto 18500) — probado
+
+Strata sirve su propio modelo (`qwen4-35b-a3b-ud-iq4_xs`) con una API compatible con OpenAI en `http://127.0.0.1:18500`, **con autenticación**: cada petición `/v1/*` necesita la API key de la instancia (`Authorization: Bearer <clave>` o `x-api-key`). La clave y el puerto están en `~/.strata/data/native-instances/<id-de-la-instancia>.json` (campos `api_key` y `port`; el modelo se ve en `/v1/models` como `qwen4-35b-a3b-ud-iq4_xs`).
+
+```
+# .env (configuración actual, verificada)
+LLM_API=openai
+OLLAMA_BASE_URL=http://127.0.0.1:18500
+OLLAMA_MODEL=qwen4-35b-a3b-ud-iq4_xs
+LLM_API_KEY=<api_key de ~/.strata/data/native-instances/<id>.json>
+OLLAMA_THINK=off          # verificado: Strata respeta chat_template_kwargs.enable_thinking (reasoning_tokens: 0)
+OLLAMA_NUM_CTX=12288      # solo informativo: el contexto lo fija el motor (131072)
+```
+
+Ventajas frente a arrancar `llama-server` a mano: el modelo **ya está cargado** (sin espera de ~16 min), trae decodificación especulativa MTP y KV int8, y acepta imágenes. **No lances un segundo servidor del mismo modelo a la vez**: compiten por los mismos 16 GB de VRAM.
+
+Comprobación rápida sin arrancar toda la app: `npx tsx tools/qwen4-check.mts` (lee `.env`, hace una petición de texto y otra JSON y valida el resultado). El estado del panel y `doctor` consultan `/v1/models` con la clave.
+
+> Estado: probado contra el servidor real de Strata (texto, JSON estructurado y `enable_thinking:false`), y `doctor` confirma «llama-server en http://127.0.0.1:18500 · qwen4-35b-a3b-ud-iq4_xs». Pendiente de medir con `npm run model:bench` (necesita PostgreSQL y Redis levantados).

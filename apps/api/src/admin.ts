@@ -19,6 +19,7 @@ import { ollamaErrorKind } from "@cms/ai";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { registerAdminNet } from "./admin-net.js";
 import { registerAdminOllama } from "./admin-ollama.js";
+import { registerAdminProduct } from "./admin-product.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
@@ -163,6 +164,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
 
   registerAdminFeeds(app, pool);
   registerAdminOllama(app, config, pool);
+  registerAdminProduct(app, config);
   registerAdminNet(app);
   registerAdminSources(app, config, pool);
   registerAdminDossier(app, config, pool);
