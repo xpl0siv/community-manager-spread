@@ -180,10 +180,10 @@ title (máx. 100 caracteres), description (máx. 120 caracteres), hashtags (arra
 facts (array de 2-3 fragmentos LITERALES del artículo, como strings, que respalden el guion), script, needsHumanReview (boolean), reviewReasons (array de strings), notes (array de strings, avisos no bloqueantes).
 - category: una de economy, politics, society, local, sports, technology, world, culture, science, other.
 - location: {name} con el lugar donde OCURRE la noticia (ciudad, región o país) escrito EXACTAMENTE como aparece en el artículo; null si el artículo no indica un lugar. Menciona ese lugar también en el guion.
-- dataPoints: cifras económicas o estadísticas que se puedan comparar, {label, value (número tal cual figura, p. ej. 4.5 para "4,5"), unit (p. ej. "millones de euros", "%"), period (opcional)}. Solo datos explícitos del artículo; [] si no hay. NUNCA calcules ni estimes cifras.
+- dataPoints: cifras económicas o estadísticas que se puedan comparar, {label, value (número tal cual figura, p. ej. 4.5 para "4,5"), unit (p. ej. "millones de euros", "%"), period (opcional)}. label = sustantivo corto (máx. 3 palabras) que se entienda solo, sin contexto: se muestra literal en el gráfico; nada de fragmentos de frases como «Aunque solo» o «Alemania queda». Solo datos explícitos del artículo; [] si no hay. NUNCA calcules ni estimes cifras.
 - imageQueries: hasta 3 palabras clave GENÉRICAS en inglés para ilustrar la noticia con fotos de archivo (p. ej. "city street", "bicycle lane"). Nunca nombres de personas, marcas ni acusaciones.
 - direction: dirección de arte {palette, mood, background, transition}. palette: auto|teal|amber|crimson|azure|violet|emerald|slate|gold. mood: auto|serious|urgent|calm|energetic|positive|somber. background: auto|aurora|grid|rays|dots|waves|spotlight. transition: auto|fade|push|zoom|wipe. Usa "auto" si dudas; ajusta el tono a la noticia (tragedia o luto → somber; deporte o éxito → energetic o positive).
-- scenes: de 3 a 5 escenas, EN EL ORDEN del guion, que recrean lo que se cuenta como un montaje de vídeo moderno. Cada una: {layout, anchor, icons, keyword y los campos de su layout}. anchor = frase corta LITERAL del guion (3-6 palabras) donde empieza la escena. Elige el layout que mejor cuente cada frase y no repitas el mismo dos veces seguidas.
+- scenes: de 3 a 6 escenas, EN EL ORDEN del guion, que recrean lo que se cuenta como un montaje de vídeo moderno. Cada una: {layout, anchor, icons, keyword y los campos de su layout}. anchor = frase corta LITERAL del guion (3-6 palabras) donde empieza la escena. Elige el layout que mejor cuente cada frase y no repitas el mismo dos veces seguidas. Cada cifra que se dice en el guion merece su propia escena (stat o compare con su value): no dejes que una escena cubra dos frases con cifras distintas, porque esa cifra se quedaría clavada en pantalla mientras se cuentan las otras. Los iconos ilustran lo que dice LA FRASE ANCLA de esa escena (su objeto o acción), no el tema general del vídeo.
   Layouts con iconos: hero {icons:[1]} el protagonista (objeto, animal, oficio genérico, cosa) | travel {icons:[lo que se desplaza, destino?]} | duo {icons:[2]} dos elementos relacionados | crowd {icons:[1]} varias personas o cosas | rise / fall {icons:[1]} algo que sube o baja | place {icons:["pin"], keyword:lugar}.
   Layouts con texto y datos: stat {value, unit, label} una cifra clave, value = número tal cual aparece | compare {items:[{label,value?,icon?},{label,value?,icon?}]} dos magnitudes | steps {items:[2-4 de {label,icon?}]} una secuencia o proceso | quote {text, by} cita LITERAL de la fuente y quién la dice | headline {text} frase literal de 2-6 palabras | orbit {icons:[3-5; el primero es el centro]} un tema con elementos relacionados | alert {icons:["siren"], text?} aviso urgente.
   icons: nombres sencillos en inglés de un objeto, animal, oficio o lugar ("bicycle", "city hall", "wind turbine", "doctor"). Vale cualquier sustantivo; NUNCA personas concretas, marcas ni acusaciones. Algunos nombres habituales:
@@ -375,7 +375,7 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
       `${a.dataPoints.length - dataPoints.length} dato(s) numérico(s) descartado(s): no verificables contra la fuente`
     );
 
-  const scenes = verifyScenes(a, source);
+  const scenes = ensureDataScenes(verifyScenes(a, source), a.dataPoints, a.script);
 
   const imageQueries = [
     ...new Set(
@@ -504,6 +504,93 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
     }
   }
   return out.slice(0, 8);
+}
+
+/**
+ * Respaldo del plan de escenas: toda cifra dada en el guion que ninguna escena representa consigue su propia
+ * escena (stat si suelta, compare si dos comparten frase). Sin esto, una escena stat absorbe todas las frases
+ * con cifras hasta la siguiente ancla y el vídeo se queda clavado en un solo número mientras los demás solo se oyen.
+ */
+export function ensureDataScenes(
+  scenes: SceneSpec[],
+  points: EditorialAnalysis["dataPoints"],
+  script: string
+): SceneSpec[] {
+  if (!script?.trim() || !points?.length) return scenes;
+  const low = script.toLowerCase();
+  const covered = new Set<number>();
+  for (const sc of scenes) {
+    if (sc.layout === "stat" && typeof sc.value === "number") covered.add(sc.value);
+    for (const v of sc.items?.map((it) => it.value ?? "") ?? [])
+      for (const t of numbers(v)) for (const n of numberInterpretations(t)) covered.add(n);
+  }
+  type Found = { p: EditorialAnalysis["dataPoints"][number]; at: number; end: number };
+  const found: Found[] = [];
+  for (const p of points) {
+    if (covered.has(p.value)) continue;
+    for (const m of script.matchAll(/\d[\d.,]*\d|\d/g)) {
+      if (numberInterpretations(m[0].replace(/[.,]+$/, "")).some((n) => Math.abs(n - p.value) < 1e-9)) {
+        found.push({ p, at: m.index!, end: m.index! + m[0].length });
+        break;
+      }
+    }
+  }
+  if (!found.length) return scenes;
+  const sentenceEnds = [...script.matchAll(/[.!?…]/g)].map((m) => m.index!);
+  const sentenceOf = (i: number) => sentenceEnds.filter((e) => e < i).length;
+  const anchorAt = (at: number, end: number) =>
+    script
+      .slice(Math.max(0, at - 24), end)
+      .replace(/^\S*\s/, "")
+      .split(/\s+/)
+      .slice(-4)
+      .join(" ");
+  const bySentence = new Map<number, Found[]>();
+  for (const f of found) bySentence.set(sentenceOf(f.at), [...(bySentence.get(sentenceOf(f.at)) ?? []), f]);
+  const added: SceneSpec[] = [];
+  for (const group of bySentence.values()) {
+    const first = group[0]!;
+    const anchor = anchorAt(first.at, first.end);
+    if (group.length >= 2)
+      added.push({
+        layout: "compare",
+        icons: [],
+        anchor,
+        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ",") }))
+      } as SceneSpec);
+    else
+      added.push({
+        layout: "stat",
+        icons: [],
+        anchor,
+        value: first.p.value,
+        unit: first.p.unit,
+        label: first.p.label
+      } as SceneSpec);
+    // tres cifras en la misma frase: compare con las dos primeras y stat con la tercera (el resto no se queda sin escena)
+    if (group.length >= 3)
+      added.push({
+        layout: "stat",
+        icons: [],
+        anchor: anchorAt(group[2]!.at, group[2]!.end),
+        value: group[2]!.p.value,
+        unit: group[2]!.p.unit,
+        label: group[2]!.p.label
+      } as SceneSpec);
+  }
+  // entrelaza en el orden del guion: las escenas sin ancla se interpolan entre las anclas vecinas
+  const keyed = [...scenes, ...added].map((s, i) => ({ s, i, pos: s.anchor ? low.indexOf(norm(s.anchor)) : -1 }));
+  const known = keyed.filter((k) => k.pos >= 0);
+  for (const k of keyed) {
+    if (k.pos >= 0) continue;
+    const prev = [...known].reverse().find((x) => x.i < k.i);
+    const next = known.find((x) => x.i > k.i);
+    k.pos = prev && next ? (prev.pos + next.pos) / 2 : prev ? prev.pos + 1 : next ? Math.max(0, next.pos - 1) : 0;
+  }
+  return keyed
+    .sort((a, b) => a.pos - b.pos || a.i - b.i)
+    .map((k) => k.s)
+    .slice(0, 8);
 }
 
 /**

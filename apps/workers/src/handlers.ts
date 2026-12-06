@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
-import { AiError, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
+import { AiError, ensureDataScenes, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
 import { reviewScript } from "./script-review.js";
 import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
@@ -587,8 +587,9 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         sfx: d.config.VIRAL_SFX,
         cta: d.config.VIRAL_CTA
       },
-      // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion
-      scenes: planned ? a?.scenes : undefined,
+      // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion.
+      // ensureDataScenes garantiza que cada cifra dicha en el guion tenga su escena (vídeos viejos se arreglan al re-renderizar)
+      scenes: planned ? ensureDataScenes(a?.scenes ?? [], a?.dataPoints ?? [], input.script) : undefined,
       direction: planned ? a?.direction : undefined
     });
     const build = (planned: boolean) => buildProject({ ...baseInput(planned), projectDir });
