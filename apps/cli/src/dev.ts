@@ -200,14 +200,16 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   else start("api", "apps/api/src/main.ts");
   start("workers", "apps/workers/src/main.ts");
   items[1]!.ok = true;
-  const ollama = ping(`${config.OLLAMA_BASE_URL}/api/tags`).then((r) => {
-    items[2]!.ok = r;
-    steps.push(
-      r
-        ? `${paint.green(st, ok)} Ollama ${config.OLLAMA_BASE_URL} · ${config.OLLAMA_MODEL}`
-        : `${paint.yellow(st, "⚠")} Ollama no responde en ${config.OLLAMA_BASE_URL} (abre la app de Ollama)`
-    );
-  });
+  const ollama = ping(`${config.OLLAMA_BASE_URL}${process.env.LLM_API === "openai" ? "/v1/models" : "/api/tags"}`).then(
+    (r) => {
+      items[2]!.ok = r;
+      steps.push(
+        r
+          ? `${paint.green(st, ok)} Ollama ${config.OLLAMA_BASE_URL} · ${config.OLLAMA_MODEL}`
+          : `${paint.yellow(st, "⚠")} Ollama no responde en ${config.OLLAMA_BASE_URL} (abre la app de Ollama)`
+      );
+    }
+  );
   for (let i = 0; i < 90 && !(await healthy()); i++) {
     loading("Arrancando la API…");
     await sleep(500);

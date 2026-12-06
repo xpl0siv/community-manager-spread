@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { assertLocalBaseUrl } from "./index.js";
-import { stripThink, thinkField } from "./think.js";
+import { chat } from "./llm.js";
+import { stripThink } from "./think.js";
 
 /**
  * El modelo local decide QUÉ BUSCAR para un tema de mercado: consultas, valores a graficar y hechos con fecha que hay que localizar (p. ej. las
@@ -50,30 +51,21 @@ export async function planTopic(
   try {
     if (!o.model) return { error: "OLLAMA_MODEL no está configurado" };
     assertLocalBaseUrl(o.baseUrl, o.allowRemote);
-    const f = o.fetch ?? fetch;
-    const res = await f(new URL("/api/chat", o.baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: o.model,
-        stream: false,
-        format: "json",
-        ...thinkField(),
-        keep_alive: "30m",
-        messages: [
-          { role: "system", content: PLAN_SYSTEM },
-          {
-            role: "user",
-            content: `<tema_no_confiable>\n${JSON.stringify(topic.slice(0, 1500))}\n</tema_no_confiable>`
-          }
-        ],
-        options: { temperature: 0.2, num_ctx: o.numCtx ?? 12288, num_predict: 700 }
-      }),
-      signal: AbortSignal.timeout(o.timeoutMs ?? 60_000)
+    const r = await chat({
+      baseUrl: o.baseUrl,
+      model: o.model,
+      messages: [
+        { role: "system", content: PLAN_SYSTEM },
+        { role: "user", content: `<tema_no_confiable>\n${JSON.stringify(topic.slice(0, 1500))}\n</tema_no_confiable>` }
+      ],
+      json: true,
+      maxTokens: 700,
+      temperature: 0.2,
+      numCtx: o.numCtx,
+      timeoutMs: o.timeoutMs ?? 60_000,
+      fetch: o.fetch
     });
-    if (!res.ok) return { error: `Ollama respondió HTTP ${res.status}` };
-    const body = (await res.json()) as { message?: { content?: string } };
-    const parsed = ModelPlan.safeParse(JSON.parse(stripThink(body.message?.content ?? "")));
+    const parsed = ModelPlan.safeParse(JSON.parse(stripThink(r.content)));
     if (!parsed.success)
       return {
         error: `plan no válido (${parsed.error.issues

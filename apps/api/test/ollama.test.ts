@@ -68,6 +68,27 @@ describe.skipIf(!DB)("Ollama caído: aviso y reintento", () => {
   const get = (url: string) => app.inject({ method: "GET", url, headers: h });
   const retry = () => app.inject({ method: "POST", url: `/v1/admin/articles/${id}/retry`, headers: h, payload: {} });
 
+  it("con llama-server (LLM_API=openai) el estado usa /v1/models y no exige que el nombre coincida", async () => {
+    let asked = "";
+    ollamaProbeDeps.fetch = (async (u: URL) => {
+      asked = String(u);
+      return new Response(JSON.stringify({ data: [{ id: "Qwen4-35B-A3B-UD-IQ4_XS" }] }));
+    }) as unknown as typeof fetch;
+    process.env.LLM_API = "openai";
+    try {
+      expect((await get("/v1/admin/ollama/status")).json()).toMatchObject({
+        reachable: true,
+        modelInstalled: true,
+        models: ["Qwen4-35B-A3B-UD-IQ4_XS"]
+      });
+      expect(asked).toMatch(/\/v1\/models$/);
+      ollamaProbeDeps.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+      expect((await get("/v1/admin/ollama/status")).json()).toMatchObject({ reachable: false, problem: "down" });
+    } finally {
+      delete process.env.LLM_API;
+    }
+  });
+
   it("el estado distingue apagado, modelo sin descargar y listo", async () => {
     ollamaProbeDeps.fetch = (async () => {
       throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
