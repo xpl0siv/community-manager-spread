@@ -60,3 +60,38 @@ Qué cambia en la aplicación con `LLM_API=openai`: las tareas (plan, guion, rev
 Para comparar con tu modelo actual: `LLM_API=openai npm run model:bench` (contra el llama-server) y `npm run model:bench` con Ollama; mismas tareas, mismas comprobaciones.
 
 > Estado: el dialecto llama-server está probado con respuestas simuladas; **no se ha probado contra un llama-server real ni con Qwen4**.
+
+## Usar LM Studio (en lugar de Ollama o llama-server)
+
+LM Studio expone una API compatible con OpenAI, así que se usa con el mismo dialecto:
+
+1. En LM Studio: pestaña **Developer** → carga el modelo → **Start Server** (puerto 1234 por defecto).
+2. `.env` (aplicación fuera de Docker):
+   ```
+   LLM_API=openai
+   OLLAMA_BASE_URL=http://127.0.0.1:1234
+   OLLAMA_MODEL=<identificador que muestra LM Studio para el modelo cargado>
+   OLLAMA_THINK=off
+   ```
+   En Docker (`docker.env`): `OLLAMA_BASE_URL=http://host.docker.internal:1234` y activa en LM Studio «Serve on Local Network» (si solo escucha en 127.0.0.1, el contenedor no llega). Tras cambiar `.env`/`docker.env`: reinicia (`docker compose … up -d`).
+3. Comprueba en el panel (estado del modelo) o con `npm run cms -- doctor`, y después `LLM_API=openai npm run model:bench`.
+
+**Qué parte de tu configuración de `llama-server` se puede aplicar en LM Studio** (nombres de los ajustes de la ventana de carga del modelo según mi conocimiento; pueden variar por versión y **no los he podido comprobar aquí**):
+
+| Parámetro de `llama-server` | En LM Studio |
+|---|---|
+| `-c 262144` | «Context Length». Para esta aplicación basta 16384–32768 (los prompts son cortos); 262144 solo gasta memoria. |
+| `-ngl 99` | «GPU Offload» al máximo de capas. |
+| `--n-cpu-moe 25` | «Number of layers for which to force MoE weights onto CPU» (en modelos MoE) = 25. Es el ajuste que de verdad permite correr un 35B-A3B en 12 GB. |
+| `-fa on` | «Flash Attention» activado. |
+| `--cache-type-k/v q4_0` | «K Cache Quantization» / «V Cache Quantization» (experimental; hay que activar antes Flash Attention). |
+| `--load-mode mmap` | «Try mmap()» activado. |
+| `--jinja` | LM Studio usa la plantilla del propio modelo. |
+| `-np 1`, `-b`, `-ub` | No se exponen o no de forma equivalente; se pueden dejar por defecto. |
+| `--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0` | Pestaña «Inference» (o «My Models» → preset del modelo). La aplicación envía su propia temperatura por tarea. |
+| `-ot …`, `--cache-ram`, `--lazy-mode`, `--no-mmproj-offload`, `--mmproj` | **No existen en LM Studio.** (`--lazy-mode` y `--load-mode` tampoco los reconozco como opciones de llama.cpp: verifica con `llama-server --help` antes de depender de ellos.) |
+| `--reasoning on` | El razonamiento se controla en el modelo/plantilla; para esta aplicación se recomienda **apagado** (`OLLAMA_THINK=off`): con razonamiento las respuestas tardan mucho y los guiones no ganan fidelidad. |
+
+Si necesitas los parámetros exactos (`-ot`, `--cache-ram`), usa `llama-server` directamente, no LM Studio.
+
+> Estado: NO probado contra LM Studio real. Lo que sí está probado (simulado) es el dialecto `openai`. LM Studio puede ignorar `chat_template_kwargs.enable_thinking`; si el modelo razona de todas formas, la aplicación descarta los bloques `<think>` (y LM Studio puede enviar el razonamiento aparte en `reasoning_content`, que no se usa), pero tardará más.

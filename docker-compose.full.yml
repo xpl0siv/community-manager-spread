@@ -34,6 +34,9 @@ x-app: &app
     TIKTOK_SCOPES: ${TIKTOK_SCOPES:-user.info.basic,video.publish}
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
+    LLM_API: ${LLM_API:-ollama}
+    OLLAMA_THINK: ${OLLAMA_THINK:-auto}
+    OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-12288}
     AI_MODE: ${AI_MODE:-fast}
     CONTENT_LANGUAGE: ${CONTENT_LANGUAGE:-es}
     EDITORIAL_MODE: ${EDITORIAL_MODE:-review_all}

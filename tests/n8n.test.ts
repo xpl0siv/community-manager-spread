@@ -145,6 +145,12 @@ describe("docker de n8n", () => {
 
 describe("todo en 1 (Docker)", () => {
   const compose = readFileSync(path.join(root, "docker-compose.full.yml"), "utf8");
+  it("pasa a los contenedores la configuración del modelo local (Ollama, LM Studio o llama-server)", () => {
+    for (const v of ["OLLAMA_BASE_URL", "OLLAMA_MODEL", "LLM_API", "OLLAMA_THINK", "OLLAMA_NUM_CTX"]) {
+      expect(compose).toMatch(new RegExp(`${v}: \\$\\{${v}:-`));
+      expect(readFileSync(path.join(root, "docker.env.example"), "utf8")).toMatch(new RegExp(`^${v}=`, "m"));
+    }
+  });
   it("solo publica API y n8n en loopback, sin privilegios y sin secretos en el repositorio", () => {
     const ports = [...compose.matchAll(/ports:\s*\[(.*?)\]/g)].map((m) => m[1]!);
     expect(ports.length).toBeGreaterThanOrEqual(2);
