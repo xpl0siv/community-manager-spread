@@ -16,7 +16,10 @@ const Body = z.object({
   seconds: z.coerce.number().int().min(10).max(90),
   cast: z.string().trim().min(2).max(300),
   tone: z.string().trim().min(2).max(300),
-  language: z.string().regex(/^[a-z]{2}$/, "idioma ISO 639-1").optional()
+  language: z
+    .string()
+    .regex(/^[a-z]{2}$/, "idioma ISO 639-1")
+    .optional()
 });
 
 export function registerAdminProduct(app: FastifyInstance, config: Config) {
@@ -38,7 +41,9 @@ export function registerAdminProduct(app: FastifyInstance, config: Config) {
         message: b.error.issues.map((i) => `${i.path.join(".") || "cuerpo"}: ${i.message}`).join("; ")
       });
     if (limited())
-      return reply.code(429).send({ error: "too_many_requests", message: "Demasiadas generaciones: espera un minuto." });
+      return reply
+        .code(429)
+        .send({ error: "too_many_requests", message: "Demasiadas generaciones: espera un minuto." });
     const d = b.data;
     try {
       const r = await generateProductScript(

@@ -4660,7 +4660,11 @@ const views = {
                   ? [{ k: `k${p.keep}`, body: { pinned: p.keep }, thumb: p.thumb }]
                   : []
           ),
-          ...(Array.isArray(S.results) ? S.results : []).map((r) => ({ k: `t${r.token}`, body: { token: r.token }, thumb: r.thumb }))
+          ...(Array.isArray(S.results) ? S.results : []).map((r) => ({
+            k: `t${r.token}`,
+            body: { token: r.token },
+            thumb: r.thumb
+          }))
         ].filter((x) => !seenBg.has(x.k) && seenBg.add(x.k));
         const bgStrip =
           bgChoices.length || d.backgrounds.length
@@ -6519,7 +6523,11 @@ const views = {
     const f = {
       product: el("textarea", { rows: 3, maxlength: 2000, placeholder: "Nombre y qué es (y precio si aporta)" }),
       audience: el("input", { type: "text", maxlength: 500, placeholder: "A quién va dirigido" }),
-      transformation: el("textarea", { rows: 2, maxlength: 1000, placeholder: "Antes → después que aporta el producto" }),
+      transformation: el("textarea", {
+        rows: 2,
+        maxlength: 1000,
+        placeholder: "Antes → después que aporta el producto"
+      }),
       goal: el(
         "select",
         {},
@@ -6531,7 +6539,11 @@ const views = {
           ["Testimonio", "Testimonio"]
         ].map(([v, l]) => el("option", { value: v }, l))
       ),
-      seconds: el("select", {}, [15, 30, 60].map((n) => el("option", { value: n }, `${n} segundos`))),
+      seconds: el(
+        "select",
+        {},
+        [15, 30, 60].map((n) => el("option", { value: n }, `${n} segundos`))
+      ),
       cast: el("input", {
         type: "text",
         maxlength: 300,

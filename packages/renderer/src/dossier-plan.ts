@@ -169,7 +169,9 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     });
     tw(val, "op", 0, 1, a + 0.6, 0.3);
     tw(val, "s", 0.6, 1, a + 0.6, 0.55, "back.out(2.2)");
-    const sub = text(W / 2, Math.min(valY + valFs * 0.62 + 70, H - 520), d.hook.text, 44, 700, "#ffffff", { tw: W - 160 });
+    const sub = text(W / 2, Math.min(valY + valFs * 0.62 + 70, H - 520), d.hook.text, 44, 700, "#ffffff", {
+      tw: W - 160
+    });
     enter(sub, a + 1.0);
     pulse(val, a + 1.3, b - 0.3, 1.045, 1.1); // la cifra «respira» mientras se lee
     g.kids!.push(val, sub);

@@ -336,9 +336,8 @@ export function registerAdminVideos(
     if (!row) return reply.code(404).send({ error: "not_found" });
     // voz elegida en la revisión del guion (el panel la muestra y la envía con la aprobación)
     const voice =
-      (
-        await pool.query<{ voice: string | null }>("SELECT voice FROM scripts WHERE article_id=$1", [req.params.id])
-      ).rows[0]?.voice ?? null;
+      (await pool.query<{ voice: string | null }>("SELECT voice FROM scripts WHERE article_id=$1", [req.params.id]))
+        .rows[0]?.voice ?? null;
     const parsed = EditorialAnalysis.safeParse(row.analysis);
     const a = parsed.success ? parsed.data : undefined;
     const visuals = (await getVisuals(pool, req.params.id)).filter(
@@ -538,7 +537,8 @@ export function registerAdminVideos(
         const sc = next.scenes[s.index];
         if (!sc) return reply.code(400).send({ error: "unknown_scene", index: s.index });
         if (s.icons !== undefined) {
-          if (!ICON_LAYOUTS.has(sc.layout)) return reply.code(400).send({ error: "scene_has_no_icons", index: s.index });
+          if (!ICON_LAYOUTS.has(sc.layout))
+            return reply.code(400).send({ error: "scene_has_no_icons", index: s.index });
           const bad = s.icons.filter((k) => !ICON_KEYS.includes(k) && !(k.startsWith("emoji:") && iconCategory(k)));
           if (bad.length) return reply.code(400).send({ error: "unknown_icon", icons: bad.slice(0, 5) });
           if (!s.icons.length) return reply.code(400).send({ error: "scene_needs_an_icon", index: s.index });

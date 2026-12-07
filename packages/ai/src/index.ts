@@ -442,7 +442,10 @@ export function verifyScenes(a: EditorialAnalysis, sourceNorm: string): SceneSpe
     };
     // el contexto es un equivalente absoluto derivado (p. ej. «≈ 27 M de personas»), no literal: se sana y se acepta
     const ctx = (t?: string | null) => {
-      const s = (t ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 90);
+      const s = (t ?? "")
+        .replace(/[\r\n\t]+/g, " ")
+        .trim()
+        .slice(0, 90);
       return s.length >= 4 ? s : undefined;
     };
     switch (sc.layout) {
@@ -567,7 +570,9 @@ export function ensureDataScenes(
         layout: "compare",
         icons: [],
         anchor,
-        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ","), unit: g.p.unit }))
+        items: group
+          .slice(0, 2)
+          .map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ","), unit: g.p.unit }))
       } as SceneSpec);
     else
       added.push({

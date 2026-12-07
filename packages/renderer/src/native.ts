@@ -319,29 +319,24 @@ const numOf = (s?: string) => {
 const decOf = (v: number) => Math.min(2, (String(v).split(".")[1] ?? "").length);
 const SEP: Record<string, [string, string]> = { es: [",", "."], ca: [",", "."], en: [".", ","] };
 
+type PopChunk = { start: number; duration: number; words: { text: string; start: number; end: number }[] };
+/** Un «X %» pronunciado: cuándo se ve el pop y qué cifra cuenta. */
+export interface Pop {
+  t0: number;
+  end: number;
+  val: number;
+}
+
 /**
- * Animación de porcentajes: siempre que un subtítulo mencione un «X %», al pronunciar esa
- * palabra aparece un contador que cuenta hasta la cifra con su «%» y una barra de acento
- * (pop de entrada y salida suave), justo encima del bloque de subtítulos. Un pop por trozo.
+ * Plan de los pops de porcentaje: un pop por trozo de subtítulo que nombre un «X %» (también «11,9» + «%» partidos en dos palabras).
+ * Una sola fuente de verdad para el dibujo y para atenuar la escena. No hay pop si una escena `stat`/`compare` que ya está en
+ * pantalla muestra esa misma cifra en grande (no se repite el número), ni solapado con el pop anterior.
  */
-function percentPops(
-  chunks: { start: number; duration: number; words: { text: string; start: number; end: number }[] }[],
-  o: {
-    width: number;
-    h: number;
-    y: number;
-    captionFs: number;
-    pal: Pal;
-    lang: string;
-    sfx?: { t: number; k: "whoosh" | "pop" | "hit" }[];
-  }
-): N[] {
-  const [dsep, gsep] = SEP[o.lang] ?? SEP.es!;
-  const big = R(o.captionFs * 1.55);
-  const unitFs = R(big * 0.5);
-  const out: N[] = [];
+export function popPlan(chunks: PopChunk[], planned: PlannedScene[] = [], minStart = 2.7): Pop[] {
+  const out: Pop[] = [];
   for (const ch of chunks) {
-    if (ch.start < 2.7) continue;
+    // se descarta solo lo que acaba durante la portada; un trozo que empieza antes pero sigue hablando después SÍ cuenta
+    if (ch.start + ch.duration < minStart + 0.6) continue;
     let w = -1;
     let m: RegExpExecArray | null = null;
     for (let k = 0; k < ch.words.length; k++) {
@@ -364,12 +359,54 @@ function percentPops(
     if (w < 0 || !m) continue;
     const val = parseFloat(m[1]!.replace(",", "."));
     if (!Number.isFinite(val)) continue;
-    // el tiempo de la palabra puede quedar al borde (o fuera) del trozo: se acota al trozo
-    // para que el pop siempre tenga ventana visible
+    // el tiempo de la palabra puede quedar al borde (o fuera) del trozo: se acota al trozo para que el pop tenga ventana visible
     const chEnd = ch.start + ch.duration;
-    const t0 = r3(Math.min(Math.max(ch.words[w]!.start, ch.start), chEnd - 0.2));
+    const t0 = r3(Math.min(Math.max(ch.words[w]!.start, ch.start, minStart), chEnd - 0.2));
     const end = r3(Math.max(t0 + 1.8, Math.min(chEnd + 0.6, t0 + 3.6)));
-    const g: N = { k: "group", x: o.width / 2, y: r3(o.y - (big + 22) / 2), w: 0, h: 0, vis: [r3(t0 - 0.05), end] };
+    const dup = planned.some(
+      (sc) =>
+        sc.start < end &&
+        sc.end > t0 &&
+        ((sc.layout === "stat" && sc.value !== undefined && Math.abs(sc.value - val) < 1e-6) ||
+          (sc.layout === "compare" && (sc.items ?? []).some((it) => numOf(it.value) === val)))
+    );
+    if (dup) continue;
+    const prev = out[out.length - 1];
+    if (prev && t0 < prev.end) {
+      if (t0 - 0.1 - prev.t0 >= 1.2) prev.end = r3(t0 - 0.1);
+      else continue;
+    }
+    out.push({ t0, end, val });
+  }
+  return out;
+}
+
+/**
+ * Pop de porcentaje: al pronunciar «X %» la cifra gigante entra con un golpe, cuenta hasta su valor y una barra de progreso
+ * se llena en proporción (0-100). SIN panel ni velo: el fondo ya lleva su propio filtro; la legibilidad la dan la sombra del
+ * texto y un halo de acento. La escena de debajo se atenúa (ver `dimScenes`) para que no convivan dos cifras.
+ */
+function percentPops(
+  pops: Pop[],
+  o: {
+    width: number;
+    h: number;
+    pal: Pal;
+    lang: string;
+    captionFs: number;
+    sfx?: { t: number; k: "whoosh" | "pop" | "hit" }[];
+  }
+): N[] {
+  const [dsep, gsep] = SEP[o.lang] ?? SEP.es!;
+  const big = R(o.captionFs * 3.1);
+  const unitFs = R(big * 0.46);
+  const cy = o.h * 0.36;
+  const out: N[] = [];
+  for (const p of pops) {
+    const { t0, end, val } = p;
+    const g: N = { k: "group", x: o.width / 2, y: r3(cy - big / 2), w: 0, h: 0, vis: [r3(t0 - 0.05), end] };
+    // halo de acento detrás de la cifra (no oscurece: suma color)
+    const glow = circ(0, big / 2, o.width * 0.5, o.pal.a, 0.14);
     const num: N = {
       k: "counter",
       x: 0,
@@ -380,12 +417,12 @@ function percentPops(
         fs: big,
         fw: 900,
         lh: 1,
-        ls: -0.03,
+        ls: -0.04,
         color: "#ffffff",
         dec: decOf(val),
         dsep,
         gsep,
-        tsh: { dx: 0, dy: 0, b: 34, c: alpha(o.pal.a, "88") },
+        tsh: { dx: 0, dy: 8, b: 30, c: "rgba(0,0,0,.6)" },
         ha: "left"
       }
     };
@@ -395,38 +432,51 @@ function percentPops(
       x: 0,
       y: 0,
       w: 0,
-      st: { text: "%", fs: unitFs, fw: 800, lh: 1.21, color: o.pal.a, ha: "left" }
+      st: {
+        text: "%",
+        fs: unitFs,
+        fw: 900,
+        lh: 1.21,
+        color: o.pal.a,
+        ha: "left",
+        tsh: { dx: 0, dy: 6, b: 22, c: "rgba(0,0,0,.6)" }
+      }
     };
-    const bar: N = {
-      k: "rect",
-      x: -big * 0.9,
-      y: big + 14,
-      w: big * 1.8,
-      h: 8,
-      ox: 0,
-      oy: 0.5,
-      st: { fill: grad(90, [0, o.pal.a], [1, o.pal.b]), rad: 4 }
-    };
-    // el pop ocupa la zona de escena principal: un panel opaco la reemplaza durante la ventana del %
-    // (el dato anterior queda tapado y no convive con el nuevo porcentaje); va como primer hijo del
-    // grupo del pop para compartir su ventana y sus tiempos de entrada/salida
-    const gy = r3(o.y - (big + 22) / 2);
-    const panel: N = {
-      k: "rect",
-      x: r3(-o.width / 2),
-      y: r3(o.h * 0.245 - gy),
-      w: o.width,
-      h: o.h * 0.455,
-      st: { fill: "rgba(5,8,14,.88)" }
-    };
-    g.kids = [
-      panel,
-      { k: "hrow", x: 0, y: 0, w: 0, h: big, st: { gap: 10, align: "baseline" }, kids: [num, unit] },
-      bar
+    const kids: N[] = [
+      glow,
+      { k: "hrow", x: 0, y: 0, w: 0, h: big, st: { gap: 12, align: "baseline" }, kids: [num, unit] }
     ];
-    anim(g, { scale: 0.55, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(2.2)" }, t0);
-    anim(g, { opacity: 1 }, { opacity: 0, y: -12, duration: 0.25, ease: "power2.in" }, r3(end - 0.25));
-    anim(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.1));
+    // barra de progreso: pista tenue + relleno proporcional a la cifra (solo si cabe en 0-100)
+    if (Math.abs(val) <= 100) {
+      const bw = o.width * 0.56;
+      const track: N = {
+        k: "rect",
+        x: -bw / 2,
+        y: big + 30,
+        w: bw,
+        h: 14,
+        st: { fill: "rgba(255,255,255,.22)", rad: 7 }
+      };
+      const fill: N = {
+        k: "rect",
+        x: -bw / 2,
+        y: big + 30,
+        w: r3(Math.max(14, (bw * Math.abs(val)) / 100)),
+        h: 14,
+        ox: 0,
+        oy: 0.5,
+        st: {
+          fill: grad(90, [0, o.pal.a], [1, o.pal.b]),
+          rad: 7,
+          sh: [{ dx: 0, dy: 0, b: 20, c: alpha(o.pal.a, "99") }]
+        }
+      };
+      anim(fill, { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.1));
+      kids.push(track, fill);
+    }
+    g.kids = kids;
+    anim(g, { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(2.2)" }, t0);
+    anim(g, { opacity: 1 }, { opacity: 0, y: -14, duration: 0.25, ease: "power2.in" }, r3(end - 0.25));
     o.sfx?.push({ t: t0, k: "pop" });
     out.push(g);
   }
@@ -450,42 +500,6 @@ const fmtQuakeTime = (iso: string, lang: string) => {
     : `${new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(d)} UTC`;
 };
 
-/** Ventanas [t0, end] de cada pop de % (misma lógica de temporización que percentPops),
- *  para que las escenas puedan ceder su zona cuando un porcentaje nuevo la reemplaza. */
-function popWindows(
-  chunks: { start: number; duration: number; words: { text: string; start: number; end: number }[] }[]
-): { t0: number; end: number }[] {
-  const out: { t0: number; end: number }[] = [];
-  for (const ch of chunks) {
-    if (ch.start < 2.7) continue;
-    let w = -1;
-    let m: RegExpExecArray | null = null;
-    for (let k = 0; k < ch.words.length; k++) {
-      const txt = ch.words[k]!.text;
-      m = /(-?\d+(?:[.,]\d+)?)\s?%/.exec(txt);
-      if (m) {
-        w = k;
-        break;
-      }
-      if (/%/.test(txt) && !/\d/.test(txt)) {
-        const pm = /(-?\d+(?:[.,]\d+)?)\s*$/.exec(ch.words[k - 1]?.text ?? "");
-        if (pm) {
-          w = k;
-          m = pm;
-          break;
-        }
-      }
-    }
-    if (w < 0 || !m) continue;
-    if (!Number.isFinite(parseFloat(m[1]!.replace(",", ".")))) continue;
-    const chEnd = ch.start + ch.duration;
-    const t0 = r3(Math.min(Math.max(ch.words[w]!.start, ch.start), chEnd - 0.2));
-    const end = r3(Math.max(t0 + 1.8, Math.min(chEnd + 0.6, t0 + 3.6)));
-    out.push({ t0, end });
-  }
-  return out;
-}
-
 export function scenesToNodes(
   scenes: PlannedScene[],
   stage: { w: number; h: number },
@@ -493,8 +507,7 @@ export function scenesToNodes(
   mood: Mood,
   tr: TransitionName,
   lang: string,
-  captionFs: number,
-  pops?: { t0: number; end: number }[]
+  captionFs: number
 ): N[] {
   const { w: W, h: H } = stage;
   const wide = W > H * 1.4;
@@ -2334,15 +2347,6 @@ export function scenesToNodes(
           cy = H * (K ? 0.5 : 0.46);
         const [dsep, gsep] = SEP[lang] ?? SEP.es!;
         if (K) c.plate(cx, H * 0.2, S * 0.2, c.plateIcon(K), "", 0.05);
-        // mientras el pop de % reemplaza la zona de escena principal, esta escena cede: su cifra no
-        // puede quedarse encima del panel ni del porcentaje nuevo
-        if ((pops ?? []).some((p) => p.t0 < sc.end && p.end > sc.start)) break;
-        // si el dato es un porcentaje: un velo oscuro transiciona la zona de escena principal
-        const isPct = /%/.test(sc.unit ?? "");
-        if (isPct) {
-          const veil = c.add({ k: "rect", x: 0, y: H * 0.245, w: W, h: H * 0.455, st: { fill: "rgba(0,0,0,.42)" } });
-          c.from(veil, { opacity: 0 }, { opacity: 1, duration: c.du(0.8), ease: "none" }, 0.1);
-        }
         const top = cy - big * 0.6;
         const unitFs = R(big * 0.34);
         const num: N = {
@@ -2406,8 +2410,7 @@ export function scenesToNodes(
           c.from(ctxN, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 1.1);
           y += 12 + cf * 1.21;
         }
-        // con % la línea la lleva el pop en la zona principal; sin % se mantiene la línea corta bajo el dato
-        if (!isPct) {
+        {
           const bar = c.add({
             k: "rect",
             x: cx - W * 0.25,
@@ -3423,7 +3426,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.fact) specs = withScene(specs, { layout: "fact", icons: [], fact: i.fact });
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   // la primera escena no se anima detrás de la portada del titular: entra justo cuando esta se despeja
-  if (planned.length && planned[0]!.start < 2.4) {
+  if (viral.hook && i.title.trim() && planned.length && planned[0]!.start < 2.4) {
     const shifted = planned.map((sc) => ({ ...sc }));
     shifted[0]!.start = 2.4;
     for (let k = 1; k < shifted.length; k++)
@@ -3461,11 +3464,18 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5,
     oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5,
     st: { clip: true },
-    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption, popWindows(chunks))
+    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption)
   };
 
-  // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima
-  const INTRO = 3.0;
+  // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima.
+  // Respeta el ajuste `viral.hook` (desactivado = sin portada, subtítulos y datos desde el segundo 0)
+  const INTRO = viral.hook && i.title.trim() ? 3.0 : 0;
+  // pops de «X %»: se planifican una vez (trozos de subtítulo + escenas) y la escena de debajo se atenúa mientras suenan
+  const pops = popPlan(chunks, planned, INTRO ? 2.7 : 0);
+  for (const p of pops) {
+    anim(stage, { opacity: 1 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, r3(p.t0 - 0.05));
+    anim(stage, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.inOut" }, r3(p.end - 0.3));
+  }
 
   // gráfico / cifra destacada
   const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
@@ -3475,7 +3485,9 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   if (points.length) {
     const sp = spoken(points);
     // el panel de datos nunca aparece durante la portada del titular
-    const tData = r3(Math.min(Math.max(3.6, (sp ?? duration * 0.3) - 0.4), Math.max(3.6, duration - 4.5)));
+    const tData = r3(
+      Math.min(Math.max(INTRO ? 3.6 : 2.0, (sp ?? duration * 0.3) - 0.4), Math.max(INTRO ? 3.6 : 2.0, duration - 4.5))
+    );
     const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
     const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData, height > width ? height : 0);
     chartN = c.node;
@@ -3598,11 +3610,24 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     const mascotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64"><path d="M12 18a12 12 0 0 1 24 0c0 8-6 10-12 12v6" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><circle cx="24" cy="56" r="6" fill="#ffffff"/><circle cx="16" cy="14" r="3" fill="#0b1220"/><circle cx="32" cy="14" r="3" fill="#0b1220"/></svg>`;
     // boca blanca con sombra oscura: legible tanto sobre fondo oscuro como claro; sin borde (el borde
     // se comía el interior de un rectángulo tan pequeño)
-    const mouth: N = { k: "rect", x: 25, y: 19, w: 11, h: 6, st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } } };
+    const mouth: N = {
+      k: "rect",
+      x: 25,
+      y: 19,
+      w: 11,
+      h: 6,
+      st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } }
+    };
     anim(
       mouth,
       { scaleY: 0.6 },
-      { scaleY: 1.7, duration: 0.16, ease: "none", yoyo: true, repeat: Math.max(1, Math.floor((duration - 1.2) / 0.16) - 1) },
+      {
+        scaleY: 1.7,
+        duration: 0.16,
+        ease: "none",
+        yoyo: true,
+        repeat: Math.max(1, Math.floor((duration - 1.2) / 0.16) - 1)
+      },
       1.2
     );
     const mascot: N = {
@@ -3623,8 +3648,18 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     );
     K.push(mascot);
   }
-  // el titular persistente, compacto y discreto: la portada ya lo mostró grande al inicio
-  const titleSize = i.title.length > 80 ? R(P.title * 0.5) : i.title.length > 55 ? R(P.title * 0.56) : R(P.title * 0.62);
+  // con portada, el titular persistente es compacto y discreto (ya se mostró grande al inicio); sin portada (`viral.hook` desactivado) se queda como siempre
+  const titleSize = INTRO
+    ? i.title.length > 80
+      ? R(P.title * 0.5)
+      : i.title.length > 55
+        ? R(P.title * 0.56)
+        : R(P.title * 0.62)
+    : i.title.length > 80
+      ? R(P.title * 0.8)
+      : i.title.length > 55
+        ? R(P.title * 0.9)
+        : P.title;
   const title: N = {
     k: "text",
     x: P.pad,
@@ -3633,15 +3668,20 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     st: {
       text: i.title,
       fs: titleSize,
-      fw: 700,
+      fw: INTRO ? 700 : 800,
       lh: 1.12,
-      color: pal.dim,
+      color: INTRO ? pal.dim : pal.ink,
       tw: width - 2 * P.pad,
-      tsh: { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.5)" }
+      tsh: INTRO ? { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.5)" } : { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.7)" }
     },
-    vis: [r3(INTRO - 0.1), duration + 2]
+    vis: [r3(Math.max(0, INTRO - 0.1)), duration + 2]
   };
-  anim(title, { opacity: 0, y: 16 }, { opacity: 0.9, y: 0, duration: 0.5, ease: "power3.out" }, INTRO + 0.15);
+  anim(
+    title,
+    { opacity: 0, y: INTRO ? 16 : 30 },
+    { opacity: INTRO ? 0.9 : 1, y: 0, duration: 0.5, ease: "power3.out" },
+    INTRO ? INTRO + 0.15 : 0.1
+  );
   K.push(title);
   if (chartN) K.push(chartN);
   if (ov) {
@@ -3676,13 +3716,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
 
   // subtítulos por trozos (durante la portada del titular no se muestran: él ya es el texto inicial)
   chunks.forEach((ch) => {
-    if (ch.start < 2.7) return;
+    // durante la portada no hay subtítulos; si un trozo empieza en ella y sigue después, se muestra desde que se despeja
+    const from = INTRO ? Math.max(ch.start, INTRO - 0.1) : ch.start;
+    if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",
       x: P.pad,
       y: height - P.capBottom,
       w: P.capWidth,
-      vis: [ch.start, r3(ch.start + ch.duration)],
+      vis: [from, r3(ch.start + ch.duration)],
       st: {
         va: "bottom",
         fs: P.caption,
@@ -3695,24 +3737,38 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         words: ch.words.map((w) => ({ t: w.text, s: r3(w.start), e: r3(w.end) }))
       }
     };
-    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
+    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, from);
     K.push(cap);
   });
   // animación de porcentajes: siempre que el subtítulo nombre un «%», su cifra se anima encima
-  K.push(...percentPops(chunks, { width, h: height, y: height * 0.46, captionFs: P.caption, pal, lang, sfx }));
+  K.push(...percentPops(pops, { width, h: height, captionFs: P.caption, pal, lang, sfx }));
 
   // portada de apertura: el titular a gran tamaño, palabra a palabra y sin prisa, sobre fondo propio;
   // al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
-  if (i.title.trim()) {
+  if (INTRO) {
     const ws = i.title.split(/\s+/).filter(Boolean);
     const digitIdx = ws.findIndex((w) => /\d/.test(w));
     const accentIdx =
-      digitIdx >= 0
-        ? digitIdx
-        : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0);
+      digitIdx >= 0 ? digitIdx : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0);
     const fsz = ws.length <= 4 ? 104 : ws.length <= 7 ? 84 : ws.length <= 11 ? 68 : 56;
-    const intro: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, INTRO + 0.05], st: { layer: true }, kids: [] };
-    intro.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]) } });
+    const intro: N = {
+      k: "group",
+      x: 0,
+      y: 0,
+      w: width,
+      h: height,
+      vis: [0, INTRO + 0.05],
+      st: { layer: true },
+      kids: []
+    };
+    intro.kids!.push({
+      k: "rect",
+      x: 0,
+      y: 0,
+      w: width,
+      h: height,
+      st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]) }
+    });
     intro.kids!.push(circ(width / 2, height * 0.36, width * 0.95, pal.a, 0.13));
     const flow: N = {
       k: "flow",
@@ -4130,7 +4186,7 @@ function buildDossierNativePlan(
   i: BuildProjectInput,
   g: { width: number; height: number; lang: string }
 ): NativeBuildOut {
-  const { width, height, lang } = g;
+  const { width, height } = g;
   const P = LAYOUT[i.template];
   const pal =
     i.direction?.palette && i.direction.palette !== "auto"
@@ -4165,8 +4221,24 @@ function buildDossierNativePlan(
     const INTRO = 3.0; // la portada se ve estos segundos; el gancho arranca a 2.4 s, justo debajo
     const ws = i.title.split(/\s+/).filter(Boolean);
     const fsz = ws.length <= 4 ? 96 : ws.length <= 7 ? 80 : ws.length <= 11 ? 64 : 54;
-    const intro: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, INTRO + 0.05], st: { layer: true }, kids: [] };
-    intro.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true } });
+    const intro: N = {
+      k: "group",
+      x: 0,
+      y: 0,
+      w: width,
+      h: height,
+      vis: [0, INTRO + 0.05],
+      st: { layer: true },
+      kids: []
+    };
+    intro.kids!.push({
+      k: "rect",
+      x: 0,
+      y: 0,
+      w: width,
+      h: height,
+      st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true }
+    });
     intro.kids!.push(circ(width / 2, height * 0.42, width * 0.95, pal.a, 0.13));
     if (i.dossier!.kicker) {
       const kn: N = {
@@ -4198,7 +4270,12 @@ function buildDossierNativePlan(
     };
     ws.forEach((_, k) => {
       const wn: N = { k: "flowword", st: { i: k } };
-      anim(wn, { yPercent: 115, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, r3(0.2 + k * 0.14));
+      anim(
+        wn,
+        { yPercent: 115, opacity: 0 },
+        { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
+        r3(0.2 + k * 0.14)
+      );
       flow.kids!.push(wn);
     });
     intro.kids!.push(flow);
@@ -4210,13 +4287,14 @@ function buildDossierNativePlan(
   const { chunks } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, 70);
   chunks.forEach((ch) => {
     // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
-    if (ch.start < 2.7) return;
+    const from = Math.max(ch.start, 2.9);
+    if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",
       x: P.pad,
       y: height - P.capBottom,
       w: P.capWidth,
-      vis: [ch.start, r3(ch.start + ch.duration)],
+      vis: [from, r3(ch.start + ch.duration)],
       st: {
         va: "bottom",
         fs: P.caption,
@@ -4230,11 +4308,9 @@ function buildDossierNativePlan(
         words: ch.words.map((w) => ({ t: w.text, s: r3(w.start), e: r3(w.end) }))
       }
     };
-    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
+    anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, from);
     K.push(cap);
   });
-  // animación de porcentajes: siempre que el subtítulo nombre un «%», su cifra se anima encima
-  K.push(...percentPops(chunks, { width, h: height, y: height * 0.46, captionFs: P.caption, pal, lang, sfx }));
   // pie: datos y aviso; aviso de voz sintética (contenido generado con IA)
   const lines = [i.dataLine ?? "Datos de mercado · No es asesoramiento financiero", "Voz sintética generada por IA"];
   lines.forEach((t, k) =>

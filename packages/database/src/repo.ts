@@ -259,7 +259,8 @@ export async function decideReview(
       [articleId, decision, by]
     );
     // la voz elegida en la revisión queda guardada con el guion: el render (TTS) la usa
-    if (decision === "approve" && voice) await c.query("UPDATE scripts SET voice=$2 WHERE article_id=$1", [articleId, voice]);
+    if (decision === "approve" && voice)
+      await c.query("UPDATE scripts SET voice=$2 WHERE article_id=$1", [articleId, voice]);
     if (decision === "approve") await enqueue(c, "render", { articleId, correlationId: r.rows[0].correlation_id });
     await audit(c, by, `review.${decision}`, articleId, r.rows[0].correlation_id, { voice: voice ?? null });
     return true;

@@ -58,16 +58,20 @@ if ($inst) {
   $key = (Get-Content -LiteralPath $inst.FullName -Raw | ConvertFrom-Json).api_key
   if ($key) {
     $content = Get-Content -LiteralPath $envFile -Raw
+    # sin BOM (Set-Content -Encoding UTF8 de PowerShell 5.1 lo añade y pegaría «\ufeff» al nombre de la primera variable) y sin
+    # interpretar «$» de la clave como patrón de reemplazo
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
     if ($content -match '(?m)^LLM_API_KEY=.*$') {
-      $new = $content -replace '(?m)^LLM_API_KEY=.*$', "LLM_API_KEY=$key"
+      $new = [regex]::Replace($content, '(?m)^LLM_API_KEY=.*$', { param($m) "LLM_API_KEY=$key" })
       if ($new -ne $content) {
-        Set-Content -LiteralPath $envFile -Value $new -NoNewline -Encoding UTF8
+        [System.IO.File]::WriteAllText($envFile, $new, $utf8)
         Write-Host 'docker.env: LLM_API_KEY actualizada con la clave actual de Strata.' -ForegroundColor Green
       } else {
         Write-Host 'docker.env: la clave ya estaba al día.' -ForegroundColor Green
       }
     } else {
-      Add-Content -LiteralPath $envFile -Value "LLM_API_KEY=$key" -Encoding UTF8
+      $sep = if ($content.EndsWith("`n")) { '' } else { "`r`n" }
+      [System.IO.File]::WriteAllText($envFile, $content + $sep + "LLM_API_KEY=$key`r`n", $utf8)
       Write-Host 'docker.env: añadida LLM_API_KEY.' -ForegroundColor Green
     }
   }

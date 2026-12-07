@@ -48,7 +48,13 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
     } catch {
       /* se usa el resumen */
     }
-    return { title: h.title, url: h.url, source: h.source, published: h.published, text: text || h.content || h.summary || "" };
+    return {
+      title: h.title,
+      url: h.url,
+      source: h.source,
+      published: h.published,
+      text: text || h.content || h.summary || ""
+    };
   };
 
   /** Tema → búsqueda real → lectura → cotejo del modelo → propuesta en caché con token. Nunca lanza: los fallos se devuelven como error. */
@@ -110,14 +116,19 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
   app.post<{ Body: { q?: unknown } }>("/v1/admin/topic/verify", async (req, reply) => {
     if (limited()) return reply.code(429).send({ error: "too_many_requests" });
     const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
-    if (q.length < 3) return reply.code(400).send({ error: "query_too_short", message: "Escribe un tema (mínimo 3 letras)." });
+    if (q.length < 3)
+      return reply.code(400).send({ error: "query_too_short", message: "Escribe un tema (mínimo 3 letras)." });
     if (!config.OLLAMA_MODEL)
-      return reply.code(409).send({ error: "OLLAMA_NOT_CONFIGURED", message: "Define OLLAMA_MODEL para verificar temas." });
+      return reply
+        .code(409)
+        .send({ error: "OLLAMA_NOT_CONFIGURED", message: "Define OLLAMA_MODEL para verificar temas." });
     let out;
     try {
       out = await analyze(q);
     } catch (e) {
-      return reply.code(502).send({ error: "verify_failed", message: `No se pudo verificar el tema: ${(e as Error).message}` });
+      return reply
+        .code(502)
+        .send({ error: "verify_failed", message: `No se pudo verificar el tema: ${(e as Error).message}` });
     }
     if (!out.entry.sources.length)
       return reply.code(422).send({
@@ -129,7 +140,13 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       token: out.token,
       topic: out.entry.topic,
       verification: out.entry.verification,
-      sources: out.entry.sources.map((s) => ({ title: s.title, url: s.url, source: s.source, published: s.published, wiki: !!s.wiki })),
+      sources: out.entry.sources.map((s) => ({
+        title: s.title,
+        url: s.url,
+        source: s.source,
+        published: s.published,
+        wiki: !!s.wiki
+      })),
       net: out.net,
       plan: out.plan
     };
@@ -148,7 +165,9 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       if (!e) {
         const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 2000) : "";
         if (q.length < 3)
-          return reply.code(410).send({ error: "expired", message: "La propuesta caducó: vuelve a verificar el tema." });
+          return reply
+            .code(410)
+            .send({ error: "expired", message: "La propuesta caducó: vuelve a verificar el tema." });
         if (limited()) return reply.code(429).send({ error: "too_many_requests" });
         e = (await analyze(q)).entry; // la propuesta caducó: se rehace sola y se sigue
         recovered = true;

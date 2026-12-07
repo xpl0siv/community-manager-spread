@@ -115,15 +115,9 @@ export const TopicVerification = z.object({
       .default([])
   ),
   /** Informe verificado (texto plano, separado por líneas en blanco): solo los hechos corroborados como certeza. */
-  report: z.preprocess(
-    (v) => (typeof v === "string" ? v.trim().slice(0, 8000) : v),
-    z.string().min(20).max(8000)
-  ),
+  report: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 8000) : v), z.string().min(20).max(8000)),
   /** Guion borrador de locución (60-120 palabras), solo con datos corroborados. */
-  guion: z.preprocess(
-    (v) => (typeof v === "string" ? v.trim().slice(0, 6000) : v),
-    z.string().min(40).max(6000)
-  )
+  guion: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 6000) : v), z.string().min(40).max(6000))
 });
 export type TopicVerification = z.infer<typeof TopicVerification>;
 
