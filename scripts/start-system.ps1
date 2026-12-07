@@ -40,7 +40,7 @@ if (-not (Test-Port $port)) {
     $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs","$env:USERPROFILE\Desktop" -Recurse -Filter '*trata*.lnk' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($lnk) { $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName).TargetPath }
   }
-  if (-not $exe) { throw 'Strata no está corriendo y no encuentro strata-desktop.exe (define $env:STRATA_EXE).' }
+  if (-not $exe) { throw 'Strata no está corriendo y no encuentro strata-desktop.exe (define la variable de entorno STRATA_EXE con la ruta de strata-desktop.exe).' }
   Write-Host "Arrancando Strata ($exe)…" -ForegroundColor Cyan
   Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe)
   $waited = 0
