@@ -1124,6 +1124,31 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(imagesAsked).toBe(0); // no se buscan fotos
     expect(flat(seen.root).some((n) => n.k === "img")).toBe(false);
   });
+  it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {
+    const voices: (string | undefined)[] = [];
+    const d2: Deps = {
+      ...deps,
+      tts: async (o) => {
+        voices.push(o.voice);
+        return deps.tts(o);
+      }
+    };
+    const render = async (externalId: string, voice?: "elvira" | "alvaro") => {
+      const vid = (await receiveArticle(pool, { ...ARTICLE, externalId })).id;
+      await drain("editorial", (_x, p) => editorialHandler(d2, p));
+      await decideReview(pool, vid, "approve", "t", voice);
+      await drain("render", (_x, p) => renderHandler(d2, p));
+      expect((await status(vid)).status).toBe("AWAITING_VIDEO_REVIEW");
+      return vid;
+    };
+    const a = await render("voz-alvaro", "alvaro");
+    const b = await render("voz-elvira", "elvira");
+    const c = await render("voz-ninguna");
+    expect(voices.slice(-3)).toEqual(["es-ES-AlvaroNeural", "es-ES-ElviraNeural", expect.stringMatching(/^es-ES-/)]);
+    // queda registrada con el vídeo (el log del render la refleja)
+    expect(JSON.stringify(logs)).toContain("es-ES-AlvaroNeural");
+    expect([a, b, c].every(Boolean)).toBe(true);
+  });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');
   });
