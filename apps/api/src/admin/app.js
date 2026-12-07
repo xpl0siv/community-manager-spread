@@ -4660,7 +4660,7 @@ const views = {
                   ? [{ k: `k${p.keep}`, body: { pinned: p.keep }, thumb: p.thumb }]
                   : []
           ),
-          ...(S.results || []).map((r) => ({ k: `t${r.token}`, body: { token: r.token }, thumb: r.thumb }))
+          ...(Array.isArray(S.results) ? S.results : []).map((r) => ({ k: `t${r.token}`, body: { token: r.token }, thumb: r.thumb }))
         ].filter((x) => !seenBg.has(x.k) && seenBg.add(x.k));
         const bgStrip =
           bgChoices.length || d.backgrounds.length
