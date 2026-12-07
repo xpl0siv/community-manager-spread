@@ -341,7 +341,9 @@ export const ReviewDecision = z
     accountIds: z.array(z.string().uuid()).max(30).optional(),
     /** Solo al aprobar el vídeo con TikTok entre las cuentas: ajustes elegidos a mano (por cuenta) y consentimiento expreso. */
     options: z.record(z.string(), z.unknown()).optional(),
-    consent: z.boolean().optional()
+    consent: z.boolean().optional(),
+    /** Voz elegida al aprobar el guion (revisión editorial); se usa al sintetizar la narración. Sin él, la de configuración. */
+    voice: z.enum(["elvira", "alvaro"]).optional()
   })
   .strict();
 export type ReviewDecision = z.infer<typeof ReviewDecision>;

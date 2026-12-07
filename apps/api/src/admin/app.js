@@ -2402,7 +2402,8 @@ const views = {
         title: S.d.title,
         script: S.d.script,
         description: S.d.description,
-        hashtags: S.d.hashtags.join(" ")
+        hashtags: S.d.hashtags.join(" "),
+        voice: S.d.voice || "elvira"
       };
       S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId));
       // pantalla de publicación de TikTok (la misma que en «Vídeos»): si TikTok está marcado, hay que elegir a mano privacidad, permisos y consentimiento
@@ -2564,7 +2565,11 @@ const views = {
         return run(
           async () => {
             await patch(scriptChanges());
-            await post(`/v1/articles/${S.cur}/decision`, { decision: "approve", decidedBy: "admin-panel" });
+            await post(`/v1/articles/${S.cur}/decision`, {
+              decision: "approve",
+              decidedBy: "admin-panel",
+              voice: S.draft.voice
+            });
           },
           { ok: true, text: "Guion aprobado: se está generando la voz y el vídeo." }
         );
@@ -2707,6 +2712,31 @@ const views = {
         field("Título", ti),
         field("Guion de locución", ta, "puedes editarlo antes de aprobar"),
         cnt,
+        // voz de la narración: se elige aquí y viaja con la aprobación al render (TTS)
+        field(
+          "Voz de la narración",
+          el(
+            "div",
+            { class: "row", role: "radiogroup", "aria-label": "Voz de la narración" },
+            ["elvira", "alvaro"].map((v) =>
+              el(
+                "label",
+                { class: "chip" },
+                el("input", {
+                  type: "radio",
+                  name: "rv-voice",
+                  value: v,
+                  checked: S.draft.voice === v ? "" : null,
+                  onchange: () => {
+                    S.draft.voice = v;
+                  }
+                }),
+                v === "elvira" ? "Elvira (femenina)" : "Álvaro (masculina)"
+              )
+            )
+          ),
+          "cómo se narra este guion"
+        ),
         S.d.reasons.length
           ? el(
               "div",
