@@ -3522,6 +3522,46 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
     K.push(loc);
   }
+  // presentador interrogante del canal: discreto, en la fila superior entre la marca de categoría y la
+  // ubicación; la boca se mueve todo el vídeo (habla) y el grupo flota suavemente
+  {
+    const gw = 44,
+      gh = 58,
+      // hueco libre de la fila superior: desde el borde derecho estimado de la insignia hasta el izquierdo
+      // de la píldora de ubicación (anchos estimados con el avance tipográfico del motor)
+      badgeRight = P.pad + (ov?.shiftBadge ?? 0) + 2 * bPx + lead + badgeText.length * 0.72 * P.badge + 10,
+      locW = i.location ? i.location.length * 0.66 * P.chip + P.chip + 64 : 0,
+      locLeft = width - P.pad - (ov?.shiftLoc ?? 0) - locW - 10,
+      gx = Math.min(Math.max(R((badgeRight + locLeft) / 2) - gw / 2, badgeRight + 8), width - P.pad - gw - 8),
+      gy = P.pad + 6;
+    const mascotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64"><path d="M12 18a12 12 0 0 1 24 0c0 8-6 10-12 12v6" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><circle cx="24" cy="56" r="6" fill="#ffffff"/><circle cx="16" cy="14" r="3" fill="#0b1220"/><circle cx="32" cy="14" r="3" fill="#0b1220"/></svg>`;
+    // boca blanca con sombra oscura: legible tanto sobre fondo oscuro como claro; sin borde (el borde
+    // se comía el interior de un rectángulo tan pequeño)
+    const mouth: N = { k: "rect", x: 21, y: 16, w: 9, h: 5, st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } } };
+    anim(
+      mouth,
+      { scaleY: 0.6 },
+      { scaleY: 1.7, duration: 0.16, ease: "none", yoyo: true, repeat: Math.max(1, Math.floor((duration - 1.2) / 0.16) - 1) },
+      1.2
+    );
+    const mascot: N = {
+      k: "group",
+      x: gx,
+      y: gy,
+      w: gw,
+      h: gh,
+      kids: [{ k: "svg", x: 0, y: 0, w: gw, h: gh, st: { svg: mascotSvg } }, mouth]
+    };
+    anim(mascot, { opacity: 0 }, { opacity: 0.92, duration: 0.45, ease: "power2.out" }, 0);
+    // el flotado es un OFFSET relativo (pr.y se suma a la base, no la sustituye)
+    anim(
+      mascot,
+      { y: 0 },
+      { y: 4, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor(duration / 1.8) - 1) },
+      1.1
+    );
+    K.push(mascot);
+  }
   // el titular persistente, compacto y discreto: la portada ya lo mostró grande al inicio
   const titleSize = i.title.length > 80 ? R(P.title * 0.5) : i.title.length > 55 ? R(P.title * 0.56) : R(P.title * 0.62);
   const title: N = {
