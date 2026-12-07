@@ -140,12 +140,19 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
   const g = sceneGroup(W, H, a, b);
   const up = d.hook.tone === "up";
   const col = up ? pal.good : pal.bad;
-  const kicker = text(W / 2, H * 0.27, d.kicker, 36, 800, pal.a, {
+  // el titular largo baja hasta casi media pantalla: el kicker y la cifra se colocan por debajo/encima
+  // del bloque del titular para que nada se superponga (antes la cifra gigante caía sobre el titular)
+  const fsHead = d.headline.length > 22 ? 96 : 116;
+  const cpl = Math.max(8, Math.floor((W - 140) / (fsHead * 0.56)));
+  const lines = Math.max(1, Math.ceil(d.headline.length / cpl));
+  const headH = lines * fsHead * 1.02;
+  const headBottom = H * 0.29 + headH;
+  const kicker = text(W / 2, H * 0.29 - headH - 30, d.kicker, 36, 800, pal.a, {
     ls: 0.14,
     tsh: { dx: 0, dy: 0, b: 24, c: `${pal.a}55` }
   });
   enter(kicker, a + 0.1);
-  const head = text(W / 2, H * 0.29, d.headline, d.headline.length > 22 ? 96 : 116, 900, "#ffffff", {
+  const head = text(W / 2, H * 0.29, d.headline, fsHead, 900, "#ffffff", {
     tw: W - 140,
     lh: 1.02,
     ls: -0.01,
@@ -154,13 +161,15 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
   enter(head, a + 0.25, 0.5);
   g.kids!.push(kicker, head);
   if (d.hook.value) {
-    const val = text(W / 2, H * 0.43, d.hook.value, d.hook.value.length > 6 ? 200 : 240, 900, col, {
+    const valFs = d.hook.value.length > 6 ? 200 : 240;
+    const valY = Math.max(H * 0.43, headBottom + valFs * 0.62 + 24);
+    const val = text(W / 2, valY, d.hook.value, valFs, 900, col, {
       ls: -0.03,
       tsh: { dx: 0, dy: 0, b: 60, c: `${col}88` }
     });
     tw(val, "op", 0, 1, a + 0.6, 0.3);
     tw(val, "s", 0.6, 1, a + 0.6, 0.55, "back.out(2.2)");
-    const sub = text(W / 2, H * 0.43 + 270, d.hook.text, 44, 700, "#ffffff", { tw: W - 160 });
+    const sub = text(W / 2, Math.min(valY + valFs * 0.62 + 70, H - 520), d.hook.text, 44, 700, "#ffffff", { tw: W - 160 });
     enter(sub, a + 1.0);
     pulse(val, a + 1.3, b - 0.3, 1.045, 1.1); // la cifra «respira» mientras se lee
     g.kids!.push(val, sub);

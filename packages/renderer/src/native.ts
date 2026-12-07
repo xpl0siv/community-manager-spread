@@ -3949,13 +3949,65 @@ function buildDossierNativePlan(
     ]
   });
   const { scenes, times } = dossierScenes(i.dossier!, { W: width, H: height, duration, pal, brand: i.brand });
+  // el gancho arranca bajo la portada (que se ve hasta ~3 s): el primer fotograma es el titular solo,
+  // sin cifras ni subtítulos encima; al despejarse la portada el gancho ya está formado
+  const firstScene = scenes[0];
+  if (firstScene?.vis) firstScene.vis = [2.4, firstScene.vis[1]];
   K.push(...scenes);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = times
     .slice(1)
     .map((s) => ({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" }));
+  // portada de apertura: kicker + titular a gran tamaño, palabra a palabra, sobre fondo propio opaco
+  if (i.title.trim()) {
+    const INTRO = 3.0; // la portada se ve estos segundos; el gancho arranca a 2.4 s, justo debajo
+    const ws = i.title.split(/\s+/).filter(Boolean);
+    const fsz = ws.length <= 4 ? 96 : ws.length <= 7 ? 80 : ws.length <= 11 ? 64 : 54;
+    const intro: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, INTRO + 0.05], st: { layer: true }, kids: [] };
+    intro.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true } });
+    intro.kids!.push(circ(width / 2, height * 0.42, width * 0.95, pal.a, 0.13));
+    if (i.dossier!.kicker) {
+      const kn: N = {
+        k: "text",
+        x: P.pad,
+        y: Math.round(height * 0.3),
+        w: 0,
+        st: { text: i.dossier!.kicker, fs: 40, fw: 800, color: pal.a, va: "bottom" }
+      };
+      anim(kn, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.1);
+      intro.kids!.push(kn);
+    }
+    const flow: N = {
+      k: "flow",
+      x: P.pad,
+      y: Math.round(height * 0.38),
+      w: width - 2 * P.pad,
+      st: {
+        words: ws,
+        fs: fsz,
+        fw: 800,
+        lh: 1.1,
+        ls: -0.01,
+        color: "#ffffff",
+        tw: width - 2 * P.pad,
+        tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" }
+      },
+      kids: []
+    };
+    ws.forEach((_, k) => {
+      const wn: N = { k: "flowword", st: { i: k } };
+      anim(wn, { yPercent: 115, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, r3(0.2 + k * 0.14));
+      flow.kids!.push(wn);
+    });
+    intro.kids!.push(flow);
+    anim(intro, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, INTRO - 0.5);
+    K.push(intro);
+    sfx.push({ t: 0.05, k: "hit" });
+  }
   // subtítulos por trozos (mismo sistema que el formato de noticias)
   const { chunks } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, 70);
   chunks.forEach((ch) => {
+    // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
+    if (ch.start < 2.7) return;
     const cap: N = {
       k: "words",
       x: P.pad,
