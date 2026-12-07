@@ -2,6 +2,9 @@ import { EditorialAnalysis, type SceneSpec } from "@cms/contracts";
 import { catalogForPrompt, resolveIcon } from "@cms/icons";
 import { chat, llmApi } from "./llm.js";
 import { stripThink } from "./think.js";
+import { DATA_STORYTELLING_FORMAT } from "./storytelling.js";
+
+export { DATA_STORYTELLING_FORMAT };
 
 export type OllamaFailure = "OLLAMA_DOWN" | "OLLAMA_MODEL_MISSING" | "OLLAMA_NOT_CONFIGURED";
 export class AiError extends Error {
@@ -204,7 +207,7 @@ OFICIO DEL GUION (locución de 55-90 palabras, en el idioma del artículo). Apli
 - Escenas: no repitas el mismo layout dos veces seguidas; usa quote para una declaración literal, compare para dos magnitudes y place para el lugar.
 - Las 5W: comprueba que el artículo diga quién, qué, cuándo, dónde y por qué. Si falta algo (lugar, identidad de los protagonistas…), NO lo rellenes ni lo supongas: añade un aviso a "notes" («Contexto: …»). Es solo un aviso: NO pongas needsHumanReview por eso. El contenido puede ser de cualquier tipo (noticia, guía, lista, tutorial, opinión, ciencia): no exijas lugar, personas ni fechas si el género no los pide.
 Reglas: no inventes cifras, citas, fechas ni declaraciones. Cada hecho debe incluir "excerpt" copiado LITERALMENTE del artículo (corto: lo mínimo que contiene el dato). Sé conciso en todos los campos: la salida debe ser lo más breve posible.
-Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guion es para locución (texto plano, sin marcas). Pon needsHumanReview=true SOLO si el tema es sensible o delicado (salud, víctimas, acusaciones) o si dudas de que el guion sea fiel a la fuente, y explícalo en reviewReasons.`;
+Mantén atribuciones y dudas ("según...", "presuntamente") en el guion. El guion es para locución (texto plano, sin marcas). Pon needsHumanReview=true SOLO si el tema es sensible o delicado (salud, víctimas, acusaciones) o si dudas de que el guion sea fiel a la fuente, y explícalo en reviewReasons.${DATA_STORYTELLING_FORMAT}`;
 
 /** Tiempos que informa Ollama (nanosegundos → ms) para saber dónde se va el tiempo. */
 export interface OllamaStats {

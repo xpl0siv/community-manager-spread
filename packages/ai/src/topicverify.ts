@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assertLocalBaseUrl } from "./index.js";
+import { DATA_STORYTELLING_FORMAT } from "./storytelling.js";
 import { chat } from "./llm.js";
 import { stripThink } from "./think.js";
 import type { PlanOptions } from "./plan.js";
@@ -141,7 +142,7 @@ Devuelve SOLO un objeto JSON con estas claves exactas:
   status: "corroborated" si DOS O MÁS fuentes independientes coinciden; "unverified" si solo UNA fuente lo afirma; "contradicted" si las fuentes se contradicen.
   Solo afirmaciones que FIGURAN en las fuentes: no inventes hechos, cifras, fechas ni fuentes, y no cites un número que no aparezca en el texto de la fuente que lo respalda.
 - report: informe verificado en español (200-700 palabras, texto plano separado por líneas en blanco, sin markdown). Primera parte: los hechos corroborados más relevantes. Segunda: qué ocurrió o qué se sabe, con contexto. Tercera (si la hay): los puntos de una sola fuente, atribuidos con «según …», y las contradicciones, contando el desacuerdo sin resolvello. Los datos NO corroborados nunca se presentan como certeza.
-- guion: guion borrador de locución en español (60-120 palabras ≈ 30-50 s) para vídeo corto: gancho (primera frase ≤ 14 palabras con el dato corroborado más llamativo, sin saludos), desarrollo (hechos clave con sus cifras) y cierre (lo que está en juego o lo que viene, solo si las fuentes lo dicen). Solo datos corroborados. Tono neutral, sin primera persona, sin clickbait ni preguntas retóricas vacías. Texto plano, sin marcas de formato.`;
+- guion: guion borrador de locución en español (60-120 palabras ≈ 30-50 s) para vídeo corto: gancho (primera frase ≤ 14 palabras con el dato corroborado más llamativo, sin saludos), desarrollo (hechos clave con sus cifras) y cierre (lo que está en juego o lo que viene, solo si las fuentes lo dicen). Solo datos corroborados. Tono neutral, sin primera persona autobiográfica ni clickbait; las preguntas dirigidas al espectador solo si aportan contenido. Texto plano, sin marcas de formato.${DATA_STORYTELLING_FORMAT}`;
 
 /** Cotejo del modelo local: afirmaciones clasificadas + informe + guion borrador. Devuelve `{ error }` (nunca lanza) si el modelo no responde. */
 export async function verifyTopic(
