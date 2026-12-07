@@ -26,7 +26,11 @@ export type Layout =
   | "person"
   | "rank"
   | "table"
-  | "fact";
+  | "fact"
+  // internas del director de escenas (cierre del vídeo): la IA no puede pedirlas
+  | "summary"
+  | "cta"
+  | "databars";
 export interface PlannedItem {
   label: string;
   icon?: string;

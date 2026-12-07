@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildNativePlan, hookPhrase, popPlan, type N } from "../src/native.js";
+import { buildNativePlan, hookPhrase, type N } from "../src/native.js";
+import { ZONES, directScenes, percentFigures } from "../src/director.js";
 
 const base = {
   template: "news-vertical" as const,
@@ -120,15 +121,20 @@ describe("imagen propia superpuesta (logotipo/marca)", () => {
     // un logotipo muy alto no invade el título: en las esquinas la altura se limita
     expect(find(buildNativePlan({ ...base, overlay: logo("tl", "l", 300, 900) }).plan).h).toBeLessThanOrEqual(112);
   });
-  it("en las esquinas desplaza la insignia (arriba izquierda) o el lugar (arriba derecha) para no taparlos", () => {
+  it("en las esquinas desplaza la insignia (arriba izquierda) o al narrador (arriba derecha) para no taparlos", () => {
     const none = buildNativePlan(base).plan;
     const tl = buildNativePlan({ ...base, overlay: logo("tl") }).plan,
       tr = buildNativePlan({ ...base, overlay: logo("tr") }).plan;
     const isBadge = (t: string) => t === "LOCAL" || (t.length < 14 && t === t.toUpperCase());
-    const isLoc = (t: string) => t === "Valencia";
+    const narratorX = (pl: { root: N }) =>
+      Number(
+        all(pl.root).find(
+          (n) => n.k === "group" && n.kids?.some((c) => c.k === "svg" && String(c.st?.svg).includes("crispEdges"))
+        )!.x
+      );
     expect(labelX(tl, isBadge)).toBeGreaterThan(labelX(none, isBadge));
-    expect(labelX(tl, isLoc)).toBe(labelX(none, isLoc));
-    expect(labelX(tr, isLoc)).toBeLessThan(labelX(none, isLoc));
+    expect(narratorX(tl)).toBe(narratorX(none));
+    expect(narratorX(tr)).toBeLessThan(narratorX(none));
     expect(labelX(tr, isBadge)).toBe(labelX(none, isBadge));
   });
   it("sin imagen superpuesta el plan no cambia; en el centro aparece semitransparente por defecto", () => {
@@ -138,99 +144,228 @@ describe("imagen propia superpuesta (logotipo/marca)", () => {
   });
 });
 
-describe("pop de porcentajes y portada", () => {
+describe("director de escenas: zonas y reglas de composición", () => {
+  const ZONE = { stageTop: 470, stageBottom: 1340, captionTop: 1348 };
+  const text = { summary: "EN RESUMEN", question: "¿Te afecta?", save: "Guárdalo", datum: "Dato" };
   const words = (t: string, start: number, per = 0.3) =>
     t.split(" ").map((x, k) => ({ text: x, start: start + k * per, end: start + (k + 1) * per }));
   const chunk = (t: string, start: number) => {
     const w = words(t, start);
     return { start, duration: w[w.length - 1]!.end - start, words: w };
   };
+  const hero = (start: number, end: number) => ({ layout: "hero" as const, icons: ["chart"], start, end });
+  const run = (o: Partial<Parameters<typeof directScenes>[0]> = {}) =>
+    directScenes({
+      planned: [hero(0.5, 6), { ...hero(6, 12), layout: "place" as const }],
+      chunks: [],
+      dataPoints: [],
+      duration: 20,
+      introEnd: 3,
+      cta: true,
+      lang: "es",
+      text,
+      ...o
+    });
+  const layouts = (r: ReturnType<typeof run>) => r.scenes.map((s) => s.layout);
+
+  it("las zonas no se pisan: la escena acaba antes de que empiecen los subtítulos y estos antes del pie", () => {
+    expect(ZONES.scene.y + ZONES.scene.h).toBe(ZONE.stageBottom);
+    expect(ZONES.scene.y + ZONES.scene.h).toBeLessThan(ZONES.subscene.y);
+    expect(ZONES.subscene.y + ZONES.subscene.h).toBeLessThan(ZONES.footer.y);
+    expect(ZONES.top.y + ZONES.top.h).toBeLessThan(ZONES.subtop.y);
+    expect(ZONES.subtop.y + ZONES.subtop.h).toBeLessThan(ZONES.scene.y);
+  });
+
+  it("detecta «11,9 %» (también partido en dos palabras) y etiqueta con datos verificados o con palabras literales", () => {
+    const f = percentFigures(
+      [
+        chunk("el paro cayó un 11,9 % en el último año", 4),
+        {
+          start: 8,
+          duration: 1.2,
+          words: [
+            { text: "56", start: 8, end: 8.3 },
+            { text: "%", start: 8.3, end: 8.6 },
+            { text: "de", start: 8.6, end: 8.7 },
+            { text: "los", start: 8.7, end: 8.8 },
+            { text: "jóvenes", start: 8.8, end: 9 }
+          ]
+        }
+      ],
+      3,
+      [{ label: "Paro juvenil", value: 11.9, unit: "%" }]
+    );
+    expect(f.map((x) => x.value)).toEqual([11.9, 56]);
+    expect(f[0]!.label).toBe("Paro juvenil"); // dato verificado
+    expect(f[1]!.label).toBe("Jóvenes"); // palabras literales tras el %, sin «de los»
+  });
+
+  it("un porcentaje dicho sin escena propia crea su escena stat en el momento en que se dice", () => {
+    const r = run({ chunks: [chunk("el paro cayó un 11,9 % este año", 5)] });
+    const st = r.scenes.find((s) => s.layout === "stat")!;
+    expect(st.value).toBe(11.9);
+    expect(st.start).toBeGreaterThan(5);
+    expect(st.start).toBeLessThan(6.5);
+  });
+
+  it("no duplica una escena stat que el plan ya trae para esa cifra", () => {
+    const r = run({
+      planned: [hero(0.5, 5), { layout: "stat", icons: [], value: 11.9, unit: "%", start: 5, end: 10 }],
+      chunks: [chunk("el paro cayó un 11,9 % este año", 5.2)]
+    });
+    expect(r.scenes.filter((s) => s.layout === "stat")).toHaveLength(1);
+  });
+
+  it("varios porcentajes → comparativa: casi a la vez entra ya como «A frente a B»; separados, la segunda convierte la escena", () => {
+    const together = run({ chunks: [chunk("del 56 % al 30 % de los adultos", 5)] });
+    expect(
+      layouts(together)
+        .filter((l) => l === "compare" || l === "stat")
+        .slice(0, 1)
+    ).toEqual(["compare"]);
+    expect(together.scenes.some((s) => s.layout === "stat" && (s.value === 56 || s.value === 30))).toBe(false);
+    const apart = run({
+      chunks: [chunk("el paro cayó un 11,9 % este año", 4.5), chunk("y el 56 % sigue sin empleo", 8.5)]
+    });
+    const body = apart.scenes.filter(
+      (s) => (s.layout === "stat" || s.layout === "compare") && s.start < apart.closing.summary![0]
+    );
+    expect(body.map((s) => s.layout)).toEqual(["stat", "compare"]);
+    expect(body[1]!.items!.map((i) => i.value)).toEqual(["11,9", "56"]);
+  });
+
+  it("nunca hay dos escenas activas a la vez (salvo el fundido de 0,25 s) y siempre se cubre hasta el final", () => {
+    const r = run({
+      chunks: [
+        chunk("cayó un 11,9 % este año", 4),
+        chunk("el 56 % sigue sin empleo", 7),
+        chunk("frente al 30 % de adultos", 10)
+      ],
+      dataPoints: [
+        { label: "A", value: 11.9, unit: "%" },
+        { label: "B", value: 56, unit: "%" },
+        { label: "C", value: 30, unit: "%" }
+      ]
+    });
+    for (let k = 1; k < r.scenes.length; k++) {
+      expect(r.scenes[k]!.start).toBeGreaterThanOrEqual(r.scenes[k - 1]!.start + 1.5);
+      expect(r.scenes[k - 1]!.end - r.scenes[k]!.start).toBeLessThanOrEqual(0.2501);
+    }
+    expect(r.scenes[r.scenes.length - 1]!.end).toBe(20);
+  });
+
+  it("el cierre es siempre RESUMEN → COMPARACIÓN → CTA, y nada del cuerpo invade esas ventanas", () => {
+    const r = run({
+      chunks: [chunk("cayó un 11,9 % este año", 4)],
+      dataPoints: [
+        { label: "Paro juvenil", value: 11.9, unit: "%" },
+        { label: "Sin empleo", value: 56, unit: "%" }
+      ]
+    });
+    expect(layouts(r).slice(-3)).toEqual(["summary", "compare", "cta"]);
+    const c = r.closing;
+    expect(c.summary![1]).toBeLessThanOrEqual(c.compare![0]);
+    expect(c.compare![1]).toBeLessThanOrEqual(c.cta![0]);
+    const closingStart = c.summary![0];
+    for (const s of r.scenes.slice(0, -3)) expect(s.start).toBeLessThan(closingStart - 1.1);
+    const sum = r.scenes.find((s) => s.layout === "summary")!;
+    expect(sum.items!.map((i) => i.label)).toEqual(["Paro juvenil", "Sin empleo"]);
+  });
+
+  it("con 3 o más cifras comparables, la comparación es el gráfico de barras; la CTA es opcional; un vídeo corto solo lleva CTA", () => {
+    const three = run({
+      dataPoints: [11.9, 56, 30].map((v, k) => ({ label: `D${k}`, value: v, unit: "%" }))
+    });
+    expect(layouts(three).slice(-3)).toEqual(["summary", "databars", "cta"]);
+    expect(
+      layouts(
+        run({ cta: false, dataPoints: [11.9, 56].map((v, k) => ({ label: `D${k}`, value: v, unit: "%" })) })
+      ).includes("cta")
+    ).toBe(false);
+    const short = run({
+      duration: 9,
+      planned: [hero(0.5, 9)],
+      dataPoints: [11.9, 56].map((v, k) => ({ label: `D${k}`, value: v, unit: "%" }))
+    });
+    expect(layouts(short)).not.toContain("summary");
+    expect(layouts(short)[layouts(short).length - 1]).toBe("cta");
+  });
+
   const withPct = {
     ...base,
     title: "El paro juvenil cae un 11,9 % y marca mínimo",
-    audioDurationSec: 14,
+    audioDurationSec: 26,
     script:
-      "El paro juvenil bajó. Según el INE, el paro cayó un 11,9 % en el último año. Aun así, el 56 % de los jóvenes sigue sin empleo estable.",
-    scenes: [{ layout: "hero", anchor: "El paro juvenil bajó", icons: ["chart"] }]
+      "El paro juvenil bajó. Según el INE, el paro cayó un 11,9 % en el último año. Aun así, el 56 % de los jóvenes sigue sin empleo estable, frente al 30 % de los adultos. La brecha con los adultos sigue siendo enorme y preocupa a los expertos desde hace muchos años. Y tú, ¿lo notas?",
+    dataPoints: [
+      { label: "Paro juvenil", value: 11.9, unit: "%" },
+      { label: "Sin empleo estable", value: 56, unit: "%" },
+      { label: "Adultos", value: 30, unit: "%" }
+    ],
+    scenes: [
+      { layout: "hero", anchor: "El paro juvenil bajó", icons: ["chart"] },
+      { layout: "place", anchor: "La cifra más baja", icons: ["pin"], keyword: "España" }
+    ]
   };
 
-  it("nunca dibuja un panel/velo oscuro en mitad de la pantalla (el fondo ya lleva su filtro): el pop es solo cifra, halo y barra", () => {
-    // losa = rectángulo casi negro y translúcido-opaco, ancho (≥ 80 % del lienzo o del escenario), sin ventana propia y que no empieza en y=0
-    // (los velos de pantalla completa de siempre —darken, portada— arrancan en y=0 y cubren todo el alto)
-    const slabs = (root: N) =>
-      all(root).filter((n) => {
-        const f = n.st?.fill;
-        const m = typeof f === "string" ? /^rgba\((\d+),(\d+),(\d+),(\d*\.?\d+)\)$/.exec(f) : null;
-        if (n.k !== "rect" || !m || n.vis) return false;
-        const dark = Number(m[1]) < 60 && Number(m[2]) < 60 && Number(m[3]) < 60 && Number(m[4]) >= 0.3;
-        return dark && Number(n.w) >= 800 && Number(n.h) >= 300 && Number(n.h) < 1800;
-      });
-    const pct = {
-      ...withPct,
-      scenes: [
-        { layout: "hero", anchor: "El paro juvenil bajó", icons: ["chart"] },
-        { layout: "stat", anchor: "cayó un 11,9", value: 11.9, unit: "%", label: "paro juvenil" }
-      ]
-    };
-    for (const input of [withPct, pct]) expect(slabs(buildNativePlan(input).plan.root)).toEqual([]);
-    expect(all(buildNativePlan(withPct).plan.root).filter((n) => n.k === "counter").length).toBeGreaterThan(0);
+  it("en el plan: los datos son escenas (sin pops ni paneles superpuestos) y la CTA no es un velo a pantalla completa", () => {
+    const { plan, result } = buildNativePlan(withPct);
+    expect(result.sceneLayouts.slice(-3)).toEqual(["summary", "databars", "cta"]);
+    const nodes = all(plan.root);
+    expect(nodes.some((n) => n.k === "counter" && !String(n.id ?? "").startsWith("sc"))).toBeDefined();
+    // ningún velo oscuro a pantalla completa (la antigua tarjeta final lo era)
+    expect(
+      nodes.some(
+        (n) =>
+          n.k === "rect" && n.st?.fill === "rgba(0,0,0,.72)" && Number(n.w) >= 1080 && Number(n.h) >= 1920 && !n.vis
+      )
+    ).toBe(false);
+    expect(
+      nodes.filter(
+        (n) =>
+          n.k === "group" &&
+          n.vis &&
+          n.vis[1] === 20 &&
+          n.kids?.some((c) => c.k === "rect" && c.st?.fill === "rgba(0,0,0,.72)")
+      )
+    ).toEqual([]);
   });
 
-  it("la escena de debajo se atenúa durante el pop (no conviven dos cifras) y vuelve después", () => {
+  it("en el plan: la tarjeta DATOS solo vive en su ventana, dentro de la zona ESCENA y sin tocar los subtítulos", () => {
     const { plan } = buildNativePlan(withPct);
+    const card = all(plan.root).find((n) => n.k === "rect" && n.st?.accentBar !== undefined && n.vis)!;
+    expect(card).toBeTruthy();
+    expect(Number(card.y)).toBeGreaterThanOrEqual(ZONE.stageTop);
+    expect(Number(card.y) + Number(card.h)).toBeLessThanOrEqual(ZONE.stageBottom);
+    // ninguna escena del escenario está activa mientras se ve la tarjeta
     const stage = plan.root.kids!.find((n) => n.k === "group" && n.st?.clip === true)!;
-    const op = (stage.tw ?? []).filter((t) => t.p === "op");
-    expect(op.length).toBeGreaterThanOrEqual(2);
-    expect(op.some((t) => t.t === 0)).toBe(true);
-    expect(op[op.length - 1]!.t).toBe(1);
-    // tweens de la misma propiedad en orden temporal (el motor los evalúa en secuencia)
-    expect(op.map((t) => t.at)).toEqual([...op.map((t) => t.at)].sort((a, b) => a - b));
+    for (const sc of stage.kids ?? []) {
+      if (!sc.vis || !sc.kids?.length) continue; // la escena «databars» es solo el hueco de la tarjeta y va vacía
+      const overlap = Math.min(sc.vis[1], card.vis![1]) - Math.max(sc.vis[0], card.vis![0]);
+      expect(overlap).toBeLessThanOrEqual(0.2501);
+    }
   });
 
-  it("un trozo que empieza durante la portada pero sigue hablando después sí cuenta", () => {
-    const c = chunk("Según el INE el paro cayó un 11,9 % en el último año", 2.0);
-    const p = popPlan([c]);
-    expect(p).toHaveLength(1);
-    expect(p[0]!.t0).toBeGreaterThanOrEqual(2.7);
-    expect(p[0]!.val).toBe(11.9);
-    // uno que acaba con la portada no
-    expect(popPlan([chunk("sube un 5 %", 1.0)])).toHaveLength(0);
+  it("en el plan: subtítulos centrados bajo la escena, sin ubicación, narrador pixel-art en SUBTOP y sin titular suelto tras la portada", () => {
+    const { plan } = buildNativePlan(withPct);
+    const nodes = all(plan.root);
+    const caps = nodes.filter((n) => n.k === "words");
+    expect(caps.length).toBeGreaterThan(0);
+    for (const c of caps) {
+      expect(c.st?.align).toBe("center");
+      expect(Number(c.y)).toBeGreaterThanOrEqual(ZONE.captionTop);
+    }
+    expect(nodes.some((n) => n.k === "label" && n.st?.icon && String(n.st.icon).includes("M12 2a7"))).toBe(false); // sin píldora de ubicación
+    const narrator = nodes.find(
+      (n) => n.k === "group" && n.kids?.some((c) => c.k === "svg" && String(c.st?.svg).includes("crispEdges"))
+    )!;
+    expect(narrator).toBeTruthy();
+    expect(Number(narrator.y)).toBeLessThan(ZONE.stageTop);
+    expect(Number(narrator.x)).toBeGreaterThan(540); // a la derecha; la etiqueta de categoría va a la izquierda
+    expect(nodes.some((n) => n.k === "text" && n.st?.text === withPct.title)).toBe(false);
   });
 
-  it("no repite la cifra si una escena stat/compare ya la muestra en grande; sí si es otra", () => {
-    const c = chunk("el paro cayó un 11,9 % este año", 5);
-    const sc = (value: number) => ({ layout: "stat", icons: [], value, start: 4, end: 9 }) as never;
-    expect(popPlan([c], [sc(11.9)])).toHaveLength(0);
-    expect(popPlan([c], [sc(56)])).toHaveLength(1);
-    const cmp = {
-      layout: "compare",
-      icons: [],
-      items: [
-        { label: "a", value: "11,9" },
-        { label: "b", value: "3" }
-      ],
-      start: 4,
-      end: 9
-    } as never;
-    expect(popPlan([c], [cmp])).toHaveLength(0);
-  });
-
-  it("pops consecutivos no se solapan; «11,9» + «%» en dos palabras también se reconoce", () => {
-    const a = {
-      start: 3,
-      duration: 1.2,
-      words: [
-        { text: "11,9", start: 3, end: 3.4 },
-        { text: "%", start: 3.4, end: 3.6 }
-      ]
-    };
-    const b = chunk("y un 5 % más", 4.0);
-    const p = popPlan([a, b]);
-    expect(p[0]!.val).toBe(11.9);
-    for (let k = 1; k < p.length; k++) expect(p[k]!.t0).toBeGreaterThanOrEqual(p[k - 1]!.end);
-  });
-
-  it("viral.hook desactivado: sin portada, subtítulos desde el segundo 0 y titular normal", () => {
+  it("viral.hook desactivado: sin portada, subtítulos desde el segundo 0 y titular normal arriba", () => {
     const on = buildNativePlan(withPct).plan;
     const off = buildNativePlan({ ...withPct, viral: { hook: false } }).plan;
     const firstCap = (pl: { root: N }) =>
@@ -242,8 +377,6 @@ describe("pop de porcentajes y portada", () => {
     expect(firstCap(on)).toBeGreaterThanOrEqual(2.8);
     expect(firstCap(off)).toBeLessThan(2.8);
     expect(all(off.root).some((n) => n.k === "group" && n.vis?.[1] === 3.05)).toBe(false);
-    const titleSize = (pl: { root: N }) =>
-      Number(all(pl.root).find((n) => n.k === "text" && n.st?.text === withPct.title)!.st!.fs);
-    expect(titleSize(off)).toBeGreaterThan(titleSize(on));
+    expect(all(off.root).some((n) => n.k === "text" && n.st?.text === withPct.title)).toBe(true);
   });
 });

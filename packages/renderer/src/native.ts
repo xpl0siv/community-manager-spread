@@ -29,6 +29,7 @@ import {
 import type { ChartSeries, Layout, PlannedScene, QuakeScene, ScoreData } from "./scenes.js";
 import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
+import { directScenes } from "./director.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -318,170 +319,6 @@ const numOf = (s?: string) => {
 };
 const decOf = (v: number) => Math.min(2, (String(v).split(".")[1] ?? "").length);
 const SEP: Record<string, [string, string]> = { es: [",", "."], ca: [",", "."], en: [".", ","] };
-
-type PopChunk = { start: number; duration: number; words: { text: string; start: number; end: number }[] };
-/** Un «X %» pronunciado: cuándo se ve el pop y qué cifra cuenta. */
-export interface Pop {
-  t0: number;
-  end: number;
-  val: number;
-}
-
-/**
- * Plan de los pops de porcentaje: un pop por trozo de subtítulo que nombre un «X %» (también «11,9» + «%» partidos en dos palabras).
- * Una sola fuente de verdad para el dibujo y para atenuar la escena. No hay pop si una escena `stat`/`compare` que ya está en
- * pantalla muestra esa misma cifra en grande (no se repite el número), ni solapado con el pop anterior.
- */
-export function popPlan(chunks: PopChunk[], planned: PlannedScene[] = [], minStart = 2.7): Pop[] {
-  const out: Pop[] = [];
-  for (const ch of chunks) {
-    // se descarta solo lo que acaba durante la portada; un trozo que empieza antes pero sigue hablando después SÍ cuenta
-    if (ch.start + ch.duration < minStart + 0.6) continue;
-    let w = -1;
-    let m: RegExpExecArray | null = null;
-    for (let k = 0; k < ch.words.length; k++) {
-      const txt = ch.words[k]!.text;
-      m = /(-?\d+(?:[.,]\d+)?)\s?%/.exec(txt);
-      if (m) {
-        w = k;
-        break;
-      }
-      // «11,9 %» puede partirse en dos palabras: el % va solo y la cifra viene de la anterior
-      if (/%/.test(txt) && !/\d/.test(txt)) {
-        const pm = /(-?\d+(?:[.,]\d+)?)\s*$/.exec(ch.words[k - 1]?.text ?? "");
-        if (pm) {
-          w = k;
-          m = pm;
-          break;
-        }
-      }
-    }
-    if (w < 0 || !m) continue;
-    const val = parseFloat(m[1]!.replace(",", "."));
-    if (!Number.isFinite(val)) continue;
-    // el tiempo de la palabra puede quedar al borde (o fuera) del trozo: se acota al trozo para que el pop tenga ventana visible
-    const chEnd = ch.start + ch.duration;
-    const t0 = r3(Math.min(Math.max(ch.words[w]!.start, ch.start, minStart), chEnd - 0.2));
-    const end = r3(Math.max(t0 + 1.8, Math.min(chEnd + 0.6, t0 + 3.6)));
-    const dup = planned.some(
-      (sc) =>
-        sc.start < end &&
-        sc.end > t0 &&
-        ((sc.layout === "stat" && sc.value !== undefined && Math.abs(sc.value - val) < 1e-6) ||
-          (sc.layout === "compare" && (sc.items ?? []).some((it) => numOf(it.value) === val)))
-    );
-    if (dup) continue;
-    const prev = out[out.length - 1];
-    if (prev && t0 < prev.end) {
-      if (t0 - 0.1 - prev.t0 >= 1.2) prev.end = r3(t0 - 0.1);
-      else continue;
-    }
-    out.push({ t0, end, val });
-  }
-  return out;
-}
-
-/**
- * Pop de porcentaje: al pronunciar «X %» la cifra gigante entra con un golpe, cuenta hasta su valor y una barra de progreso
- * se llena en proporción (0-100). SIN panel ni velo: el fondo ya lleva su propio filtro; la legibilidad la dan la sombra del
- * texto y un halo de acento. La escena de debajo se atenúa (ver `dimScenes`) para que no convivan dos cifras.
- */
-function percentPops(
-  pops: Pop[],
-  o: {
-    width: number;
-    h: number;
-    pal: Pal;
-    lang: string;
-    captionFs: number;
-    sfx?: { t: number; k: "whoosh" | "pop" | "hit" }[];
-  }
-): N[] {
-  const [dsep, gsep] = SEP[o.lang] ?? SEP.es!;
-  const big = R(o.captionFs * 3.1);
-  const unitFs = R(big * 0.46);
-  const cy = o.h * 0.36;
-  const out: N[] = [];
-  for (const p of pops) {
-    const { t0, end, val } = p;
-    const g: N = { k: "group", x: o.width / 2, y: r3(cy - big / 2), w: 0, h: 0, vis: [r3(t0 - 0.05), end] };
-    // halo de acento detrás de la cifra (no oscurece: suma color)
-    const glow = circ(0, big / 2, o.width * 0.5, o.pal.a, 0.14);
-    const num: N = {
-      k: "counter",
-      x: 0,
-      y: 0,
-      w: 0,
-      h: big,
-      st: {
-        fs: big,
-        fw: 900,
-        lh: 1,
-        ls: -0.04,
-        color: "#ffffff",
-        dec: decOf(val),
-        dsep,
-        gsep,
-        tsh: { dx: 0, dy: 8, b: 30, c: "rgba(0,0,0,.6)" },
-        ha: "left"
-      }
-    };
-    anim(num, { val: 0 }, { val, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.05));
-    const unit: N = {
-      k: "text",
-      x: 0,
-      y: 0,
-      w: 0,
-      st: {
-        text: "%",
-        fs: unitFs,
-        fw: 900,
-        lh: 1.21,
-        color: o.pal.a,
-        ha: "left",
-        tsh: { dx: 0, dy: 6, b: 22, c: "rgba(0,0,0,.6)" }
-      }
-    };
-    const kids: N[] = [
-      glow,
-      { k: "hrow", x: 0, y: 0, w: 0, h: big, st: { gap: 12, align: "baseline" }, kids: [num, unit] }
-    ];
-    // barra de progreso: pista tenue + relleno proporcional a la cifra (solo si cabe en 0-100)
-    if (Math.abs(val) <= 100) {
-      const bw = o.width * 0.56;
-      const track: N = {
-        k: "rect",
-        x: -bw / 2,
-        y: big + 30,
-        w: bw,
-        h: 14,
-        st: { fill: "rgba(255,255,255,.22)", rad: 7 }
-      };
-      const fill: N = {
-        k: "rect",
-        x: -bw / 2,
-        y: big + 30,
-        w: r3(Math.max(14, (bw * Math.abs(val)) / 100)),
-        h: 14,
-        ox: 0,
-        oy: 0.5,
-        st: {
-          fill: grad(90, [0, o.pal.a], [1, o.pal.b]),
-          rad: 7,
-          sh: [{ dx: 0, dy: 0, b: 20, c: alpha(o.pal.a, "99") }]
-        }
-      };
-      anim(fill, { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.1));
-      kids.push(track, fill);
-    }
-    g.kids = kids;
-    anim(g, { scale: 0.5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(2.2)" }, t0);
-    anim(g, { opacity: 1 }, { opacity: 0, y: -14, duration: 0.25, ease: "power2.in" }, r3(end - 0.25));
-    o.sfx?.push({ t: t0, k: "pop" });
-    out.push(g);
-  }
-  return out;
-}
 
 /**
  * Capas SVG de tierra firme para una ventana de mapa que puede cruzar la línea de fecha: dibuja el contorno una vez más desplazado
@@ -2341,6 +2178,129 @@ export function scenesToNodes(
         if (K2 && K2 !== "pin") c.plate(W * 0.82, cy - S * 0.1, S * 0.28, c.plateIcon(K2, "cb"), "b", 0.9);
         break;
       }
+      case "summary": {
+        // cierre 1/3 · RESUMEN: hasta tres cifras clave, una por fila, dentro de la zona de escena
+        const rows = (sc.items ?? []).slice(0, 3);
+        const hf = c.fs(0.05);
+        const head = c.add({
+          k: "text",
+          x: cx,
+          y: H * 0.04,
+          w: 0,
+          st: { text: sc.text ?? "", fs: hf, fw: 900, ls: 0.14, color: pal.a, ha: "center" }
+        });
+        c.from(head, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: c.du(0.4), ease: mood.ease }, 0.05);
+        const top = H * 0.15,
+          rh = (H * 0.84) / Math.max(rows.length, 1),
+          gap = 16;
+        rows.forEach((it, k) => {
+          const y = top + k * rh,
+            h = rh - gap,
+            cy = y + h / 2;
+          const card = c.add({
+            k: "rect",
+            x: W * 0.03,
+            y,
+            w: W * 0.94,
+            h,
+            st: {
+              fill: grad(150, [0, "rgba(255,255,255,.14)"], [1, "rgba(255,255,255,.05)"]),
+              rad: 22,
+              bw: 2,
+              bc: "rgba(255,255,255,.2)"
+            }
+          });
+          const bar = c.add({ k: "rect", x: W * 0.03, y, w: 10, h, st: { fill: k % 2 ? pal.b : pal.a, rad: 5 } });
+          const vf = c.fs(Math.min(0.12, 0.34 / Math.max(rows.length, 1)));
+          const val = c.add({
+            k: "text",
+            x: W * 0.08,
+            y: cy,
+            w: 0,
+            st: {
+              text: `${it.value ?? ""}${it.unit ?? ""}`,
+              fs: vf,
+              fw: 900,
+              lh: 1,
+              color: "#ffffff",
+              va: "middle",
+              tsh: { dx: 0, dy: 6, b: 22, c: "rgba(0,0,0,.55)" }
+            }
+          });
+          const lab = c.add({
+            k: "text",
+            x: W * 0.52,
+            y: cy,
+            w: W * 0.4,
+            st: { text: it.label, fs: c.fs(0.048), fw: 700, lh: 1.15, color: pal.ink, va: "middle", tw: W * 0.4 }
+          });
+          const at = 0.25 + k * 0.22;
+          c.from(card, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at);
+          c.from(bar, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at);
+          c.from(
+            val,
+            { opacity: 0, scale: 0.7, y: 30 },
+            { opacity: 1, scale: 1, y: 0, duration: c.du(0.5), ease: "back.out(2)" },
+            at + 0.08
+          );
+          c.from(lab, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at + 0.14);
+        });
+        break;
+      }
+      case "databars":
+        // cierre 2/3 · COMPARACIÓN con 3 o más cifras: el gráfico de barras (chartNode) ocupa esta ventana; la escena queda vacía a propósito
+        break;
+      case "cta": {
+        // cierre 3/3 · LLAMADA A LA ACCIÓN: pregunta que abre el debate + «guárdalo / compártelo»
+        const q = c.add({
+          k: "label",
+          x: cx,
+          y: H * 0.3,
+          w: 0,
+          st: {
+            text: sc.text ?? "",
+            fs: c.fs(0.075),
+            fw: 800,
+            color: "#04110d",
+            py: 26,
+            px: 40,
+            rad: 44,
+            fill: pal.a,
+            ha: "center",
+            fixedw: W * 0.94,
+            align: "center",
+            sh: [{ dx: 0, dy: 18, b: 40, c: "rgba(0,0,0,.45)" }]
+          }
+        });
+        const sv = c.add({
+          k: "label",
+          x: cx,
+          y: H * 0.3 + c.fs(0.3),
+          w: 0,
+          st: {
+            text: sc.label ?? "",
+            fs: c.fs(0.05),
+            fw: 700,
+            color: "#ffffff",
+            py: 14,
+            px: 34,
+            radp: 50,
+            bw: 3,
+            bc: pal.a,
+            fill: "rgba(6,12,24,.78)",
+            ha: "center"
+          }
+        });
+        c.from(
+          q,
+          { scale: 0.6, opacity: 0 },
+          { scale: 1, opacity: 1, duration: c.du(0.5), ease: "back.out(2.4)" },
+          0.1
+        );
+        c.to(q, { scale: 1.03, duration: c.du(0.5), ease: "sine.inOut", yoyo: true, repeat: 3 }, 0.7);
+        c.from(sv, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.45), ease: "power3.out" }, 0.45);
+        break;
+      }
       case "stat": {
         const v = sc.value ?? 0,
           big = c.fs(wide ? 0.34 : 0.3),
@@ -3149,6 +3109,12 @@ function backdrop(style: string, pal: Pal, W: number, H: number, total: number):
   return out;
 }
 
+/** Textos fijos del cierre (resumen → comparación → llamada a la acción). */
+const CLOSING: Record<string, { summary: string; datum: string }> = {
+  es: { summary: "EN RESUMEN", datum: "Dato" },
+  ca: { summary: "EN RESUM", datum: "Dada" },
+  en: { summary: "IN SHORT", datum: "Figure" }
+};
 const CTA: Record<string, { q: Record<string, string>; save: string }> = {
   es: {
     save: "Guárdalo · Compártelo",
@@ -3438,6 +3404,28 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       planned.splice(0, planned.length, ...shifted);
     }
   }
+  // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima.
+  // Respeta el ajuste `viral.hook` (desactivado = sin portada, subtítulos y datos desde el segundo 0)
+  const INTRO = viral.hook && i.title.trim() ? 3.0 : 0;
+  // DIRECTOR DE ESCENAS (ver director.ts): una sola escena activa en la zona ESCENA, un porcentaje = una escena, varios = comparativa,
+  // y el cierre siempre es resumen → comparación → llamada a la acción. Nada se superpone: todo lo que se ve de datos es una escena.
+  const ctaTxt = CTA[lang] ?? CTA.es!;
+  const directed = directScenes({
+    planned,
+    chunks,
+    dataPoints: (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value)),
+    duration,
+    introEnd: INTRO,
+    cta: !!viral.cta,
+    lang,
+    text: {
+      summary: (CLOSING[lang] ?? CLOSING.es!).summary,
+      datum: (CLOSING[lang] ?? CLOSING.es!).datum,
+      question: ctaTxt.q[cat as string] ?? ctaTxt.q.other!,
+      save: ctaTxt.save
+    }
+  });
+  planned.splice(0, planned.length, ...directed.scenes);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
     // «zoom punch»: un pequeño golpe de cámara en cada cambio de escena y, si pasan > 3,2 s, uno extra cada ~2,6 s
@@ -3467,37 +3455,31 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption)
   };
 
-  // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima.
-  // Respeta el ajuste `viral.hook` (desactivado = sin portada, subtítulos y datos desde el segundo 0)
-  const INTRO = viral.hook && i.title.trim() ? 3.0 : 0;
-  // pops de «X %»: se planifican una vez (trozos de subtítulo + escenas) y la escena de debajo se atenúa mientras suenan
-  const pops = popPlan(chunks, planned, INTRO ? 2.7 : 0);
-  for (const p of pops) {
-    anim(stage, { opacity: 1 }, { opacity: 0, duration: 0.25, ease: "power2.out" }, r3(p.t0 - 0.05));
-    anim(stage, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.inOut" }, r3(p.end - 0.3));
-  }
-
-  // gráfico / cifra destacada
+  // gráfico de barras de datos: solo ocupa SU hueco del cierre (la comparación con 3 o más cifras); ninguna otra escena convive con él
   const points = (i.dataPoints ?? []).filter((p) => Number.isFinite(p.value));
   let chartMode: "bars" | "stat" | null = null;
-  let squeezeAt: [number, number] | undefined;
   let chartN: N | undefined;
-  if (points.length) {
-    const sp = spoken(points);
-    // el panel de datos nunca aparece durante la portada del titular
-    const tData = r3(
-      Math.min(Math.max(INTRO ? 3.6 : 2.0, (sp ?? duration * 0.3) - 0.4), Math.max(INTRO ? 3.6 : 2.0, duration - 4.5))
+  const barsSlot = directed.closing.databars;
+  if (points.length && barsSlot) {
+    // la tarjeta se centra en la zona ESCENA (nunca invade la SUBESCENA de los subtítulos)
+    const c = chartNode(
+      points,
+      L,
+      lang,
+      i.sourceLabel ?? "",
+      P,
+      pal,
+      barsSlot[0],
+      r3(barsSlot[1] - barsSlot[0]),
+      height > width ? height : 0,
+      {
+        top: P.stage.top,
+        height: P.stage.height
+      }
     );
-    const dData = r3(Math.max(3.5, Math.min(7, duration - tData - 0.6)));
-    const c = chartNode(points, L, lang, i.sourceLabel ?? "", P, pal, tData, dData, height > width ? height : 0);
     chartN = c.node;
     chartMode = c.mode;
-    squeezeAt = [r3(tData - 0.1), r3(tData + dData)];
-    sfx.push({ t: tData, k: "pop" });
-  }
-  if (squeezeAt) {
-    anim(stage, undefined, { scale: P.squeeze.scale, duration: 0.4, ease: "power2.inOut" }, squeezeAt[0]);
-    anim(stage, undefined, { scale: 1, duration: 0.4, ease: "power2.inOut" }, squeezeAt[1]);
+    sfx.push({ t: barsSlot[0], k: "pop" });
   }
   K.push(stage);
 
@@ -3568,121 +3550,128 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     );
     K.push(dot);
   }
-  if (i.location) {
-    const pin = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`;
-    const loc: N = {
-      k: "label",
-      x: width - P.pad - (ov?.shiftLoc ?? 0),
-      y: P.pad,
-      w: 0,
-      st: {
-        text: i.location,
-        fs: P.chip,
-        fw: 700,
-        color: "#ffffff",
-        py: 10,
-        px: 22,
-        radp: 50,
-        bw: 2,
-        bc: pal.a,
-        fill: "rgba(0,0,0,.45)",
-        ha: "right",
-        maxw: R(width * 0.46),
-        icon: pin,
-        iconSize: P.chip,
-        iconColor: pal.a,
-        gap: 10
-      }
-    };
-    anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
-    K.push(loc);
-  }
-  // presentador interrogante del canal: discreto, debajo de la píldora de ubicación y alineado con su
-  // borde derecho; la boca se mueve todo el vídeo (habla) y el grupo flota suavemente
+  // SUBTOP (derecha): el narrador del canal, un «?» en pixel-art con ojitos que parpadean y una boca que habla todo el vídeo.
+  // Comparte fila con la etiqueta de categoría (izquierda); la ubicación ya no se muestra.
   {
-    const gw = 52,
-      gh = 66,
-      // bajo la píldora (alto ≈ fs*1.21 + paddings + borde) con 16 px de aire; +8 px de tamaño respecto
-      // a la primera versión, a petición del canal
-      pillH = R(P.chip * 1.21) + 24,
-      gx = width - P.pad - (ov?.shiftLoc ?? 0) - gw - 20,
-      gy = P.pad + pillH + 16;
-    const mascotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64"><path d="M12 18a12 12 0 0 1 24 0c0 8-6 10-12 12v6" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><circle cx="24" cy="56" r="6" fill="#ffffff"/><circle cx="16" cy="14" r="3" fill="#0b1220"/><circle cx="32" cy="14" r="3" fill="#0b1220"/></svg>`;
-    // boca blanca con sombra oscura: legible tanto sobre fondo oscuro como claro; sin borde (el borde
-    // se comía el interior de un rectángulo tan pequeño)
+    const cell = 6;
+    const grid = [
+      "..XXXXX..",
+      ".XXXXXXX.",
+      "XXXXXXXXX",
+      "XXEEXEEXX",
+      "XXEEXEEXX",
+      "XXXXXXXXX",
+      "XXXMMMXXX",
+      "......XXX",
+      ".....XXX.",
+      "....XXX..",
+      "....XXX..",
+      ".........",
+      "....XXX..",
+      "....XXX.."
+    ];
+    const gw = grid[0]!.length * cell,
+      gh = grid.length * cell;
+    const body: string[] = [];
+    const eyes: N[] = [];
+    let mouthRow = -1,
+      mouthFrom = 99,
+      mouthTo = -1;
+    grid.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === ".") return;
+        if (ch === "M") {
+          mouthRow = y;
+          mouthFrom = Math.min(mouthFrom, x);
+          mouthTo = Math.max(mouthTo, x);
+        }
+        body.push(`<rect x="${x * cell}" y="${y * cell}" width="${cell}" height="${cell}" fill="#ffffff"/>`);
+      })
+    );
+    const mascotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${gw} ${gh}" shape-rendering="crispEdges">${body.join("")}</svg>`;
+    // ojos: dos bloques 2×2 oscuros que parpadean (se aplastan un instante) cada ~3,2 s
+    for (const ex of [2, 5]) {
+      const eye: N = {
+        k: "rect",
+        x: ex * cell,
+        y: 3 * cell,
+        w: 2 * cell,
+        h: 2 * cell,
+        ox: 0.5,
+        oy: 0.5,
+        st: { fill: "#0b1220" }
+      };
+      for (let t = 2.4; t < duration - 0.5; t += 3.2) {
+        anim(eye, undefined, { scaleY: 0.12, duration: 0.07, ease: "none" }, r3(t));
+        anim(eye, undefined, { scaleY: 1, duration: 0.09, ease: "none" }, r3(t + 0.07));
+      }
+      eyes.push(eye);
+    }
+    // boca (oscura sobre la cara blanca): se abre y se cierra mientras habla
     const mouth: N = {
       k: "rect",
-      x: 25,
-      y: 19,
-      w: 11,
-      h: 6,
-      st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } }
+      x: mouthFrom * cell,
+      y: mouthRow * cell,
+      w: (mouthTo - mouthFrom + 1) * cell,
+      h: cell,
+      ox: 0.5,
+      oy: 0,
+      st: { fill: "#0b1220" }
     };
     anim(
       mouth,
-      { scaleY: 0.6 },
+      { scaleY: 0.35 },
       {
-        scaleY: 1.7,
+        scaleY: 1,
         duration: 0.16,
         ease: "none",
         yoyo: true,
-        repeat: Math.max(1, Math.floor((duration - 1.2) / 0.16) - 1)
+        repeat: Math.max(1, Math.floor((duration - 0.4) / 0.16) - 1)
       },
-      1.2
+      0.4
     );
+    // misma fila que la etiqueta (alto ≈ fs·1,21 + 2·12 de relleno); el borde derecho va a la misma sangría que el resto de márgenes
+    const rowH = R(P.badge * 1.21) + 24;
     const mascot: N = {
       k: "group",
-      x: gx,
-      y: gy,
+      x: width - P.pad - (ov?.shiftLoc ?? 0) - gw,
+      y: P.pad + Math.round((rowH - gh) / 2),
       w: gw,
       h: gh,
-      kids: [{ k: "svg", x: 0, y: 0, w: gw, h: gh, st: { svg: mascotSvg } }, mouth]
+      kids: [{ k: "svg", x: 0, y: 0, w: gw, h: gh, st: { svg: mascotSvg } }, ...eyes, mouth]
     };
-    anim(mascot, { opacity: 0 }, { opacity: 0.92, duration: 0.45, ease: "power2.out" }, 0);
+    anim(mascot, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 0);
     // el flotado es un OFFSET relativo (pr.y se suma a la base, no la sustituye)
     anim(
       mascot,
       { y: 0 },
-      { y: 4, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor(duration / 1.8) - 1) },
+      { y: 3, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor(duration / 1.8) - 1) },
       1.1
     );
     K.push(mascot);
   }
-  // con portada, el titular persistente es compacto y discreto (ya se mostró grande al inicio); sin portada (`viral.hook` desactivado) se queda como siempre
-  const titleSize = INTRO
-    ? i.title.length > 80
-      ? R(P.title * 0.5)
-      : i.title.length > 55
-        ? R(P.title * 0.56)
-        : R(P.title * 0.62)
-    : i.title.length > 80
-      ? R(P.title * 0.8)
-      : i.title.length > 55
-        ? R(P.title * 0.9)
-        : P.title;
-  const title: N = {
-    k: "text",
-    x: P.pad,
-    y: P.titleTop,
-    w: width - 2 * P.pad,
-    st: {
-      text: i.title,
-      fs: titleSize,
-      fw: INTRO ? 700 : 800,
-      lh: 1.12,
-      color: INTRO ? pal.dim : pal.ink,
-      tw: width - 2 * P.pad,
-      tsh: INTRO ? { dx: 0, dy: 2, b: 12, c: "rgba(0,0,0,.5)" } : { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.7)" }
-    },
-    vis: [r3(Math.max(0, INTRO - 0.1)), duration + 2]
-  };
-  anim(
-    title,
-    { opacity: 0, y: INTRO ? 16 : 30 },
-    { opacity: INTRO ? 0.9 : 1, y: 0, duration: 0.5, ease: "power3.out" },
-    INTRO ? INTRO + 0.15 : 0.1
-  );
-  K.push(title);
+  // El titular vive en la PORTADA (los 3 primeros segundos). Después no hay zona de titular: tras la portada el lienzo solo tiene
+  // barra de progreso, SUBTOP, ESCENA, SUBESCENA y pie. Sin portada (`viral.hook` desactivado) el titular se queda arriba como siempre.
+  if (!INTRO) {
+    const titleSize = i.title.length > 80 ? R(P.title * 0.8) : i.title.length > 55 ? R(P.title * 0.9) : P.title;
+    const title: N = {
+      k: "text",
+      x: P.pad,
+      y: P.titleTop,
+      w: width - 2 * P.pad,
+      st: {
+        text: i.title,
+        fs: titleSize,
+        fw: 800,
+        lh: 1.12,
+        color: pal.ink,
+        tw: width - 2 * P.pad,
+        tsh: { dx: 0, dy: 3, b: 18, c: "rgba(0,0,0,.7)" }
+      }
+    };
+    anim(title, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+    K.push(title);
+  }
   if (chartN) K.push(chartN);
   if (ov) {
     anim(ov.node, { opacity: 0 }, { opacity: ov.opacity, duration: 0.5, ease: "power2.out" }, 0.2);
@@ -3732,6 +3721,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         lh: 1.22,
         tw: P.capWidth,
         balance: true,
+        align: "center",
         accent: pal.a,
         tsh: { dx: 0, dy: 3, b: 14, c: "rgba(0,0,0,.85)" },
         words: ch.words.map((w) => ({ t: w.text, s: r3(w.start), e: r3(w.end) }))
@@ -3740,9 +3730,6 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, from);
     K.push(cap);
   });
-  // animación de porcentajes: siempre que el subtítulo nombre un «%», su cifra se anima encima
-  K.push(...percentPops(pops, { width, h: height, captionFs: P.caption, pal, lang, sfx }));
-
   // portada de apertura: el titular a gran tamaño, palabra a palabra y sin prisa, sobre fondo propio;
   // al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
   if (INTRO) {
@@ -3804,61 +3791,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     K.push(intro);
     sfx.push({ t: 0.05, k: "hit" });
   }
-  // tarjeta final: pregunta para abrir el debate + «guárdalo/compártelo» (las acciones que más pesan en el algoritmo)
-  if (viral.cta) {
-    const cta = CTA[lang] ?? CTA.es!;
-    const q = cta.q[cat as string] ?? cta.q.other!;
-    const t0 = r3(Math.max(duration - 2.8, duration * 0.6));
-    const grp: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [t0, duration], kids: [] };
-    const veil: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: "rgba(0,0,0,.72)" } };
-    anim(veil, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, t0);
-    grp.kids!.push(veil);
-    const qn: N = {
-      k: "label",
-      x: width / 2,
-      y: height * 0.42,
-      w: 0,
-      st: {
-        text: q,
-        fs: 54,
-        fw: 800,
-        color: "#04110d",
-        py: 26,
-        px: 40,
-        rad: 44,
-        fill: pal.a,
-        ha: "center",
-        fixedw: width - 2 * P.pad,
-        align: "center",
-        sh: [{ dx: 0, dy: 18, b: 40, c: "rgba(0,0,0,.45)" }]
-      }
-    };
-    const sn: N = {
-      k: "label",
-      x: width / 2,
-      y: height * 0.42 + 210,
-      w: 0,
-      st: {
-        text: cta.save,
-        fs: 40,
-        fw: 700,
-        color: "#ffffff",
-        py: 14,
-        px: 34,
-        radp: 50,
-        bw: 3,
-        bc: pal.a,
-        fill: "rgba(6,12,24,.78)",
-        ha: "center"
-      }
-    };
-    anim(qn, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(2.4)" }, t0);
-    anim(qn, undefined, { scale: 1.03, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 3 }, r3(t0 + 0.6));
-    anim(sn, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, r3(t0 + 0.35));
-    grp.kids!.push(qn, sn);
-    K.push(grp);
-    sfx.push({ t: t0, k: "pop" });
-  }
+  // (la llamada a la acción es la última ESCENA del cierre; ver director.ts)
 
   // marca de propiedad: el logotipo en pequeño, abajo a la derecha y por encima del pie
   if (i.watermark) {
@@ -3958,7 +3891,9 @@ function chartNode(
   tData: number,
   dData: number,
   /** Alto del lienzo si es vertical (0 = horizontal): la tarjeta se coloca para no pisar los subtítulos. */
-  canvasH = 0
+  canvasH = 0,
+  /** Zona ESCENA: si se da, la tarjeta se centra en ella (no hay escena encogida ni subtítulos que esquivar). */
+  zone?: { top: number; height: number }
 ): { node: N; mode: "bars" | "stat" } {
   const num = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
   const pts = points.slice(0, 4),
@@ -4157,14 +4092,16 @@ function chartNode(
     k: "rect",
     x: P.chart.left,
     // vertical: la tarjeta acaba antes de los subtítulos (2 líneas) y empieza bajo la escena encogida; así nunca los tapa
-    y: canvasH
-      ? Math.round(
-          Math.max(
-            P.stage.top + P.stage.height * P.squeeze.scale + 12,
-            Math.min(P.chart.top, canvasH - P.capBottom - P.caption * 1.22 * 2 - 14 - h)
+    y: zone
+      ? Math.round(zone.top + (zone.height - h) / 2)
+      : canvasH
+        ? Math.round(
+            Math.max(
+              P.stage.top + P.stage.height * P.squeeze.scale + 12,
+              Math.min(P.chart.top, canvasH - P.capBottom - P.caption * 1.22 * 2 - 14 - h)
+            )
           )
-        )
-      : P.chart.top,
+        : P.chart.top,
     w: W,
     h,
     vis: [tData, r3(tData + dData)],
@@ -4302,6 +4239,7 @@ function buildDossierNativePlan(
         lh: 1.22,
         tw: P.capWidth,
         balance: true,
+        align: "center",
         accent: pal.a,
         ha: "center",
         tsh: { dx: 0, dy: 3, b: 14, c: "rgba(0,0,0,.85)" },
