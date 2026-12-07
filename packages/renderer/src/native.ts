@@ -2282,6 +2282,13 @@ export function scenesToNodes(
           big = c.fs(wide ? 0.34 : 0.3),
           cy = H * (K ? 0.5 : 0.46);
         const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        // si el dato es un porcentaje: un velo oscuro transiciona la zona de escena principal y la línea
+        // inferior barre toda esa zona, reemplazando visualmente lo que hay detrás de la cifra
+        const isPct = /%/.test(sc.unit ?? "");
+        if (isPct) {
+          const veil = c.add({ k: "rect", x: 0, y: H * 0.245, w: W, h: H * 0.455, st: { fill: "rgba(0,0,0,.42)" } });
+          c.from(veil, { opacity: 0 }, { opacity: 1, duration: c.du(0.8), ease: "none" }, 0.1);
+        }
         if (K) c.plate(cx, H * 0.2, S * 0.2, c.plateIcon(K), "", 0.05);
         const top = cy - big * 0.6;
         const unitFs = R(big * 0.34);
@@ -2348,15 +2355,15 @@ export function scenesToNodes(
         }
         const bar = c.add({
           k: "rect",
-          x: cx - W * 0.25,
+          x: isPct ? cx - W * 0.45 : cx - W * 0.25,
           y: y + 26,
-          w: W * 0.5,
+          w: isPct ? W * 0.9 : W * 0.5,
           h: 10,
           ox: 0,
           oy: 0.5,
           st: { fill: grad(90, [0, pal.a], [1, pal.b]), rad: 5 }
         });
-        c.from(bar, { scaleX: 0 }, { scaleX: 1, duration: c.du(1.4), ease: "power2.out" }, 0.4);
+        c.from(bar, { scaleX: 0 }, { scaleX: 1, duration: c.du(isPct ? 1.8 : 1.4), ease: isPct ? "power2.inOut" : "power2.out" }, 0.4);
         break;
       }
       case "compare": {
@@ -3522,22 +3529,20 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(loc, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }, 0.4);
     K.push(loc);
   }
-  // presentador interrogante del canal: discreto, en la fila superior entre la marca de categoría y la
-  // ubicación; la boca se mueve todo el vídeo (habla) y el grupo flota suavemente
+  // presentador interrogante del canal: discreto, debajo de la píldora de ubicación y alineado con su
+  // borde derecho; la boca se mueve todo el vídeo (habla) y el grupo flota suavemente
   {
-    const gw = 44,
-      gh = 58,
-      // hueco libre de la fila superior: desde el borde derecho estimado de la insignia hasta el izquierdo
-      // de la píldora de ubicación (anchos estimados con el avance tipográfico del motor)
-      badgeRight = P.pad + (ov?.shiftBadge ?? 0) + 2 * bPx + lead + badgeText.length * 0.72 * P.badge + 10,
-      locW = i.location ? i.location.length * 0.66 * P.chip + P.chip + 64 : 0,
-      locLeft = width - P.pad - (ov?.shiftLoc ?? 0) - locW - 10,
-      gx = Math.min(Math.max(R((badgeRight + locLeft) / 2) - gw / 2, badgeRight + 8), width - P.pad - gw - 8),
-      gy = P.pad + 6;
+    const gw = 52,
+      gh = 66,
+      // bajo la píldora (alto ≈ fs*1.21 + paddings + borde) con 16 px de aire; +8 px de tamaño respecto
+      // a la primera versión, a petición del canal
+      pillH = R(P.chip * 1.21) + 24,
+      gx = width - P.pad - (ov?.shiftLoc ?? 0) - gw - 20,
+      gy = P.pad + pillH + 16;
     const mascotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 64"><path d="M12 18a12 12 0 0 1 24 0c0 8-6 10-12 12v6" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><circle cx="24" cy="56" r="6" fill="#ffffff"/><circle cx="16" cy="14" r="3" fill="#0b1220"/><circle cx="32" cy="14" r="3" fill="#0b1220"/></svg>`;
     // boca blanca con sombra oscura: legible tanto sobre fondo oscuro como claro; sin borde (el borde
     // se comía el interior de un rectángulo tan pequeño)
-    const mouth: N = { k: "rect", x: 21, y: 16, w: 9, h: 5, st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } } };
+    const mouth: N = { k: "rect", x: 25, y: 19, w: 11, h: 6, st: { fill: "#ffffff", radp: 50, sh: { dx: 0, dy: 2, b: 4, c: "rgba(0,0,0,.9)" } } };
     anim(
       mouth,
       { scaleY: 0.6 },
