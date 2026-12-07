@@ -320,6 +320,106 @@ const decOf = (v: number) => Math.min(2, (String(v).split(".")[1] ?? "").length)
 const SEP: Record<string, [string, string]> = { es: [",", "."], ca: [",", "."], en: [".", ","] };
 
 /**
+ * Animación de porcentajes: siempre que un subtítulo mencione un «X %», al pronunciar esa
+ * palabra aparece un contador que cuenta hasta la cifra con su «%» y una barra de acento
+ * (pop de entrada y salida suave), justo encima del bloque de subtítulos. Un pop por trozo.
+ */
+function percentPops(
+  chunks: { start: number; duration: number; words: { text: string; start: number; end: number }[] }[],
+  o: {
+    width: number;
+    y: number;
+    captionFs: number;
+    pal: Pal;
+    lang: string;
+    sfx?: { t: number; k: "whoosh" | "pop" | "hit" }[];
+  }
+): N[] {
+  const [dsep, gsep] = SEP[o.lang] ?? SEP.es!;
+  const big = R(o.captionFs * 1.55);
+  const unitFs = R(big * 0.5);
+  const out: N[] = [];
+  for (const ch of chunks) {
+    if (ch.start < 2.7) continue;
+    let w = -1;
+    let m: RegExpExecArray | null = null;
+    for (let k = 0; k < ch.words.length; k++) {
+      const txt = ch.words[k]!.text;
+      m = /(-?\d+(?:[.,]\d+)?)\s?%/.exec(txt);
+      if (m) {
+        w = k;
+        break;
+      }
+      // «11,9 %» puede partirse en dos palabras: el % va solo y la cifra viene de la anterior
+      if (/%/.test(txt) && !/\d/.test(txt)) {
+        const pm = /(-?\d+(?:[.,]\d+)?)\s*$/.exec(ch.words[k - 1]?.text ?? "");
+        if (pm) {
+          w = k;
+          m = pm;
+          break;
+        }
+      }
+    }
+    if (w < 0 || !m) continue;
+    const val = parseFloat(m[1]!.replace(",", "."));
+    if (!Number.isFinite(val)) continue;
+    // el tiempo de la palabra puede quedar al borde (o fuera) del trozo: se acota al trozo
+    // para que el pop siempre tenga ventana visible
+    const chEnd = ch.start + ch.duration;
+    const t0 = r3(Math.min(Math.max(ch.words[w]!.start, ch.start), chEnd - 0.2));
+    const end = r3(Math.max(t0 + 1.8, Math.min(chEnd + 0.6, t0 + 3.6)));
+    const g: N = { k: "group", x: o.width / 2, y: o.y, w: 0, h: 0, vis: [r3(t0 - 0.05), end] };
+    const num: N = {
+      k: "counter",
+      x: 0,
+      y: 0,
+      w: 0,
+      h: big,
+      st: {
+        fs: big,
+        fw: 900,
+        lh: 1,
+        ls: -0.03,
+        color: "#ffffff",
+        dec: decOf(val),
+        dsep,
+        gsep,
+        tsh: { dx: 0, dy: 0, b: 34, c: alpha(o.pal.a, "88") },
+        ha: "left"
+      }
+    };
+    anim(num, { val: 0 }, { val, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.05));
+    const unit: N = {
+      k: "text",
+      x: 0,
+      y: 0,
+      w: 0,
+      st: { text: "%", fs: unitFs, fw: 800, lh: 1.21, color: o.pal.a, ha: "left" }
+    };
+    const bar: N = {
+      k: "rect",
+      x: -big * 0.9,
+      y: big * 0.45,
+      w: big * 1.8,
+      h: 8,
+      ox: 0,
+      oy: 0.5,
+      st: { fill: grad(90, [0, o.pal.a], [1, o.pal.b]), rad: 4 }
+    };
+    g.kids = [
+      { k: "hrow", x: 0, y: 0, w: 0, h: big, st: { gap: 10, align: "baseline" }, kids: [num, unit] },
+      bar
+    ];
+    anim(g, { scale: 0.55, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(2.2)" }, t0);
+    anim(g, { opacity: 1 }, { opacity: 0, y: o.y - 12, duration: 0.25, ease: "power2.in" }, r3(end - 0.25));
+    anim(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, r3(t0 + 0.1));
+    o.sfx?.push({ t: t0, k: "pop" });
+    out.push(g);
+  }
+  return out;
+}
+
+/**
  * Capas SVG de tierra firme para una ventana de mapa que puede cruzar la línea de fecha: dibuja el contorno una vez más desplazado
  * ±360° cuando la ventana [x0, x0 + span] se sale de [0, 360], así el Pacífico no se corta.
  */
@@ -3497,6 +3597,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
     K.push(cap);
   });
+  // animación de porcentajes: siempre que el subtítulo nombre un «%», su cifra se anima encima
+  K.push(...percentPops(chunks, { width, y: height - P.capBottom - P.caption * 4.6, captionFs: P.caption, pal, lang, sfx }));
 
   // portada de apertura: el titular a gran tamaño, palabra a palabra y sin prisa, sobre fondo propio;
   // al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
@@ -3927,7 +4029,7 @@ function buildDossierNativePlan(
   i: BuildProjectInput,
   g: { width: number; height: number; lang: string }
 ): NativeBuildOut {
-  const { width, height } = g;
+  const { width, height, lang } = g;
   const P = LAYOUT[i.template];
   const pal =
     i.direction?.palette && i.direction.palette !== "auto"
@@ -4030,6 +4132,8 @@ function buildDossierNativePlan(
     anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, ch.start);
     K.push(cap);
   });
+  // animación de porcentajes: siempre que el subtítulo nombre un «%», su cifra se anima encima
+  K.push(...percentPops(chunks, { width, y: height - P.capBottom - P.caption * 4.6, captionFs: P.caption, pal, lang, sfx }));
   // pie: datos y aviso; aviso de voz sintética (contenido generado con IA)
   const lines = [i.dataLine ?? "Datos de mercado · No es asesoramiento financiero", "Voz sintética generada por IA"];
   lines.forEach((t, k) =>
