@@ -334,6 +334,11 @@ export function registerAdminVideos(
     if (!UUID.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
     const row = await getVideoEditRow(pool, req.params.id);
     if (!row) return reply.code(404).send({ error: "not_found" });
+    // voz elegida en la revisión del guion (el panel la muestra y la envía con la aprobación)
+    const voice =
+      (
+        await pool.query<{ voice: string | null }>("SELECT voice FROM scripts WHERE article_id=$1", [req.params.id])
+      ).rows[0]?.voice ?? null;
     const parsed = EditorialAnalysis.safeParse(row.analysis);
     const a = parsed.success ? parsed.data : undefined;
     const visuals = (await getVisuals(pool, req.params.id)).filter(
@@ -401,6 +406,7 @@ export function registerAdminVideos(
       error: row.error,
       title: row.title,
       script: row.script,
+      voice,
       language: row.language,
       category: a?.category ?? "other",
       description: a?.description ?? "",

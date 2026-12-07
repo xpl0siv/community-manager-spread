@@ -286,10 +286,13 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     // Voz, fotos (con su profundidad), logotipo, sticker y datos reales NO dependen unos de otros y casi todo es red o CPU independiente:
     // se lanzan a la vez y el render espera al más lento en vez de sumar todos (cuello de botella de latencia).
     const ttsTask = (async () => {
+      // La voz elegida en la revisión del guion (elvira/alvaro) tiene prioridad; si no, la de configuración o el idioma
+      const VOICE_ALIAS: Record<string, string> = { elvira: "es-ES-ElviraNeural", alvaro: "es-ES-AlvaroNeural" };
+      const usedVoice = pickVoice(input.language, (input.voice ? VOICE_ALIAS[input.voice] : "") || d.config.TTS_VOICE);
       const { cues, source: ttsSource } = await d.tts({
         text: input.script,
         outPath: audio,
-        voice: pickVoice(input.language, d.config.TTS_VOICE),
+        voice: usedVoice,
         rate: d.config.TTS_RATE,
         pitch: d.config.TTS_PITCH,
         fallbackVoice: defaultVoice(input.language),
@@ -298,7 +301,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         python: d.config.TTS_PYTHON || undefined
       });
       const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
-      return { cues, ttsSource, audioInfo };
+      return { cues, ttsSource, audioInfo, voice: usedVoice };
     })();
 
     // Imágenes libres: opcionales. Cualquier fallo (red, licencia, formato) se ignora y se usa el fondo animado.
@@ -547,7 +550,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const [tts, , , , data] = await settle(ttsTask, visualsTask, overlayTask, stickerTask, dataTask, dossierTask).then(
       (r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, Awaited<typeof dataTask>]
     );
-    const { cues, ttsSource, audioInfo } = tts;
+    const { cues, ttsSource, audioInfo, voice } = tts;
     const { market, score, indicator, quake, local, person, rank, table, fact } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
@@ -700,6 +703,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         captions: pj.captions,
         cuesUsed: pj.cuesUsed,
         ttsTimings: ttsSource,
+        voice,
         wordLevel: pj.wordLevel,
         scenes: pj.scenes,
         sceneLayouts: pj.sceneLayouts,

@@ -124,12 +124,14 @@ export interface RenderInput {
   language: string | null;
   url: string;
   analysis: unknown;
+  /** Voz elegida en la revisión del guion («elvira»/«alvaro»); null si no se eligió. */
+  voice: string | null;
 }
 
 export async function getRenderInput(pool: Pool, articleId: string): Promise<RenderInput | undefined> {
   const r = await pool.query(
     `SELECT COALESCE(e.analysis->>'title', a.title) AS title, s.body AS script, COALESCE(e.analysis->>'language', a.language) AS language,
-            a.url, e.analysis
+            a.url, e.analysis, s.voice
      FROM articles a JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      WHERE a.id=$1`,
@@ -191,8 +193,9 @@ export async function retryEditorial(pool: Pool, id: string, actor: string): Pro
 export async function listAwaitingReview(pool: Pool) {
   return (
     await pool.query(
-      `SELECT a.id, a.title, a.url, r.analysis, r.needs_human_review
+      `SELECT a.id, a.title, a.url, r.analysis, r.needs_human_review, s.voice
      FROM articles a JOIN LATERAL (SELECT * FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
+     LEFT JOIN scripts s ON s.article_id=a.id
      WHERE a.status='AWAITING_REVIEW' ORDER BY a.received_at`
     )
   ).rows;
@@ -241,7 +244,8 @@ export async function decideReview(
   pool: Pool,
   articleId: string,
   decision: "approve" | "reject",
-  by: string
+  by: string,
+  voice?: "elvira" | "alvaro" | null
 ): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(
@@ -254,8 +258,10 @@ export async function decideReview(
        WHERE id = (SELECT id FROM editorial_reviews WHERE article_id=$1 ORDER BY created_at DESC LIMIT 1)`,
       [articleId, decision, by]
     );
+    // la voz elegida en la revisión queda guardada con el guion: el render (TTS) la usa
+    if (decision === "approve" && voice) await c.query("UPDATE scripts SET voice=$2 WHERE article_id=$1", [articleId, voice]);
     if (decision === "approve") await enqueue(c, "render", { articleId, correlationId: r.rows[0].correlation_id });
-    await audit(c, by, `review.${decision}`, articleId, r.rows[0].correlation_id);
+    await audit(c, by, `review.${decision}`, articleId, r.rows[0].correlation_id, { voice: voice ?? null });
     return true;
   });
 }
