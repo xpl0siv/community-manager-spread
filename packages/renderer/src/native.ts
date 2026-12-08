@@ -289,7 +289,22 @@ class C {
 }
 
 /** Transiciones de entrada/salida de cada escena. */
-function transition(n: N, t0: number, d: number, last: boolean, tr: TransitionName, W: number, mood: Mood) {
+function transition(
+  n: N,
+  t0: number,
+  d: number,
+  last: boolean,
+  tr: TransitionName,
+  W: number,
+  mood: Mood,
+  slow = false
+) {
+  if (slow) {
+    // clase: fundido encadenado lento (entra y sale en ≈ 0,9 s, el tiempo que se solapa con la siguiente escena)
+    anim(n, { opacity: 0 }, { opacity: 1, duration: 0.85, ease: "none" }, t0);
+    if (!last) anim(n, undefined, { opacity: 0, duration: 0.85, ease: "none" }, r3(t0 + d - 0.9));
+    return;
+  }
   const dIn = r3(0.45 * mood.speed),
     tOut = r3(t0 + d - 0.3);
   switch (tr) {
@@ -3275,7 +3290,7 @@ export function scenesToNodes(
       vis: [r3(t0), r3(t0 + d)],
       kids: c.kids
     };
-    transition(scene, r3(t0), d, last, tr, W, mood);
+    transition(scene, r3(t0), d, last, tr, W, mood, sc.layout === "concept");
     const shot = shots?.[n];
     if (shot) {
       // la cámara es SOLO una transformación animada de un grupo envolvente (escala, desplazamiento, rotación): sin coste por píxel
@@ -4030,12 +4045,17 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   ).slice(0, 8);
   // conceptos de bolsa explicados (elegidos a mano o nombrados en el guion; solo en economía o en un tutorial, para no confundir «soporte» o «resistencia» de otras noticias)
   const conceptList =
-    i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.title} ${i.script}`, i.concepts) : [];
-  // la escena entra cuando la voz dice el concepto (anchor = rótulo literal)
-  for (const cpt of [...conceptList].reverse())
-    specs = withScene(specs, { layout: "concept", icons: [], concept: cpt, anchor: cpt.label });
+    i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.script} ${i.title}`, i.concepts) : [];
+  // la escena entra cuando la voz dice el concepto (anchor = rótulo literal); van en el orden en que se nombran
+  const conceptSpecs: SceneBase[] = conceptList.map((cpt) => ({
+    layout: "concept",
+    icons: [],
+    concept: cpt,
+    anchor: cpt.label
+  }));
   // en un tutorial el gráfico del concepto se queda en pantalla mientras se explica (hasta que entra el siguiente): sin iconos de relleno entre medias
-  if (i.tutorial && conceptList.length) specs = specs.filter((x) => x.layout === "concept");
+  if (i.tutorial && conceptSpecs.length) specs = conceptSpecs;
+  else if (conceptSpecs.length) specs = [...specs.slice(0, 1), ...conceptSpecs, ...specs.slice(1)].slice(0, 8);
   if (i.market) specs = withChart(specs, i.market);
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });
@@ -4055,7 +4075,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       shifted[k]!.start = r3(Math.max(shifted[k]!.start, shifted[k - 1]!.start + 1.8));
     if (shifted.every((sc) => sc.start <= duration - 1.4)) {
       shifted.forEach((sc, k) => {
-        sc.end = r3(k < shifted.length - 1 ? shifted[k + 1]!.start + 0.25 : duration);
+        sc.end = r3(k < shifted.length - 1 ? shifted[k + 1]!.start + (sc.layout === "concept" ? 0.9 : 0.25) : duration);
       });
       planned.splice(0, planned.length, ...shifted);
     }
@@ -4103,7 +4123,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   });
   // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
   const shots = i.camera === false ? undefined : planCamera(planned);
-  const fxs = shots && i.transitions !== false ? planTransitions(planned, shots) : undefined;
+  // en una clase (tutorial) no hay transiciones especiales: solo fundidos lentos entre conceptos
+  const fxs = shots && i.transitions !== false && !i.tutorial ? planTransitions(planned, shots) : undefined;
   const stage: N = {
     k: "group",
     x: P.stage.left,

@@ -750,7 +750,7 @@ export function dossierScenes(
   const parts0: Part[] = [];
   const add = (name: string, weight: number, build: Part["build"]) => parts0.push({ name, weight, build });
   if (d.hook.value) add("hook", 1.1, (a, b) => hook(d, o, a, b));
-  selectConcepts(`${d.headline} ${o.script ?? ""}`, o.concepts).forEach((pat, k) =>
+  selectConcepts(`${o.script ?? ""} ${d.headline}`, o.concepts).forEach((pat, k) =>
     add(k ? `candles:${pat.kind}` : "candles", 1.6, (a, b) => candleScene(o, a, b, pat))
   );
   if (d.ranking && d.ranking.all.length >= 3) {

@@ -1641,3 +1641,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Observado: render con el guion del vídeo adjunto: SOPORTE ≈ 10 s y MACD ≈ 20 s en pantalla con el panel MACD (línea, señal, histograma y cruce) visibles de principio a fin.
 - NOT_RUN: el contraste numérico del panel con cada paleta (solo revisado a ojo con la verde); un tutorial con voz real.
 
+## V-204 · Guionista de tutoriales con arnés y modo clase pausado
+
+- Requisito (del propietario, tras ver el guion que escribió el modelo): un guion «digno de maestría», con más salida (el modelo escribía ≈ 50 palabras), apoyado en director, guionista, camarógrafo y transiciones; en una clase la transición debe ser pausada.
+- Causa del guion corto: los tutoriales usaban el prompt de noticias (55-90 palabras, «usa solo hechos del artículo», tono neutral, gancho de noticia) y el contexto del canal (30-40 s).
+- Ejecución: `tutorial.ts` (prompt de profesor, `tutorialWords`, `checkTutorialScript`), integración en `analyzeFast` (hasta 3 intentos con los avisos como corrección, sin comprobación de «frases poco respaldadas», sin contexto del canal), orden de los conceptos por la voz, fundido de 0,85 s y solape de 0,9 s tras un concepto (también en el director y al desplazar por la portada), sin transiciones especiales, y tres tiempos de aparición repartidos en escenas largas. Pruebas con modelo simulado: primer guion sin «MACD» → segunda llamada con el aviso → se queda con el bueno; tres fallos → se acepta con aviso.
+- Observado: render de un tutorial de 86 s con un guion del tipo esperado (≈ 230 palabras): SOPORTE ≈ 35 s y MACD ≈ 40 s en pantalla; en el MACD las líneas entran hacia los 11 s de la escena y el anillo de la señal hacia los 20 s. Hallado y corregido en el camino: el orden de los conceptos se calculaba con el título primero y, con huecos de «subida/bajada» en el plan, el último concepto ocupaba el primer hueco.
+- NOT_RUN: el guion real del modelo local con este prompt (puede tardar más por escribir 4-5 veces más; `num_predict` sube a ≈ 740 tokens con 2 conceptos); que respete la estructura sin repetir el nombre del concepto de forma forzada; la voz real; si 80-100 s es la duración que prefieres para YouTube Shorts/TikTok (el contexto del canal ya no la limita).
+

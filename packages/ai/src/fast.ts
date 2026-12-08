@@ -4,6 +4,7 @@ import { DATA_STORYTELLING_FORMAT } from "./storytelling.js";
 import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
+import { checkTutorialScript, isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
 import {
   AiError,
   assertLocalBaseUrl,
@@ -472,16 +473,34 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
   const translated = needsTranslation(article, opts.targetLanguage);
-  const system = opts.targetLanguage
-    ? SYSTEM.replace("en el idioma del artículo", `en ${languageName(opts.targetLanguage)} (${opts.targetLanguage})`) +
-      (translated
-        ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.`
-        : "")
-    : SYSTEM;
-  const cc = opts.channelContext;
+  // tutorial de bolsa (tema libre): otro guionista (profesor), más largo, con comprobación y segunda versión
+  const tutorial = isTutorialText(article.content);
+  const tNames = tutorial ? tutorialNames(article.content) : [];
+  const tRange = tutorialWords(tNames.length || 1);
+  const system = tutorial
+    ? tutorialSystem(tNames.length || 1).replace(
+        "en el idioma indicado",
+        opts.targetLanguage
+          ? `en ${languageName(opts.targetLanguage)} (${opts.targetLanguage})`
+          : "en el idioma del material"
+      )
+    : opts.targetLanguage
+      ? SYSTEM.replace(
+          "en el idioma del artículo",
+          `en ${languageName(opts.targetLanguage)} (${opts.targetLanguage})`
+        ) +
+        (translated
+          ? `\nTraducción: si el artículo está en otro idioma, TRADÚCELO al ${languageName(opts.targetLanguage)}: conserva nombres propios, cifras, unidades y citas; no añadas nada que el original no diga.`
+          : "")
+      : SYSTEM;
+  const cc = tutorial ? undefined : opts.channelContext; // un tutorial fija su propia longitud y estructura
   // tokens que caben: ≈ 2 por palabra del tope del guion (con un contexto de 90 s los 260 por defecto cortarían el guion)
-  const predict = cc ? Math.max(260, wordRange(cc.seconds)[1] * 2 + 60) : 260;
-  const messages = [
+  const predict = tutorial
+    ? Math.round(tRange[1] * 2.4 + 120)
+    : cc
+      ? Math.max(260, wordRange(cc.seconds)[1] * 2 + 60)
+      : 260;
+  const messages: { role: string; content: string }[] = [
     {
       role: "system",
       content:
@@ -495,7 +514,9 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats: OllamaStats | undefined,
     attempts = 0;
   const retryErrors: string[] = [];
-  for (; attempts < 2 && !script; attempts++) {
+  const maxAttempts = tutorial ? 3 : 2;
+  const tutorialNotes: string[] = [];
+  for (; attempts < maxAttempts && !script; attempts++) {
     let r;
     try {
       r = await chat({
@@ -515,9 +536,26 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats = r.stats ?? stats;
     const cleaned = cleanScript(stripThink(r.content));
     const words = cleaned.split(/\s+/).filter(Boolean).length;
-    if (words < 12 || words > 220) {
+    const limit = tutorial ? Math.round(tRange[1] * 1.8) : 220;
+    if (words < 12 || words > limit) {
       retryErrors.push(`guion de ${words} palabras`);
       continue;
+    }
+    if (tutorial) {
+      // ARNÉS: se comprueba la estructura y se pide una versión corregida (hasta 2 veces); si aun así queda algo, se acepta y se avisa
+      const issues = checkTutorialScript(cleaned, tNames);
+      if (issues.length && attempts < maxAttempts - 1) {
+        retryErrors.push(`tutorial: ${issues.join("; ")}`);
+        messages.push(
+          { role: "assistant", content: cleaned },
+          {
+            role: "user",
+            content: `Revisión del guion: ${issues.join("; ")}. Reescribe el guion COMPLETO corrigiéndolo, con la misma estructura y reglas. Responde solo con el guion.`
+          }
+        );
+        continue;
+      }
+      tutorialNotes.push(...issues.map((x) => `Tutorial: el guion ${x}`));
     }
     script = cleaned;
   }
@@ -533,13 +571,14 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   // Validación laxa: cualquier tipo de contenido es válido (guías, listas, opinión, ciencia…). Solo lo grave bloquea; el resto son avisos.
   const reasons: string[] = [];
   const notes = missingContext(text, location, category, srcLang).map((r) => `Contexto: ${r}`);
+  notes.push(...tutorialNotes);
   const len = article.content.trim().length;
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
   if (len < 120) reasons.push(limited);
   else if (len < 300) notes.push(limited);
   // una frase dudosa es un aviso; varias seguidas indican que el modelo se inventó contenido
   // traducido: las palabras del guion no están en la fuente (otro idioma); la comprobación léxica no aplica (las cifras sí se verifican)
-  const weak = (translated ? [] : poorlyGrounded(script, text)).map(
+  const weak = (translated || tutorial ? [] : poorlyGrounded(script, text)).map(
     (s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`
   );
   if (weak.length >= 2) reasons.push(...weak);

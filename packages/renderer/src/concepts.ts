@@ -1407,7 +1407,10 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
     ]
   };
   tw(body, "op", 0, 1, a + 0.2, 0.3);
-  const reveal = Math.max(1.2, Math.min(2.8, (b - a) * 0.3));
+  // tres tiempos que siguen el hilo de una clase: 1) las velas (qué es), 2) las líneas o el indicador (cómo se construye) y 3) el anillo sobre la señal (cómo se lee);
+  // en una escena larga se reparten a lo largo de ella (así cambia algo mientras la voz explica) y en una corta entran pronto
+  const dur = b - a;
+  const reveal = Math.max(1.2, Math.min(dur > 9 ? 4 : 2.8, dur * 0.3));
   tw(body, "clipR", 100, 0, a + 0.45, reveal, "none");
   g.kids!.push(body);
 
@@ -1439,7 +1442,8 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   }
   parts.push(panelLines);
   const overlay: N = { k: "svg", x: ax, y: ay, w: aw, h: bodyH, st: { svg: svgDoc(aw, bodyH, parts.join("")) } };
-  const tdone = a + 0.45 + reveal * 0.85; // las líneas (indicador, niveles, medias) entran antes de que acabe el barrido: nunca llegan tarde en una escena corta
+  const tdone = dur > 9 ? a + Math.min(dur * 0.28, 6) : a + 0.45 + reveal * 0.85; // líneas, niveles, medias e indicador
+  const tring = dur > 9 ? a + Math.min(dur * 0.5, 10) : tdone + 0.2; // señal que se rodea
   tw(overlay, "op", 0, 1, tdone, 0.6);
   g.kids!.push(overlay);
 
@@ -1457,7 +1461,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
           : (stochSeries(candles).k[shape.panelMark] ?? 50);
     const cy = ay + panelY(val);
     const v: N = { k: "rect", x: cx - 2 * u, y: ay, w: 4 * u, h: bodyH, st: { fill: `${pal.a}66` } };
-    tw(v, "op", 0, 1, tdone, 0.5);
+    tw(v, "op", 0, 1, tring, 0.5);
     const ring: N = {
       k: "rect",
       x: cx - 62 * u,
@@ -1466,9 +1470,9 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
       h: 124 * u,
       st: { radp: 50, bw: 6 * u, bc: pal.a }
     };
-    tw(ring, "op", 0, 1, tdone, 0.3);
-    tw(ring, "s", 1.7, 1, tdone, 0.5, "back.out(2)");
-    pulse(ring, tdone + 0.6, b - 0.4, 1.12, 1.1);
+    tw(ring, "op", 0, 1, tring, 0.3);
+    tw(ring, "s", 1.7, 1, tring, 0.5, "back.out(2)");
+    pulse(ring, tring + 0.6, b - 0.4, 1.12, 1.1);
     g.kids!.push(v, ring);
   }
   // anillos sobre las velas clave
@@ -1487,7 +1491,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
       h: 2 * rad,
       st: { radp: 50, bw: 6 * u, bc: pal.a }
     };
-    const t = tdone + k * 0.25;
+    const t = tring + k * 0.25;
     tw(ring, "op", 0, 1, t, 0.3);
     tw(ring, "s", 1.7, 1, t, 0.5, "back.out(2)");
     pulse(ring, t + 0.6, b - 0.4, 1.12, 1.1);

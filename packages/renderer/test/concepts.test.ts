@@ -262,4 +262,45 @@ describe("vídeo de tema libre con conceptos", () => {
     const { result } = buildNativePlan({ ...base, tutorial: true, concepts: ["macd"] });
     expect(result.shots?.some((s) => /PM · normal · push-in/.test(s))).toBe(true);
   });
+  it("modo clase: los conceptos salen en el orden en que la voz los nombra (no el del título) y no hay transiciones especiales", () => {
+    const { plan, result } = buildNativePlan({
+      ...base,
+      tutorial: true,
+      concepts: ["macd", "support"],
+      dataPoints: [],
+      location: undefined,
+      title: "MACD y soporte: explicado fácil", // el título nombra primero el MACD…
+      script:
+        "Primero el soporte, el nivel donde las compras frenan las caídas. Después el MACD, que mide el impulso con dos medias. Ojo con las señales falsas."
+    });
+    const titles = flat(plan.root)
+      .filter((n) => n.k === "text" && n.st?.ls === 0.02 && /^(SOPORTE|MACD)$/.test(String(n.st?.text)))
+      .map((n) => String(n.st?.text));
+    expect(titles.indexOf("SOPORTE")).toBeLessThan(titles.indexOf("MACD")); // …pero la voz nombra primero el soporte
+    expect(result.transitions ?? []).toEqual([]);
+    expect(flat(plan.root).some((n) => n.k === "fx")).toBe(false);
+  });
+  it("fundido lento entre conceptos: se solapan ≈ 0,9 s y la escena entra y sale con un fundido de 0,85 s", () => {
+    const { plan } = buildNativePlan({
+      ...base,
+      tutorial: true,
+      concepts: ["support", "macd"],
+      dataPoints: [],
+      location: undefined,
+      script:
+        "Primero el soporte, el nivel donde las compras frenan las caídas, con su explicación completa y muchos detalles para que dure. Después el MACD, que mide el impulso con dos medias exponenciales y una señal. Ojo con las señales falsas en mercados laterales, y confírmalo siempre."
+    });
+    const scenes = flat(plan.root).filter((n) => n.k === "group" && n.st?.layer && n.tw?.some((t) => t.d === 0.85));
+    expect(scenes.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = scenes;
+    expect(a!.vis![1] - b!.vis![0]).toBeCloseTo(0.9, 1);
+  });
+  it("en una escena larga las líneas y el anillo se reparten a lo largo de ella (no todo en los primeros segundos)", () => {
+    const g = conceptScene({ W: 936, H: 870, pal: PALETTES.teal }, 0, 24, { kind: "macd", label: "MACD" });
+    const starts = flat(g)
+      .flatMap((n) => (n.tw ?? []).filter((t) => t.p === "op" && t.t === 1).map((t) => t.at))
+      .sort((x, y) => x - y);
+    expect(Math.max(...starts)).toBeGreaterThan(9); // el anillo de la señal llega tarde, cuando la voz ya explica cómo se lee
+    expect(starts.filter((x) => x > 4).length).toBeGreaterThanOrEqual(2);
+  });
 });

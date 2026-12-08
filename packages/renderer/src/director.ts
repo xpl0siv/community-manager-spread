@@ -563,7 +563,8 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
   const scenes: PlannedScene[] = [...head.map((c) => ({ ...c.sc, start: r3(c.start), end: 0 })), ...tail];
   scenes.forEach((sc, k) => {
     const next = scenes[k + 1];
-    if (k < head.length) sc.end = r3(next ? next.start + OVERLAP : duration);
+    const lap = sc.layout === "concept" ? 0.9 : OVERLAP; // tras un concepto el fundido es lento (clase)
+    if (k < head.length) sc.end = r3(next ? next.start + lap : duration);
     else sc.end = k === scenes.length - 1 ? r3(duration) : r3(sc.end + OVERLAP);
   });
   // si no hay cierre, la última escena llega hasta el final

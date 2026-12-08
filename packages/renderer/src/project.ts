@@ -713,7 +713,9 @@ export function planScenes(
     out.push({ ...rest, start: r3(starts[k]!), end: 0 });
   });
   out.forEach((sc, k) => {
-    sc.end = r3(k < out.length - 1 ? out[k + 1]!.start + 0.25 : totalSec);
+    // tras un concepto el fundido es lento (clase): se solapa ≈ 0,9 s con la siguiente escena en vez de 0,25 s
+    const lap = sc.layout === "concept" ? 0.9 : 0.25;
+    sc.end = r3(k < out.length - 1 ? out[k + 1]!.start + lap : totalSec);
   });
   return out;
 }
