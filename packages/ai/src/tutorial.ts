@@ -20,17 +20,18 @@ export function tutorialNames(content: string): string[] {
   return out;
 }
 
-/** Nombre y definición de cada concepto del texto base, en el orden dado. */
-export function tutorialDefs(content: string): { name: string; def: string }[] {
+/** Nombre, definición y ficha didáctica (analogía, cómo se ve, cómo se lee, cuándo falla, regla) de cada concepto del texto base, en el orden dado. */
+export function tutorialDefs(content: string): { name: string; def: string; spec: string }[] {
   const i = content.indexOf("CONCEPTOS:");
   if (i < 0) return [];
-  const out: { name: string; def: string }[] = [];
+  const out: { name: string; def: string; spec: string }[] = [];
   for (const line of content.slice(i + 10).split("\n")) {
     const m = /^- ([^:]{2,60}):\s*(.*)$/.exec(line);
-    if (m) out.push({ name: m[1]!.trim(), def: m[2]!.trim() });
+    if (m) out.push({ name: m[1]!.trim(), def: m[2]!.trim(), spec: "" });
     else if (/^REGLAS:/.test(line)) break;
+    else if (/^\s+·\s/.test(line) && out.length) out[out.length - 1]!.spec += `${line.replace(/^\s+·\s/, "").trim()} `;
   }
-  return out;
+  return out.map((d) => ({ ...d, spec: d.spec.trim() }));
 }
 
 /** Palabras objetivo: ≈ 65 por concepto más 75 de gancho, puente y cierre (2 conceptos ≈ 80 s de voz). */

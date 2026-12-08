@@ -6,11 +6,13 @@ export * from "./speech.js";
 export * from "./native.js";
 export * from "./native-run.js";
 export * from "./cover.js";
+export { CONCEPT_SPECS, type ConceptSpec } from "./concept-specs.js";
 export {
   CONCEPTS,
   CONCEPT_BY_ID,
   FAMILY_LABEL,
   conceptBrief,
+  conceptBriefFull,
   parseTutorial,
   tutorialContent,
   tutorialTitle,

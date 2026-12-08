@@ -13,8 +13,8 @@ const STYLE = `Estilo de clase: frases de 8 a 16 palabras (nunca más de 25), un
 const hookSystem = (names: string[], lang: string) =>
   `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} SOLO el gancho de apertura (2 frases, 20-35 palabras en total): la primera, de 18 palabras o menos, es una pregunta o una situación cotidiana que el espectador reconozca y que lleve a estos conceptos: ${names.join(", ")}. La segunda promete lo que va a aprender. Sin saludos ni rodeos. ${STYLE}`;
 
-const blockSystem = (name: string, def: string, lang: string, first: boolean, prev?: string) =>
-  `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} SOLO el bloque que explica «${name}» (definición de apoyo: ${def}). De 5 a 7 frases y 65-95 palabras, en este orden: (1) ${first ? "di" : `une con lo anterior${prev ? ` («${prev}»)` : ""} en media frase y di`} su nombre exacto «${name}» y qué es; (2) una analogía sencilla y cotidiana; (3) cómo se ve en el gráfico: qué mirar y dónde; (4) cómo se lee: qué suele indicar; (5) cuándo falla o el error típico del principiante; (6) una regla práctica de una frase. No contradigas la definición de apoyo. ${STYLE}`;
+const blockSystem = (name: string, def: string, spec: string, lang: string, first: boolean, prev?: string) =>
+  `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} SOLO el bloque que explica «${name}» (definición de apoyo: ${def}${spec ? ` Ficha de apoyo — ${spec}` : ""}). De 5 a 7 frases y 65-95 palabras, en este orden: (1) ${first ? "di" : `une con lo anterior${prev ? ` («${prev}»)` : ""} en media frase y di`} su nombre exacto «${name}» y qué es; (2) una analogía sencilla y cotidiana; (3) cómo se ve en el gráfico: qué mirar y dónde; (4) cómo se lee: qué suele indicar; (5) cuándo falla o el error típico del principiante; (6) una regla práctica de una frase. Apóyate en la ficha para cada punto, redactándola con tus palabras y alargándola con naturalidad (no la copies tal cual), sin contradecirla ni añadir cifras. ${STYLE}`;
 
 const outroSystem = (names: string[], lang: string) =>
   `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} SOLO el cierre (3 a 5 frases, 35-65 palabras): ${names.length > 1 ? `una frase puente que explique cómo se combinan ${names.join(" y ")}; ` : ""}un resumen de una frase; la aclaración de que es contenido educativo y no un consejo de inversión; y termina con una pregunta a la audiencia. ${STYLE}`;
@@ -99,7 +99,7 @@ export async function writeTutorialScript(
   for (let k = 0; k < defs.length; k++) {
     const d = defs[k]!;
     const b = await ask(
-      blockSystem(d.name, d.def, opts.lang, k === 0, k > 0 ? defs[k - 1]!.name : undefined),
+      blockSystem(d.name, d.def, d.spec, opts.lang, k === 0, k > 0 ? defs[k - 1]!.name : undefined),
       `${ctx} Escribe ahora el bloque de «${d.name}».`,
       360,
       (t) => blockIssues(t, d.name)

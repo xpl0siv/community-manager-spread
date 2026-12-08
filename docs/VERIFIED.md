@@ -1656,3 +1656,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Cambio: el tutorial se escribe por partes (gancho → bloque por concepto → cierre), cada una con su prompt, comprobación y reintento, y se ensambla; el arnés global queda como último control. Con modelo simulado: 4 llamadas para 2 conceptos, guion de ≈ 200 palabras que nombra cada concepto y termina con pregunta; un bloque corto o sin el nombre se reescribe solo ese bloque con el aviso; si sigue mal se acepta el mejor con aviso.
 - NOT_RUN: el modelo local real (calidad de las analogías, si respeta las 5-7 frases, tiempo total: ahora son n + 2 llamadas cortas en vez de una larga); la voz real.
 
+## V-206 · Ficha didáctica por concepto (el «spec» que amplía la petición)
+
+- Observación del propietario: la petición del tutorial solo manda los ids de los conceptos (`macd`, `support`) y el modelo, sin más contexto, rellena con texto vago; además había quitado el contexto de la cuenta «porquecae». Respuesta: el contexto de la cuenta solo cambiaba la longitud (y en la versión que probó, la duración de 30-40 s o los 55-90 palabras por defecto sin contexto); la nueva versión ya no lo usa en tutoriales. Lo que faltaba era un spec que ampliase la petición: ahora cada concepto lleva su ficha (analogía, cómo se ve, cómo se lee, cuándo falla, regla) y el guionista la recibe en cada bloque.
+- Ejecución: 39 fichas redactadas por nosotros y comprobadas contra la forma que dibuja cada concepto; `conceptBriefFull` las incorpora al texto base; `tutorialDefs` las lee y el prompt de bloque las incluye («Ficha de apoyo»). Tests: las 39 existen y están completas, sin precios; ida y vuelta del texto base; el prompt de bloque recibe la ficha.
+- NOT_RUN: calidad del guion con el modelo real; revisión de las fichas por un especialista (están redactadas con cuidado pero no validadas por un profesional del sector).
+

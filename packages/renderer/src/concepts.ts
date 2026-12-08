@@ -1,5 +1,6 @@
 import type { Pal } from "./design.js";
 import type { N, Tw } from "./native.js";
+import { CONCEPT_SPECS } from "./concept-specs.js";
 
 /**
  * REGISTRO DE CONCEPTOS DE BOLSA. Cada concepto sabe: cómo se llama, a qué familia y nivel pedagógico pertenece, qué conceptos
@@ -439,6 +440,27 @@ export function conceptBrief(ids: string[]): string {
   const defs = ids.map((id) => CONCEPT_BY_ID.get(id)).filter((c): c is ConceptDef => !!c);
   return defs.map((c) => `- ${c.label}: ${c.def}`).join("\n");
 }
+/** Como `conceptBrief`, más la ficha didáctica de cada concepto (analogía, cómo se ve, cómo se lee, cuándo falla y regla): el «spec» que amplía la petición. */
+export function conceptBriefFull(ids: string[]): string {
+  const defs = ids.map((id) => CONCEPT_BY_ID.get(id)).filter((c): c is ConceptDef => !!c);
+  return defs
+    .map((c) => {
+      const f = CONCEPT_SPECS[c.id];
+      return [
+        `- ${c.label}: ${c.def}`,
+        ...(f
+          ? [
+              `  · Analogía: ${f.analogy}`,
+              `  · Cómo se ve: ${f.see}`,
+              `  · Cómo se lee: ${f.read}`,
+              `  · Cuándo falla: ${f.fail}`,
+              `  · Regla práctica: ${f.tip}`
+            ]
+          : [])
+      ].join("\n");
+    })
+    .join("\n");
+}
 
 export const TUTORIAL_MARK = "TUTORIAL DE BOLSA";
 /** Título del vídeo de un tutorial: una sola idea → «Qué es …»; varias → «… explicado fácil». */
@@ -463,7 +485,7 @@ export function tutorialContent(ids: string[], extra?: string): string {
     `CONCEPTOS_IDS: ${valid.join(",")}`,
     "OBJETIVO: explica con palabras sencillas, para quien empieza, los conceptos siguientes y en este orden. Di el nombre exacto de cada concepto (tal como figura abajo) justo cuando empieces a explicarlo.",
     "CONCEPTOS:",
-    conceptBrief(sorted),
+    conceptBriefFull(sorted),
     "REGLAS: no inventes precios, cifras de mercado ni fechas; no recomiendes comprar ni vender; explica cómo se lee, cuándo falla (señales falsas, confirmar con otras herramientas) y termina con una pregunta a la audiencia.",
     e ? `TEMA ADICIONAL (libre): ${e}` : ""
   ]

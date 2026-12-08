@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { analyzeArticle } from "../src/index.js";
-import { checkTutorialScript, isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "../src/tutorial.js";
+import {
+  checkTutorialScript,
+  isTutorialText,
+  tutorialDefs,
+  tutorialNames,
+  tutorialSystem,
+  tutorialWords
+} from "../src/tutorial.js";
 
 const content = [
   "TUTORIAL DE BOLSA (tema libre, sin contraste de fuentes: es una explicación didáctica, no una noticia).",
@@ -8,6 +15,8 @@ const content = [
   "OBJETIVO: explica con palabras sencillas…",
   "CONCEPTOS:",
   "- Soporte: Nivel de precio donde las compras han frenado varias veces las caídas.",
+  "  · Analogía: Como el suelo de una habitación.",
+  "  · Cómo se ve: Una línea horizontal que los mínimos tocan varias veces.",
   "- MACD: Resta de dos medias exponenciales con su línea de señal y un histograma.",
   "REGLAS: no inventes precios, cifras de mercado ni fechas."
 ].join("\n");
@@ -29,6 +38,14 @@ describe("guionista de tutoriales", () => {
     expect(isTutorialText(content)).toBe(true);
     expect(isTutorialText("El pleno aprobó un carril bici")).toBe(false);
     expect(tutorialNames(content)).toEqual(["Soporte", "MACD"]);
+  });
+  it("lee la ficha didáctica de cada concepto y se la da al guionista del bloque", async () => {
+    const d = tutorialDefs(content);
+    expect(d[0]).toMatchObject({ name: "Soporte" });
+    expect(d[0]!.spec).toBe(
+      "Analogía: Como el suelo de una habitación. Cómo se ve: Una línea horizontal que los mínimos tocan varias veces."
+    );
+    expect(d[1]!.spec).toBe("");
   });
   it("más conceptos, más palabras (65 por concepto + 75 de gancho y cierre)", () => {
     expect(tutorialWords(1)).toEqual([140, 200]);
@@ -115,6 +132,7 @@ describe("analizador rápido con un tutorial", () => {
     expect(m.calls).toHaveLength(4); // gancho + 2 bloques + cierre
     expect(m.calls.every((c) => /profesor de bolsa/.test(c.system) && !/Sé breve/.test(c.system))).toBe(true);
     expect(m.calls[1]!.system).toMatch(/definición de apoyo: Nivel de precio donde las compras/);
+    expect(m.calls[1]!.system).toMatch(/Ficha de apoyo — Analogía: Como el suelo de una habitación/);
     expect(m.calls[2]!.system).toMatch(/une con lo anterior/); // el segundo bloque enlaza con el primero
     const words = r.analysis.script.split(/\s+/).length;
     expect(words).toBeGreaterThan(190);

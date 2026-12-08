@@ -4,6 +4,9 @@ import {
   CONCEPT_BY_ID,
   bollinger,
   conceptBrief,
+  conceptBriefFull,
+  parseTutorial,
+  tutorialContent,
   conceptScene,
   detectConcepts,
   mirrorShape,
@@ -14,6 +17,7 @@ import {
   stochSeries
 } from "../src/concepts.js";
 import { PALETTES } from "../src/design.js";
+import { CONCEPT_SPECS } from "../src/concept-specs.js";
 import { buildNativePlan, type N } from "../src/native.js";
 
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
@@ -302,5 +306,27 @@ describe("vídeo de tema libre con conceptos", () => {
       .sort((x, y) => x - y);
     expect(Math.max(...starts)).toBeGreaterThan(9); // el anillo de la señal llega tarde, cuando la voz ya explica cómo se lee
     expect(starts.filter((x) => x > 4).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("ficha didáctica de cada concepto (el spec que amplía la petición)", () => {
+  it("los 39 conceptos tienen su ficha completa y sin cifras de mercado", () => {
+    for (const c of CONCEPTS) {
+      const f = CONCEPT_SPECS[c.id];
+      expect(f, c.id).toBeTruthy();
+      for (const k of ["analogy", "see", "read", "fail", "tip"] as const) {
+        expect(f![k].length, `${c.id}.${k}`).toBeGreaterThan(20);
+        expect(f![k], `${c.id}.${k} sin precios`).not.toMatch(/[€$]|\d{4,}/);
+      }
+    }
+    expect(Object.keys(CONCEPT_SPECS).sort()).toEqual(CONCEPTS.map((c) => c.id).sort());
+  });
+  it("el texto base del tutorial lleva la ficha de cada concepto, de menos a más nivel, y se puede leer de vuelta", () => {
+    const txt = tutorialContent(["macd", "support"]);
+    expect(txt).toMatch(/- Soporte: [\s\S]*· Analogía: Como el suelo de una habitación/);
+    expect(txt).toMatch(/- MACD: [\s\S]*· Cuándo falla: En mercados laterales/);
+    expect(txt.indexOf("- Soporte:")).toBeLessThan(txt.indexOf("- MACD:"));
+    expect(parseTutorial(txt)?.ids).toEqual(["macd", "support"]);
+    expect(conceptBriefFull(["doji"])).toMatch(/Regla práctica: Mira siempre la vela que viene después/);
   });
 });
