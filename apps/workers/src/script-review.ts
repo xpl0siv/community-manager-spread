@@ -1,4 +1,4 @@
-import { assessScript, weakSentences, type ArticleInput } from "@cms/ai";
+import { assessScript, hookProblems, weakSentences, type ArticleInput } from "@cms/ai";
 import { pruneScript, scriptProblems, type ScriptProblem } from "@cms/dossier";
 
 /**
@@ -8,6 +8,8 @@ import { pruneScript, scriptProblems, type ScriptProblem } from "@cms/dossier";
  */
 export interface ReviewAnalysis {
   script: string;
+  /** Titular del vídeo: la primera frase del guion tiene que cumplir su promesa (gancho). */
+  title?: string | null;
   notes?: string[];
   reviewReasons?: string[];
   needsHumanReview?: boolean;
@@ -38,7 +40,9 @@ export async function reviewScript(a: ReviewAnalysis, o: ReviewOptions): Promise
   const original = a.script;
   const issuesOf = (script: string) => [
     ...(o.problems?.(script) ?? []).map((p) => `${p.reason}: «${p.sentence}»`),
-    ...weakSentences(script, text).map((s) => `Frase que el informe no respalda con claridad: «${s}»`)
+    ...weakSentences(script, text).map((s) => `Frase que el informe no respalda con claridad: «${s}»`),
+    // el gancho cumple la promesa del titular desde la primera frase (lo que prometen la portada y el titular se ve y se oye ya)
+    ...(a.title ? hookProblems(a.title, script) : [])
   ];
   let rounds = 0;
   let script = a.script;

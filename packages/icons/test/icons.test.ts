@@ -221,3 +221,15 @@ describe("orientación", () => {
     expect(iconFacing("windmill")).toBe("front");
   });
 });
+
+describe("splitSentences: los puntos dentro de una cifra no cierran la frase", () => {
+  it("no corta «11.9», «3.000» ni «0,5», y sigue cortando en puntos de frase", () => {
+    expect(splitSentences("El paro cayó un 11.9 % este año. Costó 3.000 euros. Y ahora, ¿qué?")).toEqual([
+      "El paro cayó un 11.9 % este año.",
+      "Costó 3.000 euros.",
+      "Y ahora, ¿qué?"
+    ]);
+    expect(splitSentences("Subió 0,5 puntos. Bajó otro.")).toEqual(["Subió 0,5 puntos.", "Bajó otro."]);
+    expect(splitSentences("")).toEqual([]);
+  });
+});

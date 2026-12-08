@@ -265,13 +265,16 @@ export function matchIcons(text: string, lang: string | null | undefined = "es")
 
 export function splitSentences(script: string): string[] {
   return (
-    script
-      .replace(/\s+/g, " ")
-      .trim()
-      .match(/[^.!?…]+[.!?…]*/g) ?? []
-  )
-    .map((x) => x.trim())
-    .filter(Boolean);
+    (
+      script
+        .replace(/\s+/g, " ")
+        .trim()
+        // un punto entre dos cifras («11.9», «3.000») no cierra la frase
+        .match(/(?:[^.!?…]|(?<=\d)\.(?=\d))+[.!?…]*/g) ?? []
+    )
+      .map((x) => x.trim())
+      .filter(Boolean)
+  );
 }
 
 const CONCRETE: IconCategory[] = [

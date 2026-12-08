@@ -482,4 +482,14 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
       expect(String(t.st?.text).length * Number(t.st?.fs) * 0.6).toBeLessThanOrEqual(1080 * 0.95);
     }
   });
+
+  it("la palabra principal vibra al entrar (glitch) y vuelve a su sitio", () => {
+    const g = cover(mk("El paro juvenil baja un 11,9 % pero la calidad del empleo no"));
+    const key = (g.kids ?? []).find((n) => n.k === "text" && n.st?.text === "11,9 %")!;
+    const xs = (key.tw ?? []).filter((t) => t.p === "x");
+    expect(xs.length).toBe(4);
+    expect(xs.at(-1)!.t).toBe(0);
+    expect(xs.map((t) => t.at)).toEqual([...xs.map((t) => t.at)].sort((a, b) => a - b));
+    expect(Math.max(...xs.map((t) => t.at + t.d))).toBeLessThan(0.3);
+  });
 });

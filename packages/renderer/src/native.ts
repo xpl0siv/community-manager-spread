@@ -3349,9 +3349,23 @@ function coverGroup(o: {
         tsh: n === 0 ? { dx: 0, dy: 8, b: 50, c: alpha(pal.a, "aa") } : { dx: 0, dy: 10, b: 36, c: "rgba(0,0,0,.6)" }
       }
     };
-    if (n === 0) anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0);
-    else {
+    // «glitch» de entrada: la palabra vibra unos fotogramas al golpear (offsets relativos en x, vuelven a 0)
+    const glitch = (at: number) =>
+      [
+        [10, 0.04],
+        [-8, 0.04],
+        [5, 0.04],
+        [0, 0.05]
+      ].reduce((t, [dx, d]) => {
+        anim(node, undefined, { x: dx!, duration: d!, ease: "none" }, r3(t));
+        return t + d!;
+      }, at);
+    if (n === 0) {
+      anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0);
+      glitch(0.02);
+    } else {
       anim(node, { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0.45);
+      glitch(0.47);
     }
     g.kids!.push(node);
     y += fs * 1.05;
