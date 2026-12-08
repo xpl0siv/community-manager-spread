@@ -368,4 +368,40 @@ describe("escenas de datos reales del worker", () => {
     );
     expect(calls).toBe(before);
   });
+
+  it("mapa fuera del catálogo: con MAP_GEOCODE se localiza con OpenStreetMap (rótulo literal y atribución); sin él, nada sale a la red", async () => {
+    const urls: string[] = [];
+    const fetch = (async (u: URL | string) => {
+      urls.push(String(u));
+      return json([
+        {
+          lat: "40.3083",
+          lon: "-3.7329",
+          name: "Getafe",
+          category: "boundary",
+          addresstype: "city",
+          importance: 0.5
+        }
+      ]);
+    }) as typeof globalThis.fetch;
+    const root = `/tmp/cms-ds-geo-${Date.now()}`;
+    const off = await resolveDataScenes(
+      base({ fetch, root, title: "Un incendio arrasa una nave en Getafe", category: "local" })
+    );
+    expect(off.map).toBeUndefined();
+    expect(urls.some((u) => u.includes("nominatim"))).toBe(false);
+    const on = await resolveDataScenes(
+      base({
+        fetch,
+        root,
+        config: config({ MAP_GEOCODE: "true" }),
+        title: "Un incendio arrasa una nave en Getafe",
+        category: "local"
+      })
+    );
+    expect(on.map).toMatchObject({ label: "Getafe", kind: "city", lat: 40.3083 });
+    expect(on.map!.source).toMatch(/OpenStreetMap contributors/);
+    expect(on.map!.pins ?? []).toEqual([]);
+    expect(urls.filter((u) => u.includes("nominatim"))).toHaveLength(1);
+  });
 });

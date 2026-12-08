@@ -1,3 +1,4 @@
+import path from "node:path";
 import { resolveIndicator } from "@cms/indicators";
 import { resolveArtist } from "@cms/culture";
 import { resolveFact } from "@cms/facts";
@@ -5,7 +6,7 @@ import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveHackerNews, resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
-import { LAND_PATH, pickMapScene, resolveQuake } from "@cms/quakes";
+import { geocodeMapPlace, LAND_PATH, OSM_ATTRIBUTION, pickMapScene, placesMentioned, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
 import { contrastLeader, contrastScore, fetchBadge, resolveMatch, resolveStandings, withBadges } from "@cms/sports";
@@ -321,7 +322,23 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.table ??
     out.fact;
   if (config.MAP_DATA && !taken) {
-    const found = pickMapScene(i.title, body);
+    let found = pickMapScene(i.title, body);
+    let osm = false;
+    // fuera del catálogo: OpenStreetMap (opcional; ver MAP_GEOCODE). Solo para el lugar principal; sin chinchetas extra
+    if (!found && config.MAP_GEOCODE) {
+      const hit = await geocodeMapPlace(i.title, body, {
+        cacheDir: path.join(i.root, "cache", "geocode"),
+        baseUrl: config.MAP_GEOCODE_URL,
+        lang: config.CONTENT_LANGUAGE,
+        known: placesMentioned(i.title, body),
+        fetch: i.fetch,
+        log: (m) => log.warn({ id }, m)
+      }).catch(() => undefined);
+      if (hit) {
+        found = { main: hit, pins: [] }; // un solo lugar: la ventana es la suya (`span`), como en el catálogo
+        osm = true;
+      }
+    }
     if (found) {
       const hit = found.main;
       out.map = {
@@ -333,11 +350,13 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         pins: found.pins.length
           ? found.pins.map((h) => ({ label: h.label, lat: h.place.lat, lon: h.place.lon }))
           : undefined,
-        source: "Natural Earth",
+        source: osm ? `${OSM_ATTRIBUTION} · Natural Earth` : "Natural Earth",
         landPath: LAND_PATH
       };
       out.notes.push(
-        `Mapa de localización de «${hit.label}»${found.pins.length ? ` con ${found.pins.map((h) => `«${h.label}»`).join(", ")}` : ""} (contorno de Natural Earth, coordenadas aproximadas).`
+        osm
+          ? `Mapa de «${hit.label}» localizado con OpenStreetMap (Nominatim): comprueba que es el lugar de la noticia.`
+          : `Mapa de localización de «${hit.label}»${found.pins.length ? ` con ${found.pins.map((h) => `«${h.label}»`).join(", ")}` : ""} (contorno de Natural Earth, coordenadas aproximadas).`
       );
     }
   }

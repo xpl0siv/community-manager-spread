@@ -135,6 +135,16 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /**
+     * Lugares FUERA del catálogo localizados con OpenStreetMap (Nominatim): sale a un servicio ajeno, por eso va apagado. Respeta su
+     * política (≤ 1 petición/s, caché en disco, máx. 2 nombres por vídeo) y añade «© OpenStreetMap contributors» al mapa.
+     */
+    MAP_GEOCODE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    /** API compatible con Nominatim (p. ej. una instancia propia). */
+    MAP_GEOCODE_URL: z.string().url().default("https://nominatim.openstreetmap.org/search"),
     /** Proxy HTTP de salida (p. ej. el de un contenedor VPN) para TODO lo que se descarga de URLs ajenas: feeds, noticias e imágenes. Vacío = conexión directa. */
     EGRESS_PROXY_URL: z
       .string()
