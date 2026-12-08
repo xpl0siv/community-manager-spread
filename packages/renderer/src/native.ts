@@ -31,7 +31,7 @@ import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
-import { planCamera, shotLabel, shotPoses, type Shot } from "./camera.js";
+import { planCamera, planTransitions, shotLabel, shotPoses, type Shot, type TransitionFx } from "./camera.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -348,7 +348,8 @@ export function scenesToNodes(
   lang: string,
   captionFs: number,
   /** Plan del camarógrafo (un plano por escena); sin él, las escenas no llevan cámara. */
-  shots?: Shot[]
+  shots?: Shot[],
+  fxs?: (TransitionFx | undefined)[]
 ): N[] {
   const { w: W, h: H } = stage;
   const wide = W > H * 1.4;
@@ -1403,14 +1404,15 @@ export function scenesToNodes(
         const sx = (lon: number) => ax + ((lon + 180 - x0) / lonSpan) * aw,
           sy = (lat: number) => ay + ((90 - lat - y0) / latSpan) * ah;
         const sw = r3(lonSpan / 420);
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(x0)} ${r3(y0)} ${r3(lonSpan)} ${r3(latSpan)}" preserveAspectRatio="none"><rect x="-360" y="0" width="1080" height="180" fill="rgba(255,255,255,.05)"/>${grat}${landLayers(mp.landPath, x0, lonSpan, `fill="${alpha(pal.a, "38")}" stroke="${pal.a}" stroke-opacity=".75" stroke-width="${sw}" stroke-linejoin="round"`)}</svg>`;
+        // sin recuadro ni borde: la tierra y la cuadrícula se difuminan hacia los lados con una máscara radial y el mapa se integra en el fondo
+        const lw = (r: number) => r3(r);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(x0)} ${r3(y0)} ${r3(lonSpan)} ${r3(latSpan)}" preserveAspectRatio="none"><defs><radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="m" maskUnits="userSpaceOnUse" x="${lw(x0)}" y="${lw(y0)}" width="${lw(lonSpan)}" height="${lw(latSpan)}"><rect x="${lw(x0)}" y="${lw(y0)}" width="${lw(lonSpan)}" height="${lw(latSpan)}" fill="url(#f)"/></mask></defs><g mask="url(#m)">${grat}${landLayers(mp.landPath, x0, lonSpan, `fill="${alpha(pal.a, "38")}" stroke="${pal.a}" stroke-opacity=".75" stroke-width="${sw}" stroke-linejoin="round"`)}</g></svg>`;
         const mapN = c.add({
           k: "group",
           x: ax,
           y: ay,
           w: aw,
           h: ah,
-          st: { clip: true, bw: 2, bc: "rgba(255,255,255,.2)", rad: 14 },
           kids: [{ k: "svg", x: 0, y: 0, w: aw, h: ah, st: { svg } }]
         });
         c.from(
@@ -3223,7 +3225,38 @@ export function scenesToNodes(
       out.push(cam);
     } else out.push(scene);
   });
+  // transiciones especiales en cada cambio de escena (las elige el camarógrafo): nodos efecto/superposición con ventana propia
+  fxs?.forEach((fx, n) => {
+    if (fx && scenes[n]) out.push(...transitionFx(fx, scenes[n]!.start, W, H, pal, mood));
+  });
   return out;
+}
+
+/** Nodos de una transición especial centrada en el instante `b` (cuando entra la escena): sube hasta el pico y baja. */
+function transitionFx(fx: TransitionFx, b: number, W: number, H: number, pal: Pal, mood: Mood): N[] {
+  const h = r3(0.32 * mood.speed),
+    t0 = r3(Math.max(0, b - h)),
+    win: [number, number] = [t0, r3(b + h)];
+  const pulse = (n: N, p: "val" | "opacity", peak: number) => {
+    anim(n, { [p]: 0 }, { [p]: peak, duration: h, ease: "power2.in" }, t0);
+    anim(n, undefined, { [p]: 0, duration: h, ease: "power2.out" }, r3(t0 + h));
+    return n;
+  };
+  if (fx === "mosaic" || fx === "blur")
+    return [pulse({ k: "fx", x: 0, y: 0, w: W, h: H, vis: win, st: { kind: fx } }, "val", 1)];
+  if (fx === "dip-black" || fx === "dip-white" || fx === "burn") {
+    const fill = fx === "dip-black" ? "#000000" : fx === "dip-white" ? "#ffffff" : "#ffe0b0";
+    return [pulse({ k: "rect", x: 0, y: 0, w: W, h: H, vis: win, st: { fill } }, "opacity", fx === "burn" ? 0.95 : 1)];
+  }
+  // bandas horizontales: persianas del color del fondo que se cierran y se abren
+  const bars = 8,
+    bh = Math.ceil(H / bars);
+  return [...Array(bars).keys()].map((k) => {
+    const bar: N = { k: "rect", x: 0, y: k * bh, w: W, h: bh + 1, oy: k % 2 ? 0 : 1, vis: win, st: { fill: pal.bg0 } };
+    anim(bar, { scaleY: 0 }, { scaleY: 1, duration: h, ease: "power2.in" }, t0);
+    anim(bar, undefined, { scaleY: 0, duration: h, ease: "power2.out" }, r3(t0 + h));
+    return bar;
+  });
 }
 
 function particles(c: C, count: number, seed: number) {
@@ -3982,6 +4015,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   });
   // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
   const shots = i.camera === false ? undefined : planCamera(planned);
+  const fxs = shots && i.transitions !== false ? planTransitions(planned, shots) : undefined;
   const stage: N = {
     k: "group",
     x: P.stage.left,
@@ -3991,7 +4025,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5,
     oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5,
     st: { clip: true },
-    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption, shots)
+    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption, shots, fxs)
   };
 
   // gráfico de barras de datos: solo ocupa SU hueco del cierre (la comparación con 3 o más cifras); ninguna otra escena convive con él
@@ -4358,6 +4392,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       scenes: planned.length,
       sceneLayouts: planned.map((x) => x.layout),
       shots: shots?.map(shotLabel),
+      transitions: fxs,
       wordLevel: timeline.wordLevel,
       scenesInferred,
       palette: pal.name,

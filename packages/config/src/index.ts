@@ -165,6 +165,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Transiciones especiales entre escenas que elige el camarógrafo (mosaico, desenfoque, fundido en negro/blanco, quemar, bandas); necesita RENDER_CAMERA. */
+    RENDER_TRANSITIONS: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Grano fino sobre el fondo y las escenas (textura). Cuesta ≈ 1,3 ms por fotograma (≈ +2 %): `false` lo quita. */
     RENDER_GRAIN: z
       .enum(["true", "false"])

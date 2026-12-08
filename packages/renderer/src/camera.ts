@@ -212,3 +212,42 @@ export function shotPoses(shot: Shot, W: number, H: number): { from: CamPose; to
 
 /** Texto corto del plano para el registro: «PG · contrapicado · push-in». */
 export const shotLabel = (s: Shot) => `${s.size} · ${s.angle} · ${s.move}`;
+
+/**
+ * TRANSICIONES coordinadas con la cámara. El camarógrafo mira el plano que sale y el que entra (y qué cuenta la escena que entra,
+ * según el director) y elige cómo se pasa de una a otra, como en un editor de vídeo («Atenuaciones y desenfoques»):
+ *  - entra la llamada a la acción → «quemar» (sobreexposición cálida: energía para el cierre);
+ *  - entra el resumen → fundido en negro (cierra el hilo);
+ *  - entra un lugar/mapa/gráfico → desenfoque que se aclara («se enfoca»: se pasa de lo narrado a lo mostrado);
+ *  - entra una cifra o alerta (primer plano) → fundido en blanco (golpe de luz que subraya el dato);
+ *  - salto de tamaño de plano de 3 o más escalones (p. ej. plano general → primer plano) → mosaico;
+ *  - cambio a un ángulo marcado (cenital o holandés) → bandas horizontales.
+ * Ritmo: no más de una transición especial cada ~3,5 s, nunca la misma dos veces seguidas y nunca en la primera escena.
+ * Devuelve, por escena, la transición con la que ENTRA (undefined = la de siempre: fundido/empuje/zoom/barrido).
+ */
+export type TransitionFx = "mosaic" | "blur" | "dip-black" | "dip-white" | "burn" | "bands";
+const SIZE_ORDER: ShotSize[] = ["GPG", "PG", "PE", "PA", "PM", "PMC", "PP", "PPP", "PD"];
+const PLACE_LIKE = new Set(["map", "quake", "local", "chart", "place"]);
+export function planTransitions(scenes: PlannedScene[], shots: Shot[]): (TransitionFx | undefined)[] {
+  const out: (TransitionFx | undefined)[] = scenes.map(() => undefined);
+  let lastAt = -Infinity,
+    lastFx: TransitionFx | undefined;
+  for (let n = 1; n < scenes.length; n++) {
+    const sc = scenes[n]!,
+      prev = shots[n - 1],
+      cur = shots[n];
+    if (!cur || sc.start - lastAt < 3.5) continue;
+    let fx: TransitionFx | undefined;
+    if (sc.layout === "cta") fx = "burn";
+    else if (sc.layout === "summary") fx = "dip-black";
+    else if (PLACE_LIKE.has(sc.layout)) fx = "blur";
+    else if (EMPHASIS.has(sc.layout)) fx = "dip-white";
+    else if (prev && Math.abs(SIZE_ORDER.indexOf(cur.size) - SIZE_ORDER.indexOf(prev.size)) >= 3) fx = "mosaic";
+    else if (cur.angle === "holandes" || (cur.angle === "cenital" && prev?.angle !== "cenital")) fx = "bands";
+    if (!fx || fx === lastFx) continue;
+    out[n] = fx;
+    lastAt = sc.start;
+    lastFx = fx;
+  }
+  return out;
+}

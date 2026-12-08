@@ -572,6 +572,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       progressBar: d.config.PROGRESS_BAR,
       grain: d.config.RENDER_GRAIN,
       camera: d.config.RENDER_CAMERA,
+      transitions: d.config.RENDER_TRANSITIONS,
       dossier: dossier as BuildProjectInput["dossier"],
       brand: d.config.CHANNEL_BRAND || undefined,
       dataLine: dossier

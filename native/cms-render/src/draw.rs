@@ -10,6 +10,7 @@ pub struct Sprite { pub pm: Pixmap, pub ox: f32, pub oy: f32, pub sc: f32, pub s
 pub struct WordPrep { pub white: Sprite, pub acc: Sprite, pub x: f32, pub y: f32, pub s: f32, pub e: f32 }
 
 pub enum Extra {
+    Fx(String),
     None,
     Words(Vec<WordPrep>),
     Counter(HashMap<String, Sprite>),
@@ -386,6 +387,7 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             // sin profundidad (fichero ausente o ilegible) la foto se dibuja plana, como una imagen normal
             if matches!(extra, Extra::Parallax(None)) { sprite = img_sprite(n, n.w, n.h); }
         }
+        "fx" => { extra = Extra::Fx(n.s("kind").unwrap_or("mosaic").to_string()); }
         "grain" => {
             extra = Extra::Grain(n.s("path").and_then(|p| crate::grain::Grain::new(p, n.f("amount", 0.5), w as usize)));
         }
@@ -675,6 +677,19 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
                 pmx.data_mut().copy_from_slice(&data);
                 let tt = tf.pre_translate(p.bx, p.by);
                 cv.draw_pixmap(0, 0, pmx.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tt, mask);
+            }
+            return;
+        }
+        Extra::Fx(kind) => {
+            // val = intensidad 0..1 (la anima el plan)
+            let v = pr.val.clamp(0.0, 1.0);
+            if v > 0.01 {
+                // se aplica a TODO el lienzo ya dibujado (fondo y escena): una región más pequeña dejaría un borde visible
+                let (x, y, fw, fh) = (0.0, 0.0, w as f32, h as f32);
+                match kind.as_str() {
+                    "blur" => crate::fxpost::soften(cv, x, y, fw, fh, v * 26.0),
+                    _ => crate::fxpost::mosaic(cv, x, y, fw, fh, 2.0 + v * v * 70.0),
+                }
             }
             return;
         }

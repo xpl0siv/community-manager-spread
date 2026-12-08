@@ -151,6 +151,8 @@ export interface BuildProjectInput {
   images?: VisualInput[];
   /** El camarógrafo (plano, ángulo y movimiento por escena). Por defecto sí; `false` lo quita. */
   camera?: boolean;
+  /** Transiciones especiales entre escenas que elige el camarógrafo (necesita la cámara). Por defecto sí; `false` las quita. */
+  transitions?: boolean;
   /** Grano fino sobre el fondo y las escenas (por defecto sí; `false` lo quita). */
   grain?: boolean;
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
@@ -229,6 +231,8 @@ export interface BuildResult {
   sceneLayouts: string[];
   /** Plano de cada escena según el camarógrafo («PG · normal · pull-out»); ausente si no hay cámara. */
   shots?: string[];
+  /** Transición especial con la que entra cada escena (undefined = la de siempre). */
+  transitions?: (string | undefined)[];
   wordLevel: boolean;
   scenesInferred: boolean;
   palette: string;

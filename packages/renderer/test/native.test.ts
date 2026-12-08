@@ -96,6 +96,7 @@ describe("plan nativo", () => {
       "hrow",
       "darken",
       "grain",
+      "fx",
       "gif"
     ]);
     const { plan } = buildNativePlan(base);

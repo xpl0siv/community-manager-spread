@@ -45,3 +45,8 @@ CPU) y meterlos en el camino de dibujo rompería el rendimiento. La vía que no 
    imagen de fondo). Coste = un blit por fotograma, como las fotos.
 3. El camarógrafo decide **cuándo** entra el recurso (p. ej. «irrupción» en la portada, moneda en una escena de dinero) igual que decide el
    plano. **Esto último NO está implementado**: es el siguiente paso si se quiere.
+
+## Transiciones coordinadas con la cámara
+
+El camarógrafo (`planTransitions` en `camera.ts`), a partir del plano que sale, el que entra y lo que cuenta la escena (director), elige una transición especial como las de «Atenuaciones y desenfoques» de un editor de vídeo: **quemar** al entrar la llamada a la acción, **fundido en negro** al entrar el resumen, **desenfoque** que se aclara al entrar un lugar/mapa/gráfico, **fundido en blanco** al entrar una cifra o alerta, **mosaico** en un salto de plano de 3 o más escalones y **bandas horizontales** al pasar a un ángulo cenital u holandés. Ritmo: una cada ≥ 3,5 s, nunca la misma dos veces seguidas y nunca en la primera escena. Mosaico y desenfoque son efectos REALES sobre lo ya dibujado (nodo `fx` de Rust, `fxpost.rs`; el desenfoque grande se hace a media resolución); el resto son superposiciones. Ajuste: `RENDER_TRANSITIONS=true|false` (necesita `RENDER_CAMERA`).
+

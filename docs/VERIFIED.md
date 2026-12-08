@@ -1588,3 +1588,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Observado: el contorno real sale encuadrado con la chincheta en su sitio (Ceuta en el estrecho, Sevilla en el valle del Guadalquivir, Tokio en Honshu); el rótulo es el literal del titular.
 - Estado: PASS. NOT_RUN: un vídeo completo con el worker y la voz; la precisión de las coordenadas fuera de los casos mirados (son del autor, aproximadas); el contorno 1:110m es tosco a escala de ciudad; no se han añadido teselas de OpenStreetMap (decisión consciente: política de uso y dependencia de red).
 
+## V-197 · Transiciones del camarógrafo (mosaico, desenfoque, negro, blanco, quemar, bandas) y mapa sin recuadro
+
+- Requisito (del propietario): transiciones tipo «Atenuaciones y desenfoques» elegidas por el camarógrafo con director y guionista; el mapa debe integrarse sin que se note una forma geométrica.
+- Ejecución: nodo `fx` en `cms-render` (`fxpost.rs`: mosaico por baldosas y desenfoque, 2 tests nuevos de Rust), `planTransitions` + `transitionFx` en TS, interruptor `RENDER_TRANSITIONS`; render real de un plan de 30 s con `--snap` en el pico de un desenfoque y de un mosaico; mapa con máscara radial SVG (sin borde, sin fondo, sin recorte).
+- Observado: el desenfoque y el mosaico se ven bien; al principio el desenfoque dejaba un recuadro tenue (región = zona de escena) y se corrigió aplicándolo a todo el lienzo; el mapa ya se funde con el fondo sin recuadro. Coste en un render de 30 s con 2 transiciones (3 pasadas): ≈ +0,6 s de media sobre ≈ 15,3 s (≈ +4 %, con ruido de ±1 s); el desenfoque pasó a media resolución para bajarlo.
+- NOT_RUN: las superposiciones (negro, blanco, quemar, bandas) no se han mirado en un fotograma (son rectángulos con opacidad); la elección por vídeo real; el efecto sobre el tamaño del MP4; el mapa de terremotos sigue con su recuadro (no se ha cambiado).
+
