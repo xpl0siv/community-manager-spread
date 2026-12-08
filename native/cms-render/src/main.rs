@@ -1,4 +1,4 @@
-mod anim; mod draw; mod ease; mod gfx; mod gpu; mod ir; mod parallax; mod text;
+mod anim; mod draw; mod ease; mod gfx; mod gpu; mod grain; mod ir; mod parallax; mod text;
 use anyhow::{Context, Result};
 use rayon::prelude::*;
 use resvg::tiny_skia::*;

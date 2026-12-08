@@ -30,8 +30,8 @@ Módulo `packages/renderer/src/camera.ts`. Trabaja **con el guionista** (qué se
 - Todo se reduce a **como mucho 5 tweens de transformación** (escala, desplazamiento, rotación) sobre un grupo envolvente de la escena:
   no hay trabajo extra por píxel. El zoom total no pasa de ≈ 1,12 porque el escenario recorta lo que se sale (una escena de prueba con
   la etiqueta pegada al borde se recortaba y se corrigió moviéndola; **las escenas nuevas deben dejar ≈ 8 % de margen**).
-- Coste medido (plan de 21 s, un hilo): ≈ +5 ms por fotograma (≈ +10 % en los fotogramas con zoom, ≈ +5 % de media); los planos
-  estáticos de texto no cuestan nada (no se reescala). Para quitarlo: `RENDER_CAMERA=false`.
+- Coste medido en renders completos de 34,5 s (CPU de usuario, mínimo de 3 pasadas por configuración): **entre +1,9 % y +5,9 %** según la
+  pasada (la máquina de pruebas tiene ruido); los planos estáticos de texto no cuestan nada (no se reescala). Para quitarlo: `RENDER_CAMERA=false`.
 
 ## Y el 3D de HyperFrames
 HyperFrames ofrece (registro `registry/`, nombres vistos; solo `glitch` y `grain-overlay` se leyeron de verdad): `transitions-3d`,

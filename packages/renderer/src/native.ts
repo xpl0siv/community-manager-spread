@@ -3626,12 +3626,10 @@ function mixHex(a: string, b: string, t: number): string {
     .join("")}`;
 }
 
-/** Capa de grano a pantalla completa (modo «soft-light»): textura sobre lo que haya debajo. */
+/** Grano de película: `cms-render` repite un mosaico de 256×256 y lo suma al lienzo (paso vectorizado, ≈ 1 ms por fotograma). */
 function grainNode(width: number, height: number, opacity = 0.5): N | undefined {
   const file = grainFile();
-  return file
-    ? { k: "img", x: 0, y: 0, w: width, h: height, st: { path: file, blend: "soft-light", op: opacity } }
-    : undefined;
+  return file ? { k: "grain", x: 0, y: 0, w: width, h: height, st: { path: file, amount: opacity } } : undefined;
 }
 
 export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {

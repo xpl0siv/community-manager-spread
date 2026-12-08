@@ -3,8 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Textura de grano fino (gris medio ± ruido, generada por `tools/make-grain.py`) que se superpone con el modo de mezcla «soft-light»:
- * da textura a fondos y escenas sin teñirlos ni oscurecerlos de media (el gris medio no cambia nada).
+ * Mosaico de grano fino de 256×256 (gris medio ± ruido sin costuras, ~30 KB, generado por `tools/make-grain.py`). `cms-render` lo repite por
+ * todo el lienzo y lo SUMA al fotograma (el gris medio no cambia nada de media: textura sin teñir ni oscurecer).
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const BUILTIN_GRAIN = path.resolve(HERE, "../assets/grain.jpg");

@@ -16,6 +16,8 @@ pub enum Extra {
     Pattern { pm: Pixmap, tile: f32, mask: Option<Mask> },
     Wedges,
     Darken(Vec<f32>),
+    /// grano de película: mosaico repetido que se suma al lienzo (ver grain.rs); None si la imagen no se pudo leer
+    Grain(Option<crate::grain::Grain>),
     Gif { frames: Vec<(Pixmap, f32)>, total: f32 },
     /// foto con profundidad: se desplaza e ilumina en cada fotograma (ver parallax.rs)
     Parallax(Option<crate::parallax::ParData>),
@@ -384,6 +386,9 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             // sin profundidad (fichero ausente o ilegible) la foto se dibuja plana, como una imagen normal
             if matches!(extra, Extra::Parallax(None)) { sprite = img_sprite(n, n.w, n.h); }
         }
+        "grain" => {
+            extra = Extra::Grain(n.s("path").and_then(|p| crate::grain::Grain::new(p, n.f("amount", 0.5), w as usize)));
+        }
         "darken" => {
             // alfa por fila a partir de paradas [[pos, alfa]] (negro); h = alto del lienzo
             let stops: Vec<(f32, f32)> = n.v("stops").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|e| Some((e.get(0)?.as_f64()? as f32, e.get(1)?.as_f64()? as f32))).collect()).unwrap_or_default();
@@ -671,6 +676,10 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
                 let tt = tf.pre_translate(p.bx, p.by);
                 cv.draw_pixmap(0, 0, pmx.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tt, mask);
             }
+            return;
+        }
+        Extra::Grain(g) => {
+            if let Some(g) = g { g.apply(cv); }
             return;
         }
         Extra::Darken(rows) => {

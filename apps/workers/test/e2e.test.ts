@@ -1122,7 +1122,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(texts.some((t) => /^33 \$$/.test(t) || t === "33,00 $")).toBe(true);
     expect(texts.some((t) => /Datos: Twelve Data · No es asesoramiento financiero/.test(t))).toBe(true);
     expect(imagesAsked).toBe(0); // no se buscan fotos
-    expect(flat(seen.root).some((n) => n.k === "img" && n.st?.blend !== "soft-light")).toBe(false);
+    expect(flat(seen.root).some((n) => n.k === "img")).toBe(false);
   });
   it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {
     const voices: (string | undefined)[] = [];

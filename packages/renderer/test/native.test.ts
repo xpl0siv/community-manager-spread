@@ -95,6 +95,7 @@ describe("plan nativo", () => {
       "flowword",
       "hrow",
       "darken",
+      "grain",
       "gif"
     ]);
     const { plan } = buildNativePlan(base);
@@ -621,13 +622,13 @@ describe("cifras que no son porcentajes: dinero, cantidades y cambios «de X a Y
 describe("fondo más claro y grano", () => {
   const mk = (extra: object = {}) =>
     buildNativePlan({ ...base, images: [], title: "El gasto público se dispara", ...extra }).plan;
-  const grains = (pl: { root: N }) => all(pl.root).filter((n) => n.k === "img" && n.st?.blend === "soft-light");
-  it("hay grano en soft-light sobre las escenas y en la portada (con opacidad moderada); `grain:false` lo quita", () => {
+  const grains = (pl: { root: N }) => all(pl.root).filter((n) => n.k === "grain");
+  it("hay grano (mosaico que se suma al lienzo) sobre las escenas y en la portada (con opacidad moderada); `grain:false` lo quita", () => {
     const on = mk();
     expect(grains(on).length).toBeGreaterThanOrEqual(2); // escenas + portada
     for (const g of grains(on)) {
-      expect(Number(g.st?.op)).toBeGreaterThan(0.2);
-      expect(Number(g.st?.op)).toBeLessThanOrEqual(0.6);
+      expect(Number(g.st?.amount)).toBeGreaterThan(0.2);
+      expect(Number(g.st?.amount)).toBeLessThanOrEqual(0.6);
       expect(String(g.st?.path)).toMatch(/grain\.jpg$/);
       expect([g.w, g.h]).toEqual([1080, 1920]);
     }
@@ -636,7 +637,7 @@ describe("fondo más claro y grano", () => {
   it("el grano va por encima del escenario pero por debajo de los subtítulos (que quedan nítidos)", () => {
     const pl = mk();
     const kids = pl.root.kids!;
-    const gi = kids.findIndex((n) => n.k === "img" && n.st?.blend === "soft-light");
+    const gi = kids.findIndex((n) => n.k === "grain");
     const stage = kids.findIndex((n) => n.k === "group" && n.st?.clip === true);
     const caption = kids.findIndex((n) => n.k === "words");
     expect(stage).toBeGreaterThanOrEqual(0);
