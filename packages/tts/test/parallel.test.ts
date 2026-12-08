@@ -112,7 +112,8 @@ describe("voz en partes concurrentes", () => {
 
 describe("partes de la voz: no se corta en siglas ni en decimales", () => {
   it("«EE.UU. fue del 3.5» se queda en la misma parte", () => {
-    const t = "La inflación de EE.UU. fue del 3.5 por ciento en noviembre. El dato sorprendió a los mercados. Los bonos subieron. La Fed decidirá en enero.";
+    const t =
+      "La inflación de EE.UU. fue del 3.5 por ciento en noviembre. El dato sorprendió a los mercados. Los bonos subieron. La Fed decidirá en enero.";
     const parts = splitForTts(t, 3);
     expect(parts.some((p) => p.includes("EE.UU. fue del 3.5 por ciento"))).toBe(true);
     expect(parts.join(" ")).toBe(t);

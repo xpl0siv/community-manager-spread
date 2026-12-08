@@ -257,7 +257,9 @@ describe("lectura tolerante del JSON de un bloque", () => {
 describe("categoría por raíces de palabra (no por trozos)", () => {
   it("«votan» no es OTAN, «obligados» no es liga y «Europa» no es dinero", async () => {
     const { guessCategory } = await import("../src/fast.js");
-    expect(guessCategory("Los vecinos votan en asamblea; los inquilinos obligados a pagar más alquiler")).not.toBe("sports");
+    expect(guessCategory("Los vecinos votan en asamblea; los inquilinos obligados a pagar más alquiler")).not.toBe(
+      "sports"
+    );
     expect(guessCategory("El Real Madrid gana la liga")).toBe("sports");
     expect(guessCategory("La inflación sube y los euros valen menos")).toBe("economy");
   });
