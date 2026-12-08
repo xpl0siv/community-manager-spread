@@ -380,3 +380,45 @@ describe("director de escenas: zonas y reglas de composición", () => {
     expect(all(off.root).some((n) => n.k === "text" && n.st?.text === withPct.title)).toBe(true);
   });
 });
+
+describe("etiquetas largas en la comparativa y en el gráfico de barras", () => {
+  const long = [
+    { label: "Paro juvenil", value: 11.9, unit: "%" },
+    { label: "Jóvenes con contrato temporal", value: 56, unit: "%" },
+    { label: "Adultos con contrato temporal", value: 30, unit: "%" },
+    { label: "Brecha salarial", value: 18, unit: "%" }
+  ];
+  const input = {
+    ...base,
+    title: "Paro juvenil",
+    audioDurationSec: 26,
+    script:
+      "El paro juvenil baja un 11,9 % en el último año. Aun así, el 56 % de los jóvenes tiene contrato temporal, frente al 30 % de los adultos. La brecha salarial es de un 18 % para los jóvenes. Los expertos piden mejorar la calidad del empleo en todo el país. Y tú, ¿lo notas?",
+    dataPoints: long,
+    scenes: [{ layout: "hero", anchor: "El paro juvenil baja", icons: ["chart"] }]
+  };
+  it("comparativa: las dos tarjetas usan el mismo tamaño de etiqueta (la larga no deja a la otra diminuta)", () => {
+    const { plan } = buildNativePlan(input);
+    const sizes = all(plan.root)
+      .filter(
+        (n) =>
+          n.k === "text" &&
+          ["Paro juvenil", "Jóvenes con contrato temporal"].includes(String(n.st?.text)) &&
+          n.st?.align === "center"
+      )
+      .map((n) => Number(n.st?.fs));
+    expect(sizes.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(sizes).size).toBe(1);
+  });
+  it("barras: la tarjeta reserva el alto de las etiquetas (≤ 2 líneas) y la fuente queda debajo de ellas", () => {
+    const { plan } = buildNativePlan(input);
+    const card = all(plan.root).find((n) => n.k === "rect" && n.st?.accentBar !== undefined && n.vis)!;
+    const labels = (card.kids ?? []).filter((n) => n.k === "text" && long.some((p) => p.label === n.st?.text));
+    const src = (card.kids ?? []).find((n) => n.k === "text" && String(n.st?.text).startsWith("Fuente"))!;
+    expect(labels).toHaveLength(4);
+    const fs = Number(labels[0]!.st?.fs);
+    // las etiquetas ocupan como mucho 2 líneas: la fuente empieza por debajo de la 2.ª línea
+    expect(Number(src.y)).toBeGreaterThanOrEqual(Number(labels[0]!.y) + fs * 1.12 * 2);
+    expect(Number(card.y) + Number(card.h)).toBeLessThanOrEqual(1340);
+  });
+});

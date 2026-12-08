@@ -2407,13 +2407,20 @@ export function scenesToNodes(
           let y = ch * 0.5;
           // el texto más ancho del par (Inter es más ancha que la tipografía del navegador) no debe desbordar la tarjeta
           const fit = (fs: number, s: string) => Math.min(fs, Math.floor((cw * 0.88) / Math.max(1, s.length * 0.62)));
-          const labelFs = fit(c.fs(0.062), it.label),
-            valFs = it.value ? fit(c.fs(wide ? 0.12 : 0.105), it.value) : c.fs(0.105),
+          // etiqueta: mismo tamaño en las dos tarjetas (el del texto más largo, hasta 2 líneas) y misma altura de bloque,
+          // para que los valores queden alineados y ninguna etiqueta quede diminuta frente a la otra
+          const lab0 = c.fs(0.062),
+            cpl = (fs: number) => Math.max(1, Math.floor((cw * 0.88) / (fs * 0.62)));
+          const longest = Math.max(...(sc.items ?? [it]).map((x) => x.label.length));
+          let labelFs = lab0;
+          while (Math.ceil(longest / cpl(labelFs)) > 2 && labelFs > lab0 * 0.55) labelFs = Math.floor(labelFs * 0.94);
+          const labLines = Math.min(2, Math.max(1, Math.ceil(longest / cpl(labelFs))));
+          const valFs = it.value ? fit(c.fs(wide ? 0.12 : 0.105), it.value) : c.fs(0.105),
             icoS = cw * 0.26;
           const blocks: { h: number; mk: (y: number) => N }[] = [];
           if (it.icon) blocks.push({ h: icoS, mk: (yy) => c.icon(it.icon!, (cw - icoS) / 2, yy, icoS, icoS, col) });
           blocks.push({
-            h: labelFs * 1.21,
+            h: labelFs * 1.21 * labLines,
             mk: (yy) => ({
               k: "text",
               x: cw / 2,
@@ -3955,8 +3962,13 @@ function chartNode(
     const slot = inner / pts.length;
     const barW = R(slot * 0.5);
     const baseY = y + plotH;
-    const vf = R(P.caption * 0.62),
-      lf = R(P.caption * 0.5);
+    const vf = R(P.caption * 0.62);
+    // etiquetas del eje: hasta 2 líneas; si el texto más largo no cabe, todas bajan de tamaño por igual
+    const longest = Math.max(...pts.map((p) => p.label.length));
+    const cplOf = (fs: number) => Math.max(1, Math.floor((slot * 0.92) / (fs * 0.64)));
+    let lf = R(P.caption * 0.5);
+    while (Math.ceil(longest / cplOf(lf)) > 2 && lf > P.caption * 0.3) lf = Math.floor(lf * 0.94);
+    const labLines = Math.min(2, Math.max(1, Math.ceil(longest / cplOf(lf))));
     [0, 0.5, 1].forEach((g) =>
       kids.push({
         k: "rect",
@@ -4024,7 +4036,7 @@ function chartNode(
     };
     anim(trendWrap, { clipR: 100 }, { clipR: 0, duration: 1, ease: "power2.inOut" }, r3(tData + 0.9));
     kids.push(trendWrap);
-    y = baseY + 14 + lf * 1.12 * 2 + 14;
+    y = baseY + 14 + lf * 1.12 * labLines + 14;
   } else {
     const comparable = pts.length >= 2 && new Set(pts.map((p) => (p.unit ?? "").toLowerCase())).size === 1;
     const max = Math.max(...pts.map((p) => Math.abs(p.value)), 1e-9);
