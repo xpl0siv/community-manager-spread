@@ -279,7 +279,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
     async (req, reply) => {
       // <id>.mp4 (el vídeo) o <id>-bg<0-2>.jpg (fondo usado en el último render); la firma cubre el nombre sin extensión
       const m =
-        /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|-cover-(?:bold|split|neon|market)-(?:wide|tall)\.jpg|-thumb\.jpg|\.mp4)$/i.exec(
+        /^([0-9a-f-]{36})(?:-bg([0-2])\.jpg|-cover-(?:bold|split|neon|market|score|quake)-(?:wide|tall)\.jpg|-thumb\.jpg|\.mp4)$/i.exec(
           req.params.name
         );
       const exp = Number(req.query.exp);

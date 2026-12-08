@@ -150,13 +150,15 @@ export const _thumbs = thumbs; // tests
 let thumbBusy = 0;
 const thumbWaiters: (() => void)[] = [];
 async function withThumbSlot<T>(fn: () => Promise<T>): Promise<T> {
+  // el hueco se TRASPASA al que espera (no se libera y se vuelve a coger): entre medias no puede colarse una petición nueva y pasar de 3
   if (thumbBusy >= 3) await new Promise<void>((r) => thumbWaiters.push(r));
-  thumbBusy++;
+  else thumbBusy++;
   try {
     return await fn();
   } finally {
-    thumbBusy--;
-    thumbWaiters.shift()?.();
+    const next = thumbWaiters.shift();
+    if (next) next();
+    else thumbBusy--;
   }
 }
 /** Solo para tests: cuántas descargas simultáneas hay y la espera entre reintentos. */
@@ -412,6 +414,10 @@ export function registerAdminVideos(
       hashtags: a?.hashtags ?? [],
       reasons: a?.reviewReasons ?? [],
       notes: a?.notes ?? [],
+      // revisión del vídeo hecha al renderizar (escenas que no se leen, tramos sin cambios, subtítulos rápidos, cierre sin tiempo…)
+      visualNotes:
+        (await getSetting<{ warnings?: string[] }>(pool, `visual_lint:${req.params.id}`).catch(() => undefined))
+          ?.warnings ?? [],
       // contraste de las cifras de la noticia con series reales (se hizo antes de escribir el guion): confirmadas y corregidas
       contrast:
         a?.dossier?.checks ??
@@ -748,7 +754,7 @@ export function registerAdminVideos(
       bgImage: z
         .union([
           z.object({ token: z.string().regex(/^[a-f0-9]{32}$/) }).strict(),
-          z.object({ file: z.string().min(1).max(120) }).strict(),
+          z.object({ file: UploadName }).strict(),
           z.object({ pinned: z.number().int().min(0).max(2) }).strict()
         ])
         .optional()
@@ -1057,7 +1063,8 @@ export function registerAdminVideos(
     return { avgScriptSec: Math.max(10, s.rows[0].s), avgRenderSec: Math.max(10, r.rows[0].r / 1000) };
   });
   app.get<{ Params: { id: string } }>("/v1/admin/follow/:id", async (req, reply) => {
-    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id))
+      return reply.code(400).send({ error: "invalid_id" });
     const a = await pool.query<{ id: string; status: string; title: string; error: string | null; status_at: string }>(
       "SELECT id, status, title, error, status_at FROM articles WHERE id=$1",
       [req.params.id]

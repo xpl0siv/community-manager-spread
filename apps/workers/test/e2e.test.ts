@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { analyzeArticle } from "@cms/ai";
+import { analyzeArticle, literalContent } from "@cms/ai";
 import { loadConfig } from "@cms/config";
 import { INSTRUMENTS } from "@cms/market";
 import {
@@ -1300,6 +1300,78 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     // otro valor (el primero quedó en la caché del día) y Yahoo responde 429: ilustración, no se inventa nada
     const fallback = await run(await mk("tut-real-2", { id: "BBVA", name: "BBVA" }), false);
     expect(fallback).toContain("ILUSTRACIÓN");
+  });
+
+  it("guion literal (escrito en «Tema»): no llama al modelo, no se reescribe ni se contrasta y la voz recibe EXACTAMENTE ese texto", async () => {
+    const script =
+      "El Ibex 35 cerró la semana con una subida del 2,4 %. Los bancos tiraron del índice. Santander ganó un 5 % y BBVA un 3,1 %. ¿Crees que seguirá la racha?";
+    const id = (
+      await receiveArticle(pool, {
+        ...ARTICLE,
+        externalId: "literal-e2e",
+        title: "Semana del Ibex",
+        content: literalContent(script)
+      })
+    ).id;
+    let modelCalls = 0;
+    let spoken = "";
+    let seen: any;
+    const d2: Deps = {
+      ...deps,
+      nativeAvailable: () => true,
+      analyze: (a, o) =>
+        analyzeArticle(a, {
+          ...o,
+          fetch: (async () => {
+            modelCalls++;
+            throw new Error("no debe llamarse al modelo");
+          }) as typeof fetch
+        }),
+      fixScript: async () => {
+        modelCalls++;
+        throw new Error("no debe reescribirse");
+      },
+      tts: async (o) => {
+        spoken = o.text;
+        return deps.tts(o);
+      },
+      renderNative: async (o) => {
+        seen = o.plan;
+        ffmpeg(
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=blue:s=1080x1920:d=4",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=d=4",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest",
+          o.output
+        );
+        return { stdout: "", stderr: "" };
+      }
+    };
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    const a = (await pool.query("SELECT analysis FROM editorial_reviews WHERE article_id=$1", [id])).rows[0]
+      .analysis as EditorialAnalysis;
+    expect(a.script).toBe(script);
+    expect(a.notes.join(" ")).toMatch(/Guion literal/);
+    expect(await getSetting(pool, `contrast:${id}`)).toBeUndefined();
+    await decideReview(pool, id, "approve", "t");
+    await drain("render", (_d, p) => renderHandler(d2, p));
+    expect(modelCalls).toBe(0);
+    expect(spoken).toBe(script);
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    // las cifras salen del propio guion (es la fuente): el director tendrá con qué hacer escenas de datos
+    expect(a.dataPoints.map((p) => p.value)).toEqual(expect.arrayContaining([2.4]));
+    expect(seen.root.kids.length).toBeGreaterThan(3);
   });
 
   it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {

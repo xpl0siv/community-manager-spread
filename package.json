@@ -28,7 +28,8 @@
     "parallax:setup": "node tools/parallax-setup.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "tutorial:sim": "tsx tools/tutorial-sim.mts"
+    "tutorial:sim": "tsx tools/tutorial-sim.mts",
+    "video:sim": "tsx tools/tutorial-sim.mts"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

@@ -1,8 +1,8 @@
-import { access, copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
-import { AiError, ensureDataScenes, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
+import { AiError, ensureDataScenes, literalScript, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
 import { reviewScript } from "./script-review.js";
 import { INSTRUMENTS, exampleInstruments, fetchOhlc, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
@@ -39,6 +39,7 @@ import {
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import {
+  lintVideo,
   loadWatermark,
   buildCoverPlan,
   COVER_SIZE,
@@ -143,6 +144,7 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     if (
       d.config.MARKET_DATA &&
       !parseTutorial(article.content) && // tutorial de conceptos (tema libre): sin contraste, no hay noticia que comprobar
+      !literalScript(article.content) && // guion literal: se locuta tal cual lo escribió la persona (nada lo reescribe)
       !article.content.includes("CONTRASTE DE DATOS") && // ya lo trae (dossier o texto base del formato de bolsa)
       !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))
     ) {
@@ -213,29 +215,32 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
         : undefined;
     const fix = d.fixScript;
     const secs = ctx?.seconds;
-    const rev = await reviewScript(analysis, {
-      source: forAi,
-      prune,
-      problems: prune ? (sc) => scriptProblems(sc, prune) : undefined,
-      rewrite:
-        fix && d.config.OLLAMA_MODEL
-          ? async (sc, warnings) =>
-              (
-                await fix(forAi, sc, warnings, {
-                  baseUrl: d.config.OLLAMA_BASE_URL,
-                  model: d.config.OLLAMA_MODEL,
-                  numCtx: d.config.OLLAMA_NUM_CTX,
-                  allowRemote: d.config.ALLOW_REMOTE_OLLAMA,
-                  targetLanguage: d.config.CONTENT_LANGUAGE,
-                  hint: `Usa SOLO las cifras y fechas del informe (bloques de datos verificados y contraste); si una frase señalada no se puede respaldar, quítala. No añadas datos nuevos.${secs ? ` Duración objetivo ≈ ${Math.round(secs)} s.` : ""}`
-                })
-              ).script
-          : undefined,
-      log: (m) => d.log.warn({ id }, m)
-    }).catch((e) => {
-      d.log.warn({ id }, `revisión del guion omitida (${msg(e)})`);
-      return { rounds: 0, rewritten: false, omitted: [] as string[] };
-    });
+    const literal = !!literalScript(article.content);
+    const rev = literal
+      ? { rounds: 0, rewritten: false, omitted: [] as string[] }
+      : await reviewScript(analysis, {
+          source: forAi,
+          prune,
+          problems: prune ? (sc) => scriptProblems(sc, prune) : undefined,
+          rewrite:
+            fix && d.config.OLLAMA_MODEL
+              ? async (sc, warnings) =>
+                  (
+                    await fix(forAi, sc, warnings, {
+                      baseUrl: d.config.OLLAMA_BASE_URL,
+                      model: d.config.OLLAMA_MODEL,
+                      numCtx: d.config.OLLAMA_NUM_CTX,
+                      allowRemote: d.config.ALLOW_REMOTE_OLLAMA,
+                      targetLanguage: d.config.CONTENT_LANGUAGE,
+                      hint: `Usa SOLO las cifras y fechas del informe (bloques de datos verificados y contraste); si una frase señalada no se puede respaldar, quítala. No añadas datos nuevos.${secs ? ` Duración objetivo ≈ ${Math.round(secs)} s.` : ""}`
+                    })
+                  ).script
+              : undefined,
+          log: (m) => d.log.warn({ id }, m)
+        }).catch((e) => {
+          d.log.warn({ id }, `revisión del guion omitida (${msg(e)})`);
+          return { rounds: 0, rewritten: false, omitted: [] as string[] };
+        });
     if (rev.rewritten || rev.omitted.length)
       d.log.info(
         { id, rounds: rev.rounds, omitted: rev.omitted.length },
@@ -288,8 +293,12 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const t0 = Date.now();
     // las «dos cargas» del panel: la voz y el vídeo, con su estado y su duración
     const track = createTracker(d.pool, id);
-    const audio = resolveInside(root, "audio", `${id}.mp3`);
-    const video = resolveInside(root, "renders", `${id}.mp4`);
+    // se renderiza a archivos TEMPORALES y solo se sustituyen los definitivos cuando el vídeo nuevo pasa la validación: si un regenerado
+    // falla a mitad, el vídeo ya revisado (y su registro con su sha256) sigue intacto
+    const audioFinal = resolveInside(root, "audio", `${id}.mp3`);
+    const videoFinal = resolveInside(root, "renders", `${id}.mp4`);
+    const audio = resolveInside(root, "audio", `${id}.tmp.mp3`);
+    const video = resolveInside(root, "renders", `${id}.tmp.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
     await mkdir(path.dirname(video), { recursive: true });
     // Formato de bolsa: solo con el motor nativo. Las fotos y las escenas de datos genéricas no se usan (el dossier ya trae sus datos).
@@ -310,18 +319,24 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       const VOICE_ALIAS: Record<string, string> = { elvira: "es-ES-ElviraNeural", alvaro: "es-ES-AlvaroNeural" };
       const usedVoice = pickVoice(input.language, (input.voice ? VOICE_ALIAS[input.voice] : "") || d.config.TTS_VOICE);
       void track.set("voice", { state: "running" });
-      const { cues, source: ttsSource } = await d.tts({
-        onProgress: (done, total) => void track.set("voice", { state: "running", done, total }),
-        text: input.script,
-        outPath: audio,
-        voice: usedVoice,
-        rate: d.config.TTS_RATE,
-        pitch: d.config.TTS_PITCH,
-        fallbackVoice: defaultVoice(input.language),
-        command: d.config.TTS_COMMAND,
-        wordTimings: d.config.TTS_WORDS,
-        python: d.config.TTS_PYTHON || undefined
-      });
+      // si la voz falla, la fase queda en «error» (el panel no se queda en «Sintetizando» hasta el reintento)
+      const { cues, source: ttsSource } = await d
+        .tts({
+          onProgress: (done, total) => void track.set("voice", { state: "running", done, total }),
+          text: input.script,
+          outPath: audio,
+          voice: usedVoice,
+          rate: d.config.TTS_RATE,
+          pitch: d.config.TTS_PITCH,
+          fallbackVoice: defaultVoice(input.language),
+          command: d.config.TTS_COMMAND,
+          wordTimings: d.config.TTS_WORDS,
+          python: d.config.TTS_PYTHON || undefined
+        })
+        .catch(async (e: unknown) => {
+          await track.finish("voice", "error").catch(() => undefined);
+          throw e;
+        });
       const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
       void track.finish("voice").then((ms) => recordAverage(d.pool, "voice", ms));
       return { cues, ttsSource, audioInfo, voice: usedVoice };
@@ -398,12 +413,15 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
               return [];
             });
         }
-        for (const [n, ill] of found.entries()) {
-          const out = path.join(imageDir, `img${n}.jpg`);
+        for (const ill of found) {
+          if (visuals.length >= 3) break;
+          // el índice es el de las fotos VÁLIDAS: bg{k} del panel ↔ visuals[k] ↔ records[k] (una foto que falla no desalinea la licencia)
+          const k = visuals.length;
+          const out = path.join(imageDir, `img${k}.jpg`);
           try {
             await normalizeImage(ill.data, out, { ffmpeg: d.config.FFMPEG_PATH, ffprobe: d.config.FFPROBE_PATH });
             visuals.push({ path: out, credit: creditLine(ill.candidate) });
-            await copyFile(out, path.join(bgDir, `${id}-bg${n}.jpg`)).catch(() => undefined);
+            await copyFile(out, path.join(bgDir, `${id}-bg${k}.jpg`)).catch(() => undefined);
             records.push({
               query: ill.query,
               provider: ill.candidate.provider,
@@ -704,6 +722,15 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
         try {
           const nb = buildNativePlan({ ...baseInput(true), opener: await openerFor(), projectDir });
+          // revisión del vídeo con la línea de tiempo real del plan (cualquier formato): avisos para la persona que lo revisa
+          const vlint = lintVideo({ script: input.script, duration: audioInfo.durationSec, result: nb.result });
+          await (
+            vlint.length
+              ? setSetting(d.pool, `visual_lint:${id}`, { at: new Date().toISOString(), warnings: vlint })
+              : d.pool.query("DELETE FROM system_settings WHERE key=$1", [`visual_lint:${id}`])
+          ).catch(() => undefined);
+          if (vlint.length)
+            d.log.warn({ id, n: vlint.length }, `revisión del vídeo: ${vlint.join(" | ").slice(0, 600)}`);
           await mkdir(projectDir, { recursive: true });
           await d.renderNative({
             plan: { ...nb.plan, fps: d.config.RENDER_FPS },
@@ -772,7 +799,12 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       requireAudio: true,
       videoCodec: "h264"
     });
-    if (problems.length) throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
+    if (problems.length) {
+      await Promise.all([rm(video, { force: true }), rm(audio, { force: true })]);
+      throw new Error(`Vídeo no válido: ${problems.join("; ")}`);
+    }
+    await rename(audio, audioFinal);
+    await rename(video, videoFinal);
 
     const mode = d.config.EDITORIAL_MODE;
     const requireVideoApproval =
@@ -785,11 +817,16 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       [
         {
           kind: "audio",
-          path: audio,
-          sha256: await sha256File(audio),
+          path: audioFinal,
+          sha256: await sha256File(audioFinal),
           durationMs: Math.round(audioInfo.durationSec * 1000)
         },
-        { kind: "video", path: video, sha256: await sha256File(video), durationMs: Math.round(info.durationSec * 1000) }
+        {
+          kind: "video",
+          path: videoFinal,
+          sha256: await sha256File(videoFinal),
+          durationMs: Math.round(info.durationSec * 1000)
+        }
       ],
       Date.now() - t0,
       { template: "news-vertical", templateVersion: TEMPLATE_VERSION, visuals: records, requireVideoApproval }
@@ -869,9 +906,18 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
     return;
   }
   if (!(await claimPublication(d.pool, id))) return;
+  // el publicador se construye ANTES de la zona «ambigua»: si falla (sin clave de cifrado, credenciales ilegibles…) no se ha enviado nada a
+  // la plataforma, así que es un FAILED reintentable y no un UNKNOWN que exigiría reconciliar a mano
+  let publisher: Awaited<ReturnType<typeof buildPublisher>>;
+  try {
+    publisher = await buildPublisher(d, job);
+  } catch (e) {
+    await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `No se pudo preparar la publicación: ${msg(e)}`);
+    d.log.warn(ctx, `publish: preparación fallida (${msg(e)})`);
+    return;
+  }
   let cleanup: (() => Promise<void>) | undefined;
   try {
-    const publisher = await buildPublisher(d, job);
     if (!publisher) {
       await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `Plataforma no implementada: ${job.platform}`);
       return;

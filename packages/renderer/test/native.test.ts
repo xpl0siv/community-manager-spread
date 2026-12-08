@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildNativePlan, hookPhrase, keyWords, type N } from "../src/native.js";
+import { lintVideo } from "../src/video-lint.js";
 import {
   ZONES,
   cleanLabel,
@@ -805,5 +806,68 @@ describe("apertura épica: la miniatura es el primer fotograma y la cámara la a
     expect(
       openerOf(buildNativePlan({ ...base, title, opener: { image }, viral: { hook: false } }).plan)
     ).toBeUndefined();
+  });
+});
+
+describe("revisión genérica del vídeo (cualquier formato) con la línea de tiempo real", () => {
+  const voice = (script: string) => {
+    let t = 0.3;
+    const cues = script.split(" ").map((w) => {
+      const c = { text: w, start: t, end: t + 0.3 };
+      t += 0.36 + (/[.?!]$/.test(w) ? 0.45 : 0);
+      return c;
+    });
+    return { cues, dur: t + 0.4 };
+  };
+  const mk = (script: string, extra: object = {}) => {
+    const v = voice(script);
+    return {
+      v,
+      ...buildNativePlan({
+        ...base,
+        title: "El gasto público se dispara",
+        script,
+        cues: v.cues,
+        audioDurationSec: v.dur,
+        category: "economy" as const,
+        scenes: undefined,
+        location: undefined,
+        ...extra
+      })
+    };
+  };
+  it("una cifra dicha durante la portada del titular no se pierde: su escena entra al despejarse", () => {
+    const { result } = mk(
+      "El gasto público pasó de 503.000 a más de 766.000 millones de euros en una década. La oposición pide una auditoría. Los expertos piden prudencia."
+    );
+    const first = result.timeline![0]!;
+    expect(first.layout).toBe("change");
+    expect(first.start).toBeLessThanOrEqual(result.introEnd! + 0.6);
+  });
+  it("expone escenas y subtítulos; avisa de un cierre sin tiempo y de subtítulos demasiado rápidos", () => {
+    const { result, v } = mk(
+      "El Ibex 35 sube un 2 por ciento. Los bancos lideran. Santander gana un 5 por ciento. BBVA un 3 por ciento. Fin."
+    );
+    expect(result.timeline!.length).toBeGreaterThan(1);
+    expect(result.captionTimes!.every((c) => c.chars > 0)).toBe(true);
+    const fast = { ...result, captionTimes: [{ start: 5, duration: 1, chars: 60 }] };
+    expect(
+      lintVideo({ script: "x", duration: v.dur, result: fast }).some((w) => /caracteres por segundo/.test(w))
+    ).toBe(true);
+    const noCta = {
+      ...result,
+      timeline: [...result.timeline!.filter((s) => s.layout !== "cta"), { layout: "cta", start: 10, end: 10.5 }]
+    };
+    expect(
+      lintVideo({ script: "x", duration: v.dur, result: noCta }).some((w) => /llamada a la acción apenas se ve/.test(w))
+    ).toBe(true);
+    const hole = {
+      ...result,
+      timeline: [
+        { layout: "stat", start: 4, end: 6 },
+        { layout: "cta", start: 12, end: 15 }
+      ]
+    };
+    expect(lintVideo({ script: "x", duration: 15.4, result: hole }).some((w) => /no hay escena/.test(w))).toBe(true);
   });
 });

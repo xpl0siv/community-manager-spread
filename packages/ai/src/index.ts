@@ -253,8 +253,12 @@ export {
   type ProductScriptResult
 } from "./product.js";
 
+import { literalScript } from "./literal.js";
+export { LITERAL_MARK, LITERAL_WORDS, literalContent, literalScript } from "./literal.js";
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
-  if (opts.mode === "fast") return (await import("./fast.js")).analyzeFast(article, opts);
+  // guion literal: siempre por el camino determinista (sin modelo), sea cual sea el modo
+  if (opts.mode === "fast" || literalScript(article.content))
+    return (await import("./fast.js")).analyzeFast(article, opts);
   if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;

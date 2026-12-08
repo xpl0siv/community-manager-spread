@@ -1,9 +1,10 @@
 /**
- * SIMULA el vídeo de un tutorial a partir de su guion, sin voz ni render: qué escena sale, cuándo entra cada elemento del dibujo frente a
- * cada frase de la voz, y avisos de lo que no acompañará bien (escenas largas sin cambios, elementos que llegan tarde, guion sin cierre…).
+ * SIMULA el vídeo de CUALQUIER guion (noticia, guion literal o clase) sin voz ni render: qué escena sale y cuándo, cuándo entra cada
+ * elemento del dibujo frente a cada frase de la voz, y la misma revisión que hace el worker al renderizar (`lintVideo`): escenas que no se
+ * leen, tramos sin cambios, huecos, subtítulos rápidos, cierre sin tiempo y, en las clases, el guion visual de cada concepto.
  *
- *   npm run tutorial:sim -- --file guion.txt [--concepts uptrend,shooting,doji] [--rate 2.75] [--snap carpeta]
- *   npm run tutorial:sim -- --text "¿Tendencia alcista…?"
+ *   npm run video:sim -- --file guion.txt [--category economy] [--title "…"] [--rate 2.75] [--snap carpeta]      (noticia o guion literal)
+ *   npm run tutorial:sim -- --file guion.txt [--concepts uptrend,shooting,doji] [--snap carpeta]                 (clase)
  *
  * La voz se aproxima (palabras por segundo y pausas en la puntuación); el motor, el director y el guion visual son los REALES. Con --snap y el
  * motor nativo compilado guarda fotogramas en los instantes clave (velas, líneas, señal, toques, confirmación) para mirarlos.
@@ -14,7 +15,7 @@ import path from "node:path";
 import {
   buildNativePlan,
   CONCEPTS,
-  lintVisualScript,
+  lintVideo,
   renderNative,
   scheduleSteps,
   selectConcepts,
@@ -30,6 +31,9 @@ if (!script) {
   console.error("Uso: npm run tutorial:sim -- --file guion.txt [--concepts id1,id2] [--rate 2.75] [--snap carpeta]");
   process.exit(2);
 }
+// clase (tutorial) si se piden conceptos o se lanza como tutorial:sim; si no, vídeo normal (noticia o guion literal)
+const tutorial =
+  !!arg("concepts") || process.env.npm_lifecycle_event === "tutorial:sim" || process.argv.includes("--class");
 const known = new Set(CONCEPTS.map((c) => c.id));
 const ids = (
   arg("concepts")
@@ -46,7 +50,11 @@ const cues = script.split(" ").map((w) => {
   return c;
 });
 const duration = t + 0.4;
-const title = tutorialTitle(ids);
+const title =
+  arg("title") ??
+  (tutorial
+    ? tutorialTitle(ids)
+    : (script.match(/^.+?[.!?…](?=\s|$)/)?.[0] ?? script).replace(/^[¿¡]/, "").slice(0, 100));
 const { plan, result } = buildNativePlan({
   template: "news-vertical",
   projectDir: "/tmp/tutorial-sim",
@@ -55,10 +63,10 @@ const { plan, result } = buildNativePlan({
   audioPath: "",
   audioDurationSec: duration,
   cues,
-  category: "economy",
+  category: (arg("category") ?? (tutorial ? "economy" : "other")) as never,
   language: "es",
-  tutorial: true,
-  concepts: ids,
+  tutorial: tutorial || undefined,
+  concepts: tutorial ? ids : undefined,
   opener: { plan: { k: "group", x: 0, y: 0, w: 1080, h: 1920, kids: [] } }
 });
 
@@ -68,13 +76,17 @@ const startOf = (k: number) => {
   const words = sents.slice(0, k).join(" ").split(" ").filter(Boolean).length;
   return cues[Math.min(words, cues.length - 1)]!.start;
 };
-console.log(`\nTÍTULO: ${title}\nCONCEPTOS: ${ids.join(", ")} · voz ≈ ${duration.toFixed(1)} s (${rate} palabras/s)`);
-console.log(`ESCENAS: ${result.sceneLayouts.join(" → ")}\n`);
+console.log(
+  `\nTÍTULO: ${title}\n${tutorial ? `CLASE · CONCEPTOS: ${ids.join(", ")}` : "VÍDEO"} · voz ≈ ${duration.toFixed(1)} s (${rate} palabras/s)`
+);
+console.log("ESCENAS");
+for (const s of result.timeline ?? []) console.log(`  ${f(s.start)}–${f(s.end)} s  ${s.layout}`);
+console.log("");
 console.log("FRASES (cuándo las dice la voz)");
 sents.forEach((s, k) =>
   console.log(`  ${String(k).padStart(2)} ${f(startOf(k))} s  ${s.length > 100 ? `${s.slice(0, 99)}…` : s}`)
 );
-console.log("\nGUION VISUAL (voz pide → entra en pantalla)");
+if (result.visual?.length) console.log("\nGUION VISUAL (voz pide → entra en pantalla)");
 for (const v of result.visual ?? []) {
   const sch = scheduleSteps(v.steps ?? {}, v.start, v.end);
   const st = v.steps ?? {};
@@ -91,12 +103,14 @@ for (const v of result.visual ?? []) {
   ];
   for (const [k, a, b] of rows) if (a !== undefined) console.log(`      ${k.padEnd(15)}${f(a)} → ${f(b)}`);
 }
-const warns = lintVisualScript({ script, duration, visual: result.visual ?? [] });
+const warns = lintVideo({ script, duration, result });
 console.log(warns.length ? `\nAVISOS\n${warns.map((w) => `  · ${w}`).join("\n")}` : "\nAVISOS: ninguno");
 
 const snapDir = arg("snap");
 if (snapDir) {
   const at = new Set<number>();
+  // un fotograma en mitad de cada escena y en cada elemento del guion visual
+  for (const s of result.timeline ?? []) at.add(+((s.start + s.end) / 2).toFixed(2));
   for (const v of result.visual ?? []) {
     at.add(+(v.start + 1.5).toFixed(2));
     for (const x of Object.values(scheduleSteps(v.steps ?? {}, v.start, v.end))) at.add(+(x! + 0.9).toFixed(2));

@@ -14,10 +14,14 @@ const run = promisify(execFile);
  * vuelve a la síntesis de una sola petición (siempre correcta).
  */
 export function splitForTts(text: string, parts: number): string[] {
-  const sentences = text
-    .replace(/\s+/g, " ")
-    .trim()
-    .match(/[^.!?…]+[.!?…]*\s*/g) ?? [text];
+  // fin de frase = . ! ? … seguido de espacio y de mayúscula, cifra o signo de apertura: «EE.UU. fue» o «3.5» no cortan (cada parte es una
+  // petición de voz distinta: un corte a mitad de frase rompe la entonación)
+  const flat = text.replace(/\s+/g, " ").trim();
+  const sentences = flat
+    .split(/(?<=[.!?…])\s+(?=[¿¡"«“A-ZÁÉÍÓÚÑÜ0-9])/)
+    .filter(Boolean)
+    .map((s, i, a) => (i < a.length - 1 ? `${s} ` : s));
+  if (!sentences.length) return [flat];
   const n = Math.max(1, Math.min(parts, sentences.length));
   if (n === 1) return [text.replace(/\s+/g, " ").trim()];
   const total = sentences.reduce((a, s) => a + s.length, 0);

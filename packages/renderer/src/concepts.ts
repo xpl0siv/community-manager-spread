@@ -1605,7 +1605,7 @@ export function conceptScene(
     panelY: (v: number) => number = () => 0;
   const py0 = ah + gap;
   if (shape.panel === "volume") {
-    const vmax = Math.max(...candles.map((c) => c.v));
+    const vmax = Math.max(1e-9, ...candles.map((c) => c.v)); // un índice real puede venir sin volumen (todo 0): barras vacías, nunca NaN
     panelY = (v) => py0 + ph * (1 - v / vmax);
     panelBars = candles
       .map(
@@ -1913,7 +1913,8 @@ export function conceptScene(
 // ───────────────────────── sincronía con la narración ─────────────────────────
 const sNorm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const splitSentences = (script: string) => script.split(/(?<=[.!?…])\s+/).filter((s) => s.trim());
+export const splitSentences = (script: string) =>
+  script.split(/(?<=[.!?…])\s+(?=[¿¡"«“A-ZÁÉÍÓÚÑÜ0-9])/).filter((s) => s.trim()); // «EE.UU. fue» o «3.5» no cortan
 const LEAD =
   "(?:ahora|y|pero|primero|segundo|tercero|despues|luego|por ultimo|empecemos por|veamos|pasemos a|vamos con|(?:primer|segundo|tercer|cuarto|primero|tercero)\\s+(?:indicador|concepto|herramienta|patron|nivel)\\s*:?)";
 

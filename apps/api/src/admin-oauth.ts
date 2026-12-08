@@ -672,7 +672,8 @@ export function registerAdminOAuth(app: FastifyInstance, config: Config, pool: P
 
   // ---- desconectar: desactiva la cuenta y borra sus credenciales (la revocación en la red se hace desde su propia configuración) ----
   app.post<{ Params: { id: string } }>("/v1/admin/accounts/:id/disconnect", async (req, reply) => {
-    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id))
+      return reply.code(400).send({ error: "invalid_id" });
     const k = key();
     if (!k) return reply.code(503).send(noKey);
     const r = await pool.query(

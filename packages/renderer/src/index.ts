@@ -35,3 +35,4 @@ export {
 export * from "./watermark.js";
 export * from "./depth.js";
 export { PALETTES, pickPalette, type Pal } from "./design.js";
+export { lintVideo } from "./video-lint.js";

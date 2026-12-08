@@ -3566,3 +3566,6 @@ button.sm {
 select[aria-label="Ejemplo real con velas de un valor"] {
   min-width: min(100%, 340px);
 }
+.fm-hint {
+  margin: 4px 0 0;
+}

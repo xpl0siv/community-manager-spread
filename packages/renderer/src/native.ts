@@ -3902,7 +3902,7 @@ function coverGroup(o: {
 
   const avail = (width - 2 * o.pad) * 0.9; // el golpe de escala (1,12×) sigue cabiendo en el ancho
   const sizes = keys.map((kw, n) =>
-    Math.max(96, Math.min(n === 0 ? 290 : 190, Math.floor(avail / (kw.text.length * 0.6))))
+    Math.max(56, Math.min(n === 0 ? 290 : 190, Math.floor(avail / (kw.text.length * 0.6))))
   );
   const rest = ws.some((_, k) => !keys.some((kw) => k >= kw.from && k <= kw.to));
   const fsz = ws.length <= 4 ? 112 : ws.length <= 7 ? 96 : ws.length <= 11 ? 80 : 64;
@@ -4731,6 +4731,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         })),
       shots: shots?.map(shotLabel),
       transitions: fxs,
+      // línea de tiempo de TODAS las escenas y de los subtítulos (para la revisión genérica del vídeo: lintVideo)
+      timeline: planned.map((x) => ({ layout: x.layout, start: x.start, end: x.end })),
+      captionTimes: chunks.map((c) => ({ start: c.start, duration: c.duration, chars: c.text.length })),
+      introEnd: INTRO,
       wordLevel: timeline.wordLevel,
       scenesInferred,
       palette: pal.name,

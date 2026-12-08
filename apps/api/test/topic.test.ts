@@ -381,6 +381,34 @@ describe.skipIf(!DB)("tutorial de conceptos de bolsa (tema libre sin contraste)"
     );
   });
 
+  it("guion completo en «Tema»: vista previa (palabras, duración, conceptos) e ingesta directa tal cual; con conceptos puede ir como clase", async () => {
+    const script =
+      "¿Tendencia alcista y Doji? Hoy te los explico fácil. Una tendencia alcista es cuando el precio forma máximos y mínimos cada vez más altos. " +
+      "Para identificarla trazas una recta por debajo de los mínimos. El Doji es una vela cuya apertura y cierre casi coinciden. Indica indecisión. ¿Los conocías?";
+    const pv = (await post("/v1/admin/topic/script/preview", { script })).json();
+    expect(pv.words).toBe(script.split(" ").length);
+    expect(pv.concepts.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(["uptrend", "doji"]));
+    expect(pv.title).toBe("Tendencia alcista y Doji?");
+    expect((await post("/v1/admin/topic/script", { script: "Muy corto." })).json().error).toBe("script_length");
+    const news = await post("/v1/admin/topic/script", { script, context: "none" });
+    expect(news.statusCode).toBe(202);
+    ids.push(news.json().id);
+    expect(news.json().tutorial).toBe(false);
+    const row = (await pool.query("SELECT title, content FROM articles WHERE id=$1", [news.json().id])).rows[0];
+    expect(row.content).toMatch(/^GUION LITERAL/);
+    expect(row.content.endsWith(script)).toBe(true); // el texto, intacto
+    expect(row.content).not.toMatch(/TUTORIAL DE BOLSA/);
+    expect(m.verify).not.toHaveBeenCalled();
+    // como clase: marcas de tutorial con los conceptos detectados y título de clase
+    const cls = await post("/v1/admin/topic/script", { script: `${script} Hasta la próxima.`, tutorial: true });
+    ids.push(cls.json().id);
+    expect(cls.json()).toMatchObject({ tutorial: true });
+    const row2 = (await pool.query("SELECT title, content FROM articles WHERE id=$1", [cls.json().id])).rows[0];
+    expect(row2.content).toMatch(/^TUTORIAL DE BOLSA \(clase con guion propio\)\.$/m);
+    expect(row2.content).toMatch(/^CONCEPTOS_IDS: .*uptrend/m);
+    expect(row2.title).toMatch(/explicado fácil|Qué es/);
+  });
+
   it("plan de curso: episodios ordenados; los ya creados como tutorial salen como hechos", async () => {
     const c0 = (await app.inject({ method: "GET", url: "/v1/admin/topic/course", headers: h })).json();
     expect(c0.total).toBe(c0.episodes.length);

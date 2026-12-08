@@ -27,7 +27,17 @@ export const PALETTES: Record<PaletteName, Pal> = {
   emerald: { name: "emerald", a: "#34d399", b: "#a3e635", bg0: "#04211a", bg1: "#0b4030", ...BASE },
   slate: { name: "slate", a: "#94a3b8", b: "#e2e8f0", bg0: "#0b1220", bg1: "#1c2a42", ...BASE },
   // formato de bolsa («porquecae»): marino muy oscuro con acento dorado; verde y rojo vivos para subidas y bajadas
-  gold: { name: "gold", a: "#f5c542", b: "#e8a317", bg0: "#060a14", bg1: "#0d1730", ink: "#f8fafc", dim: "#9aa6bd", good: "#22d17a", bad: "#ff4d5e" }
+  gold: {
+    name: "gold",
+    a: "#f5c542",
+    b: "#e8a317",
+    bg0: "#060a14",
+    bg1: "#0d1730",
+    ink: "#f8fafc",
+    dim: "#9aa6bd",
+    good: "#22d17a",
+    bad: "#ff4d5e"
+  }
 };
 
 const CATEGORY_PALETTE: Record<string, PaletteName> = {

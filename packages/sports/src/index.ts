@@ -272,13 +272,18 @@ export async function withBadges(
 
 /** Contrasta el marcador que dice el texto con el de la API. `undefined` si el texto no da un marcador reconocible. */
 export function contrastScore(text: string, m: MatchResult): { ok: boolean; said: string } | undefined {
-  const re = /(?<![\d,.])(\d{1,2})\s?(?:-|–|—|:|a)\s?(\d{1,2})(?![\d,.])/g;
+  // «2-1», «2 – 1» o «2 a 1». No cuentan las horas («a las 21:00»: los dos puntos ya no separan marcadores) ni los rangos («de 3 a 5
+  // jugadores», «entre 2 y 4»)
+  const re = /(?<![\d,.:])(\d{1,2})\s?(-|–|—|a)\s?(\d{1,2})(?![\d,.:])/g;
   const t = strip(text);
   let hit: RegExpExecArray | null;
   const wanted = [`${m.homeScore}-${m.awayScore}`, `${m.awayScore}-${m.homeScore}`];
   let first: string | undefined;
   while ((hit = re.exec(t))) {
-    const s = `${hit[1]}-${hit[2]}`;
+    const before = t.slice(Math.max(0, hit.index - 8), hit.index);
+    if (hit[2] === "a" && /\b(de|desde|entre|las|los|del)\s*$/.test(before)) continue;
+    if (/\b(las|minuto|min\.?)\s*$/.test(before)) continue;
+    const s = `${hit[1]}-${hit[3]}`;
     first ??= s;
     if (wanted.includes(s)) return { ok: true, said: s };
   }

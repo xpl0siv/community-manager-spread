@@ -137,3 +137,13 @@ describe("escudos y colores", () => {
     expect(msgs[0]).toMatch(/escudo omitido \(Atlético Madrid\)/);
   });
 });
+
+describe("contraste del marcador: horas y rangos no son marcadores", () => {
+  const m = { homeScore: 2, awayScore: 1 } as Parameters<typeof contrastScore>[1];
+  it("ignora «a las 21:00», «de 3 a 5» y «entre 2 y 4»; acepta «2-1» y «2 a 1»", () => {
+    expect(contrastScore("El partido de las 21:00 acabó 2-1", m)).toEqual({ ok: true, said: "2-1" });
+    expect(contrastScore("Convocó de 3 a 5 jugadores y ganó 2 a 1", m)).toEqual({ ok: true, said: "2-1" });
+    expect(contrastScore("Empieza a las 21:00 con de 3 a 5 suplentes", m)).toBeUndefined();
+    expect(contrastScore("Perdió 0-3", m)).toEqual({ ok: false, said: "0-3" });
+  });
+});

@@ -251,6 +251,12 @@ export interface BuildResult {
   cuesUsed: boolean;
   scenes: number;
   sceneLayouts: string[];
+  /** Línea de tiempo de todas las escenas (motor nativo, formato de noticias). */
+  timeline?: { layout: string; start: number; end: number }[];
+  /** Subtítulos: inicio, duración y caracteres (para medir la velocidad de lectura). */
+  captionTimes?: { start: number; duration: number; chars: number }[];
+  /** Fin de la portada del titular (s). */
+  introEnd?: number;
   /** Guion visual de las escenas de concepto (tutoriales): ventana de cada escena e instante en que la voz pide cada elemento. */
   visual?: {
     label: string;

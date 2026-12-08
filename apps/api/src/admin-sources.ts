@@ -191,7 +191,9 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
     return reply.code(r.created ? 202 : 200).send({ status: r.created ? "accepted" : "duplicate", id: r.id });
   };
   const ctxOf = (v: unknown): string | undefined =>
-    v === "none" || (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) ? (v as string) : undefined;
+    v === "none" || (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v))
+      ? (v as string)
+      : undefined;
 
   app.post<{ Body: { token?: unknown; context?: unknown; visuals?: unknown } }>(
     "/v1/admin/sources/create",

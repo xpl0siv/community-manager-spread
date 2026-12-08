@@ -143,7 +143,8 @@ export function registerAdminOllama(app: FastifyInstance, config: Config, pool: 
 
   // Reintenta el guion de una noticia que falló por Ollama. Solo si Ollama ya responde: si no, se dice por qué sin gastar otro intento.
   app.post<{ Params: { id: string } }>("/v1/admin/articles/:id/retry", async (req, reply) => {
-    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return reply.code(400).send({ error: "invalid_id" });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id))
+      return reply.code(400).send({ error: "invalid_id" });
     const a = await getArticle(pool, req.params.id);
     if (!a) return reply.code(404).send({ error: "not_found" });
     const st = await probeOllama(config);

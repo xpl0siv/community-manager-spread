@@ -21,9 +21,22 @@ const blockSystem = (name: string, def: string, spec: string, lang: string, firs
 export function parseBlockJson(raw: string): { role: string; text: string }[] | undefined {
   const m = /\{[\s\S]*\}/.exec(raw.replace(/```[a-z]*\n?|```/gi, ""));
   if (!m) return undefined;
+  // primero tal cual (unas comillas tipográficas DENTRO de una frase son válidas en JSON); solo si falla se prueban como delimitadores
+  let j: { frases?: { rol?: unknown; texto?: unknown }[] } | undefined;
+  for (const src of [m[0], m[0].replace(/[“”]/g, '"')])
+    try {
+      j = JSON.parse(src) as typeof j;
+      break;
+    } catch {
+      /* siguiente intento */
+    }
+  // JSON roto: se rescatan los pares «rol/texto» uno a uno (nunca se devuelve el JSON crudo, la voz lo leería)
+  if (!j) {
+    const pairs = [...m[0].matchAll(/"rol"\s*:\s*"([a-z_]+)"\s*,\s*"texto"\s*:\s*"((?:[^"\\]|\\.)*)"/g)];
+    if (pairs.length) j = { frases: pairs.map((p) => ({ rol: p[1], texto: p[2]!.replace(/\\(.)/g, "$1") })) };
+  }
   try {
-    const j = JSON.parse(m[0].replace(/[“”]/g, '"')) as { frases?: { rol?: unknown; texto?: unknown }[] };
-    if (!Array.isArray(j.frases)) return undefined;
+    if (!j || !Array.isArray(j.frases)) return undefined;
     const out = j.frases
       .map((f, i) => ({
         role:
@@ -39,11 +52,16 @@ export function parseBlockJson(raw: string): { role: string; text: string }[] | 
   }
 }
 /** Si el modelo no devolvió JSON: se parte el texto plano en frases y se les asigna el papel por orden (definición, analogía, se ve, se lee, falla, regla). */
+/** Frases de un texto: corta en . ! ? … seguido de espacio y de mayúscula, cifra o signo de apertura (no en «EE.UU. fue» ni en «3.5»). */
+export function splitSentencesEs(text: string): string[] {
+  const s = text
+    .split(/(?<=[.!?…])\s+(?=[¿¡"«“A-ZÁÉÍÓÚÑÜ0-9])/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return s.length ? s : [text];
+}
 export function rolesByOrder(text: string): { role: string; text: string }[] {
-  const sents = text
-    .match(/[^.!?…]+[.!?…]*/g)
-    ?.map((x) => x.trim())
-    .filter(Boolean) ?? [text];
+  const sents = splitSentencesEs(text);
   return sents.map((t, i) => ({ role: ROLES[Math.min(i, ROLES.length - 1)] as string, text: t }));
 }
 
@@ -129,7 +147,17 @@ export async function writeTutorialScript(
       const think = stripThink(raw);
       const p = json ? parseBlockJson(think) : undefined;
       if (p) return { text: p.map((x) => x.text).join(" "), sentences: p, parsed: true };
-      return { text: opts.clean(think), parsed: false };
+      // en modo JSON sin poder leerlo: se quita la sintaxis («{"frases":[{"rol":…») para que la voz nunca la lea
+      const plain = json
+        ? think
+            .replace(/```[a-z]*\n?|```/gi, "")
+            .replace(/"(?:frases|rol|texto)"\s*:\s*/g, "")
+            .replace(/"(?:definicion|analogia|se_ve|se_lee|falla|regla)"\s*,?/g, "")
+            .replace(/[{}[\]]/g, " ")
+            .replace(/"\s*,\s*"/g, " ")
+            .replace(/"/g, "")
+        : think;
+      return { text: opts.clean(plain), parsed: false };
     };
     for (let k = 0; k < 3; k++) {
       calls++;
@@ -164,10 +192,7 @@ export async function writeTutorialScript(
   const ctx = `Conceptos del tutorial, en orden: ${names.join(", ")}.`;
   const parts: LessonPartOut[] = [];
   const sentences = (text: string, roleOf: (i: number, n: number) => string) => {
-    const ss = text
-      .match(/[^.!?…]+[.!?…]*/g)
-      ?.map((x) => x.trim())
-      .filter(Boolean) ?? [text];
+    const ss = splitSentencesEs(text);
     return ss.map((t, i) => ({ role: roleOf(i, ss.length), text: t }));
   };
   const hook = await ask(hookSystem(names, opts.lang), ctx, 160, (t) =>

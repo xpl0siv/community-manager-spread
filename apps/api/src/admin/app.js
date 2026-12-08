@@ -1323,10 +1323,12 @@ function ollamaPanel(st, { onRetry, retryLabel = "Reintentar" }) {
     if (box.isConnected) draw();
   };
   draw();
+  let misses = 0;
   const t = setInterval(() => {
     if (!box.isConnected) {
-      // aún no está en la página (se está montando) o ya se quitó: solo se detiene si ya estuvo montado
-      if (box.dataset.mounted) clearInterval(t);
+      // aún no está en la página (se está montando) o ya se quitó: se detiene si ya estuvo montado o si nunca llegó a montarse
+      // (una caja sustituida antes del primer tic quedaría con su temporizador vivo para siempre)
+      if (box.dataset.mounted || ++misses >= 3) clearInterval(t);
       return;
     }
     box.dataset.mounted = "1";
@@ -1899,9 +1901,9 @@ const views = {
         o.tutorial ? null : visualsPicker() // un tutorial nunca lleva fotos de fondo
       );
     };
-    const ctxBody = () => ({
+    const ctxBody = (o = {}) => ({
       ...(W.ctx ? { context: W.ctx } : {}),
-      visuals: { images: !W.noImages, parallax: !W.noImages && W.parallax }
+      ...(o.tutorial ? {} : { visuals: { images: !W.noImages, parallax: !W.noImages && W.parallax } })
     });
     /** Casillas de fondos para ESTE vídeo. Se pueden cambiar luego en el editor (Fondos). */
     const visualsPicker = () => {
@@ -2111,14 +2113,91 @@ const views = {
         const u = el("textarea", {
           rows: 2,
           placeholder:
-            "Escribe un tema o pega un texto: se buscarán varias consultas y se atarán cabos entre lo encontrado",
-          "aria-label": "Tema o texto a investigar",
+            "Escribe un tema, pega un texto… o escribe el GUION COMPLETO y pulsa «Usar como guion»: se locuta tal cual",
+          "aria-label": "Tema, texto a investigar o guion completo",
           class: "fm-search fm-topic",
           autocomplete: "off",
-          maxlength: 2000
+          maxlength: 6000
         });
         u.value = W.draft.topic || "";
-        u.addEventListener("input", () => (W.draft.topic = u.value));
+        // un texto largo con frases parece un guion completo: se sugiere usarlo tal cual (ingesta directa, sin modelo)
+        const looksScript = (s) => s.trim().split(/\s+/).length >= 40 && /[.!?…]\s/.test(s);
+        const hint = el(
+          "p",
+          { class: "dim fm-hint", role: "status" },
+          "Parece un guion completo: «Usar como guion» lo convierte en vídeo tal cual, sin reescribirlo."
+        );
+        hint.hidden = !looksScript(u.value);
+        u.addEventListener("input", () => {
+          W.draft.topic = u.value;
+          hint.hidden = !looksScript(u.value);
+        });
+        const useScript = () =>
+          go(async () => {
+            const p = await post("/v1/admin/topic/script/preview", { script: u.value });
+            if (p.words < p.range[0] || p.words > p.range[1])
+              throw new Error(`El guion debe tener entre ${p.range[0]} y ${p.range[1]} palabras (tiene ${p.words}).`);
+            W.lit = { ...p, tutorial: p.concepts.length > 0, titleEdit: "" };
+            W.tut = null;
+            W.dossier = null;
+            W.topicv = null;
+          });
+        const createLiteral = () =>
+          go(async () => {
+            const r = await post("/v1/admin/topic/script", {
+              script: u.value,
+              tutorial: !!W.lit.tutorial,
+              ...(W.lit.titleEdit.trim() ? { title: W.lit.titleEdit.trim() } : {}),
+              ...ctxBody({ tutorial: W.lit.tutorial })
+            });
+            W.lit = null;
+            await startFollow(r.id);
+          });
+        const literalCard = () => {
+          const L = W.lit;
+          if (!L) return null;
+          const ti = el("input", {
+            type: "text",
+            maxlength: 100,
+            class: "fm-search",
+            "aria-label": "Título del vídeo",
+            placeholder: L.title
+          });
+          ti.value = L.titleEdit;
+          ti.addEventListener("input", () => (L.titleEdit = ti.value));
+          const tut = el("input", { type: "checkbox", id: "lit-tut" });
+          tut.checked = L.tutorial;
+          tut.addEventListener("change", () => {
+            L.tutorial = tut.checked;
+            paint();
+          });
+          return el(
+            "div",
+            { class: "card", role: "group", "aria-label": "Guion completo" },
+            el("h3", {}, "Guion completo · se locuta tal cual"),
+            el(
+              "p",
+              { class: "dim" },
+              `${L.words} palabras · ≈ ${L.seconds} s de voz. No pasa por el modelo: ni se reescribe ni se contrasta. Las escenas, cifras y mapas salen del propio guion.`
+            ),
+            field("Título", ti, "vacío = la primera frase"),
+            L.concepts.length
+              ? el(
+                  "label",
+                  { class: "tt-chk", for: "lit-tut" },
+                  tut,
+                  el("span", {}, "Vídeo de clase"),
+                  el(
+                    "span",
+                    { class: "dim" },
+                    ` · escenas ilustradas de ${L.concepts.map((c) => c.label).join(", ")}, sin fotos de fondo`
+                  )
+                )
+              : null,
+            ctxPicker({ tutorial: L.tutorial && L.concepts.length > 0 }),
+            el("button", { class: "on", onclick: createLiteral }, "Crear vídeo con este guion")
+          );
+        };
         const run = () =>
           go(async () => {
             const r = await post("/v1/admin/sources/news", { q: u.value.trim() });
@@ -2206,6 +2285,7 @@ const views = {
           go(async () => {
             if (!W.tutCat) W.tutCat = await api("/v1/admin/topic/concepts");
             W.tut = { sel: [] };
+            W.lit = null;
             W.dossier = null;
             W.topicv = null;
           });
@@ -2397,6 +2477,14 @@ const views = {
             el(
               "button",
               {
+                onclick: useScript,
+                title: "Tu texto es el guion: se locuta y se monta tal cual, sin pasar por el modelo"
+              },
+              "Usar como guion"
+            ),
+            el(
+              "button",
+              {
                 onclick: () => analyze(false),
                 title: "Analiza el tema, detecta valores y hechos con fecha y los contrasta con precios reales"
               },
@@ -2421,6 +2509,8 @@ const views = {
               "Tutorial de bolsa"
             )
           ),
+          hint,
+          literalCard(),
           tutorialCard(),
           dd
             ? el(
@@ -4756,9 +4846,12 @@ const views = {
           paint();
         }
       };
+      let polling = false; // una consulta lenta no se solapa con la siguiente (evita el aviso «Vídeo regenerado» duplicado)
       const poll = () => {
         clearInterval(timer);
         timer = setInterval(async () => {
+          if (polling) return;
+          polling = true;
           try {
             const n = await api(`/v1/admin/videos/${id}`);
             if (!n.busy) {
@@ -4773,6 +4866,8 @@ const views = {
             }
           } catch {
             /* reintenta */
+          } finally {
+            polling = false;
           }
         }, 2500);
       };
@@ -5767,7 +5862,10 @@ const views = {
                     : null
                 )
               : null,
-            d.reasons.length || d.notes.length || (d.contrast && d.contrast.length)
+            d.reasons.length ||
+            d.notes.length ||
+            (d.visualNotes && d.visualNotes.length) ||
+            (d.contrast && d.contrast.length)
               ? el(
                   "details",
                   { class: `card vm-warns ${d.reasons.length ? "has" : ""}` },
@@ -5778,6 +5876,9 @@ const views = {
                     d.reasons.length
                       ? el("span", { class: "vm-wbadge", role: "status" }, `⚠ ${d.reasons.length}`)
                       : el("span", { class: "dim" }, ` · ${d.notes.length} notas`),
+                    d.visualNotes && d.visualNotes.length
+                      ? el("span", { class: "dim" }, ` · 🎬 ${d.visualNotes.length} del montaje`)
+                      : null,
                     d.contrast && d.contrast.some((c) => c.verdict === "wrong")
                       ? el(
                           "span",
@@ -5788,7 +5889,8 @@ const views = {
                   ),
                   d.contrast && d.contrast.length ? contrastList(d.contrast) : null,
                   d.reasons.map((r) => el("div", { class: "rv-warn" }, `⚠ ${r}`)),
-                  d.notes.map((n) => el("div", { class: "dim" }, `ℹ ${n}`))
+                  d.notes.map((n) => el("div", { class: "dim" }, `ℹ ${n}`)),
+                  (d.visualNotes ?? []).map((n) => el("div", { class: "dim" }, `🎬 Montaje: ${n}`))
                 )
               : null,
             el(
@@ -7413,12 +7515,15 @@ function connectWizard(p, reconnectLabel) {
           );
           const t0 = Date.now();
           clearInterval(poll);
+          let asking = false; // sin solapes si una consulta tarda más que el intervalo
           poll = setInterval(async () => {
+            if (asking) return;
             if (Date.now() - t0 > 600000) {
               clearInterval(poll);
               say("Se agotó el tiempo: vuelve a pulsar «Conectar».", true);
               return;
             }
+            asking = true;
             try {
               const s = await api(`/v1/admin/oauth/status/${r.state}`);
               if (s.status === "done") {
@@ -7437,6 +7542,8 @@ function connectWizard(p, reconnectLabel) {
             } catch (e) {
               clearInterval(poll);
               say(e.message, true);
+            } finally {
+              asking = false;
             }
           }, 1500);
         } catch (e) {

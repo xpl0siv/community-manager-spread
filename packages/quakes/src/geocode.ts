@@ -127,9 +127,11 @@ export async function geocodePlace(name: string, o: GeocodeOptions): Promise<Geo
   }
   const now = o.now ?? Date.now,
     sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const wait = lastCall + 1100 - now();
+  // turno reservado ANTES de esperar (sin carrera entre renders simultáneos): cada petición sale ≥ 1,1 s después de la anterior
+  const slot = Math.max(now(), lastCall + 1100);
+  lastCall = slot;
+  const wait = slot - now();
   if (wait > 0) await sleep(wait);
-  lastCall = now();
   const url = new URL(o.baseUrl ?? NOMINATIM_URL);
   url.searchParams.set("q", name);
   url.searchParams.set("format", "jsonv2");

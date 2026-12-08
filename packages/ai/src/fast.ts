@@ -5,6 +5,7 @@ import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
 import { isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
+import { literalScript } from "./literal.js";
 import { writeTutorialScript } from "./tutorial-write.js";
 import {
   AiError,
@@ -186,12 +187,23 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   science: ["cientific", "investigacion", "estudio", "universidad", "descubr", "nasa", "vacuna", "clima"],
   society: ["sociedad", "educacion", "sanidad", "hospital", "colegio", "familias", "vivienda", "jovenes", "mujeres"]
 };
+// cada palabra cuenta como RAÍZ al principio de una palabra («euro» → euros, «liga» → ligas), nunca dentro de otra («obligado» no es «liga»,
+// «votan» no es «otan»); «europa» no es dinero
+const CATEGORY_RX: [string, RegExp][] = Object.entries(CATEGORY_WORDS).map(([cat, words]) => [
+  cat,
+  new RegExp(
+    `(?<![a-z0-9])(?:${words
+      .map((w) => (w === "euro" ? "euro(?!p)" : w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+      .join("|")})`,
+    "g"
+  )
+]);
 export function guessCategory(text: string): EditorialAnalysis["category"] {
   const s = strip(text);
   let best = "other",
     top = 0;
-  for (const [cat, words] of Object.entries(CATEGORY_WORDS)) {
-    const n = words.reduce((acc, w) => acc + (s.split(w).length - 1), 0);
+  for (const [cat, rx] of CATEGORY_RX) {
+    const n = s.match(rx)?.length ?? 0;
     if (n > top) {
       top = n;
       best = cat;
@@ -353,18 +365,19 @@ export function buildScenes(
   }).map((s) => ({ ...s }) as S);
 
   // cifras: se anclan en el punto del guion donde se dicen (3-4 palabras que terminan en la cifra y su unidad)
-  const found: { p: EditorialAnalysis["dataPoints"][number]; at: number; end: number }[] = [];
+  // `lit`: la cifra TAL CUAL se escribe en el guion (lo que se muestra debe ser literal: «3.5» en inglés, «1.234.567» con sus puntos)
+  const found: { p: EditorialAnalysis["dataPoints"][number]; at: number; end: number; lit: string }[] = [];
   for (const p of o.points) {
     for (const m of script.matchAll(/\d[\d.,]*\d|\d/g)) {
       const tok = m[0].replace(/[.,]+$/, "");
       if (numberInterpretations(tok).some((n) => Math.abs(n - p.value) < 1e-9)) {
-        found.push({ p, at: m.index!, end: m.index! + m[0].length });
+        found.push({ p, at: m.index!, end: m.index! + m[0].length, lit: tok });
         break;
       }
     }
   }
   found.sort((x, y) => x.at - y.at);
-  const sentenceEnds = [...script.matchAll(/[.!?…]/g)].map((m) => m.index!);
+  const sentenceEnds = [...script.matchAll(/[.!?…](?=\s|$)/g)].map((m) => m.index!); // el punto de «503.000» no cierra frase
   const sentenceOf = (i: number) => sentenceEnds.filter((e) => e < i).length;
   const anchorFor = (at: number, end: number) => {
     const before = script.slice(Math.max(0, at - 24), end).replace(/^\S*\s/, "");
@@ -380,7 +393,7 @@ export function buildScenes(
         layout: "compare",
         icons: [],
         anchor,
-        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: String(g.p.value).replace(".", ",") }))
+        items: group.slice(0, 2).map((g) => ({ label: g.p.label, value: g.lit }))
       } as S);
     else
       scenes.push({
@@ -469,13 +482,15 @@ function pickFacts(article: ArticleInput, script: string, location?: string): st
 }
 
 export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {
-  if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
-  assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
+  // guion literal (escrito por la persona): no hace falta el modelo; el guion es el texto tal cual
+  const literal = literalScript(article.content);
+  if (!literal && !opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
+  if (!literal) assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
   const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
   const translated = needsTranslation(article, opts.targetLanguage);
   // tutorial de bolsa (tema libre): otro guionista (profesor), más largo, con comprobación y segunda versión
-  const tutorial = isTutorialText(article.content);
+  const tutorial = !literal && isTutorialText(article.content);
   const tNames = tutorial ? tutorialNames(article.content) : [];
   const tRange = tutorialWords(tNames.length || 1);
   const system = tutorial
@@ -511,7 +526,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     },
     { role: "user", content: user }
   ];
-  let script = "",
+  let script = literal ?? "",
     stats: OllamaStats | undefined,
     attempts = 0;
   const retryErrors: string[] = [];
@@ -571,7 +586,8 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   }
   if (!script) throw new AiError(`Guion inválido tras reintento: ${retryErrors.join("; ")}`, false);
 
-  const text = `${article.title}\n${article.content}`;
+  // con guion literal la fuente es el propio guion (sin las líneas de marca)
+  const text = `${article.title}\n${literal ?? article.content}`;
   const srcLang = (article.language ?? opts.targetLanguage ?? "es").toLowerCase();
   const lang = (opts.targetLanguage ?? srcLang).toLowerCase();
   const location = extractLocation(text);
@@ -582,13 +598,14 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const reasons: string[] = [];
   const notes = missingContext(text, location, category, srcLang).map((r) => `Contexto: ${r}`);
   notes.push(...tutorialNotes);
-  const len = article.content.trim().length;
+  if (literal) notes.push("Guion literal: se locuta tal cual lo escribiste (sin reescribir ni contrastar).");
+  const len = literal ? 1e9 : article.content.trim().length; // un guion propio no es una «fuente corta»
   const limited = `Fuente limitada: el texto es muy corto (${len} caracteres); comprueba que el guion no añada nada que no diga`;
   if (len < 120) reasons.push(limited);
   else if (len < 300) notes.push(limited);
   // una frase dudosa es un aviso; varias seguidas indican que el modelo se inventó contenido
   // traducido: las palabras del guion no están en la fuente (otro idioma); la comprobación léxica no aplica (las cifras sí se verifican)
-  const weak = (translated || tutorial ? [] : poorlyGrounded(script, text)).map(
+  const weak = (translated || tutorial || literal ? [] : poorlyGrounded(script, text)).map(
     (s) => `Frase poco respaldada por la fuente (¿invención del modelo?): «${s}»`
   );
   if (weak.length >= 2) reasons.push(...weak);
@@ -618,7 +635,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     scenes: buildScenes(script, source, { language: lang, category, location, points, quotes: !translated }),
     direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
     urgency: URGENT.test(text) ? 0.8 : 0.2,
-    facts: pickFacts(article, script, location).map((e) => ({
+    facts: pickFacts(literal ? { ...article, content: literal } : article, script, location).map((e) => ({
       statement: e,
       excerpt: e
     })) as EditorialAnalysis["facts"],

@@ -17,11 +17,20 @@ import {
   coursePlan,
   missingPrereqs,
   parseTutorial,
+  detectConcepts,
+  TUTORIAL_MARK,
   tutorialContent,
   tutorialTitle
 } from "@cms/renderer";
 import { exampleInstruments } from "@cms/market";
-import { planTopicResearch, verifyTopic, type TopicVerification, type VerifySource } from "@cms/ai";
+import {
+  LITERAL_WORDS,
+  literalContent,
+  planTopicResearch,
+  verifyTopic,
+  type TopicVerification,
+  type VerifySource
+} from "@cms/ai";
 import { pool as runPool } from "@cms/dossier";
 import { netMark, netSince } from "@cms/netwatch";
 import {
@@ -252,7 +261,12 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
         language: config.CONTENT_LANGUAGE
       });
       const c = req.body?.context;
-      if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
+      if (
+        c === "none" ||
+        (typeof c === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c) &&
+          (await getChannelContext(pool, c)))
+      )
         await setArticleContext(pool, r.id, c);
       const vis = parseArticleVisuals(req.body?.visuals);
       if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
@@ -265,6 +279,70 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       });
     }
   );
+
+  /**
+   * GUION COMPLETO escrito en «Tema»: ingesta directa. Lo que escribe la persona es el guion que se locuta y se monta (sin modelo que lo
+   * reescriba ni contraste). Si nombra conceptos de bolsa puede ir como clase (escenas de conceptos, sin fotos).
+   */
+  const scriptInfo = (raw: string) => {
+    const script = raw.replace(/\s+/g, " ").trim();
+    const words = script ? script.split(" ").length : 0;
+    const concepts = detectConcepts(script, 4).map((c) => ({ id: c.kind, label: c.label }));
+    // primera frase: termina en . ! ? … seguido de espacio o fin (el punto de «503.000» no corta)
+    const first = (script.match(/^.+?[.!?…](?=\s|$)/)?.[0] ?? script).replace(/^[¿¡]/, "").trim();
+    return { script, words, seconds: Math.round(words / 2.75), concepts, title: first.slice(0, 100) };
+  };
+  app.post<{ Body: { script?: unknown } }>("/v1/admin/topic/script/preview", async (req, reply) => {
+    if (typeof req.body?.script !== "string") return reply.code(400).send({ error: "invalid_body" });
+    const s = scriptInfo(req.body.script.slice(0, 20_000));
+    return { words: s.words, seconds: s.seconds, concepts: s.concepts, title: s.title, range: LITERAL_WORDS };
+  });
+  app.post<{
+    Body: { script?: unknown; title?: unknown; tutorial?: unknown; context?: unknown; visuals?: unknown };
+  }>("/v1/admin/topic/script", async (req, reply) => {
+    if (typeof req.body?.script !== "string") return reply.code(400).send({ error: "invalid_body" });
+    const s = scriptInfo(req.body.script.slice(0, 20_000));
+    if (s.words < LITERAL_WORDS[0] || s.words > LITERAL_WORDS[1])
+      return reply.code(400).send({
+        error: "script_length",
+        message: `El guion debe tener entre ${LITERAL_WORDS[0]} y ${LITERAL_WORDS[1]} palabras (tiene ${s.words}).`
+      });
+    if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
+      return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
+    const ids = req.body.tutorial === true ? s.concepts.map((c) => c.id) : [];
+    const title =
+      typeof req.body.title === "string" && req.body.title.trim().length >= 3
+        ? req.body.title.replace(/\s+/g, " ").trim().slice(0, 100)
+        : ids.length
+          ? tutorialTitle(ids)
+          : s.title;
+    const key = createHash("sha256").update(`lit|${s.script}`).digest("hex").slice(0, 24);
+    const r = await receiveArticle(pool, {
+      sourceId: "admin",
+      externalId: `script:${key}`,
+      url: `https://topic.local/script-${key}`,
+      title,
+      content: literalContent(s.script, ids.length ? { mark: TUTORIAL_MARK, ids } : undefined),
+      language: config.CONTENT_LANGUAGE
+    });
+    const c = req.body.context;
+    if (
+      c === "none" ||
+      (typeof c === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c) &&
+        (await getChannelContext(pool, c)))
+    )
+      await setArticleContext(pool, r.id, c);
+    const vis = parseArticleVisuals(req.body.visuals);
+    if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
+    return reply.code(r.created ? 202 : 200).send({
+      status: r.created ? "accepted" : "duplicate",
+      id: r.id,
+      words: s.words,
+      tutorial: ids.length > 0,
+      concepts: ids
+    });
+  });
 
   /** Catálogo de conceptos de bolsa para el selector del panel, agrupado por familia (de menos a más nivel dentro de cada una). */
   app.get("/v1/admin/topic/concepts", async () => {
@@ -361,7 +439,12 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
         language: config.CONTENT_LANGUAGE
       });
       const c = req.body?.context;
-      if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
+      if (
+        c === "none" ||
+        (typeof c === "string" &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c) &&
+          (await getChannelContext(pool, c)))
+      )
         await setArticleContext(pool, r.id, c);
       const vis = parseArticleVisuals(req.body?.visuals);
       if (vis && r.created) await setArticleVisuals(pool, r.id, vis);

@@ -688,3 +688,21 @@ describe("guion visual por frase (caso real: tendencia alcista, estrella fugaz y
     expect(w.some((x) => /«Estrella fugaz»: la explicación no empieza por su nombre/.test(x))).toBe(true);
   });
 });
+
+describe("ejemplo real sin volumen (índices como el IBEX)", () => {
+  it("no mete NaN en el plan cuando todas las velas tienen volumen 0", () => {
+    const cs = Array.from({ length: 80 }, (_, k) => {
+      const c = 10000 + Math.sin(k / 5) * 300;
+      return { o: c - 20, h: c + 40, l: c - 50, c, v: 0 };
+    });
+    for (const kind of ["ma", "bollinger", "macd", "rsi"]) {
+      const g = conceptScene({ W: 1080, H: 1920, pal: PALETTES.gold }, 0, 8, {
+        kind,
+        label: kind,
+        real: { ticker: "^IBEX", name: "IBEX 35", source: "Yahoo Finance", asOf: "2026-12-04", candles: cs }
+      });
+      expect(JSON.stringify(g)).not.toMatch(/NaN|Infinity/);
+    }
+    expect(realShape("volume", cs)).toBeUndefined();
+  });
+});

@@ -78,6 +78,11 @@ export interface DirectorOutput {
 }
 
 const r3 = (n: number) => +n.toFixed(3);
+/**
+ * Una cifra dicha mientras está la portada del titular (los primeros ≈ 3 s) no se pierde: su escena entra en cuanto la portada se despeja,
+ * si se dijo en los últimos 4 s de la portada (lo que la persona acaba de oír). Lo dicho antes ya no se asocia a la imagen.
+ */
+const LOOKBACK = 4;
 const MIN_SCENE = 1.6;
 const MIN_CLOSE = 1.8; // duración mínima de cada pieza del cierre (s)
 const MAX_CLOSE = 2.4; // y máxima
@@ -121,7 +126,7 @@ export function percentFigures(
 ): DirFigure[] {
   const out: DirFigure[] = [];
   for (const ch of chunks) {
-    if (ch.start + ch.duration < afterSec + 0.6) continue;
+    if (ch.start + ch.duration < afterSec - LOOKBACK) continue;
     for (let k = 0; k < ch.words.length; k++) {
       const txt = ch.words[k]!.text;
       let m = /(-?\d+(?:[.,]\d+)?)\s?%/.exec(txt);
@@ -262,7 +267,7 @@ export function quantityFigures(
   const seen = new Set<string>();
   for (let ci = 0; ci < chunks.length; ci++) {
     const ch0 = chunks[ci]!;
-    if (ch0.start + ch0.duration < afterSec + 0.6) continue;
+    if (ch0.start + ch0.duration < afterSec - LOOKBACK) continue;
     const nxt = chunks[ci + 1];
     const ch: DirChunk = {
       start: ch0.start,
