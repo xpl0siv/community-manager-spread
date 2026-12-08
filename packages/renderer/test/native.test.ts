@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildNativePlan, hookPhrase, type N } from "../src/native.js";
+import { buildNativePlan, hookPhrase, keyWords, type N } from "../src/native.js";
 import { ZONES, directScenes, percentFigures } from "../src/director.js";
 
 const base = {
@@ -420,5 +420,66 @@ describe("etiquetas largas en la comparativa y en el gráfico de barras", () => 
     // las etiquetas ocupan como mucho 2 líneas: la fuente empieza por debajo de la 2.ª línea
     expect(Number(src.y)).toBeGreaterThanOrEqual(Number(labels[0]!.y) + fs * 1.12 * 2);
     expect(Number(card.y) + Number(card.h)).toBeLessThanOrEqual(1340);
+  });
+});
+
+describe("portada disruptiva: palabra principal enorme desde el primer fotograma y titular por fases", () => {
+  it("elige las palabras principales del titular: cifra (con su %), sigla+cifra, nombre propio o palabra larga; la de más peso primero", () => {
+    expect(keyWords("El paro juvenil baja un 11,9 % pero la calidad del empleo no")[0]!.text).toBe("11,9 %");
+    expect(keyWords("Bolsa: el IBEX 35 se dispara").map((k) => k.text)[0]).toBe("IBEX 35");
+    expect(keyWords("El Gobierno aprueba el mayor plan de vivienda en Valencia").map((k) => k.text)).toContain(
+      "Valencia"
+    );
+    expect(keyWords("sí o no")).toEqual([]);
+    expect(keyWords("").length).toBe(0);
+    // máximo 2, todo literal del titular
+    const t = "Apple lanza 3 modelos con 20 % más batería en Madrid";
+    const ks = keyWords(t);
+    expect(ks.length).toBeLessThanOrEqual(2);
+    for (const k of ks) expect(t).toContain(k.text);
+  });
+
+  const mk = (title: string) => buildNativePlan({ ...base, title, audioDurationSec: 14 }).plan;
+  const cover = (pl: { root: N }) => all(pl.root).find((n) => n.k === "group" && n.vis?.[1] === 3.05)!;
+
+  it("el primer fotograma ya tiene la palabra principal: grande, sin entrada desde vacío (sin opacidad 0 al inicio)", () => {
+    const g = cover(mk("El paro juvenil baja un 11,9 % pero la calidad del empleo no"));
+    const key = (g.kids ?? []).find((n) => n.k === "text" && n.st?.text === "11,9 %")!;
+    expect(key).toBeTruthy();
+    expect(Number(key.st?.fs)).toBeGreaterThanOrEqual(150);
+    const tw = key.tw ?? [];
+    expect(tw.some((t) => t.p === "op" && t.at === 0)).toBe(false);
+    expect(tw.find((t) => t.p === "s")).toMatchObject({ at: 0, f: 1.12, t: 1 }); // golpe de escala en el instante 0
+    // destello de acento en el primer instante
+    expect(
+      (g.kids ?? []).some(
+        (n) => n.k === "rect" && (n.tw ?? []).some((t) => t.p === "op" && t.f === 1 && t.t === 0 && t.at === 0)
+      )
+    ).toBe(true);
+  });
+
+  it("va por fases: 1) principal a 0 s, 2) segunda principal a 0,45 s, 3) titular completo palabra a palabra desde ≈ 0,9 s", () => {
+    const g = cover(mk("El Gobierno aprueba el mayor plan de vivienda de la historia en Valencia"));
+    const keys = (g.kids ?? []).filter((n) => n.k === "text" && Number(n.st?.fs) >= 96);
+    expect(keys.length).toBe(2);
+    const at = (n: N, p: string) => (n.tw ?? []).find((t) => t.p === p)?.at;
+    expect(at(keys[0]!, "s")).toBe(0);
+    expect(at(keys[1]!, "op")).toBe(0.45);
+    expect(Number(keys[0]!.st?.fs)).toBeGreaterThanOrEqual(Number(keys[1]!.st?.fs));
+    const flow = (g.kids ?? []).find((n) => n.k === "flow")!;
+    const starts = (flow.kids ?? []).map((w) => Math.min(...(w.tw ?? []).map((t) => t.at)));
+    expect(Math.min(...starts)).toBeGreaterThanOrEqual(0.9);
+    expect(Math.max(...starts)).toBeLessThan(2.4); // el titular completo se forma antes de que se despeje la portada
+    expect(flow.st?.words).toHaveLength(
+      "El Gobierno aprueba el mayor plan de vivienda de la historia en Valencia".split(" ").length
+    );
+  });
+
+  it("sin palabras principales claras el titular completo ocupa la portada (como antes) y todo cabe en el ancho", () => {
+    const g = cover(mk("Sí o no"));
+    expect((g.kids ?? []).some((n) => n.k === "flow")).toBe(true);
+    for (const t of all(g).filter((n) => n.k === "text" && Number(n.st?.fs) >= 96)) {
+      expect(String(t.st?.text).length * Number(t.st?.fs) * 0.6).toBeLessThanOrEqual(1080 * 0.95);
+    }
   });
 });

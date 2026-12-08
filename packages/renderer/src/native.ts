@@ -3225,6 +3225,175 @@ export interface NativeBuildOut {
 }
 
 /** Construye el plan nativo. Misma entrada y misma salida informativa que `buildProject`. */
+
+const COVER_STOP = new Set(
+  "el la los las un una unos unas de del al a en y e o u que se su sus por para con sin sobre entre tras como más mas pero si no ya es son fue ha han hay lo le les me te nos este esta estos estas ese esa eso aquel desde hasta ante bajo según cada todo toda todos todas muy ni ser the of to in on at and or for with from by is are was be it its this that as an els les dels amb per un una i o".split(
+    " "
+  )
+);
+export interface CoverKey {
+  /** Texto a mostrar (p. ej. «11,9 %»). */
+  text: string;
+  /** Posición (índices de palabra del titular, ambos incluidos). */
+  from: number;
+  to: number;
+}
+/**
+ * Palabras principales del titular para la portada «por fases»: primero las cifras (con su «%» o unidad pegada), luego los nombres
+ * propios y, si no hay, la palabra con más peso. Máximo 2, la de más peso primero. Todo es literal del titular.
+ */
+export function keyWords(title: string): CoverKey[] {
+  const ws = title.split(/\s+/).filter(Boolean);
+  const cand: (CoverKey & { score: number })[] = [];
+  for (let k = 0; k < ws.length; k++) {
+    const w = ws[k]!.replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+    if (!w) continue;
+    if (/\d/.test(w)) {
+      // «11,9 %» / «11,9 millones» / «3.000 €»: la unidad se queda con su cifra
+      const next = ws[k + 1]?.replace(/[.,;:!?)"”»]+$/g, "") ?? "";
+      const unit = /^(%|€|\$|£|millones|millón|mil|euros|dólares|puntos|años|meses|días)$/i.test(next) ? next : "";
+      // «IBEX 35», «COVID 19»: una sigla en mayúsculas pegada a la cifra es su nombre, no una cifra suelta
+      const prev = (ws[k - 1] ?? "").replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+      const tag = !unit && /^[A-ZÁÉÍÓÚÑÜ]{2,}$/.test(prev) ? prev : "";
+      cand.push({
+        text: `${tag ? `${tag} ` : ""}${w}${unit ? ` ${unit}` : ""}`,
+        from: tag ? k - 1 : k,
+        to: unit ? k + 1 : k,
+        score: 100 + w.length
+      });
+      if (unit) k++;
+      continue;
+    }
+    if (COVER_STOP.has(w.toLowerCase()) || w.length < 3) continue;
+    if (/^[A-ZÁÉÍÓÚÑÜ]{2,}$/.test(w) && /\d/.test(ws[k + 1] ?? "")) continue; // la sigla va con su cifra
+    const proper = k > 0 && /^[A-ZÁÉÍÓÚÑÜ]/.test(w);
+    cand.push({ text: w, from: k, to: k, score: (proper ? 40 : 0) + w.length });
+  }
+  if (!cand.length) return [];
+  const best = [...cand].sort((a, b) => b.score - a.score).slice(0, 2);
+  // la 2.ª solo si merece un golpe propio (cifra, nombre propio o palabra larga)
+  const picked = best.filter((c, k) => k === 0 || c.score >= 7);
+  // la de más peso (la cifra, si la hay) va primera y es la más grande
+  return picked.map(({ text, from, to }) => ({ text, from, to }));
+}
+
+/**
+ * Portada de apertura «disruptiva». El PRIMER fotograma ya trae contenido (no hay entrada desde vacío):
+ *  fase 1 (0 s)   : la palabra/cifra principal enorme, con golpe de escala y destello de acento;
+ *  fase 2 (0,45 s): la segunda palabra principal, si la hay;
+ *  fase 3 (0,9 s) : el titular completo, palabra a palabra, debajo, con la principal resaltada.
+ */
+function coverGroup(o: {
+  title: string;
+  kicker?: string;
+  width: number;
+  height: number;
+  pad: number;
+  pal: Pal;
+  intro: number;
+  center: number;
+}): N {
+  const { width, height, pal, intro } = o;
+  const ws = o.title.split(/\s+/).filter(Boolean);
+  const keys = keyWords(o.title);
+  const g: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, intro + 0.05], st: { layer: true }, kids: [] };
+  g.kids!.push({
+    k: "rect",
+    x: 0,
+    y: 0,
+    w: width,
+    h: height,
+    st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true }
+  });
+  g.kids!.push(circ(width / 2, height * 0.3, width * 0.95, pal.a, 0.18));
+  // destello de acento en el primer instante: el golpe que para el scroll
+  const flash: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: alpha(pal.a, "44") } };
+  anim(flash, { opacity: 1 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+  g.kids!.push(flash);
+
+  const avail = (width - 2 * o.pad) * 0.9; // el golpe de escala (1,12×) sigue cabiendo en el ancho
+  const sizes = keys.map((kw, n) =>
+    Math.max(96, Math.min(n === 0 ? 290 : 190, Math.floor(avail / (kw.text.length * 0.6))))
+  );
+  const rest = ws.some((_, k) => !keys.some((kw) => k >= kw.from && k <= kw.to));
+  const fsz = ws.length <= 4 ? 112 : ws.length <= 7 ? 96 : ws.length <= 11 ? 80 : 64;
+  const flowLines = Math.max(1, Math.ceil((o.title.length * fsz * 0.56) / (width - 2 * o.pad)));
+  const keysH = sizes.reduce((a, f) => a + f * 1.05, 0);
+  const blockH = keysH + (rest ? 50 + flowLines * fsz * 1.1 : 0);
+  // el bloque entero va centrado en la zona alta/media del lienzo (la portada llena la pantalla)
+  let y = Math.max(height * 0.14, height * 0.45 - blockH / 2);
+  if (o.kicker) {
+    g.kids!.push({
+      k: "text",
+      x: width / 2,
+      y: r3(y - 70),
+      w: 0,
+      st: { text: o.kicker, fs: 40, fw: 800, ls: 0.14, color: pal.a, ha: "center" }
+    });
+  }
+  keys.forEach((kw, n) => {
+    const fs = sizes[n]!;
+    const node: N = {
+      k: "text",
+      x: width / 2,
+      y: r3(y),
+      w: 0,
+      st: {
+        text: kw.text,
+        fs,
+        fw: 900,
+        lh: 1,
+        ls: -0.03,
+        color: n === 0 ? pal.a : "#ffffff",
+        ha: "center",
+        tsh: n === 0 ? { dx: 0, dy: 8, b: 50, c: alpha(pal.a, "aa") } : { dx: 0, dy: 10, b: 36, c: "rgba(0,0,0,.6)" }
+      }
+    };
+    if (n === 0) anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0);
+    else {
+      anim(node, { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0.45);
+    }
+    g.kids!.push(node);
+    y += fs * 1.05;
+  });
+  if (rest || !keys.length) {
+    const flow: N = {
+      k: "flow",
+      x: o.pad,
+      y: Math.round(keys.length ? y + 50 : height * 0.36),
+      w: width - 2 * o.pad,
+      st: {
+        words: ws,
+        fs: fsz,
+        fw: 800,
+        lh: 1.1,
+        ls: -0.01,
+        align: "center",
+        color: "#ffffff",
+        tw: width - 2 * o.pad,
+        accentIdx: keys[0]?.from ?? 0,
+        accent: pal.a,
+        tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" }
+      },
+      kids: []
+    };
+    const t0 = keys.length ? 0.9 : 0.15;
+    ws.forEach((_, k) => {
+      const wn: N = { k: "flowword", st: { i: k } };
+      anim(
+        wn,
+        { yPercent: 115, opacity: 0 },
+        { yPercent: 0, opacity: 1, duration: 0.5, ease: "power3.out" },
+        r3(t0 + k * 0.1)
+      );
+      flow.kids!.push(wn);
+    });
+    g.kids!.push(flow);
+  }
+  anim(g, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, intro - 0.5);
+  return g;
+}
+
 export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   const { width, height } = TEMPLATE_VARIANTS[i.template];
   const P = LAYOUT[i.template];
@@ -3737,65 +3906,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     anim(cap, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.14, ease: "power2.out" }, from);
     K.push(cap);
   });
-  // portada de apertura: el titular a gran tamaño, palabra a palabra y sin prisa, sobre fondo propio;
-  // al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
+  // portada de apertura «disruptiva»: palabra/cifra principal enorme desde el primer fotograma y el titular por fases debajo
+  // (ver coverGroup); al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
   if (INTRO) {
-    const ws = i.title.split(/\s+/).filter(Boolean);
-    const digitIdx = ws.findIndex((w) => /\d/.test(w));
-    const accentIdx =
-      digitIdx >= 0 ? digitIdx : ws.reduce((best, w, k) => (w.length >= (ws[best]?.length ?? 0) ? k : best), 0);
-    const fsz = ws.length <= 4 ? 104 : ws.length <= 7 ? 84 : ws.length <= 11 ? 68 : 56;
-    const intro: N = {
-      k: "group",
-      x: 0,
-      y: 0,
-      w: width,
-      h: height,
-      vis: [0, INTRO + 0.05],
-      st: { layer: true },
-      kids: []
-    };
-    intro.kids!.push({
-      k: "rect",
-      x: 0,
-      y: 0,
-      w: width,
-      h: height,
-      st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]) }
-    });
-    intro.kids!.push(circ(width / 2, height * 0.36, width * 0.95, pal.a, 0.13));
-    const flow: N = {
-      k: "flow",
-      x: P.pad,
-      y: Math.round(height * 0.36),
-      w: width - 2 * P.pad,
-      st: {
-        words: ws,
-        fs: fsz,
-        fw: 800,
-        lh: 1.1,
-        ls: -0.01,
-        color: "#ffffff",
-        tw: width - 2 * P.pad,
-        accentIdx,
-        accent: pal.a,
-        tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" }
-      },
-      kids: []
-    };
-    ws.forEach((_, k) => {
-      const wn: N = { k: "flowword", st: { i: k } };
-      anim(
-        wn,
-        { yPercent: 115, opacity: 0 },
-        { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
-        r3(0.15 + k * 0.14)
-      );
-      flow.kids!.push(wn);
-    });
-    intro.kids!.push(flow);
-    anim(intro, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, INTRO - 0.5);
-    K.push(intro);
+    K.push(coverGroup({ title: i.title, width, height, pad: P.pad, pal, intro: INTRO, center: 0.3 }));
     sfx.push({ t: 0.05, k: "hit" });
   }
   // (la llamada a la acción es la última ESCENA del cierre; ver director.ts)
@@ -4165,71 +4279,11 @@ function buildDossierNativePlan(
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = times
     .slice(1)
     .map((s) => ({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" }));
-  // portada de apertura: kicker + titular a gran tamaño, palabra a palabra, sobre fondo propio opaco
+  // portada de apertura «disruptiva» (kicker + palabra principal enorme + titular por fases); el gancho arranca a 2,4 s, justo debajo
   if (i.title.trim()) {
-    const INTRO = 3.0; // la portada se ve estos segundos; el gancho arranca a 2.4 s, justo debajo
-    const ws = i.title.split(/\s+/).filter(Boolean);
-    const fsz = ws.length <= 4 ? 96 : ws.length <= 7 ? 80 : ws.length <= 11 ? 64 : 54;
-    const intro: N = {
-      k: "group",
-      x: 0,
-      y: 0,
-      w: width,
-      h: height,
-      vis: [0, INTRO + 0.05],
-      st: { layer: true },
-      kids: []
-    };
-    intro.kids!.push({
-      k: "rect",
-      x: 0,
-      y: 0,
-      w: width,
-      h: height,
-      st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true }
-    });
-    intro.kids!.push(circ(width / 2, height * 0.42, width * 0.95, pal.a, 0.13));
-    if (i.dossier!.kicker) {
-      const kn: N = {
-        k: "text",
-        x: P.pad,
-        y: Math.round(height * 0.3),
-        w: 0,
-        st: { text: i.dossier!.kicker, fs: 40, fw: 800, color: pal.a, va: "bottom" }
-      };
-      anim(kn, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.1);
-      intro.kids!.push(kn);
-    }
-    const flow: N = {
-      k: "flow",
-      x: P.pad,
-      y: Math.round(height * 0.38),
-      w: width - 2 * P.pad,
-      st: {
-        words: ws,
-        fs: fsz,
-        fw: 800,
-        lh: 1.1,
-        ls: -0.01,
-        color: "#ffffff",
-        tw: width - 2 * P.pad,
-        tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" }
-      },
-      kids: []
-    };
-    ws.forEach((_, k) => {
-      const wn: N = { k: "flowword", st: { i: k } };
-      anim(
-        wn,
-        { yPercent: 115, opacity: 0 },
-        { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
-        r3(0.2 + k * 0.14)
-      );
-      flow.kids!.push(wn);
-    });
-    intro.kids!.push(flow);
-    anim(intro, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, INTRO - 0.5);
-    K.push(intro);
+    K.push(
+      coverGroup({ title: i.title, kicker: i.dossier!.kicker, width, height, pad: P.pad, pal, intro: 3.0, center: 0.3 })
+    );
     sfx.push({ t: 0.05, k: "hit" });
   }
   // subtítulos por trozos (mismo sistema que el formato de noticias)
