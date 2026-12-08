@@ -217,6 +217,30 @@ export function shotPoses(shot: Shot, W: number, H: number): { from: CamPose; to
   return { from: apply(from, 0), to: apply(to, 1) };
 }
 
+/** Escala base del valor de plano (1 en planos estáticos de texto: sin reescalado). */
+export const baseScale = (shot: Shot) =>
+  shot.move === "static" && shot.amount <= 0.4 ? 1 : 1 + (SIZE_SCALE[shot.size] - 1) * (0.5 + 0.5 * shot.amount);
+
+/**
+ * CÁMARA DE LLEGADA (coste casi nulo). El plano (tamaño, movimiento y ángulo) se ve como una «llegada» de ≈ 1 s: la escena entra desde su pose
+ * inicial (más lejos o más cerca, algo desplazada) y se ASIENTA en el encuadre completo (escala 1, sin desplazamiento), donde se queda. Mientras
+ * la escena está asentada se dibuja sin remuestrear (camino rápido), así que la cámara cuesta solo durante ese segundo en vez de en cada
+ * fotograma, y el texto se lee nítido (un sprite reescalado se suaviza). El ángulo (picado, contrapicado, holandés, cenital) sí persiste: es
+ * un rasgo de la escena y se limita a una de cada tres.
+ */
+export function settlePoses(shot: Shot, W: number, H: number): { from: CamPose; to: CamPose } {
+  const b = shotPoses(shot, W, H);
+  const s0 = baseScale(shot);
+  const k = 0.045 * shot.amount; // recorrido de la llegada (≈ 4 % como máximo)
+  const fromScale = shot.move === "push-in" ? s0 * (1 - k) : shot.move === "pull-out" ? s0 * (1 + k) : s0;
+  const angleY =
+    shot.angle === "picado" ? H * 0.008 * shot.amount : shot.angle === "contrapicado" ? -H * 0.008 * shot.amount : 0;
+  return {
+    from: { ...b.from, scale: fromScale, x: b.from.x * 1.5, y: b.from.y * 1.5 },
+    to: { scale: 1, scaleY: b.to.scaleY, x: 0, y: angleY, rotation: b.to.rotation }
+  };
+}
+
 /** Texto corto del plano para el registro: «PG · contrapicado · push-in». */
 export const shotLabel = (s: Shot) => `${s.size} · ${s.angle} · ${s.move}`;
 

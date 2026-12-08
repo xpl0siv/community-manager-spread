@@ -32,7 +32,7 @@ import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
 import { conceptScene, selectConcepts } from "./concepts.js";
-import { planCamera, planTransitions, shotLabel, shotPoses, type Shot, type TransitionFx } from "./camera.js";
+import { planCamera, planTransitions, settlePoses, shotLabel, type Shot, type TransitionFx } from "./camera.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -3294,7 +3294,7 @@ export function scenesToNodes(
     const shot = shots?.[n];
     if (shot) {
       // la cámara es SOLO una transformación animada de un grupo envolvente (escala, desplazamiento, rotación): sin coste por píxel
-      const { from, to } = shotPoses(shot, W, H);
+      const { from, to } = settlePoses(shot, W, H);
       // st.cam (solo escenas de concepto, que llevan varios sprites grandes: panel, velas y líneas): el motor dibuja a escala 1 lo que hay dentro y transforma
       // la capa una sola vez (ver draw.rs). Medido: −20 % por fotograma en esas escenas; en las de iconos y en el dossier sería más lento y no se usa.
       const cam: N = {
@@ -3319,7 +3319,8 @@ export function scenesToNodes(
       for (const k of ["scale", "scaleY", "x", "y", "rotation"] as const) {
         const ident = k === "scale" || k === "scaleY" ? 1 : 0;
         if (f[k] === ident && t[k] === ident) continue;
-        anim(cam, { [k]: f[k] }, { [k]: t[k], duration: d, ease: "none" }, r3(t0));
+        // llegada: ≈ 1 s hasta asentarse en el encuadre completo (ver settlePoses); después queda quieto y sin remuestreo
+        anim(cam, { [k]: f[k] }, { [k]: t[k], duration: r3(Math.min(1.1, d * 0.45)), ease: "power2.out" }, r3(t0));
       }
       out.push(cam);
     } else out.push(scene);

@@ -1680,3 +1680,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Base de datos (30.000 artículos y 60.000 análisis, Postgres local): cola de revisión (artículos en espera con su último análisis) 300 ms → 2,7 ms; recuento de ingestas de la última hora (se ejecuta en cada alta) 8,4 ms → 0,9 ms.
 - NOT_RUN: Windows ni NVENC (solo Linux/x264); la mejora en el equipo del propietario (otra CPU, NVENC); el fundido entre escenas sigue siendo el fotograma más caro (≈ 2×) y es la siguiente mejora posible; el panel (JS) no se perfiló (carga en < 1 s en el recorrido).
 
+## V-209 · Cámara de llegada: de +11-21 % a +2-3 % de coste
+
+- Requisito (del propietario): reducir a 0 % el coste de la cámara.
+- Revisión: con el motor actual la cámara costaba **+11 % de CPU en noticias (60 s) y +21 % en un tutorial** (render completo, 3 pasadas): la cámara reescalaba con filtro cada sprite en cada fotograma de toda la escena (el camino rápido de V-208 solo vale sin escala).
+- Cambio: la cámara pasa a ser una «llegada» de ≈ 1 s que termina en escala 1 y desplazamiento 0 (`settlePoses`); el resto de la escena se dibuja por el camino rápido. Se mantiene la intención de cada plano (abierto = llega desde lejos, cerrado = desde cerca, travelling = más o menos recorrido, paneo = desplazamiento inicial) y el ángulo persiste.
+- Medido (3 pasadas, CPU de usuario / pared): noticias: sin cámara 78,4 s / 24,5 s; cámara anterior 85-87 s / 26,3-27,1 s; cámara de llegada 80,3 s / 25,0 s (+2,4 %). Tutorial: sin cámara 75,0 s / 21,9 s; anterior 90,6 s / 26,0 s; de llegada 76,9 s / 22,4 s (+2,5 %). Acortar la llegada de 1,1 s a 0,75 s no cambia de forma medible (±0,5 %).
+- Efecto secundario bueno: asentadas, las escenas se dibujan a escala 1, sin el suavizado de un sprite reescalado (texto más nítido, relevante para la accesibilidad).
+- NOT_RUN: no se llega a 0 % (los ≈ 1 s de llegada se reescalan); un reescalado propio más rápido que el de tiny-skia (SWAR) podría bajar ese resto; si el propietario prefiere el movimiento continuo (más vivo, +11-21 %), es un cambio de una línea en `native.ts` (usar `shotPoses` en vez de `settlePoses`); no se ha mirado un vídeo completo con el nuevo movimiento (solo cifras y tests de pose).
+

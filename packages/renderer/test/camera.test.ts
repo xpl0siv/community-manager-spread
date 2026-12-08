@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIZE_GROUP, SIZE_SCALE, planCamera, shotPoses, type Shot } from "../src/camera.js";
+import { SIZE_GROUP, SIZE_SCALE, planCamera, settlePoses, shotPoses, type Shot } from "../src/camera.js";
 import { buildNativePlan, type N } from "../src/native.js";
 import type { PlannedScene } from "../src/scenes.js";
 
@@ -148,5 +148,43 @@ describe("camarógrafo en el plan: solo transformaciones del grupo de cada escen
       if (w.kids?.length === 1 && w.kids[0]!.st?.layer === true) for (const t of w.tw ?? []) props.add(t.p);
     for (const p of props) expect(["s", "sy", "x", "y", "r"]).toContain(p);
     expect(all(plan.root).some((n) => String(n.k).includes("3d"))).toBe(false);
+  });
+});
+
+describe("cámara de llegada (coste casi nulo)", () => {
+  const base: Shot = { size: "PM", angle: "normal", move: "static", amount: 0.8, why: "" };
+  it("todos los planos terminan asentados en el encuadre completo: escala 1 y sin desplazamiento (camino rápido, texto nítido)", () => {
+    for (const move of ["static", "push-in", "pull-out", "pan-left", "pan-right", "tilt-up", "tilt-down"] as const)
+      for (const size of ["GPG", "PG", "PM", "PP", "PD"] as const) {
+        const { to } = settlePoses({ ...base, move, size }, 936, 870);
+        expect(to.scale).toBe(1);
+        expect(to.x).toBe(0);
+        expect(to.y).toBe(0);
+      }
+  });
+  it("llega desde más lejos con el plano abierto o el push-in y desde más cerca con el plano cerrado o el pull-out", () => {
+    expect(settlePoses({ ...base, size: "GPG" }, 936, 870).from.scale).toBeLessThan(1);
+    expect(settlePoses({ ...base, size: "PP" }, 936, 870).from.scale).toBeGreaterThan(1);
+    expect(settlePoses({ ...base, move: "push-in", size: "PM" }, 936, 870).from.scale).toBeLessThan(
+      settlePoses({ ...base, size: "PM" }, 936, 870).from.scale
+    );
+    expect(settlePoses({ ...base, move: "pull-out", size: "PM" }, 936, 870).from.scale).toBeGreaterThan(
+      settlePoses({ ...base, size: "PM" }, 936, 870).from.scale
+    );
+    const pan = settlePoses({ ...base, move: "pan-left" }, 936, 870);
+    expect(Math.abs(pan.from.x)).toBeGreaterThan(0);
+  });
+  it("el recorrido de la llegada es corto (≤ 13 %) y el ángulo es lo único que persiste", () => {
+    for (const size of ["GPG", "PD"] as const) {
+      const { from } = settlePoses({ ...base, size, move: "push-in", amount: 1 }, 936, 870);
+      expect(Math.abs(from.scale - 1)).toBeLessThanOrEqual(0.13);
+    }
+    expect(settlePoses({ ...base, angle: "holandes" }, 936, 870).to.rotation).not.toBe(0);
+    expect(settlePoses({ ...base, angle: "picado" }, 936, 870).to.scaleY).toBeLessThan(1);
+    expect(settlePoses({ ...base, angle: "normal" }, 936, 870).to.rotation).toBe(0);
+  });
+  it("un plano estático de texto no se mueve ni se remuestrea (sin tweens)", () => {
+    const { from, to } = settlePoses({ ...base, amount: 0.3 }, 936, 870);
+    expect(from).toEqual(to);
   });
 });
