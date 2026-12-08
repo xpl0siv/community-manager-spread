@@ -4034,6 +4034,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // la escena entra cuando la voz dice el concepto (anchor = rótulo literal)
   for (const cpt of [...conceptList].reverse())
     specs = withScene(specs, { layout: "concept", icons: [], concept: cpt, anchor: cpt.label });
+  // en un tutorial el gráfico del concepto se queda en pantalla mientras se explica (hasta que entra el siguiente): sin iconos de relleno entre medias
+  if (i.tutorial && conceptList.length) specs = specs.filter((x) => x.layout === "concept");
   if (i.market) specs = withChart(specs, i.market);
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });

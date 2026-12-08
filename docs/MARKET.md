@@ -106,6 +106,8 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 
 **Cómo se dibujan:** velas **ilustrativas** deterministas que cumplen la definición (hay un test de forma por familia: sombra ≥ 2× cuerpo, hueco real entre velas, hombros por debajo de la cabeza, cuerpo envuelto, stop que nunca se toca…). Los indicadores (EMA, MACD, RSI de Wilder, estocástico, Bollinger) se **calculan de verdad** sobre esas velas. Toda escena lleva la etiqueta **ILUSTRACIÓN**: no son datos de mercado. En un vídeo de noticias (no tutorial) de categoría *economía*, los conceptos que nombre el guion (hasta 3) también reciben su escena; en otras categorías no, para no confundir «soporte» o «resistencia» de otros temas.
 
+**Un tutorial no lleva fotos de fondo** (ni sticker): solo el fondo de la paleta, las escenas de concepto y el cierre. El gráfico de cada concepto **se queda en pantalla mientras se explica** (sin iconos de relleno entre medias) y el camarógrafo se acerca despacio. Cada gráfico va sobre un **panel con el color oscuro de la paleta** (no negro puro) con rejilla visible, para que resalte y se lea bien; las líneas del indicador entran antes de terminar el barrido, así que se ven incluso en escenas cortas.
+
 **Rendimiento:** cada escena son ≈ 8 nodos (un SVG con velas y panel que se revela con un barrido, un SVG de líneas, anillos y textos); no se anima vela a vela. Medido: un vídeo de 44 s con 2 conceptos tardó lo mismo que sin ellos (22,3 s frente a 22,8 s, dentro del ruido).
 
 **Límites:** son ilustraciones (no hay aún «ejemplo real» con OHLC); no se avisa si falta un prerrequisito (p. ej. explicar MACD sin EMA); Elliott, puntos y figuras y ciclos no están.

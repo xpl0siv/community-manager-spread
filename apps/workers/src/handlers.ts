@@ -280,6 +280,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const dossierWanted = !!a?.dossier && d.config.RENDER_ENGINE !== "hyperframes" && !!d.nativeAvailable?.();
     if (a?.dossier && !dossierWanted)
       d.log.warn({ id }, "formato de bolsa omitido: requiere el motor de render nativo (cms-render)");
+    // Tutorial de conceptos de bolsa (tema libre): las escenas son ilustraciones del registro; sin fotos de fondo, sin sticker y sin datos de mercado ni de otro tipo
+    const tutorial = parseTutorial(input.content ?? "");
     // Limpieza previa (una sola vez, ANTES de lanzar las tareas en paralelo: comparten la carpeta de imágenes)
     await rm(projectDir, { recursive: true, force: true });
     await rm(imageDir, { recursive: true, force: true });
@@ -317,6 +319,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       if (
         d.config.IMAGES_ENABLED &&
         !dossierWanted &&
+        !tutorial &&
         imgMode !== "none" &&
         ((imgMode === "pinned" && a?.pinnedImages?.length) || a?.imageQueries.length)
       ) {
@@ -458,7 +461,13 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     let stickerRecord: VisualRecord | undefined;
     const stickerTask = (async () => {
       // GIPHY: opcional, solo con motor nativo; cualquier fallo se ignora (el vídeo sale igual, sin sticker)
-      if (d.config.GIPHY_ENABLED && d.fetchGif && d.config.RENDER_ENGINE !== "hyperframes" && d.nativeAvailable?.()) {
+      if (
+        !tutorial &&
+        d.config.GIPHY_ENABLED &&
+        d.fetchGif &&
+        d.config.RENDER_ENGINE !== "hyperframes" &&
+        d.nativeAvailable?.()
+      ) {
         const g = await d
           .fetchGif({ category: a?.category ?? "other", urgency: a?.urgency ?? 0, seed: id, dir: imageDir })
           .catch((e) => {
@@ -514,8 +523,6 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       );
       dossier = refreshDossier(base, fresh);
     })();
-    // tutorial de conceptos de bolsa (tema libre): las escenas son ilustraciones del registro; no se buscan datos de mercado ni de otro tipo
-    const tutorial = parseTutorial(input.content ?? "");
     const dataTask = (async () => {
       if (tutorial) return { reasons: [], notes: [] } as Awaited<ReturnType<typeof resolveDataScenes>>;
       if (dossierWanted && a?.dossier) {

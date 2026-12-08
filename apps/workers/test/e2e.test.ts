@@ -28,7 +28,7 @@ import {
 import { EditorialAnalysis } from "@cms/contracts";
 import { existsSync } from "node:fs";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
-import { lintProject, probeMedia, renderProject } from "@cms/renderer";
+import { lintProject, probeMedia, renderProject, tutorialContent } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
 import { editorialHandler, publishHandler, renderHandler, type Deps } from "../src/handlers.js";
 
@@ -1124,6 +1124,73 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(imagesAsked).toBe(0); // no se buscan fotos
     expect(flat(seen.root).some((n) => n.k === "img")).toBe(false);
   });
+  it("tutorial de conceptos (tema libre): sin fotos de fondo, sin sticker, sin contraste ni datos de mercado y con una escena ilustrada por concepto", async () => {
+    const id = (
+      await receiveArticle(pool, {
+        ...ARTICLE,
+        externalId: "tutorial-e2e",
+        title: "Qué es el MACD",
+        content: tutorialContent(["macd", "support"], ARTICLE.content)
+      })
+    ).id;
+    let seen: any;
+    let imagesAsked = 0;
+    let giphyAsked = 0;
+    const d2: Deps = {
+      ...deps,
+      nativeAvailable: () => true,
+      fetchImages: async (q, o) => {
+        imagesAsked++;
+        return deps.fetchImages(q, o);
+      },
+      fetchGif: async () => {
+        giphyAsked++;
+        return undefined;
+      },
+      renderNative: async (o) => {
+        seen = o.plan;
+        ffmpeg(
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=blue:s=1080x1920:d=4",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=d=4",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest",
+          o.output
+        );
+        return { stdout: "", stderr: "" };
+      }
+    };
+    await drain("editorial", (_d, p) => editorialHandler(d2, p));
+    await decideReview(pool, id, "approve", "t");
+    await drain("render", (_d, p) => renderHandler(d2, p));
+    expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    expect(imagesAsked).toBe(0); // un tutorial no lleva fotos de fondo
+    expect(giphyAsked).toBe(0);
+    const flat = (n: any): any[] => [n, ...(n.kids ?? []).flatMap(flat)];
+    // ninguna foto de fondo: lo único que se dibuja como imagen es la marca de agua del canal
+    expect(
+      flat(seen.root)
+        .filter((n) => n.k === "img")
+        .map((n) => String(n.st?.path))
+        .filter((p) => !/watermark/.test(p))
+    ).toEqual([]);
+    const texts = flat(seen.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toContain("ILUSTRACIÓN");
+    expect(texts.filter((t) => t === "ILUSTRACIÓN").length).toBe(2); // una escena por concepto
+  });
+
   it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {
     const voices: (string | undefined)[] = [];
     const d2: Deps = {

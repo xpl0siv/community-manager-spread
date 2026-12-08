@@ -1251,7 +1251,7 @@ export interface ConceptSceneOpts {
   W: number;
   H: number;
   pal: Pal;
-  /** Marco oscuro tras el gráfico. Por defecto solo en lienzo completo (9:16); en la zona de escena el gráfico se integra en el fondo, sin recuadro. */
+  /** Fondo oscuro tras el gráfico para que resalte (por defecto sí). */
   frame?: boolean;
 }
 
@@ -1293,10 +1293,10 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
     y: ay - 16 * u,
     w: aw + 32 * u,
     h: bodyH + 32 * u,
-    st: { fill: "rgba(10,18,40,.55)", rad: 22 * u }
+    st: { fill: `${pal.bg0}ec`, rad: 26 * u, bw: 2 * u, bc: `${pal.a}40` }
   };
   tw(frame, "op", 0, 1, a + 0.15, 0.4);
-  if (o.frame ?? !squat) g.kids!.push(frame);
+  if (o.frame ?? true) g.kids!.push(frame);
 
   const n = candles.length,
     pitch = aw / n,
@@ -1371,7 +1371,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   const grid = [0, 1, 2, 3, 4]
     .map(
       (k) =>
-        `<line x1="0" y1="${r1((k * ah) / 4)}" x2="${r1(aw)}" y2="${r1((k * ah) / 4)}" stroke="#fff" stroke-opacity=".09" stroke-width="${r1(2 * u)}" stroke-dasharray="8 10"/>`
+        `<line x1="0" y1="${r1((k * ah) / 4)}" x2="${r1(aw)}" y2="${r1((k * ah) / 4)}" stroke="#fff" stroke-opacity=".17" stroke-width="${r1(2 * u)}" stroke-dasharray="8 10"/>`
     )
     .join("");
   const zones = shape.zones
@@ -1407,7 +1407,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
     ]
   };
   tw(body, "op", 0, 1, a + 0.2, 0.3);
-  const reveal = Math.min(3.2, (b - a) * 0.4);
+  const reveal = Math.max(1.2, Math.min(2.8, (b - a) * 0.3));
   tw(body, "clipR", 100, 0, a + 0.45, reveal, "none");
   g.kids!.push(body);
 
@@ -1439,7 +1439,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   }
   parts.push(panelLines);
   const overlay: N = { k: "svg", x: ax, y: ay, w: aw, h: bodyH, st: { svg: svgDoc(aw, bodyH, parts.join("")) } };
-  const tdone = a + 0.45 + reveal + 0.15;
+  const tdone = a + 0.45 + reveal * 0.85; // las líneas (indicador, niveles, medias) entran antes de que acabe el barrido: nunca llegan tarde en una escena corta
   tw(overlay, "op", 0, 1, tdone, 0.6);
   g.kids!.push(overlay);
 

@@ -241,4 +241,25 @@ describe("vídeo de tema libre con conceptos", () => {
     });
     expect(result.sceneLayouts).not.toContain("concept");
   });
+  it("en un tutorial el gráfico del concepto se queda en pantalla: solo escenas de concepto (y el cierre), sin iconos de relleno", () => {
+    const { result } = buildNativePlan({
+      ...base,
+      tutorial: true,
+      concepts: ["support", "macd"],
+      dataPoints: [],
+      location: undefined,
+      title: "Soporte y MACD: explicado fácil",
+      script:
+        "Primer concepto: soporte, el nivel donde las compras frenan las caídas. Segundo: MACD, la resta de dos medias. Los cruces del MACD señalan cambios. Ojo con las señales falsas."
+    });
+    const body = result.sceneLayouts.filter((l) => l !== "cta" && l !== "summary");
+    expect(body).toEqual(["concept", "concept"]);
+  });
+  it("el gráfico lleva un fondo oscuro que lo resalta y el camarógrafo se acerca despacio (no es una escena estática de texto)", () => {
+    const g = conceptScene({ W: 936, H: 870, pal: PALETTES.teal }, 0, 9, { kind: "macd", label: "MACD" });
+    const rects = flat(g).filter((n) => n.k === "rect" && (n.w ?? 0) > 800);
+    expect(rects.length).toBeGreaterThanOrEqual(1);
+    const { result } = buildNativePlan({ ...base, tutorial: true, concepts: ["macd"] });
+    expect(result.shots?.some((s) => /PM · normal · push-in/.test(s))).toBe(true);
+  });
 });
