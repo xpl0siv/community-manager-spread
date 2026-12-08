@@ -206,8 +206,12 @@ describe("editor de vídeo compacto y contexto por vídeo", () => {
     expect(css).toContain(".vm-cap");
   });
   it("Nueva publicación permite elegir el contexto del canal y lo envía al crear", () => {
-    expect(flat).toContain("const ctxPicker = () =>");
-    expect(flat).toContain("const ctxBody = () => (W.ctx ? { context: W.ctx } : {});");
+    expect(flat).toContain("const ctxPicker = (o = {}) =>");
+    expect(flat).toContain("...(W.ctx ? { context: W.ctx } : {}),");
+    // casillas de fondos de la creación: «sin imágenes» marcada por defecto, parallax desmarcado y solo con imágenes
+    expect(flat).toContain("noImages: true,");
+    expect(flat).toContain("parallax: false,");
+    expect(flat).toContain("visuals: { images: !W.noImages, parallax: !W.noImages && W.parallax }");
     expect(flat).toContain(
       '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.q || W.dossier.dossier.topic, ...ctxBody() }'
     );

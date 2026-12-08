@@ -356,4 +356,42 @@ describe.skipIf(!DB)("tutorial de conceptos de bolsa (tema libre sin contraste)"
       "Cómo leer el MACD en una semana"
     );
   });
+
+  it("prerrequisitos (aviso, no bloquea) y ejemplo real: un valor del catálogo y solo con indicadores que se calculan de los precios", async () => {
+    const cat = (await app.inject({ method: "GET", url: "/v1/admin/topic/concepts", headers: h })).json();
+    const items = cat.families.flatMap((f: { items: { id: string; requires: string[]; real: boolean }[] }) => f.items);
+    expect(items.find((x: { id: string }) => x.id === "macd")).toMatchObject({ requires: ["ema"], real: true });
+    expect(items.find((x: { id: string }) => x.id === "double_top").real).toBe(false);
+    expect(cat.examples.some((e: { id: string }) => e.id === "SAN")).toBe(true);
+    const r = await post("/v1/admin/topic/tutorial", { concepts: ["macd"], example: "SAN", context: "none" });
+    expect(r.statusCode).toBe(202);
+    ids.push(r.json().id);
+    expect(r.json().example).toBe("SAN");
+    expect(r.json().prereqs).toEqual([
+      { id: "macd", label: "MACD", missing: [{ id: "ema", label: "Media exponencial" }] }
+    ]);
+    const row = (await pool.query("SELECT content FROM articles WHERE id=$1", [r.json().id])).rows[0];
+    expect(row.content).toMatch(/^EJEMPLO_REAL: SAN$/m);
+    expect(row.content).toMatch(/SE DA POR SABIDO[^\n]*Media exponencial/);
+    expect((await post("/v1/admin/topic/tutorial", { concepts: ["macd"], example: "NOPE" })).json().error).toBe(
+      "unknown_example"
+    );
+    expect((await post("/v1/admin/topic/tutorial", { concepts: ["double_top"], example: "SAN" })).json().error).toBe(
+      "example_not_applicable"
+    );
+  });
+
+  it("plan de curso: episodios ordenados; los ya creados como tutorial salen como hechos", async () => {
+    const c0 = (await app.inject({ method: "GET", url: "/v1/admin/topic/course", headers: h })).json();
+    expect(c0.total).toBe(c0.episodes.length);
+    const first = c0.episodes[0];
+    expect(first).toMatchObject({ n: 1, level: 1 });
+    expect(first.labels.length).toBe(first.ids.length);
+    const r = await post("/v1/admin/topic/tutorial", { concepts: first.ids, context: "none" });
+    ids.push(r.json().id);
+    const c1 = (await app.inject({ method: "GET", url: "/v1/admin/topic/course", headers: h })).json();
+    expect(c1.episodes[0].done).toBe(true);
+    expect(c1.done).toBeGreaterThanOrEqual(1);
+    expect((await app.inject({ method: "GET", url: "/v1/admin/topic/course" })).statusCode).toBe(401);
+  });
 });

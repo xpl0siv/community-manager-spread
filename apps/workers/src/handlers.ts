@@ -4,7 +4,7 @@ import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
 import { AiError, ensureDataScenes, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
 import { reviewScript } from "./script-review.js";
-import { INSTRUMENTS, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
+import { INSTRUMENTS, exampleInstruments, fetchOhlc, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
   contrastArticle,
   refreshDossier,
@@ -500,6 +500,25 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       }
     })();
 
+    // Tutorial con «ejemplo real»: velas diarias de verdad del valor elegido (solo motor nativo). Si no llegan, se ilustra como siempre y se avisa.
+    const exampleTask = (async (): Promise<BuildProjectInput["realExample"]> => {
+      const ins = tutorial?.example ? exampleInstruments().find((x) => x.id === tutorial.example) : undefined;
+      if (!ins) return undefined;
+      try {
+        const s = await fetchOhlc(ins, 120, { fetch: d.marketFetch, cacheDir: resolveInside(root, "market") });
+        return {
+          ticker: s.ticker,
+          name: s.name,
+          source: s.source,
+          asOf: s.asOf,
+          candles: s.candles.map(({ o, h, l, c, v }) => ({ o, h, l, c, v }))
+        };
+      } catch (e) {
+        d.log.warn({ id }, `ejemplo real omitido (${msg(e)}): se usan velas de ilustración`);
+        return undefined;
+      }
+    })();
+
     // Datos del día del render para el dossier: se recalculan precios, cambio desde el primer hecho, balance y veredicto con la serie de hoy
     let dossier: Dossier | undefined;
     const dossierTask = (async () => {
@@ -582,6 +601,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       (r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, Awaited<typeof dataTask>]
     );
     const { cues, ttsSource, audioInfo, voice } = tts;
+    const realExample = await exampleTask;
     const { market, score, indicator, quake, map, local, person, rank, table, fact } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
@@ -601,6 +621,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       concepts: tutorial?.ids.length ? tutorial.ids : undefined,
       lesson: a?.lesson,
       tutorial: tutorial ? true : undefined,
+      realExample,
       sticker,
       overlay,
       progressBar: d.config.PROGRESS_BAR,

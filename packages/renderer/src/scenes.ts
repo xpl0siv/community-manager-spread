@@ -174,7 +174,13 @@ export interface PlannedScene {
   indicator?: IndicatorScene;
   quake?: QuakeScene;
   /** Concepto de bolsa ilustrado (id del registro y rótulo literal del texto). Solo motor nativo. */
-  concept?: { kind: string; label: string; beats?: { lines: number; ring: number } };
+  concept?: {
+    kind: string;
+    label: string;
+    beats?: { lines: number; ring: number };
+    /** Velas reales del «ejemplo real» del tutorial (solo se usan en los conceptos que se calculan de los precios). */
+    real?: import("./concepts.js").RealCandles;
+  };
   map?: MapScene;
   local?: LocalScene;
   person?: PersonScene;

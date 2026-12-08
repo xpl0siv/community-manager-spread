@@ -3518,3 +3518,51 @@ ul.cal li {
 .vm-vis .tt-chk input:disabled + span {
   opacity: 0.55;
 }
+
+/* tutorial: requisitos previos y plan de curso */
+.tut-pre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.tut-pre-it {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tut-course {
+  margin: 8px 0;
+}
+.tut-course summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.tut-eps {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  max-height: 260px;
+  overflow: auto;
+}
+.tut-eps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 0;
+}
+.tut-eps li.done .tut-ep-t {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.tut-eps li button {
+  margin-left: auto;
+}
+button.sm {
+  padding: 3px 10px;
+  font-size: 13px;
+  min-height: 28px;
+}
+select[aria-label="Ejemplo real con velas de un valor"] {
+  min-width: min(100%, 340px);
+}

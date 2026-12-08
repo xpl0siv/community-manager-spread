@@ -101,3 +101,17 @@ En la cabecera hay un indicador (`Modelo conectado` / `Modelo desconectado` / `M
 
 Un `401/403` se distingue de «caído»: con Strata significa que su clave de API se renovó y la de `docker.env`/`.env` quedó vieja; el aviso explica cómo sincronizarla (`scripts\start-system.ps1`).
 
+
+## Fondos al crear un vídeo
+
+En «Nueva publicación», junto al contexto del canal, hay dos casillas:
+- **Sin imágenes de fondo**, marcada por defecto: solo el fondo animado y las escenas.
+- **Parallax**, desmarcada y solo disponible si hay imágenes.
+
+La elección se guarda con el vídeo (`article_visuals:<id>`) y el worker la aplica al análisis (`imagesMode: "none"` / `parallax`). Después se puede cambiar en el editor (Fondos). Un tutorial nunca lleva fotos de fondo, así que en su tarjeta no aparecen las casillas.
+
+## Tutorial: requisitos previos, ejemplo real y plan de curso
+
+- **Requisitos previos:** si un concepto elegido da por sabido otro que no está en la selección (por ejemplo, el MACD da por sabida la media exponencial), sale un aviso con el botón «Añadir». No bloquea: el guionista recibe «SE DA POR SABIDO…» y solo lo menciona.
+- **Ejemplo real:** se puede elegir un valor del catálogo (IBEX y sus valores, acciones de EE. UU. o cripto). Los indicadores que se calculan de los precios (medias, bandas, MACD, RSI, estocástico y volumen) se dibujan entonces con velas diarias reales, con el rótulo «EJEMPLO REAL · NOMBRE» y la fuente y fecha debajo. Las figuras y las velas sueltas siguen siendo ilustración, porque un tramo real no tiene por qué mostrarlas.
+- **Plan de curso:** todos los conceptos en 18 episodios de hasta 3, de menos a más nivel, y cada uno apoyado solo en los anteriores. Los episodios ya creados salen tachados como «hechos». «Usar» rellena la selección con ese episodio.

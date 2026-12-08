@@ -1218,6 +1218,90 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(texts.filter((t) => t === "ILUSTRACIÓN").length).toBe(2); // una escena por concepto
   });
 
+  it("tutorial con ejemplo real: velas diarias de Yahoo en el indicador (con fuente y fecha); si no llegan, ilustración y aviso", async () => {
+    const mk = async (ext: string, ex = { id: "SAN", name: "Banco Santander" }) =>
+      (
+        await receiveArticle(pool, {
+          ...ARTICLE,
+          externalId: ext,
+          title: "El MACD con datos reales",
+          content: tutorialContent(["macd"], ARTICLE.content, ex)
+        })
+      ).id;
+    const t0 = Date.UTC(2026, 6, 1) / 1000;
+    const n = 120;
+    const close = Array.from({ length: n }, (_, k) => 4 + Math.sin(k / 8) * 0.4 + k * 0.003);
+    const yahoo = {
+      chart: {
+        result: [
+          {
+            meta: { currency: "EUR" },
+            timestamp: close.map((_, k) => t0 + k * 86400),
+            indicators: {
+              quote: [
+                {
+                  open: close.map((c) => c - 0.01),
+                  high: close.map((c) => c + 0.05),
+                  low: close.map((c) => c - 0.06),
+                  close,
+                  volume: close.map((_, k) => 1e6 + k)
+                }
+              ]
+            }
+          }
+        ]
+      }
+    };
+    const urls: string[] = [];
+    const run = async (id: string, ok: boolean) => {
+      let seen: any;
+      const d2: Deps = {
+        ...deps,
+        nativeAvailable: () => true,
+        marketFetch: (async (u: string | URL) => {
+          urls.push(String(u));
+          return ok ? new Response(JSON.stringify(yahoo), { status: 200 }) : new Response("", { status: 429 });
+        }) as typeof fetch,
+        renderNative: async (o) => {
+          seen = o.plan;
+          ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=1080x1920:d=4",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=4",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            o.output
+          );
+          return { stdout: "", stderr: "" };
+        }
+      };
+      await drain("editorial", (_d, p) => editorialHandler(d2, p));
+      await decideReview(pool, id, "approve", "t");
+      await drain("render", (_d, p) => renderHandler(d2, p));
+      const flat = (x: any): any[] => [x, ...(x.kids ?? []).flatMap(flat)];
+      return flat(seen.root)
+        .filter((x) => x.k === "text")
+        .map((x) => String(x.st?.text));
+    };
+    const real = await run(await mk("tut-real-1"), true);
+    expect(urls.some((u) => u.includes("query1.finance.yahoo.com") && u.includes("SAN.MC"))).toBe(true);
+    expect(real).toContain("EJEMPLO REAL · BANCO SANTANDER");
+    expect(real.some((s) => /Yahoo Finance · SAN · velas diarias hasta/.test(s))).toBe(true);
+    // otro valor (el primero quedó en la caché del día) y Yahoo responde 429: ilustración, no se inventa nada
+    const fallback = await run(await mk("tut-real-2", { id: "BBVA", name: "BBVA" }), false);
+    expect(fallback).toContain("ILUSTRACIÓN");
+  });
+
   it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {
     const voices: (string | undefined)[] = [];
     const d2: Deps = {

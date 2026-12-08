@@ -4209,7 +4209,11 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
             {
               layout: "concept",
               icons: [],
-              concept: { ...c, beats: lessonBeats(p.sentences) ?? conceptBeats(p.sentences.map((x) => x.text)) },
+              concept: {
+                ...c,
+                beats: lessonBeats(p.sentences) ?? conceptBeats(p.sentences.map((x) => x.text)),
+                real: i.realExample
+              },
               anchor: sentenceAnchor(p.sentences[0]!.text)
             } as SceneBase
           ];
@@ -4224,7 +4228,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         return {
           layout: "concept",
           icons: [],
-          concept: { ...cpt, beats: conceptBeats(block) },
+          concept: { ...cpt, beats: conceptBeats(block), real: i.realExample },
           anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
         };
       });

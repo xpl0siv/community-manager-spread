@@ -476,7 +476,7 @@ export function tutorialTitle(ids: string[]): string {
  * Texto base de un vídeo tutorial (tema libre SIN contraste de fuentes): el guionista recibe qué conceptos explicar (de menos a más nivel),
  * su definición y las reglas. Lleva una línea `CONCEPTOS_IDS:` que lee el worker para dibujar las escenas del registro.
  */
-export function tutorialContent(ids: string[], extra?: string): string {
+export function tutorialContent(ids: string[], extra?: string, example?: { id: string; name: string }): string {
   const valid = [...new Set(ids.filter((id) => CONCEPT_BY_ID.has(id)))].slice(0, 4);
   const sorted = [...valid].sort((a, b) => CONCEPT_BY_ID.get(a)!.level - CONCEPT_BY_ID.get(b)!.level);
   const e = (extra ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
@@ -487,20 +487,82 @@ export function tutorialContent(ids: string[], extra?: string): string {
     "CONCEPTOS:",
     conceptBriefFull(sorted),
     "REGLAS: no inventes precios, cifras de mercado ni fechas; no recomiendes comprar ni vender; explica cómo se lee, cuándo falla (señales falsas, confirmar con otras herramientas) y termina con una pregunta a la audiencia.",
-    e ? `TEMA ADICIONAL (libre): ${e}` : ""
+    e ? `TEMA ADICIONAL (libre): ${e}` : "",
+    // ejemplo real: el vídeo enseña las velas de verdad de un valor; el guion NO describe lo que muestran (no las ve: no se inventa nada)
+    example
+      ? `EJEMPLO_REAL: ${example.id}\nEJEMPLO REAL: el vídeo mostrará velas reales de ${example.name.replace(/\s+/g, " ").slice(0, 60)} con los indicadores; puedes decir «lo vemos con datos reales de ${example.name.replace(/\s+/g, " ").slice(0, 60)}», pero no describas precios, subidas ni señales de ese gráfico.`
+      : "",
+    prereqNote(valid)
   ]
     .filter(Boolean)
     .join("\n");
 }
 /** Ids de conceptos de un texto base de tutorial (vacío si no lo es). */
-export function parseTutorial(content: string): { ids: string[] } | undefined {
+export function parseTutorial(content: string): { ids: string[]; example?: string } | undefined {
   if (!content.includes(TUTORIAL_MARK)) return undefined;
   const m = /^CONCEPTOS_IDS:\s*([a-z_,\s]*)$/m.exec(content);
   const ids = (m?.[1] ?? "")
     .split(/[\s,]+/)
     .filter((id) => CONCEPT_BY_ID.has(id))
     .slice(0, 4);
-  return { ids };
+  const ex = /^EJEMPLO_REAL:\s*([A-Za-z0-9_.^=-]{1,40})$/m.exec(content)?.[1];
+  return ex ? { ids, example: ex } : { ids };
+}
+
+/** Requisitos previos que faltan en una selección: lo que cada concepto da por sabido y no se ha elegido (directos, sin repetir). */
+export function missingPrereqs(
+  ids: string[]
+): { id: string; label: string; missing: { id: string; label: string }[] }[] {
+  const chosen = new Set(ids);
+  return ids.flatMap((id) => {
+    const c = CONCEPT_BY_ID.get(id);
+    const miss = (c?.requires ?? []).filter((r) => !chosen.has(r) && CONCEPT_BY_ID.has(r));
+    return c && miss.length
+      ? [{ id, label: c.label, missing: miss.map((r) => ({ id: r, label: CONCEPT_BY_ID.get(r)!.label })) }]
+      : [];
+  });
+}
+/** Línea para el guionista: lo que se da por sabido (se menciona en una frase, no se explica). */
+function prereqNote(ids: string[]): string {
+  const miss = [...new Set(missingPrereqs(ids).flatMap((m) => m.missing.map((x) => x.label)))];
+  return miss.length
+    ? `SE DA POR SABIDO (de otro vídeo; menciónalo en una frase si hace falta, sin explicarlo): ${miss.join(", ")}.`
+    : "";
+}
+
+/**
+ * Plan de curso (serie de vídeos): todos los conceptos del catálogo en episodios de hasta 3, de menos a más nivel y agrupados por familia.
+ * Cada episodio solo da por sabido lo de episodios ANTERIORES (o lo explica antes dentro del mismo). Determinista: sin modelo.
+ */
+export function coursePlan(
+  max = 3
+): { n: number; level: number; family: ConceptFamily; ids: string[]; title: string }[] {
+  const famOrder = Object.keys(FAMILY_LABEL) as ConceptFamily[];
+  const out: { n: number; level: number; family: ConceptFamily; ids: string[]; title: string }[] = [];
+  const done = new Set<string>();
+  const levels = [...new Set(CONCEPTS.map((c) => c.level))].sort((a, b) => a - b);
+  for (const lv of levels)
+    for (const fam of famOrder) {
+      // dentro del grupo, primero lo que otros del grupo necesitan (orden topológico estable)
+      let pend = CONCEPTS.filter((c) => c.level === lv && c.family === fam);
+      const ordered: ConceptDef[] = [];
+      while (pend.length) {
+        const ready = pend.filter((c) =>
+          (c.requires ?? []).every(
+            (r) => done.has(r) || ordered.some((o) => o.id === r) || !pend.some((p) => p.id === r)
+          )
+        );
+        const next = ready.length ? ready : pend; // un ciclo (no debería haberlo) no bloquea el plan
+        ordered.push(next[0]!);
+        pend = pend.filter((p) => p !== next[0]);
+      }
+      for (let k = 0; k < ordered.length; k += max) {
+        const ids = ordered.slice(k, k + max).map((c) => c.id);
+        out.push({ n: out.length + 1, level: lv, family: fam, ids, title: tutorialTitle(ids) });
+      }
+      ordered.forEach((c) => done.add(c.id));
+    }
+  return out;
 }
 
 // ───────────────────────── matemática de indicadores (sobre las velas ilustrativas) ─────────────────────────
@@ -631,6 +693,14 @@ export interface ConceptShape {
   trend?: [number, number, number, number];
   ma?: boolean;
   macd?: boolean;
+  /** Velas reales (ejemplo real): el margen de precios es proporcional y el rótulo dice de dónde salen. */
+  real?: boolean;
+  /** Series del panel ya calculadas con el histórico completo (ejemplo real); si faltan, se calculan de las velas dibujadas. */
+  pre?: {
+    macd?: { line: number[]; signal: number[]; hist: number[] };
+    rsi?: (number | undefined)[];
+    stoch?: { k: (number | undefined)[]; d: (number | undefined)[] };
+  };
 }
 
 const rng = (seed: number) => {
@@ -1287,16 +1357,136 @@ export interface ConceptSceneOpts {
 }
 
 /** Escena de velas (estilo de gráfica de trading, con nuestros colores) que explica un concepto. `a`..`b` son tiempos absolutos. */
+/** Conceptos que se pueden enseñar con un EJEMPLO REAL (velas diarias de un valor): indicadores que se CALCULAN de los precios. Las figuras y
+ * las velas sueltas no: un tramo real no tiene por qué mostrarlas, y fingirlo sería mentir. */
+export const REAL_KINDS = new Set<string>([
+  "ma",
+  "ema",
+  "ma_cross",
+  "bollinger",
+  "macd",
+  "rsi",
+  "stochastic",
+  "volume"
+]);
+
+/** Velas reales de un valor para el «ejemplo real» de un tutorial (las pide el worker; ver @cms/market `fetchOhlc`). */
+export interface RealCandles {
+  ticker: string;
+  name: string;
+  source: string;
+  /** Último día de la serie (AAAA-MM-DD). */
+  asOf: string;
+  candles: Candle[];
+}
+
+/**
+ * La forma de un concepto con velas REALES (las últimas 40): mismas series que la ilustración (medias, bandas, MACD, RSI, estocástico,
+ * volumen) calculadas sobre los precios de verdad. La señal se marca solo si de verdad aparece en el tramo (si no, no hay anillo).
+ * `undefined` si el concepto no admite ejemplo real o faltan datos.
+ */
+export function realShape(kind: string, all: Candle[]): ConceptShape | undefined {
+  if (!REAL_KINDS.has(kind) || all.length < 30) return undefined;
+  // los indicadores se calculan con TODO el histórico (como cualquier plataforma de gráficos) y luego se recorta a las 40 últimas velas
+  const N = Math.min(40, all.length),
+    off = all.length - N;
+  const cut = <T>(xs: T[]) => xs.slice(off);
+  const cs = cut(all);
+  const closesAll = all.map((c) => c.c);
+  const s = empty(cs);
+  s.real = true;
+  switch (kind) {
+    case "ma":
+      s.series = [{ pts: cut(sma(closesAll, 6)), color: "a" }];
+      s.ma = true;
+      return s;
+    case "ema":
+      s.series = [
+        { pts: cut(sma(closesAll, 10)), color: "c", dashed: true },
+        { pts: cut(ema(closesAll, 10)), color: "a" }
+      ];
+      return s;
+    case "ma_cross": {
+      const fast = cut(sma(closesAll, 5)),
+        slow = cut(sma(closesAll, 15));
+      s.series = [
+        { pts: slow, color: "c" },
+        { pts: fast, color: "a" }
+      ];
+      // el último cruce (al alza o a la baja) del tramo
+      for (let i = cs.length - 1; i > 0; i--) {
+        const [f0, s0, f1, s1] = [fast[i - 1], slow[i - 1], fast[i], slow[i]];
+        if ([f0, s0, f1, s1].every((x) => x !== undefined) && Math.sign(f0! - s0!) !== Math.sign(f1! - s1!)) {
+          s.rings = [[i, i]];
+          s.at = i;
+          break;
+        }
+      }
+      return s;
+    }
+    case "bollinger": {
+      const b = bollinger(closesAll);
+      s.series = [
+        { pts: cut(b.upper), color: "a" },
+        { pts: cut(b.mid), color: "dim", dashed: true },
+        { pts: cut(b.lower), color: "a" }
+      ];
+      return s;
+    }
+    case "macd": {
+      const m = macdSeries(closesAll);
+      const pm = { line: cut(m.line), signal: cut(m.signal), hist: cut(m.hist) };
+      s.panel = "macd";
+      s.macd = true;
+      s.pre = { macd: pm };
+      for (let i = cs.length - 1; i > 0; i--)
+        if (Math.sign(pm.line[i - 1]! - pm.signal[i - 1]!) !== Math.sign(pm.line[i]! - pm.signal[i]!)) {
+          s.panelMark = i;
+          break;
+        }
+      return s;
+    }
+    case "rsi": {
+      const r = cut(rsiSeries(closesAll));
+      s.panel = "rsi";
+      s.pre = { rsi: r };
+      s.panelMark = r.findIndex((v) => v !== undefined && (v > 70 || v < 30));
+      return s;
+    }
+    case "stochastic": {
+      const st = stochSeries(all);
+      const k = cut(st.k),
+        d = cut(st.d);
+      s.panel = "stoch";
+      s.pre = { stoch: { k, d } };
+      s.panelMark = k.findIndex((v) => v !== undefined && (v > 80 || v < 20));
+      return s;
+    }
+    case "volume": {
+      const vmax = Math.max(...cs.map((c) => c.v));
+      if (!(vmax > 0)) return undefined;
+      const at = cs.findIndex((c) => c.v === vmax);
+      s.panel = "volume";
+      s.rings = [[at, at]];
+      s.panelMark = at;
+      s.at = at;
+      return s;
+    }
+  }
+  return undefined;
+}
+
 export function conceptScene(
   o: ConceptSceneOpts,
   a: number,
   b: number,
-  pat: { kind: ConceptId; label: string; beats?: { lines: number; ring: number } }
+  pat: { kind: ConceptId; label: string; beats?: { lines: number; ring: number }; real?: RealCandles }
 ): N {
   const { W, H, pal } = o;
   const u = W / 1080;
   const g: N = { k: "group", x: 0, y: 0, w: W, h: H, vis: [r3(a), r3(b)], kids: [] };
-  const shape = patternCandles(pat.kind);
+  const realS = pat.real ? realShape(pat.kind, pat.real.candles) : undefined;
+  const shape = realS ?? patternCandles(pat.kind);
   const { candles } = shape;
   const title = text(
     W / 2,
@@ -1309,7 +1499,16 @@ export function conceptScene(
   );
   tw(title, "op", 0, 1, a + 0.1, 0.5, "power2.out");
   tw(title, "y", 28, 0, a + 0.1, 0.5, "power3.out");
-  const tag = text(W / 2, H * 0.1 + 96 * u, "ILUSTRACIÓN", 28 * u, 800, pal.dim, { ls: 0.18 });
+  // ilustración (velas de ejemplo) o EJEMPLO REAL (velas diarias de un valor, con la fuente y la fecha)
+  const tag = text(
+    W / 2,
+    H * 0.1 + 96 * u,
+    realS ? `EJEMPLO REAL · ${pat.real!.name.toUpperCase()}`.slice(0, 40) : "ILUSTRACIÓN",
+    28 * u,
+    800,
+    realS ? pal.a : pal.dim,
+    { ls: 0.18 }
+  );
   tw(tag, "op", 0, 1, a + 0.35, 0.4, "power2.out");
   g.kids!.push(title, tag);
 
@@ -1334,6 +1533,20 @@ export function conceptScene(
   };
   tw(frame, "op", 0, 1, a + 0.15, 0.4);
   if (o.frame ?? true) g.kids!.push(frame);
+  if (realS) {
+    const d = pat.real!.asOf.split("-");
+    const cap = text(
+      W / 2,
+      ay + bodyH + 34 * u,
+      `Datos: ${pat.real!.source} · ${pat.real!.ticker} · velas diarias hasta ${d[2]}/${d[1]}/${d[0]}`,
+      24 * u,
+      600,
+      pal.dim,
+      { tw: W - 80 * u }
+    );
+    tw(cap, "op", 0, 1, a + 0.5, 0.4, "power2.out");
+    g.kids!.push(cap);
+  }
 
   const n = candles.length,
     pitch = aw / n,
@@ -1345,8 +1558,10 @@ export function conceptScene(
     ...shape.zones.flatMap((z) => [z.p0, z.p1]),
     ...shape.series.flatMap((s) => s.pts.filter((p): p is number => p !== undefined))
   ];
-  const lo = Math.min(...prices) - 1.5,
-    hi = Math.max(...prices) + 1.5;
+  // margen: 1,5 en las velas de ejemplo (≈ 100 de precio); con precios reales, proporcional al rango
+  const pad = shape.real ? (Math.max(...prices) - Math.min(...prices)) * 0.05 || 1 : 1.5;
+  const lo = Math.min(...prices) - pad,
+    hi = Math.max(...prices) + pad;
   const Y = (p: number) => (1 - (p - lo) / (hi - lo)) * ah; // dentro del cuerpo (0 = arriba)
   const X = (i: number) => pitch * (i + 0.5);
   const col = (c: Candle) => (c.c >= c.o ? pal.good : pal.bad);
@@ -1368,7 +1583,7 @@ export function conceptScene(
       )
       .join("");
   } else if (shape.panel === "macd") {
-    const m = macdSeries(candles.map((c) => c.c));
+    const m = shape.pre?.macd ?? macdSeries(candles.map((c) => c.c));
     const ab = Math.max(...m.line.map(Math.abs), ...m.signal.map(Math.abs), ...m.hist.map(Math.abs)) * 1.15 || 1;
     panelY = (v) => py0 + ph / 2 - (v / ab) * (ph / 2);
     panelBars = m.hist
@@ -1398,9 +1613,9 @@ export function conceptScene(
         .join(" ");
       return `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${r1(6 * u)}" stroke-linejoin="round" stroke-linecap="round"/>`;
     };
-    if (isRsi) panelLines = pl(rsiSeries(candles.map((c) => c.c)), pal.a);
+    if (isRsi) panelLines = pl(shape.pre?.rsi ?? rsiSeries(candles.map((c) => c.c)), pal.a);
     else {
-      const st = stochSeries(candles);
+      const st = shape.pre?.stoch ?? stochSeries(candles);
       panelLines = pl(st.d, "#7dd3fc") + pl(st.k, pal.a);
     }
   }
@@ -1505,12 +1720,12 @@ export function conceptScene(
         ? candles[shape.panelMark]!.v
         : shape.panel === "macd"
           ? (() => {
-              const m = macdSeries(candles.map((c) => c.c));
+              const m = shape.pre?.macd ?? macdSeries(candles.map((c) => c.c));
               return (m.line[shape.panelMark]! + m.signal[shape.panelMark]!) / 2;
             })()
           : shape.panel === "rsi"
-            ? rsiSeries(candles.map((c) => c.c))[shape.panelMark]!
-            : (stochSeries(candles).k[shape.panelMark] ?? 50);
+            ? (shape.pre?.rsi ?? rsiSeries(candles.map((c) => c.c)))[shape.panelMark]!
+            : ((shape.pre?.stoch ?? stochSeries(candles)).k[shape.panelMark] ?? 50);
     const cy = ay + panelY(val);
     const v: N = { k: "rect", x: cx - 2 * u, y: ay, w: 4 * u, h: bodyH, st: { fill: `${pal.a}66` } };
     tw(v, "op", 0, 1, tring, 0.5);

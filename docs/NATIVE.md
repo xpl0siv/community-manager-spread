@@ -67,3 +67,31 @@ Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para to
 - **Manchas desenfocadas del fondo**: el desenfoque sigue calculándose a media resolución, pero se amplía una sola vez al prepararlo.
 - **Qué manda hoy:** el codificador x264 (≈ 12 ms/fotograma en CPU, compartiendo núcleos con el dibujo); `superfast` no ayuda (el fichero se triplica y el tiempo no baja). Con `RENDER_NATIVE_ENCODER=nvenc` el límite pasa a ser el dibujo.
 
+
+## Apertura épica con la miniatura (`RENDER_OPENER`)
+
+El primer fotograma del vídeo **es la miniatura**, que es lo que las plataformas enseñan como vista previa. Si se eligió una en el panel (Portada), se usa esa imagen. Si no, el worker compone al vuelo una portada «bold» con el título y la primera foto, sin rasterizarla aparte. A los 0,45 s la portada «golpea»: se contrae con un temblor corto y un destello de acento. A los 0,6 s la cámara la atraviesa (zoom ×1,9 y fundido, despejada a 0,94 s) y debajo ya está el titular disruptivo, que arranca a 0,9 s. Con miniatura, la portada del titular dura 0,54 s más (3,54 s en vez de 3,0 s) y la primera escena entra después.
+
+- Una portada apaisada en un vídeo vertical va como tarjeta entera, para que no se recorte su título, sobre la misma foto desenfocada.
+- Funciona igual en el formato de noticias y en el dossier de bolsa. Solo en vertical, con el motor nativo y con `VIRAL_HOOK`.
+- `RENDER_OPENER=false` la quita.
+
+## Columnas 3D en «de X a Y»
+
+La escena de cambio («el gasto pasó de 503.000 a 766.000 millones de euros») dibuja dos **prismas isométricos**. Cada uno tiene cara frontal, cara lateral más oscura, tapa más clara y sombra en el suelo. Cada columna es un único SVG que se rasteriza una vez y crece desde la base con la escala del grupo, sin coste por píxel en cada fotograma. El valor inicial va **bajo** su columna, donde la flecha no lo pisa, y el contador llega al valor final con su unidad (`millones de €`).
+
+Más cosas del mismo cambio:
+- «52 por ciento», como lo escribe un guion pensado para la voz, cuenta como porcentaje.
+- En una cifra suelta, una unidad larga baja a su propia línea y el número reduce su tamaño si no cabe.
+- La etiqueta de una cifra suelta es el sujeto literal que la precede («La deuda pública alcanza…» → «Deuda pública»).
+
+## Mapas fuera del catálogo con OpenStreetMap (`MAP_GEOCODE`, apagado por defecto)
+
+El catálogo de lugares (`packages/quakes/src/places.ts`, ≈ 120) no sale a la red. Con `MAP_GEOCODE=true`, un lugar que la noticia nombra («en Getafe», «desde San Martín de la Vega») y que no está en el catálogo se localiza con **Nominatim** (OpenStreetMap). Se cumple su [política de uso](https://operations.osmfoundation.org/policies/nominatim/):
+
+- como mucho 1 petición por segundo y 2 nombres por vídeo;
+- un User-Agent que identifica la aplicación, sin datos personales;
+- caché en disco de cada nombre, también de los que no se encuentran (`DATA_ROOT/cache/geocode`);
+- atribución «© OpenStreetMap contributors» en el mapa.
+
+Solo vale una coincidencia clara: mismo nombre, tipo lugar o frontera, e importancia ≥ 0,35. Así un apellido no acaba en una aldea homónima. Se descartan instituciones, meses y siglas. El rótulo es siempre el **literal** del texto. Una ciudad se enseña con su país alrededor (ventana de 14°), porque el contorno 1:110m no tiene calles. `MAP_GEOCODE_URL` permite usar una instancia propia.

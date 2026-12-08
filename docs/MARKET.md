@@ -320,3 +320,9 @@ Nunca bloquea: sin modelo o si falla, solo omite.
   si falla, vuelve a una sola petición. `RENDER_CONCURRENCY` (2) limita los renders simultáneos (CPU).
   El vídeo no puede empezar antes de tener las marcas de la voz; lo que sí solapa es la voz del
   siguiente trabajo con el render del anterior. El panel muestra dos barras (Voz / Vídeo).
+
+## Tutoriales: ejemplo real, requisitos previos y curso
+
+- **Ejemplo real (`EJEMPLO_REAL: <id>` en el texto del tutorial):** el worker pide 120 velas diarias con `fetchOhlc` (`@cms/market`): Yahoo Finance para acciones e índices y Binance para cripto, con caché por día. Los indicadores se calculan con **todo el histórico**, igual que en cualquier plataforma de gráficos, y luego se recortan a las 40 últimas velas. La señal (cruce, sobrecompra o pico de volumen) solo se marca si de verdad aparece en el tramo. Si los datos no llegan, se ilustra como siempre y queda un aviso: no se inventa nada. El guion sabe que habrá un ejemplo real, pero no lo describe, porque no ve los datos.
+- **Requisitos previos:** el registro de conceptos (`requires`) alimenta `missingPrereqs` y la línea «SE DA POR SABIDO».
+- **Plan de curso:** `coursePlan()` es determinista, no usa el modelo. El endpoint es `GET /v1/admin/topic/course`.

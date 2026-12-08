@@ -21,7 +21,12 @@ import {
   rsiSeries,
   selectConcepts,
   sma,
-  stochSeries
+  stochSeries,
+  missingPrereqs,
+  coursePlan,
+  realShape,
+  REAL_KINDS,
+  tutorialTitle
 } from "../src/concepts.js";
 import { PALETTES } from "../src/design.js";
 import { CONCEPT_SPECS } from "../src/concept-specs.js";
@@ -503,5 +508,82 @@ describe("plan de clase del guionista (JSON con el papel de cada frase)", () => 
   it("sin lista elegida, el plan basta: los conceptos salen del propio plan", () => {
     const { result } = buildNativePlan({ ...base, script, lesson });
     expect(result.sceneLayouts.filter((l) => l === "concept")).toHaveLength(2);
+  });
+});
+
+describe("curso, prerrequisitos y ejemplo real", () => {
+  it("prerrequisitos: avisa de lo que cada concepto da por sabido y no se ha elegido", () => {
+    expect(missingPrereqs(["macd"])).toEqual([
+      { id: "macd", label: "MACD", missing: [{ id: "ema", label: "Media exponencial" }] }
+    ]);
+    expect(missingPrereqs(["ema", "macd"])).toEqual([
+      { id: "ema", label: "Media exponencial", missing: [{ id: "ma", label: "Media móvil" }] }
+    ]);
+    expect(missingPrereqs(["ma", "ema", "macd"])).toEqual([]);
+    // el texto del tutorial lo dice al guionista (mencionar, no explicar)
+    expect(tutorialContent(["macd"])).toMatch(/SE DA POR SABIDO[^\n]*Media exponencial/);
+    expect(tutorialContent(["ma", "ema"])).not.toMatch(/SE DA POR SABIDO/);
+  });
+
+  it("plan de curso: todos los conceptos una sola vez, episodios de ≤ 3, de menos a más nivel y cada uno apoyado solo en lo anterior", () => {
+    const plan = coursePlan();
+    const all = plan.flatMap((e) => e.ids);
+    expect(new Set(all).size).toBe(CONCEPTS.length);
+    expect(all).toHaveLength(CONCEPTS.length);
+    const seen = new Set<string>();
+    let lv = 0;
+    for (const e of plan) {
+      expect(e.ids.length).toBeGreaterThanOrEqual(1);
+      expect(e.ids.length).toBeLessThanOrEqual(3);
+      expect(e.level).toBeGreaterThanOrEqual(lv);
+      lv = e.level;
+      for (const id of e.ids) {
+        for (const r of CONCEPT_BY_ID.get(id)!.requires ?? []) expect(seen.has(r)).toBe(true); // explicado antes (o antes en el mismo)
+        seen.add(id);
+      }
+      expect(e.title).toBe(tutorialTitle(e.ids));
+    }
+    expect(plan.map((e) => e.n)).toEqual(plan.map((_, k) => k + 1));
+  });
+
+  it("el ejemplo real viaja en el texto del tutorial y se lee de vuelta; sin él no hay línea", () => {
+    const c = tutorialContent(["macd"], "", { id: "SAN", name: "Banco Santander" });
+    expect(parseTutorial(c)).toEqual({ ids: ["macd"], example: "SAN" });
+    expect(c).toMatch(/no describas precios/);
+    expect(parseTutorial(tutorialContent(["macd"]))).toEqual({ ids: ["macd"] });
+  });
+
+  // velas «reales» de prueba (precio ≈ 4 €, como una acción del IBEX)
+  const real = (n = 80) =>
+    Array.from({ length: n }, (_, k) => {
+      const c = 4 + Math.sin(k / 6) * 0.3 + k * 0.004;
+      return { o: c - 0.02, h: c + 0.05, l: c - 0.06, c, v: 1e6 * (1 + (k % 7)) };
+    });
+
+  it("realShape: solo indicadores que se calculan de los precios; usa las 40 últimas velas y marca la señal solo si aparece", () => {
+    expect(realShape("head_shoulders", real())).toBeUndefined(); // una figura no se «encuentra» en un tramo cualquiera
+    expect(realShape("macd", real(20))).toBeUndefined(); // pocos datos
+    const m = realShape("macd", real())!;
+    expect(m.real).toBe(true);
+    expect(m.candles).toHaveLength(40);
+    expect(m.panel).toBe("macd");
+    const v = realShape("volume", real())!;
+    const vmax = Math.max(...v.candles.map((c) => c.v));
+    expect(v.candles[v.panelMark]!.v).toBe(vmax);
+    for (const k of REAL_KINDS) expect(realShape(k, real())).toBeTruthy();
+  });
+
+  it("en el vídeo: rótulo «EJEMPLO REAL · NOMBRE» y fuente con la fecha; sin ejemplo, «ILUSTRACIÓN» como siempre", () => {
+    const pal = Object.values(PALETTES)[0]!;
+    const texts = (n: N): string[] => [String(n.st?.text ?? ""), ...(n.kids ?? []).flatMap(texts)];
+    const ex = { ticker: "SAN", name: "Banco Santander", source: "Yahoo Finance", asOf: "2026-12-04", candles: real() };
+    const g = conceptScene({ W: 1080, H: 1920, pal }, 0, 6, { kind: "macd", label: "MACD", real: ex });
+    expect(texts(g)).toContain("EJEMPLO REAL · BANCO SANTANDER");
+    expect(texts(g).some((t) => /Yahoo Finance · SAN · velas diarias hasta 04\/12\/2026/.test(t))).toBe(true);
+    const ill = conceptScene({ W: 1080, H: 1920, pal }, 0, 6, { kind: "macd", label: "MACD" });
+    expect(texts(ill)).toContain("ILUSTRACIÓN");
+    // una figura con ejemplo real pedido sigue siendo ilustración (no se finge)
+    const fig = conceptScene({ W: 1080, H: 1920, pal }, 0, 6, { kind: "double_top", label: "Doble techo", real: ex });
+    expect(texts(fig)).toContain("ILUSTRACIÓN");
   });
 });

@@ -161,6 +161,8 @@ export interface BuildProjectInput {
    * Solo motor nativo y formato vertical; sin ella, la apertura es la de siempre.
    */
   opener?: { image?: { path: string; width: number; height: number }; plan?: unknown };
+  /** Tutorial: velas diarias REALES de un valor para el «ejemplo real» de los indicadores (ver `REAL_KINDS`). */
+  realExample?: import("./concepts.js").RealCandles;
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
   sourceText?: string;
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */

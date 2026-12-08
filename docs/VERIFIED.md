@@ -1697,3 +1697,32 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: pruebas del plan (coincidencia con el guion, ignorado si se edita, tiempos por rol, escenas por bloque), de JSON tolerante y respaldo a texto plano, del tracker de fases y de las barras; el brief ahora usa `- Nombre [id]:`
 - NOT_RUN: cumplimiento real de JSON por un modelo local; aceleración medida de Edge TTS en partes y concat real con ffmpeg; el vídeo c20b5109 salió de una compilación anterior y no se pudo reproducir con la actual (da 3 escenas en orden)
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-211 · Casillas de fondos al crear un vídeo
+- requirement (del propietario): al crear, una casilla «sin imágenes de fondo» marcada por defecto y «parallax» desmarcada
+- execution: API (`visuals` en las 4 rutas de creación → `article_visuals:<id>`), worker editorial (aplica `imagesMode: "none"` / `parallax`), panel; Playwright contra la API real con la BD de test
+- observed: al abrir «Mi propio texto» las casillas salen `[sin imágenes ✓, parallax desactivado]`; al desmarcar, parallax se habilita; e2e: «sin imágenes» llega al análisis como `imagesMode: "none"`; un valor inválido se ignora (manda la configuración)
+- status: PASS
+
+## V-212 · Apertura épica con la miniatura
+- execution: `openerGroup` + `coverGroup({ t0 })` en noticias y dossier; worker `openerFor` (portada elegida `<id>-thumb.jpg` o portada «bold» compuesta al vuelo); render real con `cms-render --snap` a 0,02 / 0,5 / 0,8 / 1,1 / 2 s con portada vertical compuesta y con portada apaisada elegida
+- observed: fotograma 0 = la portada; golpe con destello a 0,5 s; a 1,1 s ya no queda rastro del zoom y el titular disruptivo está formándose; la apaisada se ve entera como tarjeta sobre su foto desenfocada
+- NOT_RUN: medida del coste de render (son ≈ 0,95 s de nodos ya existentes: imagen o el plan de portada); efecto real en la vista previa que eligen TikTok/YouTube (cada plataforma elige su fotograma o usa la miniatura subida)
+- status: PASS
+
+## V-213 · Columnas 3D, «por ciento» y cifras que caben
+- execution: prismas SVG en la escena «change»; `percentFigures` con «por ciento/cien»; ajuste de tamaño y unidad en línea propia en «stat»; `subjectBefore` para la etiqueta; render real del guion «El gasto público pasó de 503.000 a más de 766.000 millones de euros… del 52 por ciento»
+- observed: antes, el contador cortaba «millones de €» por la derecha, la etiqueta era «Década»/«Banco» y «52 por ciento» no tenía escena; ahora: columnas 3D con «503.000 millones de €» bajo la primera, contador hasta 766.000 sin pisar el título, «52 %» anclado al número y «Deuda pública» como etiqueta
+- status: PASS
+
+## V-214 · Mapas fuera del catálogo con OpenStreetMap (Nominatim)
+- execution: `@cms/quakes/geocode.ts` (candidatos literales, caché, ≥ 1,1 s entre peticiones, UA genérico, coincidencia clara), `MAP_GEOCODE` (apagado por defecto), prueba del worker con `fetch` simulado; render real de «Getafe» con atribución
+- observed: con una sola chincheta el mapa ignoraba la ventana del lugar (8°) y una ciudad de interior quedaba sin costa a la vista: ahora usa su `span` (14°, como el catálogo) y se ve la península con la chincheta
+- NOT_RUN: **ninguna llamada real a Nominatim** (el sandbox la bloquea: HTTP 403 del proxy); la precisión de los candidatos en noticias reales; Overpass/teselas (no se usan)
+- status: PASS (con lo anterior sin ejecutar)
+
+## V-215 · Tutorial: requisitos previos, ejemplo real con velas OHLC y plan de curso
+- execution: `missingPrereqs`, `coursePlan` (18 episodios, cada requisito antes), `realShape` con indicadores calculados con todo el histórico y recortados a 40 velas, `fetchOhlc` (Yahoo/Binance, caché por día), `EJEMPLO_REAL` en el texto, API (`example`, `prereqs`, `GET /topic/course`), panel; render real de un MACD con velas simuladas a ≈ 4 €; Playwright del panel
+- observed: rótulo «EJEMPLO REAL · BANCO SANTANDER» y «Datos: Yahoo Finance · SAN · velas diarias hasta 04/12/2026»; el MACD ya se ve formado desde la primera vela (antes, calculado solo con 40 velas, empezaba plano); una figura con ejemplo pedido sigue siendo «ILUSTRACIÓN»; si Yahoo responde 429, ilustración y aviso; el panel pedía el plan de curso 10 veces por los repintados: corregido a 1
+- NOT_RUN: **descarga real de Yahoo/Binance** (bloqueadas en el sandbox); que el guion de un modelo real respete «no describas precios del gráfico»
+- status: PASS (con lo anterior sin ejecutar)

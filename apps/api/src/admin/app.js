@@ -1868,7 +1868,7 @@ const views = {
       return false;
     };
     /** Selector del contexto del canal para este vídeo. Vacío = el predeterminado. */
-    const ctxPicker = () => {
+    const ctxPicker = (o = {}) => {
       const def = ctxAccounts.find((a) => a.context.default);
       const sel = el(
         "select",
@@ -1896,7 +1896,7 @@ const views = {
         ctxAccounts.length
           ? null
           : el("span", { class: "dim" }, "Aún no hay contexto guardado: créalo en Cuentas → «Contexto»."),
-        W.tut ? null : visualsPicker()
+        o.tutorial ? null : visualsPicker() // un tutorial nunca lleva fotos de fondo
       );
     };
     const ctxBody = () => ({
@@ -2216,15 +2216,90 @@ const views = {
             const r = await post("/v1/admin/topic/tutorial", {
               concepts: W.tut.sel,
               q: u.value.trim(),
+              ...(W.tut.example ? { example: W.tut.example } : {}),
               ...ctxBody()
             });
             W.tut = null;
+            W.tutCourse = null; // el plan de curso marcará este episodio como hecho la próxima vez
             await startFollow(r.id);
           });
         const tutorialCard = () => {
           if (!W.tut || !W.tutCat) return null;
           const sel = W.tut.sel,
             cat = W.tutCat;
+          const items = cat.families.flatMap((f) => f.items);
+          const byId = (id) => items.find((c) => c.id === id);
+          // prerrequisitos: lo que un concepto elegido da por sabido y no está en la selección (aviso con atajo, no bloquea)
+          const missing = sel.flatMap((id) =>
+            (byId(id)?.requires ?? [])
+              .filter((r) => !sel.includes(r) && byId(r))
+              .map((r) => ({ of: byId(id).label, id: r, label: byId(r).label }))
+          );
+          const realOk = sel.some((id) => byId(id)?.real);
+          if (!realOk) W.tut.example = "";
+          const exSel = el(
+            "select",
+            { "aria-label": "Ejemplo real con velas de un valor", disabled: realOk ? null : "" },
+            el("option", { value: "" }, "Sin ejemplo real (velas de ilustración)"),
+            (cat.examples ?? []).map((e) => el("option", { value: e.id }, e.label))
+          );
+          exSel.value = W.tut.example ?? "";
+          exSel.addEventListener("change", () => (W.tut.example = exSel.value));
+          // plan de curso: episodios en orden (se carga al abrirlo); «Usar» rellena la selección con ese episodio
+          const course = W.tutCourse;
+          const coursePanel = el(
+            "details",
+            {
+              class: "tut-course",
+              open: W.tutCourseOpen ? "" : null,
+              ontoggle: (ev) => {
+                W.tutCourseOpen = ev.target.open;
+                // un repintado vuelve a crear el desplegable abierto (y dispara «toggle»): una sola petición a la vez
+                if (W.tutCourseOpen && !W.tutCourse && !W.tutCourseLoading) {
+                  W.tutCourseLoading = true;
+                  go(async () => {
+                    try {
+                      W.tutCourse = await api("/v1/admin/topic/course");
+                    } finally {
+                      W.tutCourseLoading = false;
+                    }
+                  });
+                }
+              }
+            },
+            el(
+              "summary",
+              {},
+              "Plan de curso",
+              course ? el("span", { class: "dim" }, ` · ${course.done}/${course.total} hechos`) : null
+            ),
+            course
+              ? el(
+                  "ol",
+                  { class: "tut-eps" },
+                  course.episodes.map((e) =>
+                    el(
+                      "li",
+                      { class: e.done ? "done" : "" },
+                      el("span", { class: "tut-ep-t" }, e.labels.join(" · ")),
+                      el("span", { class: "dim" }, ` · ${e.familyLabel}, nivel ${e.level}${e.done ? " · hecho" : ""}`),
+                      el(
+                        "button",
+                        {
+                          class: "sm",
+                          "aria-label": `Usar el episodio ${e.n}: ${e.labels.join(", ")}`,
+                          onclick: () => {
+                            W.tut.sel = [...e.ids];
+                            paint();
+                          }
+                        },
+                        "Usar"
+                      )
+                    )
+                  )
+                )
+              : el("p", { class: "dim" }, "Cargando…")
+          );
           const toggle = (id, on) => {
             W.tut.sel = on
               ? [...sel.filter((x) => x !== id), id].slice(0, cat.maxExtended)
@@ -2267,7 +2342,43 @@ const views = {
                   "Con 4 conceptos el vídeo se alarga: funciona mejor con 2-3."
                 )
               : null,
-            ctxPicker(),
+            missing.length
+              ? el(
+                  "div",
+                  { class: "rv-warn tut-pre", role: "status" },
+                  el("span", {}, "Requisitos previos: "),
+                  missing.map((m) =>
+                    el(
+                      "span",
+                      { class: "tut-pre-it" },
+                      `«${m.of}» da por sabido «${m.label}» `,
+                      sel.length < cat.maxExtended
+                        ? el("button", { class: "sm", onclick: () => toggle(m.id, true) }, `Añadir «${m.label}»`)
+                        : null
+                    )
+                  ),
+                  el("span", { class: "dim" }, " Si tu audiencia ya lo conoce, el guion solo lo mencionará.")
+                )
+              : null,
+            el(
+              "label",
+              { class: "vm-f" },
+              el(
+                "span",
+                { class: "vm-l" },
+                "Ejemplo real",
+                el(
+                  "span",
+                  { class: "dim" },
+                  realOk
+                    ? " · velas diarias de verdad en los indicadores (medias, bandas, MACD, RSI, estocástico, volumen)"
+                    : " · solo para indicadores que se calculan de los precios"
+                )
+              ),
+              exSel
+            ),
+            coursePanel,
+            ctxPicker({ tutorial: true }),
             el(
               "button",
               { class: "on", disabled: sel.length ? null : "", onclick: createTutorial },

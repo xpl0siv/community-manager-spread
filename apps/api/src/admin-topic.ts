@@ -10,7 +10,17 @@ import {
   setArticleVisuals,
   parseArticleVisuals
 } from "@cms/database";
-import { CONCEPTS, FAMILY_LABEL, tutorialContent, tutorialTitle } from "@cms/renderer";
+import {
+  CONCEPTS,
+  FAMILY_LABEL,
+  REAL_KINDS,
+  coursePlan,
+  missingPrereqs,
+  parseTutorial,
+  tutorialContent,
+  tutorialTitle
+} from "@cms/renderer";
+import { exampleInstruments } from "@cms/market";
 import { planTopicResearch, verifyTopic, type TopicVerification, type VerifySource } from "@cms/ai";
 import { pool as runPool } from "@cms/dossier";
 import { netMark, netSince } from "@cms/netwatch";
@@ -263,16 +273,53 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       label,
       items: CONCEPTS.filter((c) => c.family === id)
         .sort((a, b) => a.level - b.level)
-        .map((c) => ({ id: c.id, label: c.label, level: c.level, def: c.def }))
+        .map((c) => ({
+          id: c.id,
+          label: c.label,
+          level: c.level,
+          def: c.def,
+          requires: c.requires ?? [],
+          real: REAL_KINDS.has(c.id)
+        }))
     }));
-    return { max: 3, maxExtended: 4, families: fams.filter((f) => f.items.length) };
+    return {
+      max: 3,
+      maxExtended: 4,
+      families: fams.filter((f) => f.items.length),
+      // valores para el «ejemplo real» (velas diarias de verdad en los indicadores que se calculan de los precios)
+      examples: exampleInstruments().map((i) => ({ id: i.id, label: `${i.name} (${i.ticker})`, kind: i.kind }))
+    };
+  });
+
+  /**
+   * Plan de curso: todos los conceptos en episodios de hasta 3, de menos a más nivel, cada uno apoyado solo en los anteriores. Marca como
+   * hechos los episodios cuyos conceptos ya salieron en tutoriales creados (lectura de los artículos de tutorial; nada se crea aquí).
+   */
+  app.get("/v1/admin/topic/course", async () => {
+    const rows = (
+      await pool.query<{ content: string }>(
+        "SELECT content FROM articles WHERE external_id LIKE 'tutorial:%' ORDER BY received_at DESC LIMIT 500"
+      )
+    ).rows;
+    const covered = new Set(rows.flatMap((r) => parseTutorial(r.content)?.ids ?? []));
+    const eps = coursePlan();
+    return {
+      episodes: eps.map((e) => ({
+        ...e,
+        familyLabel: FAMILY_LABEL[e.family],
+        labels: e.ids.map((id) => CONCEPTS.find((c) => c.id === id)!.label),
+        done: e.ids.every((id) => covered.has(id))
+      })),
+      done: eps.filter((e) => e.ids.every((id) => covered.has(id))).length,
+      total: eps.length
+    };
   });
 
   /**
    * Tutorial de conceptos de bolsa (tema libre): SIN búsqueda ni cotejo de fuentes. Crea el artículo con el texto didáctico (conceptos, definiciones y
    * reglas) y el pipeline habitual escribe el guion y monta el vídeo con las escenas ilustradas de cada concepto. Hasta 3 conceptos (4 como máximo).
    */
-  app.post<{ Body: { concepts?: unknown; q?: unknown; context?: unknown; visuals?: unknown } }>(
+  app.post<{ Body: { concepts?: unknown; q?: unknown; context?: unknown; visuals?: unknown; example?: unknown } }>(
     "/v1/admin/topic/tutorial",
     async (req, reply) => {
       const raw = Array.isArray(req.body?.concepts) ? req.body.concepts : [];
@@ -285,6 +332,20 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
           .code(400)
           .send({ error: "too_many_concepts", message: "Como máximo 4 conceptos por vídeo (lo ideal: 2-3)." });
       const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+      // ejemplo real (opcional): un valor del catálogo y al menos un concepto que se calcule de los precios
+      let example: { id: string; name: string } | undefined;
+      if (req.body?.example !== undefined && req.body.example !== "") {
+        const ins = exampleInstruments().find((i) => i.id === req.body!.example);
+        if (!ins)
+          return reply.code(400).send({ error: "unknown_example", message: "Ese valor no está en el catálogo." });
+        if (!ids.some((id) => REAL_KINDS.has(id)))
+          return reply.code(400).send({
+            error: "example_not_applicable",
+            message:
+              "El ejemplo real solo sirve para indicadores que se calculan de los precios (medias, bandas, MACD, RSI, estocástico, volumen)."
+          });
+        example = { id: ins.id, name: ins.name };
+      }
       if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
         return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
       const key = createHash("sha256")
@@ -296,7 +357,7 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
         externalId: `tutorial:${key}`,
         url: `https://topic.local/tutorial-${key}`,
         title: (q || tutorialTitle(ids)).slice(0, 100),
-        content: tutorialContent(ids, q),
+        content: tutorialContent(ids, q, example),
         language: config.CONTENT_LANGUAGE
       });
       const c = req.body?.context;
@@ -304,7 +365,15 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
         await setArticleContext(pool, r.id, c);
       const vis = parseArticleVisuals(req.body?.visuals);
       if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
-      return reply.code(202).send({ status: "accepted", id: r.id, concepts: ids, extended: ids.length > 3 });
+      return reply.code(202).send({
+        status: "accepted",
+        id: r.id,
+        concepts: ids,
+        extended: ids.length > 3,
+        example: example?.id ?? null,
+        // aviso (no bloquea): lo que algún concepto da por sabido y no se ha elegido
+        prereqs: missingPrereqs(ids)
+      });
     }
   );
 }
