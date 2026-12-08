@@ -1618,3 +1618,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Observado: cada concepto se reconoce a simple vista (líneas de soporte/resistencia tocadas varias veces, rectas de tendencia, rotura con volumen, hueco real del gap, rangos grandes y luego pequeños en la volatilidad, MACD con histograma rojo→verde y cruce alcista rodeado). Tests: formas (sombra ≥ 2× cuerpo, hueco real, nivel en el extremo, vela de rotura sobre el nivel), EMA con valores calculados a mano (k = 2/(p+1)), histograma = línea − señal, cruce posterior al giro, detección literal.
 - NOT_RUN: datos reales (OHLC) de un valor con MACD/medias (el proveedor guarda solo cierres: sería el siguiente paso); RSI, Bollinger, volumen relativo, soportes dinámicos; la elección automática cuando el guion nombra más de 2 conceptos (se muestran los 2 primeros); un vídeo de bolsa completo con voz y worker. Todas las escenas están rotuladas «ILUSTRACIÓN»: no son datos de mercado.
 
+## V-201 · Estudio de un manual de análisis técnico para planificar los vídeos de bolsa
+
+- Requisito (del propietario): tomar documentación para saber qué falta y cómo permitir elegir los conceptos a explicar; el texto no debe copiarse, es solo para aprender.
+- Ejecución: lectura del índice completo (19 capítulos) y de varias páginas del PDF escaneado, convertidas a imagen y leídas a mano (no hay OCR en el contenedor); cruce con lo que ya dibuja el motor; resultado en `docs/BOLSA_CONCEPTS.md` (mapa capítulo→concepto→gráfico→estado, decisiones de diseño, propuesta de selección de conceptos, hoja de ruta, riesgos, preguntas).
+- Observado: hay ≈ 45-50 conceptos dibujables; hoy se cubren 12 + MACD. Las páginas muestreadas que salieron eran de puntos y figuras y Elliott (el desfase entre páginas impresas y PDF no permitió llegar con precisión a las de MACD/velas), así que las definiciones de esos conceptos salen del índice y del conocimiento general, no de una lectura detallada del capítulo.
+- NOT_RUN: lectura capítulo a capítulo (con OCR); implementación del selector/registro; el PDF no se guarda en el repositorio ni se copia texto o figuras.
+
