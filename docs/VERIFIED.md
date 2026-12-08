@@ -1662,3 +1662,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Ejecución: 39 fichas redactadas por nosotros y comprobadas contra la forma que dibuja cada concepto; `conceptBriefFull` las incorpora al texto base; `tutorialDefs` las lee y el prompt de bloque las incluye («Ficha de apoyo»). Tests: las 39 existen y están completas, sin precios; ida y vuelta del texto base; el prompt de bloque recibe la ficha.
 - NOT_RUN: calidad del guion con el modelo real; revisión de las fichas por un especialista (están redactadas con cuidado pero no validadas por un profesional del sector).
 
+## V-207 · Revisión funcional y visual de las 10 pantallas del panel
+
+- Requisito (del propietario): repasar la interfaz y cada pantalla a nivel de funcionalidad, como en la reestructuración de menús.
+- Ejecución: servidor real sobre la base de pruebas con 3 noticias sembradas; capturas de las 10 secciones (escritorio, oscuro/claro y 375 px), `a11y:audit` en 3 configuraciones (0 incidencias en las 10 secciones), y un recorrido funcional con Playwright (`tools/ui-tour.cjs`): 14 comprobaciones.
+- Hallazgos y cambios: (1) Panorama mandaba a la terminal (`npm run cms -- accounts:add`) pese a existir el asistente de Cuentas → ahora ofrece «Conectar una cuenta»; (2) Vídeos vacío y Publicaciones sin resultados no ofrecían salida → «Crear el primero» y «Ver vídeos listos»; (3) `docs/ADMIN.md` decía 9 secciones y omitía «Guion de producto» y el tutorial de bolsa → actualizado.
+- Observado correcto: sin errores de consola ni respuestas HTTP ≥ 400 en el recorrido; filtros de Noticias y Feeds; «Conectar» desactivado y explicado cuando falta la clave de cifrado; el tutorial sin Ollama avisa con claridad; Ctrl K y «?»; el selector de conceptos no desborda en móvil.
+- NOT_RUN: lector de pantalla real; flujos que requieren cuentas conectadas, vídeos renderizados o publicaciones (la base de pruebas no los tiene: Revisión, Vídeos y Publicaciones se vieron solo en estado vacío/mínimo); `a11y:flows` (espera una tabla en base vacía y falla igual sin mis cambios).
+

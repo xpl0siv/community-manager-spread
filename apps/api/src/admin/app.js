@@ -4202,7 +4202,21 @@ const views = {
                 );
               })
             )
-          : el("p", { class: "dim" }, "Aún no hay cuentas conectadas (npm run cms -- accounts:add).")
+          : el(
+              "div",
+              { class: "row" },
+              el("span", { class: "dim" }, "Aún no hay cuentas conectadas."),
+              el(
+                "button",
+                {
+                  onclick: () => {
+                    tab = "cuentas";
+                    render();
+                  }
+                },
+                "Conectar una cuenta"
+              )
+            )
       ),
       el(
         "div",
@@ -4410,7 +4424,21 @@ const views = {
                 )
               )
             )
-          : el("p", { class: "dim" }, "Aún no hay vídeos.")
+          : el(
+              "div",
+              { class: "row" },
+              el("span", { class: "dim" }, "Aún no hay vídeos."),
+              el(
+                "button",
+                {
+                  onclick: () => {
+                    tab = "nueva";
+                    render();
+                  }
+                },
+                "Crear el primero"
+              )
+            )
       );
     }
 
@@ -6462,7 +6490,21 @@ const views = {
               ],
               "Publicaciones por red"
             )
-          : el("p", { class: "dim" }, "Ninguna publicación coincide.")
+          : el(
+              "div",
+              { class: "row" },
+              el("span", { class: "dim" }, "Ninguna publicación coincide con este filtro."),
+              el(
+                "button",
+                {
+                  onclick: () => {
+                    tab = "videos";
+                    render();
+                  }
+                },
+                "Ver vídeos listos"
+              )
+            )
       );
     };
     const paint = () => {

@@ -2,14 +2,15 @@
 
 `http://127.0.0.1:3100/admin` (la clave es tu `API_KEY`). Las páginas son públicas pero inertes; los datos pasan siempre por la API key.
 
-## Secciones (9, en 6 grupos)
+## Secciones (10, en 6 grupos)
 
 | Grupo | Sección | Para qué sirve | Acciones principales |
 |---|---|---|---|
 | **Trabajo** | **Revisión** | La cola de decisiones humanas: guiones y vídeos por aprobar, de uno en uno | Aprobar (`A`), rechazar (`R` dos veces), editor completo (`E`), saltar (`→`); editar el guion en el sitio; **corregir los avisos con Ollama**; elegir en qué redes publicar y el texto/etiquetas |
-| | **Nueva publicación** | El flujo de la terminal: feed, URL, tema o texto propio → noticia → Ollama → render → aprobación → publicar | Elegir fuente (los feeds se **filtran y ordenan por categoría**, nota, nombre o país) y noticia, confirmar, crear, seguir el proceso en la misma pantalla |
+| | **Nueva publicación** | El flujo de la terminal: feed, URL, tema o texto propio → noticia → Ollama → render → aprobación → publicar | Elegir fuente (los feeds se **filtran y ordenan por categoría**, nota, nombre o país) y noticia, confirmar, crear, seguir el proceso en la misma pantalla. En el modo **Tema**: *Buscar noticias*, *Bolsa: analizar tema*, *Tema verificado* y **Tutorial de bolsa** (elegir 2-3 conceptos, hasta 4, de 39; tema libre sin contraste, sin fotos de fondo; ver [MARKET.md](MARKET.md#tutoriales-de-conceptos-de-bolsa-tema-libre)) |
 | **Contenido** | **Vídeos** | Biblioteca y editor de cada vídeo | Cambiar título, texto, categoría, iconos de cada escena y fondos (búsqueda en Openverse/Pixabay); **reordenar iconos y fondos arrastrando o con botones ‹ ›**; **subir una imagen propia** como fondo o **superpuesta** (logotipo/marca, posición, tamaño y transparencia); guardar y **regenerar** |
 | | **Noticias** | El pipeline completo de noticias | Filtrar por estado, buscar, abrir en Revisión o en el editor |
+| | **Guion de producto** | Documento de rodaje (escenas, ganchos, CTA, tomas) para grabar a mano; no crea ni publica nada | Rellenar producto, público, transformación, objetivo, duración y tono → «Generar guion» |
 | **Distribución** | **Publicaciones** | Resultado de cada envío por red (vista Lista o Calendario) | Reintentar, reconciliar, resolver a mano (publicaciones en duda); filtrar por estado y red |
 | | **Cuentas** | Redes conectadas | «Conectar una cuenta»: asistente con pasos y enlaces oficiales por red (YouTube, Facebook/Instagram, LinkedIn, X, TikTok, Telegram); Reconectar, Desconectar y Activar/Desactivar (con confirmación). Las cuentas nuevas nacen desactivadas. Requiere `CREDENTIALS_ENCRYPTION_KEY`; la redirección es `http://127.0.0.1:3100/oauth/callback/<red>` (cambiable con `OAUTH_REDIRECT_BASE`) |
 | **Fuentes** | **Feeds** | Catálogo de feeds validados (A/B/C/X) | Buscar, filtrar, ordenar, suscribir a n8n en bloque, validar una selección |
@@ -40,6 +41,7 @@ npm test                                           # tests/admin-a11y.test.ts: p
 $env:CMS_URL="http://127.0.0.1:3100"; $env:CMS_KEY="<tu API_KEY>"
 npm run a11y:audit                                 # 9 secciones: nombres, encabezados, contraste real, tamaño, foco, reflow
 npm run a11y:audit -- --theme dark --width 375     # oscuro y móvil
+node tools/ui-tour.cjs                             # recorrido funcional de las 10 secciones (estados vacíos, filtros, tutorial, móvil)
 npm run a11y:flows                                 # 19 flujos con teclado (saltar, paleta, diálogos, atajos, tema, clave incorrecta…)
 ```
 (Las dos últimas usan Playwright, que no es dependencia del proyecto: instálalo globalmente y exporta `NODE_PATH`.)
