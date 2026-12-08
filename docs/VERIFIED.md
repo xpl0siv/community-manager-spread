@@ -1689,3 +1689,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Efecto secundario bueno: asentadas, las escenas se dibujan a escala 1, sin el suavizado de un sprite reescalado (texto más nítido, relevante para la accesibilidad).
 - NOT_RUN: no se llega a 0 % (los ≈ 1 s de llegada se reescalan); un reescalado propio más rápido que el de tiny-skia (SWAR) podría bajar ese resto; si el propietario prefiere el movimiento continuo (más vivo, +11-21 %), es un cambio de una línea en `native.ts` (usar `shotPoses` en vez de `settlePoses`); no se ha mirado un vídeo completo con el nuevo movimiento (solo cifras y tests de pose).
 
+
+## V-210 · Plan de clase JSON, voz en partes y dos cargas en la UI
+- requirement: el guionista indica al motor qué poner en escena; voz y vídeo más rápidos y visibles
+- environment: sandbox
+- execution: `tsc`, suite completa (916+ pruebas, BD/Redis locales de test), `cargo test --release` (32), prettier
+- observed: pruebas del plan (coincidencia con el guion, ignorado si se edita, tiempos por rol, escenas por bloque), de JSON tolerante y respaldo a texto plano, del tracker de fases y de las barras; el brief ahora usa `- Nombre [id]:`
+- NOT_RUN: cumplimiento real de JSON por un modelo local; aceleración medida de Edge TTS en partes y concat real con ffmpeg; el vídeo c20b5109 salió de una compilación anterior y no se pudo reproducir con la actual (da 3 escenas en orden)
+- status: PASS (con lo anterior sin ejecutar)

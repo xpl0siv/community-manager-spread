@@ -589,6 +589,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       images: visuals,
       sourceText: input.content ?? undefined,
       concepts: tutorial?.ids.length ? tutorial.ids : undefined,
+      lesson: a?.lesson,
       tutorial: tutorial ? true : undefined,
       sticker,
       overlay,

@@ -307,3 +307,16 @@ Nunca bloquea: sin modelo o si falla, solo omite.
 - La fecha de unas elecciones con año pedido solo se acepta si la frase **nombra ese año** (el «29 de noviembre» sin año ya no cuenta para 2023).
 - Tolerancia estricta al contrastar: 20 % de la cifra (mínimo 0,5 puntos); antes 3 puntos daba por «confirmado» un −1,0 % frente a −1,97 %.
 - Objetivos y previsiones («podría llegar a 20.000 puntos») no se «corrigen» como si fueran un precio.
+
+## Plan de clase (JSON) y voz/vídeo en paralelo
+
+- **Plan de clase.** Al escribir un tutorial, cada bloque se pide al modelo como JSON
+  `{"frases":[{"rol","texto"}]}` con roles `definicion`, `analogia`, `se_ve`, `se_lee`, `falla`, `regla`.
+  El guion es la unión de las frases; el plan (`lesson.parts`) viaja en el análisis. El motor lo usa
+  **solo si sus frases coinciden con el guion** (`lessonMatchesScript`): si el guion se edita a mano,
+  se ignora y mandan las reglas por palabras. «se_ve» fija cuándo entran las líneas y «se_lee» cuándo
+  se marca la señal. Si el modelo no devuelve JSON, se usa texto plano con roles por orden y queda una nota.
+- **Voz en partes.** `TTS_PARALLEL` (3 por defecto) sintetiza partes por frases a la vez y las une con ffmpeg;
+  si falla, vuelve a una sola petición. `RENDER_CONCURRENCY` (2) limita los renders simultáneos (CPU).
+  El vídeo no puede empezar antes de tener las marcas de la voz; lo que sí solapa es la voz del
+  siguiente trabajo con el render del anterior. El panel muestra dos barras (Voz / Vídeo).

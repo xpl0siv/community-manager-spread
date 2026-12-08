@@ -1,3 +1,4 @@
+import { parseBlockJson, rolesByOrder } from "../src/tutorial-write.js";
 import { describe, expect, it } from "vitest";
 import { analyzeArticle } from "../src/index.js";
 import {
@@ -14,10 +15,10 @@ const content = [
   "CONCEPTOS_IDS: support,macd",
   "OBJETIVO: explica con palabras sencillas…",
   "CONCEPTOS:",
-  "- Soporte: Nivel de precio donde las compras han frenado varias veces las caídas.",
+  "- Soporte [support]: Nivel de precio donde las compras han frenado varias veces las caídas.",
   "  · Analogía: Como el suelo de una habitación.",
   "  · Cómo se ve: Una línea horizontal que los mínimos tocan varias veces.",
-  "- MACD: Resta de dos medias exponenciales con su línea de señal y un histograma.",
+  "- MACD [macd]: Resta de dos medias exponenciales con su línea de señal y un histograma.",
   "REGLAS: no inventes precios, cifras de mercado ni fechas."
 ].join("\n");
 
@@ -96,9 +97,15 @@ const BLOCK: Record<string, string> = {
 const OUTRO =
   "El soporte te da el lugar y el MACD te da el impulso. Recuerda que esto es contenido educativo y no un consejo de inversión. ¿Qué concepto te gustaría ver después?";
 
+const ROLES6 = ["definicion", "analogia", "se_ve", "se_lee", "falla", "regla"];
+const toJson = (text: string) =>
+  JSON.stringify({
+    frases: (text.match(/[^.!?…]+[.!?…]*/g) ?? [text]).map((t, i) => ({ rol: ROLES6[Math.min(i, 5)], texto: t.trim() }))
+  });
+
 describe("analizador rápido con un tutorial", () => {
   const article = { url: "https://topic.local/t", title: "Soporte y MACD", language: "es", content };
-  type Call = { system: string; messages: { role: string; content: string }[]; predict: number };
+  type Call = { system: string; messages: { role: string; content: string }[]; predict: number; json?: boolean };
   /** Modelo simulado: responde según la parte pedida (gancho, bloque de un concepto o cierre); `override` permite fallar a propósito. */
   const mock = (override: (kind: string, attempt: number) => string | undefined = () => undefined) => {
     const calls: Call[] = [];
@@ -112,8 +119,14 @@ describe("analizador rápido con un tutorial", () => {
           ? "outro"
           : (/explica «([^»]+)»/.exec(system)?.[1] ?? "?");
       seen[kind] = (seen[kind] ?? 0) + 1;
-      calls.push({ system, messages: b.messages, predict: b.options.num_predict });
-      const text = override(kind, seen[kind]!) ?? (kind === "hook" ? HOOK : kind === "outro" ? OUTRO : BLOCK[kind]!);
+      calls.push({
+        system,
+        messages: b.messages,
+        predict: b.options.num_predict,
+        json: b.format === "json" ? true : undefined
+      });
+      const text =
+        override(kind, seen[kind]!) ?? (kind === "hook" ? HOOK : kind === "outro" ? OUTRO : toJson(BLOCK[kind]!));
       return new Response(JSON.stringify({ message: { content: text }, eval_count: 100, eval_duration: 2e9 }));
     }) as unknown as typeof fetch;
     return { f, calls };
@@ -156,5 +169,59 @@ describe("analizador rápido con un tutorial", () => {
     const r = await analyzeArticle(article, o(m.f));
     expect(m.calls.filter((c) => /explica «MACD»/.test(c.system))).toHaveLength(3);
     expect(r.analysis.notes.join(" ")).toMatch(/Tutorial: el bloque de «MACD»/);
+  });
+  it("devuelve el PLAN DE CLASE: gancho, un bloque por concepto con el papel de cada frase y cierre; las frases son el guion", async () => {
+    const m = mock();
+    const r = await analyzeArticle(article, o(m.f));
+    const lesson = r.analysis.lesson!;
+    expect(lesson.parts.map((p) => p.kind)).toEqual(["hook", "block", "block", "outro"]);
+    expect(lesson.parts.filter((p) => p.kind === "block").map((p) => [p.concept, p.label])).toEqual([
+      ["support", "Soporte"],
+      ["macd", "MACD"]
+    ]);
+    const sop = lesson.parts[1]!;
+    expect(sop.sentences.map((x) => x.role).slice(0, 6)).toEqual([
+      "definicion",
+      "analogia",
+      "se_ve",
+      "se_lee",
+      "falla",
+      "regla"
+    ]);
+    expect(lesson.parts[0]!.sentences.every((x) => x.role === "gancho")).toBe(true);
+    expect(lesson.parts[3]!.sentences[0]!.role).toBe("puente");
+    expect(lesson.parts[3]!.sentences.at(-1)!.role).toBe("cierre");
+    const joined = lesson.parts.flatMap((p) => p.sentences.map((x) => x.text)).join(" ");
+    expect(joined.replace(/\s+/g, " ")).toBe(r.analysis.script.replace(/\s+/g, " "));
+    // se pidió JSON a la API (formato json) solo para los bloques
+    expect(m.calls.map((c) => c.json)).toEqual([undefined, true, true, undefined]);
+  });
+  it("si el modelo no devuelve JSON se usa el texto plano con los papeles por orden y se avisa", async () => {
+    const m = mock((kind) => (kind === "MACD" ? BLOCK.MACD : undefined));
+    const r = await analyzeArticle(article, o(m.f));
+    const macd = r.analysis.lesson!.parts[2]!;
+    expect(macd.sentences.map((x) => x.role).slice(0, 3)).toEqual(["definicion", "analogia", "se_ve"]);
+    expect(r.analysis.notes.join(" ")).toMatch(/bloque de «MACD» no llegó en JSON/);
+  });
+});
+
+describe("lectura tolerante del JSON de un bloque", () => {
+  const ok = JSON.stringify({
+    frases: [
+      { rol: "definicion", texto: "Una." },
+      { rol: "se_ve", texto: " Dos   cosas. " }
+    ]
+  });
+  it("acepta vallas de código, texto alrededor y comillas tipográficas", () => {
+    expect(parseBlockJson("```json\n" + ok + "\n```")!.map((x) => x.text)).toEqual(["Una.", "Dos cosas."]);
+    expect(parseBlockJson("Aquí tienes: " + ok + " ¡Suerte!")).toHaveLength(2);
+    expect(parseBlockJson("{“frases”:[{“rol”:“regla”,“texto”:“Ok.”}]}")![0]).toEqual({ role: "regla", text: "Ok." });
+  });
+  it("un rol desconocido o ausente se asigna por orden; lo vacío se descarta; lo inválido da undefined", () => {
+    const r = parseBlockJson('{"frases":[{"rol":"xx","texto":"A."},{"texto":"B."},{"rol":"falla","texto":""}]}')!;
+    expect(r.map((x) => x.role)).toEqual(["definicion", "analogia"]);
+    expect(parseBlockJson("no es json")).toBeUndefined();
+    expect(parseBlockJson('{"otra":1}')).toBeUndefined();
+    expect(rolesByOrder("Uno. Dos. Tres.").map((x) => x.role)).toEqual(["definicion", "analogia", "se_ve"]);
   });
 });

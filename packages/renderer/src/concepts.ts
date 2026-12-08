@@ -447,7 +447,7 @@ export function conceptBriefFull(ids: string[]): string {
     .map((c) => {
       const f = CONCEPT_SPECS[c.id];
       return [
-        `- ${c.label}: ${c.def}`,
+        `- ${c.label} [${c.id}]: ${c.def}`,
         ...(f
           ? [
               `  · Analogía: ${f.analogy}`,
@@ -1605,4 +1605,42 @@ export function conceptBeats(blockSentences: string[]): { lines: number; ring: n
   const ri = norm.findIndex((s, k) => k > lineIdx && RING_WORDS.test(s));
   const ring = before(ri > 0 ? ri : Math.min(blockSentences.length - 1, lineIdx + 2));
   return { lines: Math.min(lines, 0.7), ring: Math.min(Math.max(ring, lines + 0.12), 0.88) };
+}
+
+// ───────────────────────── plan de clase (lo escribe el guionista) ─────────────────────────
+export interface LessonIn {
+  parts: {
+    kind: "hook" | "block" | "outro";
+    concept?: string;
+    label?: string;
+    sentences: { role: string; text: string }[];
+  }[];
+}
+const wsNorm = (s: string) => s.replace(/\s+/g, " ").trim();
+/** El plan solo vale si sus frases SON el guion (si se editó el guion a mano, el plan se ignora y se usan las reglas por palabras). */
+export function lessonMatchesScript(lesson: LessonIn | undefined, script: string): boolean {
+  if (!lesson?.parts?.length) return false;
+  const joined = lesson.parts.flatMap((p) => p.sentences.map((s) => s.text)).join(" ");
+  return wsNorm(joined) === wsNorm(script);
+}
+/** Cuándo entra cada elemento según el PAPEL de las frases del bloque: las líneas con «se_ve» y la señal con «se_lee». */
+export function lessonBeats(sentences: { role: string; text: string }[]): { lines: number; ring: number } | undefined {
+  const words = sentences.map((s) => s.text.split(/\s+/).filter(Boolean).length);
+  const total = words.reduce((a, b) => a + b, 0) || 1;
+  const before = (k: number) => words.slice(0, k).reduce((a, b) => a + b, 0) / total;
+  const see = sentences.findIndex((s) => s.role === "se_ve");
+  const read = sentences.findIndex((s) => s.role === "se_lee");
+  if (see < 0 && read < 0) return undefined;
+  const lines = see >= 0 ? before(see) : before(Math.max(0, read - 1));
+  const ring = read >= 0 ? before(read) : Math.min(0.88, lines + 0.2);
+  return { lines: Math.min(lines, 0.7), ring: Math.min(Math.max(ring, lines + 0.12), 0.88) };
+}
+/** Concepto del registro de un bloque del plan: por su id o, si falta, por su nombre. */
+export function lessonConcept(part: {
+  concept?: string;
+  label?: string;
+}): { kind: ConceptId; label: string } | undefined {
+  const byId = part.concept ? CONCEPT_BY_ID.get(part.concept) : undefined;
+  const c = byId ?? CONCEPTS.find((x) => part.label && sNorm(x.label) === sNorm(part.label));
+  return c ? { kind: c.id, label: part.label ?? c.label } : undefined;
 }

@@ -35,6 +35,9 @@ import {
   conceptBeats,
   conceptScene,
   conceptSentence,
+  lessonBeats,
+  lessonConcept,
+  lessonMatchesScript,
   selectConcepts,
   sentenceAnchor,
   splitSentences
@@ -4075,17 +4078,36 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     return (x < 0 ? 1e9 : x) - (y < 0 ? 1e9 : y);
   });
   const cIdx = conceptList.map((cpt) => conceptSentence(sentences, cpt.label));
-  const conceptSpecs: SceneBase[] = conceptList.map((cpt, k) => {
-    const from = cIdx[k]!;
-    const next = cIdx.slice(k + 1).find((x) => x > from);
-    const block = from >= 0 ? sentences.slice(from, next ?? sentences.length) : [];
-    return {
-      layout: "concept",
-      icons: [],
-      concept: { ...cpt, beats: conceptBeats(block) },
-      anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
-    };
-  });
+  // PLAN DE CLASE del guionista (papel de cada frase): manda sobre la detección por palabras mientras el guion no se haya editado a mano
+  const lessonSpecs: SceneBase[] | undefined = lessonMatchesScript(i.lesson, i.script)
+    ? i
+        .lesson!.parts.filter((p) => p.kind === "block")
+        .flatMap((p) => {
+          const c = lessonConcept(p);
+          if (!c) return [];
+          return [
+            {
+              layout: "concept",
+              icons: [],
+              concept: { ...c, beats: lessonBeats(p.sentences) ?? conceptBeats(p.sentences.map((x) => x.text)) },
+              anchor: sentenceAnchor(p.sentences[0]!.text)
+            } as SceneBase
+          ];
+        })
+    : undefined;
+  const conceptSpecs: SceneBase[] = lessonSpecs?.length
+    ? lessonSpecs
+    : conceptList.map((cpt, k) => {
+        const from = cIdx[k]!;
+        const next = cIdx.slice(k + 1).find((x) => x > from);
+        const block = from >= 0 ? sentences.slice(from, next ?? sentences.length) : [];
+        return {
+          layout: "concept",
+          icons: [],
+          concept: { ...cpt, beats: conceptBeats(block) },
+          anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
+        };
+      });
   // en un tutorial el gráfico del concepto se queda en pantalla mientras se explica (hasta que entra el siguiente): sin iconos de relleno entre medias
   if (i.tutorial && conceptSpecs.length) specs = conceptSpecs;
   else if (conceptSpecs.length) specs = [...specs.slice(0, 1), ...conceptSpecs, ...specs.slice(1)].slice(0, 8);

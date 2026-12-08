@@ -13,7 +13,7 @@ export function tutorialNames(content: string): string[] {
   if (i < 0) return [];
   const out: string[] = [];
   for (const line of content.slice(i + 10).split("\n")) {
-    const m = /^- ([^:]{2,60}):/.exec(line);
+    const m = /^- ([^:[]{2,60})(?:\s*\[[a-z_]+\])?:/.exec(line);
     if (m) out.push(m[1]!.trim());
     else if (/^REGLAS:/.test(line)) break;
   }
@@ -21,13 +21,13 @@ export function tutorialNames(content: string): string[] {
 }
 
 /** Nombre, definición y ficha didáctica (analogía, cómo se ve, cómo se lee, cuándo falla, regla) de cada concepto del texto base, en el orden dado. */
-export function tutorialDefs(content: string): { name: string; def: string; spec: string }[] {
+export function tutorialDefs(content: string): { name: string; id?: string; def: string; spec: string }[] {
   const i = content.indexOf("CONCEPTOS:");
   if (i < 0) return [];
-  const out: { name: string; def: string; spec: string }[] = [];
+  const out: { name: string; id?: string; def: string; spec: string }[] = [];
   for (const line of content.slice(i + 10).split("\n")) {
-    const m = /^- ([^:]{2,60}):\s*(.*)$/.exec(line);
-    if (m) out.push({ name: m[1]!.trim(), def: m[2]!.trim(), spec: "" });
+    const m = /^- ([^:[]{2,60})(?:\s*\[([a-z_]+)\])?:\s*(.*)$/.exec(line);
+    if (m) out.push({ name: m[1]!.trim(), id: m[2], def: m[3]!.trim(), spec: "" });
     else if (/^REGLAS:/.test(line)) break;
     else if (/^\s+·\s/.test(line) && out.length) out[out.length - 1]!.spec += `${line.replace(/^\s+·\s/, "").trim()} `;
   }

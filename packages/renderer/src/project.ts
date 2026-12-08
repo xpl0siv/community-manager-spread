@@ -170,6 +170,15 @@ export interface BuildProjectInput {
   quake?: QuakeScene;
   /** Conceptos de bolsa a explicar (ids del registro de conceptos); si no se dan, se detectan en el guion (hasta 3). */
   concepts?: string[];
+  /** Plan de clase del guionista: papel de cada frase (se_ve, se_lee…); solo se usa si sus frases son el guion. */
+  lesson?: {
+    parts: {
+      kind: "hook" | "block" | "outro";
+      concept?: string;
+      label?: string;
+      sentences: { role: string; text: string }[];
+    }[];
+  };
   /** Vídeo tutorial (tema libre sin contraste): no se crean escenas de cifras ni de ubicación a partir del texto. */
   tutorial?: boolean;
   /** Mapa de localización del lugar que nombra la noticia (la escena de datos de menor prioridad). */

@@ -272,6 +272,42 @@ export const DossierData = z
   .strict();
 export type DossierData = z.infer<typeof DossierData>;
 
+/**
+ * PLAN DE CLASE (tutoriales): el guion dividido en partes con el PAPEL de cada frase (definición, analogía, cómo se ve, cómo se lee, cuándo falla…).
+ * Lo produce el guionista (JSON por bloque) y lo usan el director, el camarógrafo y el motor de render para saber QUÉ poner en escena y CUÁNDO
+ * (p. ej. las líneas del gráfico entran con la frase «se_ve» y la señal con «se_lee»). El texto de las frases ES el guion: si el guion se edita a mano
+ * y deja de coincidir, el plan se ignora y se usan las reglas de siempre.
+ */
+export const LessonRole = z.enum([
+  "gancho",
+  "definicion",
+  "analogia",
+  "se_ve",
+  "se_lee",
+  "falla",
+  "regla",
+  "puente",
+  "cierre"
+]);
+export const Lesson = z.object({
+  parts: z
+    .array(
+      z.object({
+        kind: z.enum(["hook", "block", "outro"]),
+        /** Id del registro de conceptos (solo en los bloques). */
+        concept: z.string().max(40).optional(),
+        label: z.string().max(60).optional(),
+        sentences: z
+          .array(z.object({ role: LessonRole, text: z.string().min(1).max(700) }))
+          .min(1)
+          .max(14)
+      })
+    )
+    .min(1)
+    .max(8)
+});
+export type Lesson = z.infer<typeof Lesson>;
+
 /** Salida estructurada exigida a Ollama. Cada hecho conserva fuente y fragmento. */
 export const EditorialAnalysis = z.object({
   title: z.string().min(1).max(100),
@@ -316,7 +352,9 @@ export const EditorialAnalysis = z.object({
   /** Efecto «parallax» en las fotos de fondo (profundidad estimada + luz en movimiento; solo motor nativo). Lo activa el panel; el modelo no lo produce. */
   parallax: z.boolean().optional(),
   pinnedImages: z.array(PinnedImage).max(3).optional(),
-  overlay: Overlay.optional()
+  overlay: Overlay.optional(),
+  /** Plan de clase de un tutorial (papel de cada frase): lo escribe el guionista por bloques; ver `Lesson`. */
+  lesson: Lesson.optional()
 }); // claves desconocidas del modelo se descartan (antes provocaban un reintento completo y duplicaban el tiempo)
 export type EditorialAnalysis = z.infer<typeof EditorialAnalysis>;
 

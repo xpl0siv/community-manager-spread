@@ -340,7 +340,7 @@ describe.skipIf(!DB)("tutorial de conceptos de bolsa (tema libre sin contraste)"
     expect(row.title).toBe("Soporte y MACD: explicado fácil");
     expect(row.content).toMatch(/^TUTORIAL DE BOLSA/);
     expect(row.content).toMatch(/CONCEPTOS_IDS: macd,support/);
-    expect(row.content.indexOf("- Soporte:")).toBeLessThan(row.content.indexOf("- MACD:")); // de menos a más nivel
+    expect(row.content.indexOf("- Soporte [")).toBeLessThan(row.content.indexOf("- MACD [")); // de menos a más nivel
     expect(row.content).toMatch(/no recomiendes comprar ni vender/);
     const again = await post("/v1/admin/topic/tutorial", { concepts: ["macd", "support"], context: "none" });
     expect(again.statusCode).toBe(202);

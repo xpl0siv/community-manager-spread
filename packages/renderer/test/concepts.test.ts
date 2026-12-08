@@ -5,6 +5,9 @@ import {
   bollinger,
   conceptBrief,
   conceptBeats,
+  lessonBeats,
+  lessonConcept,
+  lessonMatchesScript,
   conceptBriefFull,
   conceptSentence,
   sentenceAnchor,
@@ -327,9 +330,9 @@ describe("ficha didáctica de cada concepto (el spec que amplía la petición)",
   });
   it("el texto base del tutorial lleva la ficha de cada concepto, de menos a más nivel, y se puede leer de vuelta", () => {
     const txt = tutorialContent(["macd", "support"]);
-    expect(txt).toMatch(/- Soporte: [\s\S]*· Analogía: Como el suelo de una habitación/);
-    expect(txt).toMatch(/- MACD: [\s\S]*· Cuándo falla: En mercados laterales/);
-    expect(txt.indexOf("- Soporte:")).toBeLessThan(txt.indexOf("- MACD:"));
+    expect(txt).toMatch(/- Soporte \[support\]: [\s\S]*· Analogía: Como el suelo de una habitación/);
+    expect(txt).toMatch(/- MACD \[macd\]: [\s\S]*· Cuándo falla: En mercados laterales/);
+    expect(txt.indexOf("- Soporte [")).toBeLessThan(txt.indexOf("- MACD ["));
     expect(parseTutorial(txt)?.ids).toEqual(["macd", "support"]);
     expect(conceptBriefFull(["doji"])).toMatch(/Regla práctica: Mira siempre la vela que viene después/);
   });
@@ -411,5 +414,94 @@ describe("sincronía con la voz: cada concepto se ancla a SU explicación, no a 
     const late = ops.filter((x) => x > 2);
     expect(late[0]!).toBeGreaterThanOrEqual(2.9); // líneas: no antes de 0,45 + 2,5 s
     expect(late.at(-1)! - late[0]!).toBeGreaterThanOrEqual(2.4);
+  });
+});
+
+describe("plan de clase del guionista (JSON con el papel de cada frase)", () => {
+  const sent = (role: string, text: string) => ({ role, text });
+  const lesson = {
+    parts: [
+      {
+        kind: "hook" as const,
+        sentences: [sent("gancho", "¿Alguna vez el precio se frena siempre en el mismo sitio?")]
+      },
+      {
+        kind: "block" as const,
+        concept: "support",
+        label: "Soporte",
+        sentences: [
+          sent("definicion", "El soporte es un nivel donde las compras frenan las caídas."),
+          sent("analogia", "Es como el suelo de una habitación."),
+          sent("se_ve", "En el gráfico es una línea horizontal tocada varias veces."),
+          sent("se_lee", "Si rebota ahí, el nivel gana peso."),
+          sent("falla", "Con un solo toque no vale."),
+          sent("regla", "Cuantas más veces aguante, más importa.")
+        ]
+      },
+      {
+        kind: "block" as const,
+        concept: "macd",
+        label: "MACD",
+        sentences: [
+          sent("definicion", "El MACD resta dos medias exponenciales con su señal y un histograma."),
+          sent("analogia", "Es como dos corredores y la distancia entre ellos."),
+          sent("se_ve", "Verás dos líneas y unas barras."),
+          sent("se_lee", "Un cruce al alza sugiere impulso."),
+          sent("falla", "En laterales cruza sin parar."),
+          sent("regla", "Confírmalo con la tendencia.")
+        ]
+      },
+      {
+        kind: "outro" as const,
+        sentences: [sent("puente", "Juntos dan lugar e impulso."), sent("cierre", "¿Qué concepto quieres ver?")]
+      }
+    ]
+  };
+  const script = lesson.parts.flatMap((p) => p.sentences.map((x) => x.text)).join(" ");
+  it("el plan solo vale si sus frases SON el guion (editado a mano → se ignora)", () => {
+    expect(lessonMatchesScript(lesson, script)).toBe(true);
+    expect(lessonMatchesScript(lesson, script.replace("suelo", "techo"))).toBe(false);
+    expect(lessonMatchesScript(undefined, script)).toBe(false);
+  });
+  it("las líneas entran con la frase «se_ve» y la señal con «se_lee», según las palabras acumuladas del bloque", () => {
+    const b = lessonBeats(lesson.parts[1]!.sentences)!;
+    expect(b.lines).toBeCloseTo((11 + 8) / 51, 1); // palabras antes de la frase se_ve
+    expect(b.ring).toBeGreaterThan(b.lines);
+    expect(lessonBeats([sent("definicion", "Una."), sent("analogia", "Dos.")])).toBeUndefined();
+  });
+  it("el concepto sale del id del plan (o del nombre si falta)", () => {
+    expect(lessonConcept({ concept: "macd", label: "MACD" })).toEqual({ kind: "macd", label: "MACD" });
+    expect(lessonConcept({ label: "Bandas de Bollinger" })?.kind).toBe("bollinger");
+    expect(lessonConcept({ concept: "nope", label: "nada" })).toBeUndefined();
+  });
+  const base = {
+    template: "news-vertical" as const,
+    projectDir: "/tmp/x",
+    title: "Soporte y MACD",
+    audioPath: "/tmp/a.mp3",
+    audioDurationSec: 40,
+    category: "economy" as const,
+    tutorial: true
+  };
+  it("el render usa el plan: una escena por bloque anclada a su primera frase, con los tiempos de «se_ve» y «se_lee»", () => {
+    const { plan, result } = buildNativePlan({ ...base, script, lesson, concepts: ["macd", "support"] });
+    expect(result.sceneLayouts.filter((l) => l === "concept")).toHaveLength(2);
+    const titles = flat(plan.root)
+      .filter((n) => n.k === "text" && n.st?.ls === 0.02 && /^(SOPORTE|MACD)$/i.test(String(n.st?.text)))
+      .map((n) => String(n.st?.text));
+    expect(titles).toEqual(["SOPORTE", "MACD"]); // orden del plan (el de la voz)
+  });
+  it("con el guion editado a mano el plan se ignora y se usan las reglas por palabras (sigue habiendo escenas)", () => {
+    const { result } = buildNativePlan({
+      ...base,
+      script: script.replace("suelo", "techo"),
+      lesson,
+      concepts: ["support", "macd"]
+    });
+    expect(result.sceneLayouts.filter((l) => l === "concept")).toHaveLength(2);
+  });
+  it("sin lista elegida, el plan basta: los conceptos salen del propio plan", () => {
+    const { result } = buildNativePlan({ ...base, script, lesson });
+    expect(result.sceneLayouts.filter((l) => l === "concept")).toHaveLength(2);
   });
 });

@@ -59,9 +59,11 @@ export async function recordAverage(pool: Pool, name: PhaseName, ms: number): Pr
   const cur = (await getSetting<PhaseAverages>(pool, AVG_KEY).catch(() => undefined)) ?? {};
   const key = name === "voice" ? "voiceMs" : "videoMs";
   const prev = cur[key];
-  await setSetting(pool, AVG_KEY, { ...cur, [key]: prev ? Math.round(prev * 0.7 + ms * 0.3) : Math.round(ms), n: Math.min(50, (cur.n ?? 0) + 1) }).catch(
-    () => undefined
-  );
+  await setSetting(pool, AVG_KEY, {
+    ...cur,
+    [key]: prev ? Math.round(prev * 0.7 + ms * 0.3) : Math.round(ms),
+    n: Math.min(50, (cur.n ?? 0) + 1)
+  }).catch(() => undefined);
 }
 
 /**

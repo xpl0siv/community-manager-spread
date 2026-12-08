@@ -34,7 +34,13 @@ const deps: Deps = {
   encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle,
   fixScript: fixScriptWithOllama,
-  tts: (o) => synthesizeParallel({ ...o, ffmpeg: config.FFMPEG_PATH, ffprobe: config.FFPROBE_PATH, maxParts: config.TTS_PARALLEL }),
+  tts: (o) =>
+    synthesizeParallel({
+      ...o,
+      ffmpeg: config.FFMPEG_PATH,
+      ffprobe: config.FFPROBE_PATH,
+      maxParts: config.TTS_PARALLEL
+    }),
   render: renderProject,
   probe: probeMedia,
   fetchImages: fetchIllustrations,

@@ -517,6 +517,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const retryErrors: string[] = [];
   const maxAttempts = 2;
   const tutorialNotes: string[] = [];
+  let lesson: EditorialAnalysis["lesson"];
   if (tutorial) {
     // tutorial: se escribe por bloques (gancho → un bloque por concepto → cierre), cada uno con su comprobación y reintento
     try {
@@ -530,6 +531,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
         clean: cleanScript
       });
       script = w.script;
+      lesson = w.lesson as EditorialAnalysis["lesson"];
       attempts = w.calls;
       stats = (w.stats as OllamaStats | undefined) ?? stats;
       retryErrors.push(...w.retryErrors);
@@ -622,6 +624,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     })) as EditorialAnalysis["facts"],
     summary: "",
     script,
+    ...(lesson ? { lesson } : {}),
     needsHumanReview: reasons.length > 0,
     reviewReasons: reasons,
     notes
