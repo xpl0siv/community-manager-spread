@@ -209,7 +209,20 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "map" | "local" | "person" | "rank" | "table" | "fact" | null;
+  chart:
+    | "bars"
+    | "stat"
+    | "line"
+    | "score"
+    | "indic"
+    | "quake"
+    | "map"
+    | "local"
+    | "person"
+    | "rank"
+    | "table"
+    | "fact"
+    | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;
