@@ -3476,3 +3476,34 @@ ul.cal li {
   width: 18px;
   height: 18px;
 }
+
+/* Las dos cargas de la generación: voz y vídeo */
+.pg-ph {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pg-ph[hidden] {
+  display: none;
+}
+.pg-ph-row {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  grid-template-areas: "l b" ". s";
+  align-items: center;
+  gap: 2px 10px;
+}
+.pg-ph-l {
+  grid-area: l;
+}
+.pg-ph-row progress {
+  grid-area: b;
+  width: 100%;
+}
+.pg-ph-s {
+  grid-area: s;
+  font-size: 0.85em;
+}
+.pg-error {
+  accent-color: var(--bad, #ff4d6d);
+}

@@ -31,7 +31,14 @@ import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
-import { conceptScene, selectConcepts } from "./concepts.js";
+import {
+  conceptBeats,
+  conceptScene,
+  conceptSentence,
+  selectConcepts,
+  sentenceAnchor,
+  splitSentences
+} from "./concepts.js";
 import { planCamera, planTransitions, settlePoses, shotLabel, type Shot, type TransitionFx } from "./camera.js";
 
 const r3 = (n: number) => +n.toFixed(3);
@@ -4058,13 +4065,27 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // conceptos de bolsa explicados (elegidos a mano o nombrados en el guion; solo en economía o en un tutorial, para no confundir «soporte» o «resistencia» de otras noticias)
   const conceptList =
     i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.script} ${i.title}`, i.concepts) : [];
-  // la escena entra cuando la voz dice el concepto (anchor = rótulo literal); van en el orden en que se nombran
-  const conceptSpecs: SceneBase[] = conceptList.map((cpt) => ({
-    layout: "concept",
-    icons: [],
-    concept: cpt,
-    anchor: cpt.label
-  }));
+  // la escena entra cuando la voz EMPIEZA a explicar el concepto: ancla = primeras palabras de esa frase («El MACD resta…»), no la primera mención (el gancho
+  // los nombra a todos de pasada); además se calculan los tiempos de aparición de cada elemento según la narración de su bloque
+  const sentences = splitSentences(i.script);
+  // el orden de las escenas es el de las EXPLICACIONES (no el de las menciones del gancho)
+  conceptList.sort((a, b) => {
+    const x = conceptSentence(sentences, a.label),
+      y = conceptSentence(sentences, b.label);
+    return (x < 0 ? 1e9 : x) - (y < 0 ? 1e9 : y);
+  });
+  const cIdx = conceptList.map((cpt) => conceptSentence(sentences, cpt.label));
+  const conceptSpecs: SceneBase[] = conceptList.map((cpt, k) => {
+    const from = cIdx[k]!;
+    const next = cIdx.slice(k + 1).find((x) => x > from);
+    const block = from >= 0 ? sentences.slice(from, next ?? sentences.length) : [];
+    return {
+      layout: "concept",
+      icons: [],
+      concept: { ...cpt, beats: conceptBeats(block) },
+      anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
+    };
+  });
   // en un tutorial el gráfico del concepto se queda en pantalla mientras se explica (hasta que entra el siguiente): sin iconos de relleno entre medias
   if (i.tutorial && conceptSpecs.length) specs = conceptSpecs;
   else if (conceptSpecs.length) specs = [...specs.slice(0, 1), ...conceptSpecs, ...specs.slice(1)].slice(0, 8);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cachedAverages, computeProgress } from "../src/progress.js";
+import { cachedAverages, computeProgress, phaseViews } from "../src/progress.js";
 
 const NOW = new Date("2026-12-05T12:00:00Z");
 const ago = (s: number) => new Date(NOW.getTime() - s * 1000);
@@ -84,5 +84,58 @@ describe("progreso estimado de una publicación", () => {
       throw new Error("BD caída");
     });
     expect(await bad()).toEqual({ avgScriptSec: 45, avgRenderSec: 90 });
+  });
+});
+
+describe("las dos cargas: voz y vídeo", () => {
+  const now = 1_000_000_000_000;
+  it("sin registro: la voz en cola y el vídeo espera a la voz", () => {
+    const [v, d] = phaseViews(undefined, undefined, 30_000, now);
+    expect([v!.key, v!.state, v!.detail]).toEqual(["voice", "pending", "En cola"]);
+    expect([d!.key, d!.state, d!.detail]).toEqual(["video", "pending", "Espera a la voz"]);
+  });
+  it("la voz en partes muestra «2 de 3 partes a la vez» y su porcentaje sigue a las partes terminadas", () => {
+    const [v] = phaseViews(
+      { voice: { state: "running", at: now - 2000, done: 2, total: 3 } },
+      { voiceMs: 9000 },
+      30_000,
+      now
+    );
+    expect(v!.detail).toBe("2 de 3 partes a la vez");
+    expect(v!.percent).toBe(67); // 2/3 de las partes (más que el 22 % por tiempo)
+    expect(v!.etaSec).toBeGreaterThanOrEqual(2);
+  });
+  it("el vídeo en curso avanza con el tiempo frente a la media y no llega al 100 % hasta terminar", () => {
+    const run = (secs: number) =>
+      phaseViews(
+        { voice: { state: "done", at: now, ms: 7000 }, video: { state: "running", at: now - secs * 1000 } },
+        { videoMs: 30_000 },
+        99_000,
+        now
+      )[1]!;
+    expect(run(15).percent).toBe(50);
+    expect(run(300).percent).toBe(95);
+    expect(run(15).etaSec).toBe(15);
+  });
+  it("terminada = 100 % con lo que duró; en cola = 0 % y lo explica; error se muestra", () => {
+    const [v, d] = phaseViews(
+      { voice: { state: "done", at: now, ms: 6400 }, video: { state: "waiting", at: now - 5000 } },
+      undefined,
+      30_000,
+      now
+    );
+    expect([v!.state, v!.percent, v!.elapsedSec]).toEqual(["done", 100, 6]);
+    expect([d!.state, d!.percent, d!.detail]).toEqual(["waiting", 0, "En cola: otro vídeo se está generando"]);
+    expect(phaseViews({ voice: { state: "error", at: now } }, undefined, 1000, now)[0]!.state).toBe("error");
+  });
+  it("sin medias usa valores razonables (voz 9 s; vídeo = la media del render)", () => {
+    const [v, d] = phaseViews(
+      { voice: { state: "running", at: now - 4000 }, video: { state: "running", at: now - 15_000 } },
+      undefined,
+      30_000,
+      now
+    );
+    expect(v!.percent).toBe(44);
+    expect(d!.percent).toBe(50);
   });
 });

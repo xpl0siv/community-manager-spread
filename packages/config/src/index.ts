@@ -232,7 +232,10 @@ const Schema = z
       .transform((v) => v === "true"),
     /** Límite de noticias aceptadas por hora en POST /v1/articles (protege a Ollama y a la cola de un RSS desbocado; 0 = sin límite). */
     INGEST_MAX_PER_HOUR: z.coerce.number().int().min(0).default(120),
-    RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+    /** Trabajos de render en marcha a la vez: la voz y los recursos del siguiente se preparan mientras se renderiza el anterior (el dibujo y la codificación van de uno en uno). */
+    RENDER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
+    /** Partes en que se divide la voz para sintetizarlas a la vez (1 = una sola petición). Solo guiones largos (≥ 110 palabras con 2 partes). */
+    TTS_PARALLEL: z.coerce.number().int().min(1).max(6).default(3),
     EDITORIAL_MODE: EditorialMode.default("review_all"),
     STORAGE_PROVIDER: z.literal("local").default("local"),
     CREDENTIALS_ENCRYPTION_KEY: z.string().default(""),

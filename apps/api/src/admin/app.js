@@ -911,13 +911,51 @@ function progressBar(p) {
   const label = el("strong", {}),
     stats = el("span", { class: "dim pg-s" }),
     bar = el("progress", { max: 100, class: "pg-b" });
+  // las dos cargas de la generación (voz y vídeo), cada una con su barra; solo aparecen mientras se genera
+  const phases = el("div", { class: "pg-ph", role: "list", "aria-label": "Las dos cargas: voz y vídeo" });
   const box = el(
     "div",
     { class: "pg", role: "group", "aria-label": "Progreso de la publicación" },
     el("div", { class: "row pg-h" }, label, stats),
-    bar
+    bar,
+    phases
   );
+  const STATE_ES = {
+    pending: "pendiente",
+    waiting: "en cola",
+    running: "en curso",
+    done: "terminada",
+    error: "con error"
+  };
+  const drawPhases = (list) => {
+    phases.hidden = !list || !list.length;
+    phases.replaceChildren(
+      ...(list || []).map((f) => {
+        const b = el("progress", { max: 100, class: `pg-b pg-${f.state}` });
+        if (f.percent == null) b.removeAttribute("value");
+        else b.value = f.percent;
+        b.setAttribute(
+          "aria-label",
+          `${f.label}: ${STATE_ES[f.state] || f.state}${f.percent != null ? `, ${f.percent} %` : ""}`
+        );
+        const meta = [
+          f.percent != null && f.state !== "done" ? `${f.percent} %` : "",
+          f.detail,
+          f.etaSec != null && f.state === "running" ? `≈ ${f.etaSec} s` : "",
+          f.elapsedSec != null && f.state !== "pending" ? `${f.elapsedSec} s` : ""
+        ].filter(Boolean);
+        return el(
+          "div",
+          { class: "pg-ph-row", role: "listitem" },
+          el("strong", { class: "pg-ph-l" }, f.label),
+          b,
+          el("span", { class: "dim pg-ph-s" }, meta.join(" · "))
+        );
+      })
+    );
+  };
   box.update = (q) => {
+    drawPhases(q.phases);
     label.textContent = q.label;
     const parts = [];
     if (q.percent != null) parts.push(`${q.percent} %`);

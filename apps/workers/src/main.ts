@@ -14,7 +14,7 @@ import { uploadForPublicUrl } from "@cms/storage";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
-import { synthesize } from "@cms/tts";
+import { synthesizeParallel } from "@cms/tts";
 import { editorialHandler, publishHandler, renderHandler, type Deps } from "./handlers.js";
 
 loadDotEnv();
@@ -34,7 +34,7 @@ const deps: Deps = {
   encryptionKey: config.CREDENTIALS_ENCRYPTION_KEY ? parseKey(config.CREDENTIALS_ENCRYPTION_KEY) : null,
   analyze: analyzeArticle,
   fixScript: fixScriptWithOllama,
-  tts: synthesize,
+  tts: (o) => synthesizeParallel({ ...o, ffmpeg: config.FFMPEG_PATH, ffprobe: config.FFPROBE_PATH, maxParts: config.TTS_PARALLEL }),
   render: renderProject,
   probe: probeMedia,
   fetchImages: fetchIllustrations,

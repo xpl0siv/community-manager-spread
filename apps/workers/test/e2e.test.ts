@@ -23,6 +23,7 @@ import {
   requestRegenerate,
   saveVideoEdits,
   setChannelContext,
+  getSetting,
   setSetting
 } from "@cms/database";
 import { EditorialAnalysis } from "@cms/contracts";
@@ -1174,6 +1175,16 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await decideReview(pool, id, "approve", "t");
     await drain("render", (_d, p) => renderHandler(d2, p));
     expect((await status(id)).status).toBe("AWAITING_VIDEO_REVIEW");
+    // las dos cargas del panel: voz y vídeo registradas con su duración, y la media móvil para el porcentaje
+    const ph = await getSetting<{ voice?: { state: string; ms?: number }; video?: { state: string; ms?: number } }>(
+      pool,
+      `phase:${id}`
+    );
+    expect(ph?.voice?.state).toBe("done");
+    expect(ph?.video?.state).toBe("done");
+    expect(typeof ph?.voice?.ms).toBe("number");
+    const avg = await getSetting<{ voiceMs?: number; videoMs?: number }>(pool, "phase_avg");
+    expect(avg?.videoMs).toBeGreaterThanOrEqual(0);
     expect(imagesAsked).toBe(0); // un tutorial no lleva fotos de fondo
     expect(giphyAsked).toBe(0);
     const flat = (n: any): any[] => [n, ...(n.kids ?? []).flatMap(flat)];

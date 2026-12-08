@@ -802,8 +802,17 @@ export function patternCandles(kind: string, n = defaultN(kind), seed = 11): Con
       ];
       return s;
     }
-    case "breakout":
     case "volume": {
+      // movimiento con volumen alto frente a la calma: barras bajas en el rango y una barra enorme en la rotura, que además se rodea en el panel
+      const b = patternCandles("breakout", n, seed);
+      const at = b.at;
+      const cs = b.candles.map((c, i) => ({
+        ...c,
+        v: r2(i === at ? 100 : i > at ? 38 + (i % 3) * 6 : 12 + (i % 5) * 3)
+      }));
+      return { ...b, candles: cs, rings: [[at, at]], panelMark: at };
+    }
+    case "breakout": {
       const at = n - 7;
       const cs: Candle[] = [];
       let p = 104;
@@ -1278,7 +1287,12 @@ export interface ConceptSceneOpts {
 }
 
 /** Escena de velas (estilo de gráfica de trading, con nuestros colores) que explica un concepto. `a`..`b` son tiempos absolutos. */
-export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { kind: ConceptId; label: string }): N {
+export function conceptScene(
+  o: ConceptSceneOpts,
+  a: number,
+  b: number,
+  pat: { kind: ConceptId; label: string; beats?: { lines: number; ring: number } }
+): N {
   const { W, H, pal } = o;
   const u = W / 1080;
   const g: N = { k: "group", x: 0, y: 0, w: W, h: H, vis: [r3(a), r3(b)], kids: [] };
@@ -1300,14 +1314,15 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   g.kids!.push(title, tag);
 
   const hasPanel = shape.panel !== "volume";
+  const bigVol = pat.kind === "volume"; // el volumen es el protagonista: su panel crece
   // la zona ESCENA de un vídeo de noticias es casi cuadrada (≈ 936×870): ahí el gráfico ocupa más alto; en el lienzo entero (9:16) hay más aire
   const squat = H < W * 1.3;
   const ax = 40 * u,
     aw = W - 80 * u,
     ay = H * (squat ? 0.25 : 0.22),
-    ah = H * (hasPanel ? (squat ? 0.4 : 0.27) : squat ? 0.52 : 0.34),
+    ah = H * (hasPanel ? (squat ? 0.4 : 0.27) : bigVol ? (squat ? 0.4 : 0.28) : squat ? 0.52 : 0.34),
     gap = 24 * u,
-    ph = H * (hasPanel ? (squat ? 0.19 : 0.17) : squat ? 0.1 : 0.07),
+    ph = H * (hasPanel ? (squat ? 0.19 : 0.17) : bigVol ? (squat ? 0.2 : 0.16) : squat ? 0.1 : 0.07),
     bodyH = ah + gap + ph;
   const frame: N = {
     k: "rect",
@@ -1345,6 +1360,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   const py0 = ah + gap;
   if (shape.panel === "volume") {
     const vmax = Math.max(...candles.map((c) => c.v));
+    panelY = (v) => py0 + ph * (1 - v / vmax);
     panelBars = candles
       .map(
         (c, i) =>
@@ -1464,8 +1480,20 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   }
   parts.push(panelLines);
   const overlay: N = { k: "svg", x: ax, y: ay, w: aw, h: bodyH, st: { svg: svgDoc(aw, bodyH, parts.join("")) } };
-  const tdone = dur > 9 ? a + Math.min(dur * 0.28, 6) : a + 0.45 + reveal * 0.85; // líneas, niveles, medias e indicador
-  const tring = dur > 9 ? a + Math.min(dur * 0.5, 10) : tdone + 0.2; // señal que se rodea
+  // tiempos humanos: tras ver las velas hacen falta ≈ 2,5 s para entender qué es antes de que aparezca el siguiente elemento, y otros ≈ 2,5 s hasta la señal;
+  // con el texto de la narración (beats) los elementos entran un poco ANTES de que la voz los nombre (0,4 s)
+  const lead = 0.4;
+  const minLines = a + 0.45 + Math.max(reveal, 2.5);
+  const tdone = pat.beats
+    ? Math.max(minLines, a + pat.beats.lines * dur - lead)
+    : dur > 9
+      ? a + Math.min(dur * 0.28, 6)
+      : a + 0.45 + reveal * 0.85; // líneas, niveles, medias e indicador
+  const tring = pat.beats
+    ? Math.max(tdone + 2.5, a + pat.beats.ring * dur - lead)
+    : dur > 9
+      ? a + Math.min(dur * 0.5, 10)
+      : tdone + 0.2; // señal que se rodea
   tw(overlay, "op", 0, 1, tdone, 0.6);
   g.kids!.push(overlay);
 
@@ -1473,14 +1501,16 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
   if (shape.panelMark >= 0) {
     const cx = ax + X(shape.panelMark);
     const val =
-      shape.panel === "macd"
-        ? (() => {
-            const m = macdSeries(candles.map((c) => c.c));
-            return (m.line[shape.panelMark]! + m.signal[shape.panelMark]!) / 2;
-          })()
-        : shape.panel === "rsi"
-          ? rsiSeries(candles.map((c) => c.c))[shape.panelMark]!
-          : (stochSeries(candles).k[shape.panelMark] ?? 50);
+      shape.panel === "volume"
+        ? candles[shape.panelMark]!.v
+        : shape.panel === "macd"
+          ? (() => {
+              const m = macdSeries(candles.map((c) => c.c));
+              return (m.line[shape.panelMark]! + m.signal[shape.panelMark]!) / 2;
+            })()
+          : shape.panel === "rsi"
+            ? rsiSeries(candles.map((c) => c.c))[shape.panelMark]!
+            : (stochSeries(candles).k[shape.panelMark] ?? 50);
     const cy = ay + panelY(val);
     const v: N = { k: "rect", x: cx - 2 * u, y: ay, w: 4 * u, h: bodyH, st: { fill: `${pal.a}66` } };
     tw(v, "op", 0, 1, tring, 0.5);
@@ -1520,4 +1550,59 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { k
     g.kids!.push(ring);
   });
   return g;
+}
+
+// ───────────────────────── sincronía con la narración ─────────────────────────
+const sNorm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const splitSentences = (script: string) => script.split(/(?<=[.!?…])\s+/).filter((s) => s.trim());
+const LEAD =
+  "(?:ahora|y|pero|primero|segundo|tercero|despues|luego|por ultimo|empecemos por|veamos|pasemos a|vamos con|(?:primer|segundo|tercer|cuarto|primero|tercero)\\s+(?:indicador|concepto|herramienta|patron|nivel)\\s*:?)";
+
+/**
+ * Frase en la que EMPIEZA la explicación de un concepto: la que arranca con su nombre (con artículo o un conector: «El MACD resta…»,
+ * «Ahora el soporte…»). El gancho («¿Sabías que el soporte y el MACD…?») los nombra a todos de pasada y no debe anclar ninguna escena.
+ */
+export function conceptSentence(sentences: string[], label: string): number {
+  const nl = escRx(sNorm(label));
+  const clean = (s: string) => sNorm(s).replace(/^[¿¡"«\s]+/, "");
+  const starts = new RegExp(`^(?:${LEAD}\\s+)*(?:(?:el|la|los|las|un|una)\\s+)?${nl}(?![a-z])`);
+  let i = sentences.findIndex((s, k) => k > 0 && starts.test(clean(s)));
+  if (i < 0) i = sentences.findIndex((s, k) => k > 0 && clean(s).includes(sNorm(label)));
+  if (i < 0) i = sentences.findIndex((s) => clean(s).includes(sNorm(label)));
+  return i;
+}
+/** Primeras palabras de la frase (con las que la voz la empieza): es el ancla que se busca en la narración. */
+export const sentenceAnchor = (s: string) =>
+  s
+    .replace(/^[¿¡"«\s]+/, "")
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(" ")
+    .replace(/[,.;:!?…»"]+$/, "");
+
+const LINE_WORDS =
+  /linea|nivel|recta|banda|media|senal|histograma|zona|canal|cuello|figura|stop|objetivo|horizontal|dos lineas|se ve|grafico/;
+const RING_WORDS =
+  /cruce|cruza|rebota|rotura|ruptura|confirm|aguant|pierde|sombra|sobrecompra|sobreventa|toca|suele indicar|sugiere|senal de|impulso/;
+/**
+ * Cuándo aparece cada elemento del gráfico, como fracción de la escena, siguiendo a la voz: las líneas/el indicador cuando se nombra «cómo se ve»
+ * y el anillo cuando se explica «cómo se lee». Se supone un ritmo de habla uniforme (palabras acumuladas). Devuelve undefined si no hay texto.
+ */
+export function conceptBeats(blockSentences: string[]): { lines: number; ring: number } | undefined {
+  if (blockSentences.length < 2) return undefined;
+  const words = blockSentences.map((s) => s.split(/\s+/).filter(Boolean).length);
+  const total = words.reduce((a, b) => a + b, 0) || 1;
+  const before = (k: number) => words.slice(0, k).reduce((a, b) => a + b, 0) / total;
+  const norm = blockSentences.map(sNorm);
+  // 1) una frase que dice «cómo se ve en el gráfico»; 2) si no, la propia definición cuando nombra el elemento («…con su línea de señal y un histograma»),
+  // hacia la mitad de la frase; 3) la primera frase posterior que nombre un elemento
+  const see = norm.findIndex((s, k) => k >= 1 && /se ve|grafico|veras|ves /.test(s));
+  const first = LINE_WORDS.test(norm[0]!) && /linea|histograma|media|banda|nivel|recta|zona/.test(norm[0]!);
+  const li = norm.findIndex((s, k) => k >= 1 && LINE_WORDS.test(s));
+  const lines = see >= 1 ? before(see) : first ? (words[0]! * 0.5) / total : before(li >= 1 ? li : 1);
+  const lineIdx = see >= 1 ? see : first ? 0 : li >= 1 ? li : 1;
+  const ri = norm.findIndex((s, k) => k > lineIdx && RING_WORDS.test(s));
+  const ring = before(ri > 0 ? ri : Math.min(blockSentences.length - 1, lineIdx + 2));
+  return { lines: Math.min(lines, 0.7), ring: Math.min(Math.max(ring, lines + 0.12), 0.88) };
 }

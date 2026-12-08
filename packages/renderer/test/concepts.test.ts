@@ -4,7 +4,11 @@ import {
   CONCEPT_BY_ID,
   bollinger,
   conceptBrief,
+  conceptBeats,
   conceptBriefFull,
+  conceptSentence,
+  sentenceAnchor,
+  splitSentences,
   parseTutorial,
   tutorialContent,
   conceptScene,
@@ -348,5 +352,64 @@ describe("ficha didáctica de cada concepto (el spec que amplía la petición)",
       script: "El pleno aprobó una ley importante hoy en el Congreso de los Diputados tras un largo debate."
     });
     expect(flat(news.root).some((n) => n.st?.cam)).toBe(false);
+  });
+});
+
+describe("sincronía con la voz: cada concepto se ancla a SU explicación, no a la mención del gancho", () => {
+  const SCRIPT =
+    "¿Sabías que el soporte y el MACD pueden explicarse de forma sencilla? El soporte es un nivel de precio donde las compras han frenado varias veces las caídas. Piensa en el suelo de una habitación: el precio puede botar en él. En el gráfico se ve como una línea horizontal que los mínimos tocan varias veces. Mientras aguante, las compras frenan las caídas; si se pierde, suele indicar debilidad. Un solo toque no es un soporte y ningún nivel aguanta para siempre. El MACD resta dos medias exponenciales con su línea de señal y un histograma. Como dos corredores y la distancia entre ellos. Un cruce al alza sugiere impulso comprador. En mercados laterales cruza sin parar y da señales falsas, así que confírmalo con la tendencia y un soporte o resistencia. ¿Conocías estos dos conceptos?";
+  const S = splitSentences(SCRIPT);
+  it("la frase de explicación es la que EMPIEZA con el nombre, no el gancho que los nombra a todos", () => {
+    expect(conceptSentence(S, "soporte")).toBe(1);
+    expect(conceptSentence(S, "MACD")).toBe(6);
+    expect(sentenceAnchor(S[6]!)).toBe("El MACD resta dos");
+    expect(conceptSentence(["Hoy veremos el RSI. Ahora el soporte es clave."], "soporte")).toBe(0); // sin otra frase: se usa la única
+    expect(conceptSentence(splitSentences("Hola. Ahora el soporte es clave."), "soporte")).toBe(1); // conector «Ahora»
+  });
+  it("los elementos del gráfico entran según lo que dice la voz: las líneas con «cómo se ve» y la señal con «cómo se lee»", () => {
+    const b = conceptBeats(S.slice(1, 6))!; // bloque del soporte
+    expect(b.lines).toBeGreaterThan(0.25); // «En el gráfico se ve como una línea…» no es la primera frase
+    expect(b.ring).toBeGreaterThan(b.lines);
+    expect(b.ring).toBeLessThanOrEqual(0.88);
+    // MACD: la propia definición nombra la línea de señal y el histograma → las líneas entran pronto; el anillo, en «un cruce al alza…»
+    const m = conceptBeats(S.slice(6, 10))!;
+    expect(m.lines).toBeLessThan(0.25);
+    expect(m.ring).toBeGreaterThan(0.35);
+    expect(conceptBeats(["Una sola frase."])).toBeUndefined();
+  });
+  it("en el plan el MACD entra hacia su frase (≈ 65 % del guion), no a los 3 s del gancho, y el soporte ocupa el tramo anterior", () => {
+    const { plan } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Soporte y MACD",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 53,
+      category: "economy",
+      tutorial: true,
+      concepts: ["support", "macd"],
+      script: SCRIPT
+    });
+    const titles = flat(plan.root).filter(
+      (n) => n.k === "text" && n.st?.ls === 0.02 && /^(SOPORTE|MACD)$/.test(String(n.st?.text))
+    );
+    const at = (name: string) => titles.find((n) => n.st?.text === name)!.tw!.find((t) => t.p === "op")!.at;
+    const macd = at("MACD"),
+      sop = at("SOPORTE");
+    expect(macd - sop).toBeGreaterThan(18); // el soporte se explica durante ≈ 25 s
+    expect(macd).toBeGreaterThan(53 * 0.5);
+    expect(macd).toBeLessThan(53 * 0.8);
+  });
+  it("tiempos humanos: tras las velas pasan ≥ 2,5 s hasta las líneas y ≥ 2,5 s más hasta el anillo", () => {
+    const g = conceptScene({ W: 936, H: 870, pal: PALETTES.teal }, 0, 26, {
+      kind: "breakout",
+      label: "rotura",
+      beats: { lines: 0.1, ring: 0.15 }
+    });
+    const ops = flat(g)
+      .flatMap((n) => (n.tw ?? []).filter((t) => t.p === "op" && t.t === 1).map((t) => t.at))
+      .sort((x, y) => x - y);
+    const late = ops.filter((x) => x > 2);
+    expect(late[0]!).toBeGreaterThanOrEqual(2.9); // líneas: no antes de 0,45 + 2,5 s
+    expect(late.at(-1)! - late[0]!).toBeGreaterThanOrEqual(2.4);
   });
 });

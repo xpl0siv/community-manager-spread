@@ -227,3 +227,4 @@ async function synthesizeOnce(o: SynthesizeOptions): Promise<SynthesizeResult> {
     await rm(dir, { recursive: true, force: true });
   }
 }
+export { splitForTts, mergeCues, synthesizeParallel, type ParallelOptions } from "./parallel.js";

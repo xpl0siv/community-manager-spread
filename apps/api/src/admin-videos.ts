@@ -34,7 +34,7 @@ import {
   saveVideoEdits
 } from "@cms/database";
 import { EMOJI_ICONS, ICON_KEYS, PRO_ICONS, iconAsset, iconCategory, strip } from "@cms/icons";
-import { cachedAverages, computeProgress } from "./progress.js";
+import { cachedAverages, computeProgress, phaseViews } from "./progress.js";
 import { checkTikTokPublish, registerAdminTikTok } from "./admin-tiktok.js";
 import { downloadImage, searchImages, searchPixabay, USER_AGENT, type ImageCandidate } from "@cms/media-search";
 
@@ -1078,12 +1078,17 @@ export function registerAdminVideos(
         items: q.items.filter((x: { id: string }) => x.id === row.id),
         processing: q.processing.filter((x: { id: string }) => x.id === row.id)
       },
-      progress: computeProgress({
-        status: row.status,
-        error: row.error,
-        statusAt: row.status_at,
-        ...(await averages())
-      })
+      progress: await (async () => {
+        const av = await averages();
+        const base = computeProgress({ status: row.status, error: row.error, statusAt: row.status_at, ...av });
+        if (row.status !== "APPROVED" && row.status !== "RENDERING") return base;
+        // las dos cargas: voz y vídeo (el worker las registra en system_settings)
+        const [raw, avg] = await Promise.all([
+          getSetting<{ voice?: unknown; video?: unknown }>(pool, `phase:${row.id}`).catch(() => undefined),
+          getSetting<{ voiceMs?: number; videoMs?: number }>(pool, "phase_avg").catch(() => undefined)
+        ]);
+        return { ...base, phases: phaseViews(raw as never, avg, av.avgRenderSec * 1000) };
+      })()
     };
   });
 

@@ -121,3 +121,91 @@ export function cachedAverages(load: () => Promise<Averages>, ttlMs = 5 * 60_000
     return v;
   };
 }
+
+/** Estado de una de las «dos cargas» de la generación (voz y vídeo), tal como lo registra el worker en `phase:<id>`. */
+export interface PhaseRaw {
+  state: "waiting" | "running" | "done" | "error";
+  at: number;
+  ms?: number;
+  done?: number;
+  total?: number;
+}
+export interface PhaseView {
+  key: "voice" | "video";
+  label: string;
+  state: "pending" | "waiting" | "running" | "done" | "error";
+  /** 0–100; null si no empezó. */
+  percent: number | null;
+  elapsedSec: number | null;
+  etaSec: number | null;
+  detail: string;
+}
+
+/**
+ * Las dos cargas del render: la VOZ (síntesis, en partes a la vez) y el VÍDEO (dibujar y codificar). El porcentaje mezcla lo hecho (partes de voz
+ * terminadas) con el tiempo que llevan frente a lo que suelen tardar (medias móviles de los últimos trabajos), y nunca llega al 100 % hasta terminar.
+ */
+export function phaseViews(
+  raw: { voice?: PhaseRaw; video?: PhaseRaw } | undefined,
+  avg: { voiceMs?: number; videoMs?: number } | undefined,
+  fallbackVideoMs: number,
+  now = Date.now()
+): PhaseView[] {
+  const one = (key: "voice" | "video", label: string, p: PhaseRaw | undefined, avgMs: number): PhaseView => {
+    if (!p)
+      return {
+        key,
+        label,
+        state: "pending",
+        percent: null,
+        elapsedSec: null,
+        etaSec: null,
+        detail: key === "video" ? "Espera a la voz" : "En cola"
+      };
+    const sec = Math.max(0, Math.round((now - p.at) / 1000));
+    if (p.state === "done")
+      return {
+        key,
+        label,
+        state: "done",
+        percent: 100,
+        elapsedSec: Math.round((p.ms ?? 0) / 1000),
+        etaSec: 0,
+        detail: "Terminada"
+      };
+    if (p.state === "error")
+      return { key, label, state: "error", percent: null, elapsedSec: sec, etaSec: null, detail: "Falló" };
+    if (p.state === "waiting")
+      return {
+        key,
+        label,
+        state: "waiting",
+        percent: 0,
+        elapsedSec: sec,
+        etaSec: null,
+        detail: "En cola: otro vídeo se está generando"
+      };
+    const byTime = Math.min(95, (sec * 1000 * 100) / Math.max(1000, avgMs));
+    const byParts = p.total && p.total > 1 ? Math.min(95, ((p.done ?? 0) / p.total) * 100) : 0;
+    const pct = Math.round(Math.max(byTime, byParts));
+    const detail =
+      p.total && p.total > 1
+        ? `${p.done ?? 0} de ${p.total} partes a la vez`
+        : key === "video"
+          ? "Dibujando y codificando"
+          : "Sintetizando";
+    return {
+      key,
+      label,
+      state: "running",
+      percent: pct,
+      elapsedSec: sec,
+      etaSec: Math.max(2, Math.round(avgMs / 1000 - sec)),
+      detail
+    };
+  };
+  return [
+    one("voice", "Voz", raw?.voice, avg?.voiceMs ?? 9000),
+    one("video", "Vídeo", raw?.video, avg?.videoMs ?? fallbackVideoMs)
+  ];
+}

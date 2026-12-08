@@ -174,7 +174,7 @@ export interface PlannedScene {
   indicator?: IndicatorScene;
   quake?: QuakeScene;
   /** Concepto de bolsa ilustrado (id del registro y rótulo literal del texto). Solo motor nativo. */
-  concept?: { kind: string; label: string };
+  concept?: { kind: string; label: string; beats?: { lines: number; ring: number } };
   map?: MapScene;
   local?: LocalScene;
   person?: PersonScene;

@@ -60,7 +60,8 @@ import {
 import { resolveDataScenes } from "./data-scenes.js";
 import { decrypt, encrypt } from "@cms/secrets";
 import { assertUuid, resolveInside, sha256File } from "@cms/storage";
-import { defaultVoice, pickVoice, type synthesize } from "@cms/tts";
+import { defaultVoice, pickVoice, type SynthesizeOptions, type SynthesizeResult } from "@cms/tts";
+import { createTracker, Gate, recordAverage } from "./phases.js";
 
 export interface Logger {
   info(o: object, m?: string): void;
@@ -78,7 +79,7 @@ export interface Deps {
   analyze: typeof analyzeArticle;
   /** Reescribe un guion según una lista de avisos (Ollama local). Opcional: sin él la revisión solo omite lo no contrastable. */
   fixScript?: typeof fixScriptWithOllama;
-  tts: typeof synthesize;
+  tts: (o: SynthesizeOptions & { onProgress?: (done: number, total: number) => void }) => Promise<SynthesizeResult>;
   render: typeof renderProject;
   probe: typeof probeMedia;
   fetchImages: typeof fetchIllustrations;
@@ -256,6 +257,9 @@ export function sourceLabel(url: string): string {
   }
 }
 
+/** Semáforo del render (CPU): una sola generación de vídeo a la vez por proceso; la voz y los recursos de las demás se preparan mientras tanto. */
+export const renderGate = new Gate();
+
 export async function renderHandler(d: Deps, data: { articleId: string }): Promise<void> {
   const id = assertUuid(data.articleId);
   if (!(await claimArticle(d.pool, id, ["APPROVED", "RENDERING"], "RENDERING"))) {
@@ -272,6 +276,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const analysis = EditorialAnalysis.safeParse(input.analysis);
     const a = analysis.success ? analysis.data : undefined; // análisis antiguos sin los campos nuevos siguen siendo válidos
     const t0 = Date.now();
+    // las «dos cargas» del panel: la voz y el vídeo, con su estado y su duración
+    const track = createTracker(d.pool, id);
     const audio = resolveInside(root, "audio", `${id}.mp3`);
     const video = resolveInside(root, "renders", `${id}.mp4`);
     await mkdir(path.dirname(audio), { recursive: true });
@@ -293,7 +299,9 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       // La voz elegida en la revisión del guion (elvira/alvaro) tiene prioridad; si no, la de configuración o el idioma
       const VOICE_ALIAS: Record<string, string> = { elvira: "es-ES-ElviraNeural", alvaro: "es-ES-AlvaroNeural" };
       const usedVoice = pickVoice(input.language, (input.voice ? VOICE_ALIAS[input.voice] : "") || d.config.TTS_VOICE);
+      void track.set("voice", { state: "running" });
       const { cues, source: ttsSource } = await d.tts({
+        onProgress: (done, total) => void track.set("voice", { state: "running", done, total }),
         text: input.script,
         outPath: audio,
         voice: usedVoice,
@@ -305,6 +313,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         python: d.config.TTS_PYTHON || undefined
       });
       const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
+      void track.finish("voice").then((ms) => recordAverage(d.pool, "voice", ms));
       return { cues, ttsSource, audioInfo, voice: usedVoice };
     })();
 
@@ -619,61 +628,73 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     let engine: "native" | "hyperframes" = "hyperframes";
     let lint: Awaited<ReturnType<typeof lintProject>> | undefined;
     let lintFallback = false;
-    // motor nativo (Rust): mucho más rápido; en «auto» cualquier fallo cae a HyperFrames
-    if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
-      try {
-        const nb = buildNativePlan({ ...baseInput(true), projectDir });
-        await mkdir(projectDir, { recursive: true });
-        await d.renderNative({
-          plan: { ...nb.plan, fps: d.config.RENDER_FPS },
-          output: video,
-          planPath: path.join(projectDir, "plan.json"),
+    // el dibujo y la codificación usan toda la CPU: de uno en uno (la voz y los recursos del siguiente vídeo ya se están preparando mientras)
+    void track.set("video", { state: renderGate.busy ? "waiting" : "running" });
+    const releaseGate = await renderGate.acquire();
+    void track.set("video", { state: "running" });
+    try {
+      // motor nativo (Rust): mucho más rápido; en «auto» cualquier fallo cae a HyperFrames
+      if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
+        try {
+          const nb = buildNativePlan({ ...baseInput(true), projectDir });
+          await mkdir(projectDir, { recursive: true });
+          await d.renderNative({
+            plan: { ...nb.plan, fps: d.config.RENDER_FPS },
+            output: video,
+            planPath: path.join(projectDir, "plan.json"),
+            ffmpeg: d.config.FFMPEG_PATH,
+            encoder: d.config.RENDER_NATIVE_ENCODER,
+            gpu: d.config.RENDER_NATIVE_GPU
+          });
+          proj = nb.result;
+          engine = "native";
+          if (stickerRecord) records.push(stickerRecord);
+        } catch (e) {
+          if (d.config.RENDER_ENGINE === "native") throw e;
+          d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);
+          await rm(projectDir, { recursive: true, force: true });
+        }
+      }
+      if (engine === "hyperframes") {
+        proj = await build(true);
+        // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
+        // En modo rápido las escenas las compone el código (plantillas probadas): el linter (~6 s) solo se ejecuta cuando las propone el modelo.
+        lint =
+          d.config.AI_MODE !== "full"
+            ? undefined
+            : await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => {
+                d.log.warn({ id }, `lint no disponible (${msg(e)})`);
+                return undefined;
+              });
+        if (lint && lint.errors > 0) {
+          d.log.warn(
+            { id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) },
+            "lint: la composición del modelo tiene errores; se usa el respaldo"
+          );
+          await rm(projectDir, { recursive: true, force: true });
+          proj = await build(false);
+          lintFallback = true;
+        }
+        await d.render({
           ffmpeg: d.config.FFMPEG_PATH,
-          encoder: d.config.RENDER_NATIVE_ENCODER,
-          gpu: d.config.RENDER_NATIVE_GPU
+          fastCapture: d.config.RENDER_FAST_CAPTURE,
+          projectDir,
+          output: video,
+          cli: d.config.HYPERFRAMES_CLI,
+          workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS),
+          quality: d.config.RENDER_QUALITY,
+          fps: d.config.RENDER_FPS,
+          gpu: d.config.RENDER_GPU,
+          browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true"
         });
-        proj = nb.result;
-        engine = "native";
-        if (stickerRecord) records.push(stickerRecord);
-      } catch (e) {
-        if (d.config.RENDER_ENGINE === "native") throw e;
-        d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);
-        await rm(projectDir, { recursive: true, force: true });
       }
+    } catch (e) {
+      void track.finish("video", "error");
+      throw e;
+    } finally {
+      releaseGate();
     }
-    if (engine === "hyperframes") {
-      proj = await build(true);
-      // control de calidad con el linter de HyperFrames: si la composición propuesta tiene errores, se usa el respaldo determinista
-      // En modo rápido las escenas las compone el código (plantillas probadas): el linter (~6 s) solo se ejecuta cuando las propone el modelo.
-      lint =
-        d.config.AI_MODE !== "full"
-          ? undefined
-          : await d.lint(projectDir, d.config.HYPERFRAMES_CLI).catch((e) => {
-              d.log.warn({ id }, `lint no disponible (${msg(e)})`);
-              return undefined;
-            });
-      if (lint && lint.errors > 0) {
-        d.log.warn(
-          { id, errors: lint.findings.filter((f) => f.severity === "error").map((f) => f.code) },
-          "lint: la composición del modelo tiene errores; se usa el respaldo"
-        );
-        await rm(projectDir, { recursive: true, force: true });
-        proj = await build(false);
-        lintFallback = true;
-      }
-      await d.render({
-        ffmpeg: d.config.FFMPEG_PATH,
-        fastCapture: d.config.RENDER_FAST_CAPTURE,
-        projectDir,
-        output: video,
-        cli: d.config.HYPERFRAMES_CLI,
-        workers: d.config.RENDER_WORKERS === "auto" ? "auto" : Number(d.config.RENDER_WORKERS),
-        quality: d.config.RENDER_QUALITY,
-        fps: d.config.RENDER_FPS,
-        gpu: d.config.RENDER_GPU,
-        browserGpu: d.config.RENDER_BROWSER_GPU === "auto" ? "auto" : d.config.RENDER_BROWSER_GPU === "true"
-      });
-    }
+    void track.finish("video").then((ms) => recordAverage(d.pool, "video", ms));
     const pj = proj!;
     const info = await d.probe(video, d.config.FFPROBE_PATH);
     const problems = validateVideo(info, {
