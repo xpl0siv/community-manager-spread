@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext } from "@cms/database";
+import { CONCEPTS, FAMILY_LABEL, tutorialContent, tutorialTitle } from "@cms/renderer";
 import { planTopicResearch, verifyTopic, type TopicVerification, type VerifySource } from "@cms/ai";
 import { pool as runPool } from "@cms/dossier";
 import { netMark, netSince } from "@cms/netwatch";
@@ -243,6 +244,56 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
         id: r.id,
         notes
       });
+    }
+  );
+
+  /** Catálogo de conceptos de bolsa para el selector del panel, agrupado por familia (de menos a más nivel dentro de cada una). */
+  app.get("/v1/admin/topic/concepts", async () => {
+    const fams = Object.entries(FAMILY_LABEL).map(([id, label]) => ({
+      id,
+      label,
+      items: CONCEPTS.filter((c) => c.family === id)
+        .sort((a, b) => a.level - b.level)
+        .map((c) => ({ id: c.id, label: c.label, level: c.level, def: c.def }))
+    }));
+    return { max: 3, maxExtended: 4, families: fams.filter((f) => f.items.length) };
+  });
+
+  /**
+   * Tutorial de conceptos de bolsa (tema libre): SIN búsqueda ni cotejo de fuentes. Crea el artículo con el texto didáctico (conceptos, definiciones y
+   * reglas) y el pipeline habitual escribe el guion y monta el vídeo con las escenas ilustradas de cada concepto. Hasta 3 conceptos (4 como máximo).
+   */
+  app.post<{ Body: { concepts?: unknown; q?: unknown; context?: unknown } }>(
+    "/v1/admin/topic/tutorial",
+    async (req, reply) => {
+      const raw = Array.isArray(req.body?.concepts) ? req.body.concepts : [];
+      const known = new Set(CONCEPTS.map((c) => c.id));
+      const ids = [...new Set(raw.filter((x): x is string => typeof x === "string" && known.has(x)))];
+      if (!ids.length)
+        return reply.code(400).send({ error: "no_concepts", message: "Elige al menos un concepto de la lista." });
+      if (ids.length > 4)
+        return reply
+          .code(400)
+          .send({ error: "too_many_concepts", message: "Como máximo 4 conceptos por vídeo (lo ideal: 2-3)." });
+      const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 500) : "";
+      if (config.INGEST_MAX_PER_HOUR > 0 && (await articlesLastHour(pool)) >= config.INGEST_MAX_PER_HOUR)
+        return reply.code(429).send({ error: "ingest_rate_limited", limitPerHour: config.INGEST_MAX_PER_HOUR });
+      const key = createHash("sha256")
+        .update(`tut|${ids.join(",")}|${q}|${randomBytes(6).toString("hex")}`)
+        .digest("hex")
+        .slice(0, 24);
+      const r = await receiveArticle(pool, {
+        sourceId: "admin",
+        externalId: `tutorial:${key}`,
+        url: `https://topic.local/tutorial-${key}`,
+        title: (q || tutorialTitle(ids)).slice(0, 100),
+        content: tutorialContent(ids, q),
+        language: config.CONTENT_LANGUAGE
+      });
+      const c = req.body?.context;
+      if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
+        await setArticleContext(pool, r.id, c);
+      return reply.code(202).send({ status: "accepted", id: r.id, concepts: ids, extended: ids.length > 3 });
     }
   );
 }

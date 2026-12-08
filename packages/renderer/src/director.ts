@@ -59,6 +59,8 @@ export interface DirectorInput {
   lang: string;
   /** Texto de la noticia: de ahí sale la unidad (€, puntos…) cuando el guion dice la cifra sin ella. */
   sourceText?: string;
+  /** false = sin escenas de cifras (tutorial de conceptos). Por defecto sí. */
+  figures?: boolean;
   /** Textos del cierre ya resueltos por idioma/categoría. */
   text: { summary: string; question: string; save: string; datum: string };
 }
@@ -372,8 +374,10 @@ const compareScene = (a: DirFigure, b: DirFigure, lang: string, datum: string): 
 export function directScenes(inp: DirectorInput): DirectorOutput {
   const { duration, introEnd, lang } = inp;
   const units = inp.sourceText ? unitsFromText(inp.sourceText) : new Map<number, string>();
-  const pct = percentFigures(inp.chunks, introEnd, inp.dataPoints);
-  const qty = quantityFigures(inp.chunks, introEnd, inp.dataPoints, units);
+  // en un tutorial (conceptos de bolsa) los números del texto son parámetros («12 días», «70») y no datos: no se crean escenas de cifras
+  const noFig = inp.figures === false;
+  const pct = noFig ? [] : percentFigures(inp.chunks, introEnd, inp.dataPoints);
+  const qty = noFig ? { figures: [], changes: [] } : quantityFigures(inp.chunks, introEnd, inp.dataPoints, units);
   const figures = [...pct, ...qty.figures].sort((a, b) => a.t - b.t);
 
   // ───────── 1. cuerpo: escenas del plan + una escena por cada porcentaje dicho ─────────

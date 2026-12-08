@@ -31,6 +31,7 @@ import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
+import { conceptScene, selectConcepts } from "./concepts.js";
 import { planCamera, planTransitions, shotLabel, shotPoses, type Shot, type TransitionFx } from "./camera.js";
 
 const r3 = (n: number) => +n.toFixed(3);
@@ -1521,6 +1522,13 @@ export function scenesToNodes(
           st: { text: `Mapa: ${mp.source}`, fs: c.fs(0.032), fw: 500, lh: 1.2, color: pal.dim, tw: aw }
         });
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.4);
+        break;
+      }
+      case "concept": {
+        // concepto de bolsa ilustrado (velas con sus niveles, medias o indicadores); el rótulo es el literal del texto
+        const cp = sc.concept;
+        if (!cp) break;
+        c.add(conceptScene({ W, H, pal }, c.at(0), c.at(0) + c.d, cp));
         break;
       }
       case "local": {
@@ -3592,13 +3600,26 @@ const initials = (name: string) => {
       : name.slice(0, 3)
   ).toUpperCase();
 };
-const DATA_SCENES = ["chart", "score", "indic", "quake", "map", "local", "person", "rank", "table", "fact"] as const;
+const DATA_SCENES = [
+  "chart",
+  "score",
+  "indic",
+  "quake",
+  "map",
+  "concept",
+  "local",
+  "person",
+  "rank",
+  "table",
+  "fact"
+] as const;
 const DATA_SCENE_RESULT = {
   chart: "line",
   score: "score",
   indic: "indic",
   quake: "quake",
   map: "map",
+  concept: "concept",
   local: "local",
   person: "person",
   rank: "rank",
@@ -3612,7 +3633,10 @@ export function withChart(specs: SceneBase[], market: ChartSeries): SceneBase[] 
 /** Inserta una escena de datos reales: sustituye una ilustración de subida/bajada o se añade tras la primera escena (máx. 8). */
 export function withScene(specs: SceneBase[], base: SceneBase): SceneBase[] {
   const k = specs.findIndex((x) => x.layout === "rise" || x.layout === "fall");
-  if (k >= 0) return specs.map((x, j) => (j === k ? { ...base, anchor: x.anchor, keyword: x.keyword } : x));
+  if (k >= 0)
+    return specs.map((x, j) =>
+      j === k ? { ...base, anchor: base.anchor ?? x.anchor, keyword: base.keyword ?? x.keyword } : x
+    );
   if (specs.length < 8) return [...specs.slice(0, 1), base, ...specs.slice(1)];
   const h = specs.findIndex((x) => x.layout === "hero" || x.layout === "duo");
   return specs.map((x, j) => (j === (h >= 0 ? h : 1) ? base : x));
@@ -3840,6 +3864,8 @@ function grainNode(width: number, height: number, opacity = 0.5): N | undefined 
 }
 
 export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
+  // tutorial de conceptos (tema libre): los números del texto son parámetros, no datos, y no hay lugar que localizar
+  if (i.tutorial) i = { ...i, dataPoints: [], location: undefined, sourceText: undefined };
   const { width, height } = TEMPLATE_VARIANTS[i.template];
   const P = LAYOUT[i.template];
   const lang = (i.language ?? "es").slice(0, 2).toLowerCase();
@@ -4002,6 +4028,12 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
           .filter((x): x is SceneBase => !!x)
       : given
   ).slice(0, 8);
+  // conceptos de bolsa explicados (elegidos a mano o nombrados en el guion; solo en economía o en un tutorial, para no confundir «soporte» o «resistencia» de otras noticias)
+  const conceptList =
+    i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.title} ${i.script}`, i.concepts) : [];
+  // la escena entra cuando la voz dice el concepto (anchor = rótulo literal)
+  for (const cpt of [...conceptList].reverse())
+    specs = withScene(specs, { layout: "concept", icons: [], concept: cpt, anchor: cpt.label });
   if (i.market) specs = withChart(specs, i.market);
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });
@@ -4041,6 +4073,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     cta: !!viral.cta,
     lang,
     sourceText: i.sourceText,
+    figures: !i.tutorial,
     text: {
       summary: (CLOSING[lang] ?? CLOSING.es!).summary,
       datum: (CLOSING[lang] ?? CLOSING.es!).datum,
@@ -4734,6 +4767,7 @@ function buildDossierNativePlan(
     pal,
     brand: i.brand,
     script: i.script,
+    concepts: i.concepts,
     phrases: chunks.map((c) => ({ start: c.start, end: r3(c.start + c.duration), text: c.text }))
   });
   // el gancho arranca bajo la portada (que se ve hasta ~3 s): el primer fotograma es el titular solo,

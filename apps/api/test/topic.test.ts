@@ -284,3 +284,76 @@ describe.skipIf(!DB)("modo «guion de producto» (solo texto, sin crear nada)", 
     await a2.close();
   });
 });
+
+describe.skipIf(!DB)("tutorial de conceptos de bolsa (tema libre sin contraste)", () => {
+  const pool = createPool(DB ? assertTestDatabase(DB) : "");
+  const ids: string[] = [];
+  let app: ReturnType<typeof buildServer>;
+  const post = (url: string, payload: unknown) =>
+    app.inject({ method: "POST", url, headers: h, payload: payload as object });
+  beforeAll(async () => {
+    await migrate(pool, migrations);
+  });
+  beforeEach(() => {
+    app = buildServer(loadConfig({ ...env, OLLAMA_MODEL: "m" }), pool);
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+  afterAll(async () => {
+    for (const id of ids) {
+      await pool.query("DELETE FROM outbox WHERE payload->>'articleId'=$1", [id]);
+      await pool.query("DELETE FROM article_sources WHERE article_id=$1", [id]);
+      await pool.query("DELETE FROM articles WHERE id=$1", [id]);
+    }
+    await pool.end();
+  });
+
+  it("el catálogo agrupa por familia, con nivel y definición, y pide la clave de API", async () => {
+    expect((await app.inject({ method: "GET", url: "/v1/admin/topic/concepts" })).statusCode).toBe(401);
+    const r = await app.inject({ method: "GET", url: "/v1/admin/topic/concepts", headers: h });
+    expect(r.statusCode).toBe(200);
+    const j = r.json();
+    expect(j.max).toBe(3);
+    const all = j.families.flatMap((f: { items: { id: string }[] }) => f.items.map((i) => i.id));
+    expect(all).toEqual(expect.arrayContaining(["macd", "support", "head_shoulders", "bollinger", "rsi", "stop_loss"]));
+    expect(
+      j.families.find((f: { id: string }) => f.id === "osciladores").items.map((i: { id: string }) => i.id)
+    ).toEqual(expect.arrayContaining(["macd", "rsi", "stochastic"]));
+  });
+
+  it("valida: sin conceptos o con ids desconocidos → 400; más de 4 → 400", async () => {
+    expect((await post("/v1/admin/topic/tutorial", {})).statusCode).toBe(400);
+    expect((await post("/v1/admin/topic/tutorial", { concepts: ["nope"] })).json().error).toBe("no_concepts");
+    const five = ["macd", "rsi", "support", "doji", "gap"];
+    expect((await post("/v1/admin/topic/tutorial", { concepts: five })).json().error).toBe("too_many_concepts");
+  });
+
+  it("crea el artículo SIN buscar ni cotejar: definiciones, ids, reglas y título «Qué es …»; se pueden repetir los mismos conceptos", async () => {
+    const r = await post("/v1/admin/topic/tutorial", { concepts: ["macd", "support"], context: "none" });
+    expect(r.statusCode).toBe(202);
+    ids.push(r.json().id);
+    expect(m.verify).not.toHaveBeenCalled();
+    expect(m.research).not.toHaveBeenCalled();
+    const row = (await pool.query("SELECT title, content, url FROM articles WHERE id=$1", [r.json().id])).rows[0];
+    expect(row.url).toMatch(/^https:\/\/topic\.local\/tutorial-/);
+    expect(row.title).toBe("Soporte y MACD: explicado fácil");
+    expect(row.content).toMatch(/^TUTORIAL DE BOLSA/);
+    expect(row.content).toMatch(/CONCEPTOS_IDS: macd,support/);
+    expect(row.content.indexOf("- Soporte:")).toBeLessThan(row.content.indexOf("- MACD:")); // de menos a más nivel
+    expect(row.content).toMatch(/no recomiendes comprar ni vender/);
+    const again = await post("/v1/admin/topic/tutorial", { concepts: ["macd", "support"], context: "none" });
+    expect(again.statusCode).toBe(202);
+    expect(again.json().id).not.toBe(r.json().id);
+    ids.push(again.json().id);
+    const one = await post("/v1/admin/topic/tutorial", {
+      concepts: ["macd"],
+      q: "Cómo leer el MACD en una semana",
+      context: "none"
+    });
+    ids.push(one.json().id);
+    expect((await pool.query("SELECT title FROM articles WHERE id=$1", [one.json().id])).rows[0].title).toBe(
+      "Cómo leer el MACD en una semana"
+    );
+  });
+});

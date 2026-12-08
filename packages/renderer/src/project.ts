@@ -168,6 +168,10 @@ export interface BuildProjectInput {
   indicator?: IndicatorScene;
   /** Terremoto real (USGS) inferido de la noticia: añade una escena con mapa. Solo motor nativo. */
   quake?: QuakeScene;
+  /** Conceptos de bolsa a explicar (ids del registro de conceptos); si no se dan, se detectan en el guion (hasta 3). */
+  concepts?: string[];
+  /** Vídeo tutorial (tema libre sin contraste): no se crean escenas de cifras ni de ubicación a partir del texto. */
+  tutorial?: boolean;
   /** Mapa de localización del lugar que nombra la noticia (la escena de datos de menor prioridad). */
   map?: MapScene;
   /** Tiempo o calidad del aire real de la ciudad de la noticia: añade una tarjeta. Solo motor nativo. */
@@ -219,6 +223,7 @@ export interface BuildResult {
     | "indic"
     | "quake"
     | "map"
+    | "concept"
     | "local"
     | "person"
     | "rank"

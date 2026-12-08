@@ -53,6 +53,7 @@ import {
   type lintProject,
   type probeMedia,
   type renderProject,
+  parseTutorial,
   validateVideo,
   type VisualInput
 } from "@cms/renderer";
@@ -136,6 +137,7 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     let contrasted: { checks: Check[]; own: string[]; aliases: string[] } | undefined;
     if (
       d.config.MARKET_DATA &&
+      !parseTutorial(article.content) && // tutorial de conceptos (tema libre): sin contraste, no hay noticia que comprobar
       !article.content.includes("CONTRASTE DE DATOS") && // ya lo trae (dossier o texto base del formato de bolsa)
       !(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined))
     ) {
@@ -512,7 +514,10 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       );
       dossier = refreshDossier(base, fresh);
     })();
+    // tutorial de conceptos de bolsa (tema libre): las escenas son ilustraciones del registro; no se buscan datos de mercado ni de otro tipo
+    const tutorial = parseTutorial(input.content ?? "");
     const dataTask = (async () => {
+      if (tutorial) return { reasons: [], notes: [] } as Awaited<ReturnType<typeof resolveDataScenes>>;
       if (dossierWanted && a?.dossier) {
         const bad = a.dossier.tickers.flatMap((t) =>
           t.events.filter((e) => !e.verified).map((e) => `${t.ticker} ${e.date}: ${e.note ?? "hecho sin verificar"}`)
@@ -567,6 +572,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       sourceLabel: sourceLabel(input.url),
       images: visuals,
       sourceText: input.content ?? undefined,
+      concepts: tutorial?.ids.length ? tutorial.ids : undefined,
+      tutorial: tutorial ? true : undefined,
       sticker,
       overlay,
       progressBar: d.config.PROGRESS_BAR,

@@ -23,6 +23,7 @@ export type Layout =
   | "indic"
   | "quake"
   | "map"
+  | "concept"
   | "local"
   | "person"
   | "rank"
@@ -172,6 +173,8 @@ export interface PlannedScene {
   score?: ScoreData;
   indicator?: IndicatorScene;
   quake?: QuakeScene;
+  /** Concepto de bolsa ilustrado (id del registro y rótulo literal del texto). Solo motor nativo. */
+  concept?: { kind: string; label: string };
   map?: MapScene;
   local?: LocalScene;
   person?: PersonScene;

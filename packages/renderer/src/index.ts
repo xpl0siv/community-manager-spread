@@ -6,6 +6,20 @@ export * from "./speech.js";
 export * from "./native.js";
 export * from "./native-run.js";
 export * from "./cover.js";
+export {
+  CONCEPTS,
+  CONCEPT_BY_ID,
+  FAMILY_LABEL,
+  conceptBrief,
+  parseTutorial,
+  tutorialContent,
+  tutorialTitle,
+  TUTORIAL_MARK,
+  detectConcepts,
+  selectConcepts,
+  type ConceptDef,
+  type ConceptFamily
+} from "./concepts.js";
 export * from "./watermark.js";
 export * from "./depth.js";
 export { PALETTES, pickPalette, type Pal } from "./design.js";

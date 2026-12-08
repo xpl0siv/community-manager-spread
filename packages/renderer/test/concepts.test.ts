@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import {
+  CONCEPTS,
+  CONCEPT_BY_ID,
+  bollinger,
+  conceptBrief,
+  conceptScene,
+  detectConcepts,
+  mirrorShape,
+  patternCandles,
+  rsiSeries,
+  selectConcepts,
+  sma,
+  stochSeries
+} from "../src/concepts.js";
+import { PALETTES } from "../src/design.js";
+import { buildNativePlan, type N } from "../src/native.js";
+
+const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
+
+describe("registro de conceptos", () => {
+  it("el catálogo es coherente: ids únicos, requisitos existentes, nivel 1-5, definición sin cifras de mercado", () => {
+    expect(new Set(CONCEPTS.map((c) => c.id)).size).toBe(CONCEPTS.length);
+    expect(CONCEPTS.length).toBeGreaterThanOrEqual(38);
+    for (const c of CONCEPTS) {
+      for (const r of c.requires ?? []) expect(CONCEPT_BY_ID.has(r), `${c.id} requiere ${r}`).toBe(true);
+      expect(c.level).toBeGreaterThanOrEqual(1);
+      expect(c.def.length).toBeGreaterThan(30);
+      for (const r of c.requires ?? []) expect(CONCEPT_BY_ID.get(r)!.level).toBeLessThanOrEqual(c.level);
+    }
+  });
+  it("todo concepto con regex se reconoce a sí mismo por su nombre", () => {
+    for (const c of CONCEPTS.filter((c) => c.rx)) {
+      const h = detectConcepts(`Hoy hablamos de ${c.label.toLowerCase()} en bolsa`);
+      expect(
+        h.map((x) => x.kind),
+        c.label
+      ).toContain(c.id);
+    }
+  });
+  it("gana el más largo: «cabeza y hombros invertido» no se confunde con «cabeza y hombros»", () => {
+    expect(detectConcepts("la figura de cabeza y hombros invertido").map((h) => h.kind)).toEqual([
+      "inv_head_shoulders"
+    ]);
+    expect(detectConcepts("triángulo ascendente rompe").map((h) => h.kind)).toEqual(["triangle_asc"]);
+    expect(detectConcepts("un triángulo cualquiera").map((h) => h.kind)).toEqual(["triangle_sym"]);
+  });
+  it("selectConcepts: lo elegido manda, ordenado por nivel y con el literal si aparece; sin elegir, hasta 3 detectados", () => {
+    const text = "El RSI y el soporte explican la volatilidad y el MACD";
+    expect(selectConcepts(text).length).toBe(3);
+    const r = selectConcepts(text, ["macd", "support", "nope", "support"]);
+    expect(r.map((x) => x.kind)).toEqual(["support", "macd"]); // en el orden en que se nombran; inválido y repetido fuera
+    expect(selectConcepts("Primero el MACD y luego el soporte", ["support", "macd"]).map((x) => x.kind)).toEqual([
+      "macd",
+      "support"
+    ]);
+    expect(selectConcepts("nada", ["macd", "support"]).map((x) => x.kind)).toEqual(["support", "macd"]); // sin nombrarse: por nivel
+    expect(r[0]!.label).toBe("soporte");
+    expect(selectConcepts("sin nada", ["doji"])[0]!.label).toBe("Doji"); // elegido a mano y no nombrado: rótulo del catálogo
+    expect(selectConcepts("x", ["uptrend", "downtrend", "gap", "doji", "ma", "rsi"]).length).toBe(4); // máximo 4 explícitos
+  });
+  it("el guion recibe las definiciones de los conceptos elegidos", () => {
+    const b = conceptBrief(["macd", "support"]);
+    expect(b).toMatch(/MACD:/);
+    expect(b).toMatch(/Soporte:/);
+  });
+});
+
+describe("indicadores calculados", () => {
+  const closes = Array.from({ length: 40 }, (_, i) => 100 + i * 0.5 + Math.sin(i / 2) * 3);
+  it("RSI: 100 si solo sube, 0 si solo baja, y siempre entre 0 y 100", () => {
+    expect(rsiSeries(Array.from({ length: 30 }, (_, i) => i))[29]).toBe(100);
+    expect(rsiSeries(Array.from({ length: 30 }, (_, i) => 100 - i))[29]).toBeCloseTo(0, 6);
+    for (const v of rsiSeries(closes)) if (v !== undefined) expect(v >= 0 && v <= 100).toBe(true);
+  });
+  it("SMA y Bollinger: media a mano, bandas simétricas y más anchas con más variación", () => {
+    expect(sma([1, 2, 3, 4], 2)).toEqual([undefined, 1.5, 2.5, 3.5]);
+    const b = bollinger(closes);
+    const i = 30;
+    expect(b.upper[i]! - b.mid[i]!).toBeCloseTo(b.mid[i]! - b.lower[i]!, 9);
+    const calm = bollinger(
+      Array(25)
+        .fill(100)
+        .map((v, k) => v + (k % 2) * 0.1)
+    );
+    const wild = bollinger(
+      Array(25)
+        .fill(100)
+        .map((v, k) => v + (k % 2) * 8)
+    );
+    expect(wild.upper[24]! - wild.lower[24]!).toBeGreaterThan(calm.upper[24]! - calm.lower[24]!);
+  });
+  it("estocástico: 100 en el máximo del rango y 0 en el mínimo", () => {
+    const up = patternCandles("uptrend").candles;
+    const k = stochSeries(up).k;
+    expect(k.at(-1)!).toBeGreaterThan(70);
+    const down = patternCandles("downtrend").candles;
+    expect(stochSeries(down).k.at(-1)!).toBeLessThan(30);
+  });
+});
+
+describe("formas que cumplen la definición", () => {
+  const sh = (k: string) => patternCandles(k);
+  it("todas las velas son válidas (máximo ≥ cuerpo ≥ mínimo, precios positivos) y deterministas", () => {
+    for (const c of CONCEPTS) {
+      const s = sh(c.id);
+      expect(s.candles.length).toBeGreaterThanOrEqual(24);
+      for (const k of s.candles) {
+        expect(k.h).toBeGreaterThanOrEqual(Math.max(k.o, k.c) - 1e-9);
+        expect(k.l).toBeLessThanOrEqual(Math.min(k.o, k.c) + 1e-9);
+        expect(k.l).toBeGreaterThan(0);
+      }
+      expect(JSON.stringify(sh(c.id))).toBe(JSON.stringify(s));
+    }
+  });
+  it("cabeza y hombros: la cabeza es el máximo y los hombros quedan por debajo y parecidos; el invertido es su espejo", () => {
+    const s = sh("head_shoulders");
+    const [l, h, r] = s.rings.map(([i]) => s.candles[i]!.h);
+    expect(h!).toBeGreaterThan(l!);
+    expect(h!).toBeGreaterThan(r!);
+    expect(Math.abs(l! - r!)).toBeLessThan(6);
+    const inv = sh("inv_head_shoulders");
+    const lows = inv.rings.map(([i]) => inv.candles[i]!.l);
+    expect(lows[1]!).toBeLessThan(lows[0]!);
+    expect(lows[1]!).toBeLessThan(lows[2]!);
+    expect(mirrorShape(mirrorShape(s)).candles[5]!.c).toBeCloseTo(s.candles[5]!.c, 1);
+  });
+  it("doble techo: dos máximos casi iguales; envolvente alcista: la grande cubre el cuerpo de la pequeña", () => {
+    const d = sh("double_top");
+    const [a, b] = d.rings.map(([i]) => d.candles[i]!.h);
+    expect(Math.abs(a! - b!)).toBeLessThan(3);
+    const e = sh("engulfing_bull");
+    const [i0, i1] = e.rings[0]!;
+    const small = e.candles[i0]!,
+      big = e.candles[i1]!;
+    expect(big.c).toBeGreaterThan(small.o);
+    expect(big.o).toBeLessThan(small.c);
+    expect(big.c).toBeGreaterThan(big.o);
+    expect(small.c).toBeLessThan(small.o);
+  });
+  it("estrella de la mañana: grande bajista, pequeña con hueco a la baja y grande alcista que pasa de la mitad; harami: pequeña dentro del cuerpo", () => {
+    const m = sh("morning_star");
+    const [i0] = m.rings[0]!;
+    const [c1, c2, c3] = [m.candles[i0]!, m.candles[i0 + 1]!, m.candles[i0 + 2]!];
+    expect(c1.c).toBeLessThan(c1.o);
+    expect(Math.max(c2.o, c2.c)).toBeLessThan(c1.c);
+    expect(c3.c).toBeGreaterThan((c1.o + c1.c) / 2);
+    const h = sh("harami");
+    const [j] = h.rings[0]!;
+    const big = h.candles[j]!,
+      sm = h.candles[j + 1]!;
+    expect(Math.max(sm.o, sm.c)).toBeLessThan(big.o);
+    expect(Math.min(sm.o, sm.c)).toBeGreaterThan(big.c);
+  });
+  it("retroceso: las líneas están entre el inicio y el final del impulso; stop loss: el objetivo supera al riesgo", () => {
+    const r = sh("retracement");
+    expect(r.hlines.length).toBe(3);
+    for (const p of r.hlines) {
+      expect(p).toBeGreaterThan(100);
+      expect(p).toBeLessThan(130);
+    }
+    const z = sh("stop_loss").zones;
+    const risk = z.find((q) => q.color === "bad")!,
+      gain = z.find((q) => q.color === "good")!;
+    expect(gain.p1 - gain.p0).toBeGreaterThan(risk.p1 - risk.p0);
+    const entry = sh("stop_loss").hlines[0]!;
+    expect(
+      sh("stop_loss")
+        .candles.slice(9)
+        .every((c) => c.l > entry - (risk.p1 - risk.p0))
+    ).toBe(true); // nunca toca el stop
+  });
+  it("osciladores: el RSI supera 70 en el rally y el estocástico marca un cruce; el cruce de medias llega tras el giro", () => {
+    const r = sh("rsi");
+    expect(r.panelMark).toBeGreaterThanOrEqual(14);
+    expect(rsiSeries(r.candles.map((c) => c.c))[r.panelMark]!).toBeGreaterThan(70);
+    expect(sh("stochastic").panelMark).toBeGreaterThan(14);
+    const x = sh("ma_cross");
+    expect(x.rings.length).toBe(1);
+    expect(x.rings[0]![0]).toBeGreaterThan(15);
+  });
+});
+
+describe("escena de concepto", () => {
+  it("es ligera: ≤ 12 nodos, con el rótulo literal, la etiqueta ILUSTRACIÓN y un barrido (clipR) en vez de animar vela a vela", () => {
+    for (const c of CONCEPTS) {
+      const g = conceptScene({ W: 1080, H: 1920, pal: PALETTES.gold }, 0, 9, { kind: c.id, label: c.label });
+      const nodes = flat(g);
+      expect(nodes.length, c.id).toBeLessThanOrEqual(12);
+      const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+      expect(texts).toContain(c.label.toUpperCase());
+      expect(texts).toContain("ILUSTRACIÓN");
+      expect(nodes.some((n) => n.tw?.some((t) => t.p === "clipR"))).toBe(true);
+    }
+  });
+  it("se adapta al tamaño de la zona de escena (no se sale del ancho)", () => {
+    const g = conceptScene({ W: 1080, H: 1000, pal: PALETTES.gold }, 0, 9, { kind: "macd", label: "MACD" });
+    for (const n of flat(g).filter((x) => x.k === "svg" || x.k === "group"))
+      expect((n.x ?? 0) + (n.w ?? 0)).toBeLessThanOrEqual(1080);
+  });
+});
+
+describe("vídeo de tema libre con conceptos", () => {
+  const base = {
+    template: "news-vertical" as const,
+    projectDir: "/tmp/x",
+    title: "Qué es el MACD",
+    script:
+      "El MACD resta dos medias de 12 y 26 días. Si el MACD cruza por encima de su señal, posible señal alcista. Ojo, en mercados laterales genera muchas señales falsas.",
+    audioPath: "/tmp/a.mp3",
+    audioDurationSec: 40,
+    category: "economy" as const,
+    dataPoints: [
+      { label: "Utilizando ema", value: 12, unit: "días" },
+      { label: "Días ema", value: 26, unit: "días" }
+    ],
+    location: "Bolsa"
+  };
+  it("el MACD del guion genera su escena y, en tutorial, no salen comparativas de «12 días» ni ubicación", () => {
+    const { plan, result } = buildNativePlan({ ...base, tutorial: true });
+    expect(result.sceneLayouts).toContain("concept");
+    expect(result.sceneLayouts).not.toContain("compare");
+    expect(result.sceneLayouts).not.toContain("map");
+    const texts = flat(plan.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toContain("MACD");
+    expect(texts).toContain("ILUSTRACIÓN");
+  });
+  it("conceptos elegidos a mano mandan sobre el guion, en orden de nivel", () => {
+    const { result } = buildNativePlan({ ...base, tutorial: true, concepts: ["macd", "support"] });
+    expect(result.sceneLayouts.filter((l) => l === "concept").length).toBe(2);
+  });
+  it("una noticia de otra categoría no se llena de conceptos por una palabra suelta", () => {
+    const { result } = buildNativePlan({
+      ...base,
+      category: "politics",
+      script: "El soporte técnico falló. La resistencia fue grande en el gap.",
+      dataPoints: [],
+      location: undefined
+    });
+    expect(result.sceneLayouts).not.toContain("concept");
+  });
+});

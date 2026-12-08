@@ -3452,3 +3452,27 @@ ul.cal li {
     white-space: nowrap;
   }
 }
+
+/* Selector de conceptos del tutorial de bolsa */
+.tut-fam {
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  border-radius: 10px;
+  margin: 8px 0;
+  padding: 6px 12px 10px;
+}
+.tut-fam legend {
+  font-weight: 700;
+  padding: 0 6px;
+}
+.tut-it {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 14px 4px 0;
+  min-height: 28px;
+  cursor: pointer;
+}
+.tut-it input {
+  width: 18px;
+  height: 18px;
+}

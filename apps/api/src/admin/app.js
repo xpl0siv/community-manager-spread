@@ -2125,6 +2125,81 @@ const views = {
               c.sources && c.sources.length > 1 ? ` · ${c.sources.length} fuentes` : ""
             }`
           );
+        // Tutorial de conceptos de bolsa (tema libre SIN contraste de fuentes): se eligen 2-3 conceptos del catálogo (hasta 4) y se crea un vídeo
+        // explicativo con una escena ilustrada por concepto
+        const openTutorial = () =>
+          go(async () => {
+            if (!W.tutCat) W.tutCat = await api("/v1/admin/topic/concepts");
+            W.tut = { sel: [] };
+            W.dossier = null;
+            W.topicv = null;
+          });
+        const createTutorial = () =>
+          go(async () => {
+            if (!W.tut || !W.tut.sel.length) throw new Error("Elige al menos un concepto.");
+            if (!(await ensureOllama(createTutorial))) return;
+            const r = await post("/v1/admin/topic/tutorial", {
+              concepts: W.tut.sel,
+              q: u.value.trim(),
+              ...ctxBody()
+            });
+            W.tut = null;
+            await startFollow(r.id);
+          });
+        const tutorialCard = () => {
+          if (!W.tut || !W.tutCat) return null;
+          const sel = W.tut.sel,
+            cat = W.tutCat;
+          const toggle = (id, on) => {
+            W.tut.sel = on
+              ? [...sel.filter((x) => x !== id), id].slice(0, cat.maxExtended)
+              : sel.filter((x) => x !== id);
+            if (on && sel.length >= cat.maxExtended) toast(`Como máximo ${cat.maxExtended} conceptos por vídeo.`, true);
+            paint();
+          };
+          return el(
+            "div",
+            { class: "card", role: "group", "aria-label": "Conceptos a explicar" },
+            el("h3", {}, "Tutorial de bolsa · elige los conceptos"),
+            el(
+              "p",
+              { class: "dim" },
+              `Lo ideal son 2-3 conceptos (hasta ${cat.maxExtended}). Tema libre: no se contrastan fuentes; cada concepto se dibuja como ilustración en su escena. Si escribes algo arriba, será el título del vídeo.`
+            ),
+            cat.families.map((f) =>
+              el(
+                "fieldset",
+                { class: "tut-fam" },
+                el("legend", {}, f.label),
+                f.items.map((c) => {
+                  const cb = el("input", { type: "checkbox", id: `tut-${c.id}` });
+                  cb.checked = sel.includes(c.id);
+                  cb.addEventListener("change", () => toggle(c.id, cb.checked));
+                  return el(
+                    "label",
+                    { class: "tut-it", for: `tut-${c.id}`, title: c.def },
+                    cb,
+                    el("span", {}, c.label),
+                    el("span", { class: "dim" }, ` · nivel ${c.level}`)
+                  );
+                })
+              )
+            ),
+            sel.length > 3
+              ? el(
+                  "p",
+                  { class: "rv-warn", role: "status" },
+                  "Con 4 conceptos el vídeo se alarga: funciona mejor con 2-3."
+                )
+              : null,
+            ctxPicker(),
+            el(
+              "button",
+              { class: "on", disabled: sel.length ? null : "", onclick: createTutorial },
+              sel.length ? `Crear tutorial (${sel.length})` : "Elige un concepto"
+            )
+          );
+        };
         body = el(
           "div",
           {},
@@ -2149,8 +2224,18 @@ const views = {
                   "Investiga el tema en fuentes reales; el modelo coteja los hechos entre ellas (corroborado / una sola fuente / contradicho) y propone informe y guion. Tú lo revisas antes de montar el vídeo"
               },
               "Tema verificado"
+            ),
+            el(
+              "button",
+              {
+                onclick: openTutorial,
+                title:
+                  "Vídeo tutorial de conceptos de bolsa (MACD, soporte, velas…): tema libre, sin contrastar fuentes, con una escena ilustrada por concepto"
+              },
+              "Tutorial de bolsa"
             )
           ),
+          tutorialCard(),
           dd
             ? el(
                 "div",

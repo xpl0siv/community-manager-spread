@@ -1,5 +1,7 @@
 # Vídeos de bolsa que explican conceptos: qué tenemos, qué falta y cómo elegirlos
 
+> **Estado (V-202):** el registro de conceptos, el selector del panel («Nuevo vídeo → Tema → Tutorial de bolsa») y el modo tutorial sin contraste ya están hechos con **39 conceptos**. Los §1 y §4 de abajo son el estudio previo; lo implementado se resume en [MARKET.md](MARKET.md#tutoriales-de-conceptos-de-bolsa-tema-libre). Pendiente: datos reales OHLC («ejemplo real»), plan de serie («curso»), prerrequisitos automáticos y los conceptos no recomendados (Elliott, puntos y figuras).
+
 Documento de decisiones. Fuente de consulta: el índice completo y varias páginas de un manual de análisis técnico de referencia (547 páginas, 19 capítulos; PDF escaneado, leído a mano porque no hay OCR en el contenedor). **Es solo material de estudio**: no se copia texto ni figuras del libro al repositorio (los conceptos son de uso común; cada explicación del vídeo se redacta con palabras propias y cada escena se dibuja con nuestro código y nuestros colores). El PDF no se guarda en el repositorio.
 
 ## 1. Mapa del manual → qué tenemos

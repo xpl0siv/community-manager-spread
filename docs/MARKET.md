@@ -88,9 +88,31 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 - Ajuste: `QUAKES_DATA=true|false`. Prioridad entre escenas de datos: bolsa → marcador → indicador → terremoto (solo una por vídeo).
 - Límites: un sismo por vídeo; la zona del Pacífico cerca de la línea de fecha se recorta en el borde del mapa; la magnitud de USGS puede diferir de la de los servicios nacionales (IGN, JMA…).
 
-## Velas japonesas para explicar patrones (bolsa)
+## Tutoriales de conceptos de bolsa (tema libre)
 
-Si el guion de un vídeo de bolsa nombra un concepto (**patrones: «hombre colgado»/«colgado», «martillo», «estrella fugaz», «doji»; niveles y tendencias: «soporte», «resistencia», «tendencia/mercado alcista|bajista», «rotura/ruptura»; «gap», «volatilidad», «media móvil» y el indicador «MACD»**; hasta 2 por vídeo, en orden de aparición), el director añade una escena de **velas con volumen** al estilo de una gráfica de trading, con nuestros colores: tendencia previa, la vela del patrón rodeada por un anillo que late, y la confirmación; según el concepto se dibujan además el nivel (línea punteada), la recta de tendencia, la media móvil de 6 velas, el hueco del gap o el **panel MACD** (línea = EMA12 − EMA26, señal = EMA9, histograma, y el cruce alcista resaltado; calculado de verdad sobre las velas ilustrativas). El rótulo es la palabra literal del guion y la escena lleva la etiqueta **ILUSTRACIÓN**: son velas sintéticas que muestran la forma del patrón, **no datos de mercado**. La vista ampliada de las series reales conserva ≥ 30 puntos para mantener el aspecto de gráfica real con sus picos.
+**Dónde:** panel → *Nueva publicación* → *Tema* → botón **«Tutorial de bolsa»**: casillas agrupadas por familia (Tendencia, Niveles y huecos, Figuras, Velas, Medias y bandas, Osciladores, Gestión del riesgo, Volatilidad). Se eligen **2-3 conceptos (hasta 4)**; lo escrito en el cuadro del tema es el título del vídeo. Es *tema libre*: **no hay búsqueda ni contraste de fuentes** (menos ruido); el worker tampoco busca datos de mercado, cifras ni ubicaciones.
+
+**Cómo funciona:** `POST /v1/admin/topic/tutorial` crea el artículo con las definiciones de los conceptos (de menos a más nivel), las reglas del guionista (sin cifras de mercado ni recomendaciones, nombrar cada concepto con su nombre exacto, explicar cuándo falla, cerrar con una pregunta) y una línea `CONCEPTOS_IDS`. El worker la lee y el render dibuja **una escena ilustrada por concepto** en el momento en que la voz lo nombra (ancla = el rótulo literal). Las escenas salen en el orden en que se nombran; los elegidos que el guion no nombre van al final, por nivel.
+
+**Los 39 conceptos** (`packages/renderer/src/concepts.ts`):
+- *Tendencia:* alcista, bajista, lateral, canal.
+- *Niveles y huecos:* soporte, resistencia, rotura, cambio de papel, retroceso (zona 38-62 %), gap.
+- *Figuras:* cabeza y hombros (y su inverso), doble techo/suelo, triángulos (ascendente, descendente, simétrico), bandera.
+- *Velas:* hombre colgado, martillo, estrella fugaz, doji, envolvente alcista/bajista, estrella de la mañana/tarde, harami, tres soldados.
+- *Medias y bandas:* media móvil, exponencial, cruce de medias, Bollinger.
+- *Osciladores:* MACD (línea, señal e histograma), RSI (70/30), estocástico (80/20).
+- *Gestión:* stop loss, riesgo y beneficio (zonas de pérdida y objetivo), volumen.
+- *Volatilidad.*
+
+**Cómo se dibujan:** velas **ilustrativas** deterministas que cumplen la definición (hay un test de forma por familia: sombra ≥ 2× cuerpo, hueco real entre velas, hombros por debajo de la cabeza, cuerpo envuelto, stop que nunca se toca…). Los indicadores (EMA, MACD, RSI de Wilder, estocástico, Bollinger) se **calculan de verdad** sobre esas velas. Toda escena lleva la etiqueta **ILUSTRACIÓN**: no son datos de mercado. En un vídeo de noticias (no tutorial) de categoría *economía*, los conceptos que nombre el guion (hasta 3) también reciben su escena; en otras categorías no, para no confundir «soporte» o «resistencia» de otros temas.
+
+**Rendimiento:** cada escena son ≈ 8 nodos (un SVG con velas y panel que se revela con un barrido, un SVG de líneas, anillos y textos); no se anima vela a vela. Medido: un vídeo de 44 s con 2 conceptos tardó lo mismo que sin ellos (22,3 s frente a 22,8 s, dentro del ruido).
+
+**Límites:** son ilustraciones (no hay aún «ejemplo real» con OHLC); no se avisa si falta un prerrequisito (p. ej. explicar MACD sin EMA); Elliott, puntos y figuras y ciclos no están.
+
+## Velas japonesas en el formato de bolsa (dossier)
+
+Si el guion de un vídeo del formato de bolsa nombra un concepto, el director añade su escena (hasta 2) con marco oscuro estilo trading; la vista ampliada de las series reales conserva ≥ 30 puntos para mantener el aspecto de gráfica real.
 
 ## Director de bolsa
 

@@ -1,0 +1,1497 @@
+import type { Pal } from "./design.js";
+import type { N, Tw } from "./native.js";
+
+/**
+ * REGISTRO DE CONCEPTOS DE BOLSA. Cada concepto sabe: cómo se llama, a qué familia y nivel pedagógico pertenece, qué conceptos
+ * presupone, una definición breve (para que el guionista la explique con palabras propias), cómo se reconoce en un texto
+ * (siempre con el literal de la fuente) y cómo se dibuja: velas ILUSTRATIVAS generadas de forma determinista que cumplen la
+ * definición del concepto (no son datos de mercado y la escena se rotula «ILUSTRACIÓN»).
+ *
+ * Rendimiento: la escena entera son ~6 nodos (un SVG con velas y panel que se revela con un barrido, un SVG de líneas, anillos y
+ * textos); nada se anima vela a vela.
+ */
+export type ConceptFamily =
+  "tendencia" | "niveles" | "figuras" | "velas" | "medias" | "osciladores" | "gestion" | "volatilidad";
+export const FAMILY_LABEL: Record<ConceptFamily, string> = {
+  tendencia: "Tendencia",
+  niveles: "Niveles y huecos",
+  figuras: "Figuras de precio",
+  velas: "Velas japonesas",
+  medias: "Medias y bandas",
+  osciladores: "Osciladores",
+  gestion: "Gestión del riesgo",
+  volatilidad: "Volatilidad"
+};
+
+export interface ConceptDef {
+  id: string;
+  label: string;
+  family: ConceptFamily;
+  /** 1 (base) … 5: un vídeo ordena los conceptos de menos a más nivel. */
+  level: 1 | 2 | 3 | 4 | 5;
+  requires?: string[];
+  /** Definición breve para el guionista (con palabras propias, sin cifras de mercado). */
+  def: string;
+  /** Cómo se reconoce en un texto: sobre el texto en minúsculas y sin tildes. Sin regex = solo se usa si se elige a mano. */
+  rx?: RegExp;
+}
+
+const W = (s: string) => new RegExp(`(?<![a-z0-9])(?:${s})(?![a-z0-9])`);
+export const CONCEPTS: ConceptDef[] = [
+  // tendencia
+  {
+    id: "uptrend",
+    label: "Tendencia alcista",
+    family: "tendencia",
+    level: 1,
+    def: "El precio hace máximos y mínimos cada vez más altos; se traza una recta bajo los mínimos.",
+    rx: W("(?:tendencia|mercado)\\s+alcista")
+  },
+  {
+    id: "downtrend",
+    label: "Tendencia bajista",
+    family: "tendencia",
+    level: 1,
+    def: "El precio hace máximos y mínimos cada vez más bajos; se traza una recta sobre los máximos.",
+    rx: W("(?:tendencia|mercado)\\s+bajista")
+  },
+  {
+    id: "sideways",
+    label: "Mercado lateral",
+    family: "tendencia",
+    level: 1,
+    def: "El precio oscila entre un suelo y un techo sin tendencia clara; abundan las señales falsas.",
+    rx: W("(?:mercado|tendencia|movimiento|rango)\\s+lateral|lateralizacion")
+  },
+  {
+    id: "channel",
+    label: "Canal de tendencia",
+    family: "tendencia",
+    level: 2,
+    requires: ["uptrend"],
+    def: "Dos rectas paralelas, una bajo los mínimos y otra sobre los máximos, encierran el movimiento del precio.",
+    rx: W("canal(?:es)?\\s+(?:alcista|bajista|lateral|de\\s+tendencia)|lineas?\\s+de\\s+canal")
+  },
+  // niveles
+  {
+    id: "support",
+    label: "Soporte",
+    family: "niveles",
+    level: 2,
+    def: "Nivel de precio donde las compras han frenado varias veces las caídas.",
+    rx: W("soportes?")
+  },
+  {
+    id: "resistance",
+    label: "Resistencia",
+    family: "niveles",
+    level: 2,
+    def: "Nivel de precio donde las ventas han frenado varias veces las subidas.",
+    rx: W("resistencias?")
+  },
+  {
+    id: "breakout",
+    label: "Rotura",
+    family: "niveles",
+    level: 3,
+    requires: ["resistance"],
+    def: "El precio atraviesa un soporte o una resistencia; es más fiable si lo acompaña un volumen alto.",
+    rx: W("rotura|ruptura|breakout")
+  },
+  {
+    id: "role_reversal",
+    label: "Cambio de papel",
+    family: "niveles",
+    level: 3,
+    requires: ["support", "resistance"],
+    def: "Una resistencia rota se convierte en soporte (y al revés) cuando el precio vuelve a visitarla.",
+    rx: W("(?:cambio|inversion)\\s+de\\s+papel")
+  },
+  {
+    id: "retracement",
+    label: "Retroceso",
+    family: "niveles",
+    level: 3,
+    requires: ["uptrend"],
+    def: "Tras un movimiento fuerte el precio suele devolver parte del recorrido (cerca de un tercio, la mitad o dos tercios) antes de seguir.",
+    rx: W("retrocesos?(?:\\s+de\\s+fibonacci)?|fibonacci")
+  },
+  {
+    id: "gap",
+    label: "Gap",
+    family: "niveles",
+    level: 3,
+    def: "Un hueco entre el cierre de una sesión y la apertura de la siguiente en el que no se ha negociado nada.",
+    rx: W("gaps?|huecos?\\s+de\\s+precios?")
+  },
+  // figuras
+  {
+    id: "head_shoulders",
+    label: "Cabeza y hombros",
+    family: "figuras",
+    level: 4,
+    requires: ["uptrend", "support"],
+    def: "Figura de cambio de tendencia: tres máximos, el central más alto; al romperse la línea del cuello se anticipa una caída.",
+    rx: W("cabeza\\s+y\\s+hombros")
+  },
+  {
+    id: "inv_head_shoulders",
+    label: "Cabeza y hombros invertido",
+    family: "figuras",
+    level: 4,
+    requires: ["downtrend", "resistance"],
+    def: "Figura de cambio al alza: tres mínimos, el central más bajo; al romperse la línea del cuello se anticipa una subida.",
+    rx: W("cabeza\\s+y\\s+hombros\\s+(?:invertido|inversa|inverso|a\\s+la\\s+inversa)")
+  },
+  {
+    id: "double_top",
+    label: "Doble techo",
+    family: "figuras",
+    level: 4,
+    requires: ["resistance"],
+    def: "El precio toca dos veces el mismo máximo y no lo supera; si pierde el valle intermedio se anticipa una caída.",
+    rx: W("doble\\s+(?:techo|maximo)")
+  },
+  {
+    id: "double_bottom",
+    label: "Doble suelo",
+    family: "figuras",
+    level: 4,
+    requires: ["support"],
+    def: "El precio toca dos veces el mismo mínimo y rebota; si supera el pico intermedio se anticipa una subida.",
+    rx: W("doble\\s+(?:suelo|piso|minimo)")
+  },
+  {
+    id: "triangle_asc",
+    label: "Triángulo ascendente",
+    family: "figuras",
+    level: 4,
+    requires: ["resistance"],
+    def: "Techo plano y mínimos cada vez más altos: la presión compradora aumenta y suele romper al alza.",
+    rx: W("triangulo\\s+ascendente")
+  },
+  {
+    id: "triangle_desc",
+    label: "Triángulo descendente",
+    family: "figuras",
+    level: 4,
+    requires: ["support"],
+    def: "Suelo plano y máximos cada vez más bajos: la presión vendedora aumenta y suele romper a la baja.",
+    rx: W("triangulo\\s+descendente")
+  },
+  {
+    id: "triangle_sym",
+    label: "Triángulo simétrico",
+    family: "figuras",
+    level: 4,
+    def: "Máximos más bajos y mínimos más altos: el rango se estrecha hasta una rotura en cualquier dirección.",
+    rx: W("triangulo(?:\\s+simetrico)?")
+  },
+  {
+    id: "flag",
+    label: "Bandera",
+    family: "figuras",
+    level: 4,
+    requires: ["uptrend"],
+    def: "Tras un impulso fuerte, una pausa inclinada contra la tendencia; al romperse el movimiento suele continuar.",
+    rx: W("banderas?")
+  },
+  // velas
+  {
+    id: "hanging",
+    label: "Hombre colgado",
+    family: "velas",
+    level: 3,
+    requires: ["uptrend"],
+    def: "Vela de cuerpo pequeño arriba y sombra inferior larga tras una subida; avisa de un posible cambio y exige confirmación.",
+    rx: W("hombre\\s+colgado|colgado")
+  },
+  {
+    id: "hammer",
+    label: "Martillo",
+    family: "velas",
+    level: 3,
+    requires: ["downtrend"],
+    def: "Vela de cuerpo pequeño arriba y sombra inferior larga tras una bajada; sugiere que los compradores recuperan el control.",
+    rx: W("martillo")
+  },
+  {
+    id: "shooting",
+    label: "Estrella fugaz",
+    family: "velas",
+    level: 3,
+    requires: ["uptrend"],
+    def: "Vela de cuerpo pequeño abajo y sombra superior larga tras una subida; el rechazo de los máximos avisa de debilidad.",
+    rx: W("estrella\\s+fugaz")
+  },
+  {
+    id: "doji",
+    label: "Doji",
+    family: "velas",
+    level: 3,
+    def: "Vela cuya apertura y cierre casi coinciden: indecisión del mercado; importa lo que ocurre en la vela siguiente.",
+    rx: W("doji")
+  },
+  {
+    id: "engulfing_bull",
+    label: "Envolvente alcista",
+    family: "velas",
+    level: 3,
+    requires: ["downtrend"],
+    def: "Una vela alcista grande cubre por completo el cuerpo de la vela bajista anterior tras una caída.",
+    rx: W("envolvente(?:\\s+alcista)?")
+  },
+  {
+    id: "engulfing_bear",
+    label: "Envolvente bajista",
+    family: "velas",
+    level: 3,
+    requires: ["uptrend"],
+    def: "Una vela bajista grande cubre por completo el cuerpo de la vela alcista anterior tras una subida.",
+    rx: W("envolvente\\s+bajista")
+  },
+  {
+    id: "morning_star",
+    label: "Estrella de la mañana",
+    family: "velas",
+    level: 4,
+    requires: ["downtrend"],
+    def: "Tres velas: una bajista grande, una pequeña de indecisión y una alcista grande; anticipa un suelo.",
+    rx: W("estrella\\s+(?:de\\s+la\\s+manana|del\\s+amanecer)")
+  },
+  {
+    id: "evening_star",
+    label: "Estrella de la tarde",
+    family: "velas",
+    level: 4,
+    requires: ["uptrend"],
+    def: "Tres velas: una alcista grande, una pequeña de indecisión y una bajista grande; anticipa un techo.",
+    rx: W("estrella\\s+(?:de\\s+la\\s+tarde|del\\s+anochecer)")
+  },
+  {
+    id: "harami",
+    label: "Harami",
+    family: "velas",
+    level: 4,
+    def: "Una vela pequeña queda dentro del cuerpo de la vela grande anterior: el impulso se detiene.",
+    rx: W("harami")
+  },
+  {
+    id: "three_soldiers",
+    label: "Tres soldados",
+    family: "velas",
+    level: 4,
+    requires: ["downtrend"],
+    def: "Tres velas alcistas seguidas, cada una cerrando más alto, tras una bajada: fuerza compradora sostenida.",
+    rx: W("tres\\s+soldados(?:\\s+blancos)?")
+  },
+  // medias y bandas
+  {
+    id: "ma",
+    label: "Media móvil",
+    family: "medias",
+    level: 2,
+    def: "Promedio de los últimos precios que se desplaza con cada vela y suaviza el ruido para ver la tendencia.",
+    rx: W("medias?\\s+mov(?:il|iles)")
+  },
+  {
+    id: "ema",
+    label: "Media exponencial",
+    family: "medias",
+    level: 3,
+    requires: ["ma"],
+    def: "Media móvil que da más peso a los precios recientes y por eso reacciona antes que la simple.",
+    rx: W("medias?\\s+exponencial(?:es)?|ema")
+  },
+  {
+    id: "ma_cross",
+    label: "Cruce de medias",
+    family: "medias",
+    level: 3,
+    requires: ["ma"],
+    def: "Cuando una media corta cruza por encima de una larga se interpreta como cambio al alza (y al revés).",
+    rx: W("cruce\\s+de\\s+medias|cruce\\s+dorado|cruz\\s+dorada|cruce\\s+de\\s+la\\s+muerte|cruz\\s+de\\s+la\\s+muerte")
+  },
+  {
+    id: "bollinger",
+    label: "Bandas de Bollinger",
+    family: "medias",
+    level: 3,
+    requires: ["ma"],
+    def: "Una media móvil rodeada de dos bandas a distancia de desviaciones típicas: se abren con volatilidad y se cierran en calma.",
+    rx: W("bollinger")
+  },
+  // osciladores
+  {
+    id: "macd",
+    label: "MACD",
+    family: "osciladores",
+    level: 4,
+    requires: ["ema"],
+    def: "Resta de dos medias exponenciales (rápida menos lenta) con su línea de señal y un histograma; los cruces señalan cambios de impulso.",
+    rx: W("macd")
+  },
+  {
+    id: "rsi",
+    label: "RSI",
+    family: "osciladores",
+    level: 4,
+    def: "Índice de fuerza relativa entre 0 y 100: por encima de 70 se habla de sobrecompra y por debajo de 30 de sobreventa.",
+    rx: W("rsi|indice\\s+de\\s+fuerza\\s+relativa")
+  },
+  {
+    id: "stochastic",
+    label: "Estocástico",
+    family: "osciladores",
+    level: 4,
+    def: "Compara el cierre con el rango reciente: valores altos indican cierres cerca de máximos, bajos cerca de mínimos.",
+    rx: W("estocastico")
+  },
+  // gestión
+  {
+    id: "stop_loss",
+    label: "Stop loss",
+    family: "gestion",
+    level: 5,
+    def: "Orden que cierra la posición si el precio llega a un nivel de pérdida fijado de antemano para limitar el riesgo.",
+    rx: W("stop[\\s-]?loss|orden\\s+stop")
+  },
+  {
+    id: "risk_reward",
+    label: "Riesgo y beneficio",
+    family: "gestion",
+    level: 5,
+    requires: ["stop_loss"],
+    def: "Relación entre lo que se arriesga hasta el stop y lo que se espera ganar hasta el objetivo; conviene que el beneficio supere al riesgo.",
+    rx: W("riesgo(?:\\s+y\\s+|[\\s/-]+)(?:beneficio|recompensa)|ratio\\s+riesgo")
+  },
+  {
+    id: "volume",
+    label: "Volumen",
+    family: "gestion",
+    level: 2,
+    def: "Cantidad de títulos negociados; un movimiento acompañado de mucho volumen tiene más peso."
+  },
+  // volatilidad
+  {
+    id: "volatility",
+    label: "Volatilidad",
+    family: "volatilidad",
+    level: 2,
+    def: "Cuánto se mueve el precio: rangos grandes y cambios bruscos son volatilidad alta; velas pequeñas, calma.",
+    rx: W("volatilidad")
+  }
+];
+export const CONCEPT_BY_ID = new Map(CONCEPTS.map((c) => [c.id, c]));
+export type ConceptId = string;
+
+const strip = (s: string) => s.normalize("NFC").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
+
+/** Conceptos nombrados en el texto, en orden de aparición, con el literal; gana el más largo cuando uno contiene a otro («cabeza y hombros invertido» frente a «cabeza y hombros»). */
+function detectWithPos(text: string, max: number): { kind: ConceptId; label: string; at: number }[] {
+  const t = text.normalize("NFC");
+  const flat = strip(t);
+  if (flat.length !== t.length) return [];
+  const hits: { kind: string; label: string; at: number; end: number }[] = [];
+  for (const c of CONCEPTS) {
+    if (!c.rx) continue;
+    const m = c.rx.exec(flat);
+    if (m)
+      hits.push({
+        kind: c.id,
+        label: t.slice(m.index, m.index + m[0].length),
+        at: m.index,
+        end: m.index + m[0].length
+      });
+  }
+  const kept = hits.filter(
+    (h) => !hits.some((o) => o !== h && o.at <= h.at && o.end >= h.end && o.end - o.at > h.end - h.at)
+  );
+  return kept
+    .sort((x, y) => x.at - y.at)
+    .slice(0, max)
+    .map(({ kind, label, at }) => ({ kind, label, at }));
+}
+export function detectConcepts(text: string, max = 3): { kind: ConceptId; label: string }[] {
+  return detectWithPos(text, max).map(({ kind, label }) => ({ kind, label }));
+}
+/** Compatibilidad: el primer concepto nombrado. */
+export const detectCandleConcepts = detectConcepts;
+export const detectCandlePattern = (text: string) => detectConcepts(text, 1)[0];
+
+/**
+ * Qué conceptos lleva un vídeo. Si la persona los eligió (ids válidos), esos (hasta 4), ordenados de menos a más nivel y con el literal
+ * del texto si aparece (si no, el nombre del catálogo); si no, los que nombre el texto (hasta 3, en orden de aparición).
+ */
+export function selectConcepts(text: string, chosen?: string[]): { kind: ConceptId; label: string }[] {
+  const ids = [...new Set((chosen ?? []).filter((id) => CONCEPT_BY_ID.has(id)))].slice(0, 4);
+  if (!ids.length) return detectConcepts(text, 3);
+  // las escenas siguen el orden en que la voz los nombra; los que no aparecen en el texto van al final, de menos a más nivel
+  const found = new Map(detectWithPos(text, 40).map((d) => [d.kind, d]));
+  return ids
+    .map((id, k) => ({ id, k, c: CONCEPT_BY_ID.get(id)!, f: found.get(id) }))
+    .sort((a, b) => (a.f && b.f ? a.f.at - b.f.at : a.f ? -1 : b.f ? 1 : a.c.level - b.c.level || a.k - b.k))
+    .map(({ id, c, f }) => ({ kind: id, label: f?.label ?? c.label }));
+}
+
+/** Texto para el guionista: qué conceptos explicar, con su definición; sin cifras de mercado. */
+export function conceptBrief(ids: string[]): string {
+  const defs = ids.map((id) => CONCEPT_BY_ID.get(id)).filter((c): c is ConceptDef => !!c);
+  return defs.map((c) => `- ${c.label}: ${c.def}`).join("\n");
+}
+
+export const TUTORIAL_MARK = "TUTORIAL DE BOLSA";
+/** Título del vídeo de un tutorial: una sola idea → «Qué es …»; varias → «… explicado fácil». */
+export function tutorialTitle(ids: string[]): string {
+  const labels = ids
+    .filter((id) => CONCEPT_BY_ID.has(id))
+    .sort((a, b) => CONCEPT_BY_ID.get(a)!.level - CONCEPT_BY_ID.get(b)!.level)
+    .map((id) => CONCEPT_BY_ID.get(id)!.label);
+  if (labels.length === 1) return `Qué es ${labels[0]}`.slice(0, 100);
+  return `${labels.slice(0, -1).join(", ")} y ${labels.at(-1)}: explicado fácil`.slice(0, 100);
+}
+/**
+ * Texto base de un vídeo tutorial (tema libre SIN contraste de fuentes): el guionista recibe qué conceptos explicar (de menos a más nivel),
+ * su definición y las reglas. Lleva una línea `CONCEPTOS_IDS:` que lee el worker para dibujar las escenas del registro.
+ */
+export function tutorialContent(ids: string[], extra?: string): string {
+  const valid = [...new Set(ids.filter((id) => CONCEPT_BY_ID.has(id)))].slice(0, 4);
+  const sorted = [...valid].sort((a, b) => CONCEPT_BY_ID.get(a)!.level - CONCEPT_BY_ID.get(b)!.level);
+  const e = (extra ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  return [
+    `${TUTORIAL_MARK} (tema libre, sin contraste de fuentes: es una explicación didáctica, no una noticia).`,
+    `CONCEPTOS_IDS: ${valid.join(",")}`,
+    "OBJETIVO: explica con palabras sencillas, para quien empieza, los conceptos siguientes y en este orden. Di el nombre exacto de cada concepto (tal como figura abajo) justo cuando empieces a explicarlo.",
+    "CONCEPTOS:",
+    conceptBrief(sorted),
+    "REGLAS: no inventes precios, cifras de mercado ni fechas; no recomiendes comprar ni vender; explica cómo se lee, cuándo falla (señales falsas, confirmar con otras herramientas) y termina con una pregunta a la audiencia.",
+    e ? `TEMA ADICIONAL (libre): ${e}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+/** Ids de conceptos de un texto base de tutorial (vacío si no lo es). */
+export function parseTutorial(content: string): { ids: string[] } | undefined {
+  if (!content.includes(TUTORIAL_MARK)) return undefined;
+  const m = /^CONCEPTOS_IDS:\s*([a-z_,\s]*)$/m.exec(content);
+  const ids = (m?.[1] ?? "")
+    .split(/[\s,]+/)
+    .filter((id) => CONCEPT_BY_ID.has(id))
+    .slice(0, 4);
+  return { ids };
+}
+
+// ───────────────────────── matemática de indicadores (sobre las velas ilustrativas) ─────────────────────────
+export interface Candle {
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+/** Media móvil exponencial (semilla: el primer valor). */
+export function ema(values: number[], period: number): number[] {
+  const k = 2 / (period + 1);
+  const out: number[] = [];
+  values.forEach((v, i) => out.push(i === 0 ? v : v * k + out[i - 1]! * (1 - k)));
+  return out;
+}
+/** Media móvil simple; undefined hasta tener `period` valores. */
+export function sma(values: number[], period: number): (number | undefined)[] {
+  return values.map((_, i) =>
+    i + 1 < period ? undefined : values.slice(i + 1 - period, i + 1).reduce((a, b) => a + b, 0) / period
+  );
+}
+/** MACD estándar: línea = EMA(12) − EMA(26); señal = EMA(9) de la línea; histograma = línea − señal. */
+export function macdSeries(closes: number[], fast = 12, slow = 26, sig = 9) {
+  const f = ema(closes, fast),
+    sl = ema(closes, slow);
+  const line = f.map((v, i) => v - sl[i]!);
+  const signal = ema(line, sig);
+  return { line, signal, hist: line.map((v, i) => v - signal[i]!) };
+}
+/** Primer cruce alcista de la línea sobre la señal (tras la fase de calentamiento), o -1. */
+export function bullishCross(line: number[], signal: number[], from = 15): number {
+  for (let i = Math.max(1, from); i < line.length; i++)
+    if (line[i - 1]! <= signal[i - 1]! && line[i]! > signal[i]!) return i;
+  return -1;
+}
+/** RSI de Wilder (período 14 por defecto); undefined hasta tener datos. */
+export function rsiSeries(closes: number[], period = 14): (number | undefined)[] {
+  const out: (number | undefined)[] = closes.map(() => undefined);
+  if (closes.length <= period) return out;
+  let g = 0,
+    l = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = closes[i]! - closes[i - 1]!;
+    if (d >= 0) g += d;
+    else l -= d;
+  }
+  g /= period;
+  l /= period;
+  const val = () => (l === 0 ? 100 : 100 - 100 / (1 + g / l));
+  out[period] = val();
+  for (let i = period + 1; i < closes.length; i++) {
+    const d = closes[i]! - closes[i - 1]!;
+    g = (g * (period - 1) + Math.max(d, 0)) / period;
+    l = (l * (period - 1) + Math.max(-d, 0)) / period;
+    out[i] = val();
+  }
+  return out;
+}
+/** Estocástico: %K sobre `period` velas y %D = media simple de 3 de %K. */
+export function stochSeries(cs: Candle[], period = 14) {
+  const k = cs.map((c, i) => {
+    if (i + 1 < period) return undefined;
+    const w = cs.slice(i + 1 - period, i + 1);
+    const hi = Math.max(...w.map((x) => x.h)),
+      lo = Math.min(...w.map((x) => x.l));
+    return hi === lo ? 50 : ((c.c - lo) / (hi - lo)) * 100;
+  });
+  const d = k.map((_, i) => {
+    const w = k.slice(Math.max(0, i - 2), i + 1);
+    return w.length === 3 && w.every((x) => x !== undefined)
+      ? (w as number[]).reduce((a, b) => a + b, 0) / 3
+      : undefined;
+  });
+  return { k, d };
+}
+/** Bandas de Bollinger: media de `period` ± `mult` desviaciones típicas (poblacionales). */
+export function bollinger(closes: number[], period = 20, mult = 2) {
+  const mid = sma(closes, period);
+  const sd = closes.map((_, i) => {
+    if (i + 1 < period) return undefined;
+    const w = closes.slice(i + 1 - period, i + 1),
+      m = mid[i]!;
+    return Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / period);
+  });
+  return {
+    mid,
+    upper: mid.map((m, i) => (m === undefined ? undefined : m + mult * sd[i]!)),
+    lower: mid.map((m, i) => (m === undefined ? undefined : m - mult * sd[i]!))
+  };
+}
+
+// ───────────────────────── formas ─────────────────────────
+export interface Seg {
+  i0: number;
+  p0: number;
+  i1: number;
+  p1: number;
+  dashed?: boolean;
+}
+export interface Series {
+  pts: (number | undefined)[];
+  color: "a" | "c" | "dim";
+  dashed?: boolean;
+}
+export interface Zone {
+  i0: number;
+  i1: number;
+  p0: number;
+  p1: number;
+  color: "good" | "bad" | "a";
+}
+export type PanelKind = "volume" | "macd" | "rsi" | "stoch";
+export interface ConceptShape {
+  candles: Candle[];
+  /** Rangos de velas [desde, hasta] que se rodean con un anillo (la vela o las velas clave). */
+  rings: [number, number][];
+  hlines: number[];
+  segs: Seg[];
+  series: Series[];
+  zones: Zone[];
+  panel: PanelKind;
+  /** Vela del panel inferior donde se marca el cruce o el extremo (−1 = ninguna). */
+  panelMark: number;
+  /** Compatibilidad con las pruebas anteriores. */
+  at: number;
+  trend?: [number, number, number, number];
+  ma?: boolean;
+  macd?: boolean;
+}
+
+const rng = (seed: number) => {
+  let s = seed;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+};
+const r2 = (x: number) => +x.toFixed(2);
+const empty = (candles: Candle[]): ConceptShape => ({
+  candles,
+  rings: [],
+  hlines: [],
+  segs: [],
+  series: [],
+  zones: [],
+  panel: "volume",
+  panelMark: -1,
+  at: -1
+});
+
+/** Velas que siguen una poligonal de cierres (waypoints [índice, precio]) con ruido; cada vela abre donde cerró la anterior. */
+function fromPath(wp: [number, number][], n: number, rnd: () => number, noise = 1.6, wick = 1.2): Candle[] {
+  const closes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    let k = 0;
+    while (k < wp.length - 2 && wp[k + 1]![0] < i) k++;
+    const [i0, p0] = wp[k]!,
+      [i1, p1] = wp[k + 1]!;
+    const t = i1 === i0 ? 1 : Math.min(1, Math.max(0, (i - i0) / (i1 - i0)));
+    closes.push(p0 + (p1 - p0) * t + (rnd() - 0.5) * noise);
+  }
+  return closesToCandles(closes, rnd, wick);
+}
+function closesToCandles(closes: number[], rnd: () => number, wick = 1.2, first = closes[0]!): Candle[] {
+  return closes.map((c, i) => {
+    const o = i === 0 ? first : closes[i - 1]!;
+    return {
+      o: r2(o),
+      c: r2(c),
+      h: r2(Math.max(o, c) + rnd() * wick),
+      l: r2(Math.min(o, c) - rnd() * wick),
+      v: r2(26 + rnd() * 22)
+    };
+  });
+}
+const cd = (o: number, c: number, h: number, l: number, v: number): Candle => ({
+  o: r2(o),
+  c: r2(c),
+  h: r2(h),
+  l: r2(l),
+  v: r2(v)
+});
+
+/** Refleja una forma sobre el precio medio (alcista ↔ bajista): una sola definición sirve para las dos direcciones. */
+export function mirrorShape(s: ConceptShape): ConceptShape {
+  const all = s.candles.flatMap((c) => [c.h, c.l]);
+  const mid = (Math.max(...all) + Math.min(...all)) / 2;
+  const m = (p: number) => r2(2 * mid - p);
+  return {
+    ...s,
+    candles: s.candles.map((c) => ({ ...c, o: m(c.o), c: m(c.c), h: m(c.l), l: m(c.h) })),
+    hlines: s.hlines.map(m),
+    segs: s.segs.map((g) => ({ ...g, p0: m(g.p0), p1: m(g.p1) })),
+    zones: s.zones.map((z) => ({
+      ...z,
+      p0: m(z.p1),
+      p1: m(z.p0),
+      color: z.color === "good" ? "bad" : z.color === "bad" ? "good" : z.color
+    })),
+    series: s.series.map((x) => ({ ...x, pts: x.pts.map((p) => (p === undefined ? undefined : m(p))) })),
+    trend: s.trend ? [s.trend[0], m(s.trend[1]), s.trend[2], m(s.trend[3])] : undefined
+  };
+}
+
+/** Velas ILUSTRATIVAS (no son datos de mercado) que cumplen la definición del concepto. Determinista por (concepto, semilla). */
+export function patternCandles(kind: string, n = defaultN(kind), seed = 11): ConceptShape {
+  const rnd = rng(seed);
+  const walk = (count: number, drift: number, noise = 3.2, start = 100, wick = 1.6) => {
+    const closes: number[] = [];
+    let p = start;
+    for (let i = 0; i < count; i++) {
+      p += drift + (rnd() - 0.5) * noise;
+      closes.push(p);
+    }
+    return closesToCandles(closes, rnd, wick, start);
+  };
+  const last = (cs: Candle[]) => cs[cs.length - 1]!.c;
+  switch (kind) {
+    case "hanging":
+    case "hammer":
+    case "shooting":
+    case "doji": {
+      const at = n - 6,
+        up = kind !== "hammer";
+      const cs = walk(at, up ? 1.1 : -1.1, 3.2, up ? 100 : 140);
+      const o = last(cs),
+        v = (26 + rnd() * 22) * 2.4;
+      cs.push(
+        kind === "doji"
+          ? cd(o, o + (rnd() - 0.5) * 0.25, o + 3.4, o - 3.4, v)
+          : kind === "shooting"
+            ? cd(o, o + 0.35, o + 5.55, o - 0.2, v)
+            : cd(o, o + (kind === "hammer" ? 0.5 : 0.35), o + 0.7, o - 5.4, v)
+      );
+      const dir = kind === "hammer" ? 1 : -1;
+      for (let k = 1; k <= n - at - 1; k++) {
+        const oo = last(cs),
+          c = oo + dir * (k === 1 ? 2.6 : 1.5) + (rnd() - 0.5) * 2.2;
+        cs.push(
+          cd(
+            oo,
+            c,
+            Math.max(oo, c) + rnd() * 1.4,
+            Math.min(oo, c) - rnd() * 1.4,
+            (26 + rnd() * 22) * (k === 1 ? 1.6 : 1.1)
+          )
+        );
+      }
+      return { ...empty(cs), rings: [[at, at]], at };
+    }
+    case "uptrend":
+    case "downtrend": {
+      const up = kind === "uptrend";
+      const cs = walk(n, up ? 1.5 : -1.5, 3, up ? 100 : 145);
+      const f = up ? (k: Candle) => k.l : (k: Candle) => k.h;
+      const pick = up ? Math.min : Math.max;
+      const best = (a: number, b: number) => {
+        let bi = a;
+        for (let i = a; i < b; i++) if (pick(f(cs[i]!), f(cs[bi]!)) === f(cs[i]!)) bi = i;
+        return bi;
+      };
+      const i0 = best(0, 6),
+        i1 = best(n - 8, n);
+      const s = empty(cs);
+      s.segs = [
+        { i0, p0: f(cs[i0]!), i1: n - 1, p1: f(cs[i0]!) + ((f(cs[i1]!) - f(cs[i0]!)) / (i1 - i0)) * (n - 1 - i0) }
+      ];
+      s.trend = [i0, f(cs[i0]!), i1, f(cs[i1]!)];
+      return s;
+    }
+    case "sideways": {
+      const closes = Array.from({ length: n }, (_, i) => 106 + 4.5 * Math.sin(i * 0.75) + (rnd() - 0.5) * 2);
+      const cs = closesToCandles(closes, rnd, 1.0);
+      const s = empty(cs);
+      s.hlines = [r2(Math.max(...cs.map((c) => c.h)) - 0.4), r2(Math.min(...cs.map((c) => c.l)) + 0.4)];
+      return s;
+    }
+    case "channel": {
+      const base = (i: number) => 100 + 1.25 * i;
+      const closes = Array.from({ length: n }, (_, i) => base(i) + 3.2 * Math.sin(i * 0.9) + (rnd() - 0.5) * 1.2);
+      const s = empty(closesToCandles(closes, rnd, 0.8));
+      s.segs = [
+        { i0: 0, p0: base(0) - 5.5, i1: n - 1, p1: base(n - 1) - 5.5 },
+        { i0: 0, p0: base(0) + 5.5, i1: n - 1, p1: base(n - 1) + 5.5 }
+      ];
+      return s;
+    }
+    case "support":
+    case "resistance": {
+      let p = 106;
+      const cs: Candle[] = [];
+      for (let i = 0; i < n; i++) {
+        const c = 106 + 7 * Math.sin(i * 0.85 + (kind === "support" ? 0 : 1.6)) + (rnd() - 0.5) * 2;
+        cs.push(cd(p, c, Math.max(p, c) + rnd() * 1.1, Math.min(p, c) - rnd() * 1.1, 26 + rnd() * 22));
+        p = c;
+      }
+      const s = empty(cs);
+      s.hlines = [
+        r2(kind === "support" ? Math.min(...cs.map((c) => c.l)) + 0.6 : Math.max(...cs.map((c) => c.h)) - 0.6)
+      ];
+      return s;
+    }
+    case "breakout":
+    case "volume": {
+      const at = n - 7;
+      const cs: Candle[] = [];
+      let p = 104;
+      for (let i = 0; i < at; i++) {
+        const c = Math.min(104 + 5 * Math.sin(i * 0.8) + (rnd() - 0.5) * 1.6, 109.2);
+        cs.push(cd(p, c, Math.max(p, c) + rnd(), Math.min(p, c) - rnd(), 26 + rnd() * 22));
+        p = c;
+      }
+      const res = Math.max(...cs.map((c) => c.h)) + 0.4;
+      cs.push(cd(p, res + 6.5, res + 7.1, p - 0.6, (26 + rnd() * 22) * 3));
+      for (let k = 0; k < n - at - 1; k++) {
+        const o = last(cs),
+          c = o + 1.3 + (rnd() - 0.4) * 2;
+        cs.push(cd(o, c, Math.max(o, c) + rnd() * 1.2, Math.min(o, c) - rnd() * 1.2, (26 + rnd() * 22) * 1.4));
+      }
+      return { ...empty(cs), hlines: [r2(res)], rings: [[at, at]], at };
+    }
+    case "role_reversal": {
+      const R = 110;
+      const cs = fromPath(
+        [
+          [0, 100],
+          [4, 109],
+          [8, 101],
+          [12, 109.4],
+          [16, 102],
+          [19, 118],
+          [23, 110.6],
+          [27, 123]
+        ],
+        28,
+        rnd,
+        1.4,
+        1.0
+      );
+      return { ...empty(cs), hlines: [R], rings: [[23, 23]], at: 23 };
+    }
+    case "retracement": {
+      const hi = 130,
+        lo = 100,
+        d = hi - lo;
+      const cs = fromPath(
+        [
+          [0, lo],
+          [12, hi],
+          [19, hi - 0.5 * d],
+          [27, hi + 3]
+        ],
+        28,
+        rnd,
+        1.6,
+        1.2
+      );
+      const s = empty(cs);
+      s.hlines = [hi - 0.382 * d, hi - 0.5 * d, hi - 0.618 * d].map(r2);
+      s.zones = [{ i0: 12, i1: 27, p0: r2(hi - 0.618 * d), p1: r2(hi - 0.382 * d), color: "a" }];
+      s.rings = [[19, 19]];
+      s.at = 19;
+      return s;
+    }
+    case "gap": {
+      const at = n - 9;
+      const cs = walk(at, 1.0, 3);
+      const prev = cs[at - 1]!;
+      const o = prev.h + 5;
+      cs.push(cd(o, o + 2.2, o + 2.8, o - 0.2, (26 + rnd() * 22) * 2.2));
+      for (let k = 0; k < n - at - 1; k++) {
+        const oo = last(cs),
+          c = oo + 1.0 + (rnd() - 0.45) * 2.4;
+        cs.push(cd(oo, c, Math.max(oo, c) + rnd() * 1.2, Math.min(oo, c) - rnd() * 1.2, 26 + rnd() * 22));
+      }
+      return { ...empty(cs), rings: [[at - 1, at]], at };
+    }
+    case "volatility": {
+      let p = 110;
+      const cs: Candle[] = [];
+      for (let i = 0; i < n; i++) {
+        const wild = i < n / 2;
+        const c = p + (rnd() - 0.5) * (wild ? 15 : 2.2);
+        const w = wild ? 5 : 0.8;
+        cs.push(
+          cd(p, c, Math.max(p, c) + rnd() * w, Math.min(p, c) - rnd() * w, wild ? 40 + rnd() * 30 : 18 + rnd() * 10)
+        );
+        p = c;
+      }
+      return empty(cs);
+    }
+    case "head_shoulders": {
+      const cs = fromPath(
+        [
+          [0, 100],
+          [5, 115],
+          [9, 106],
+          [14, 126],
+          [19, 107],
+          [23, 116],
+          [27, 106],
+          [33, 92]
+        ],
+        34,
+        rnd,
+        1.2,
+        1.1
+      );
+      const s = empty(cs);
+      s.segs = [{ i0: 9, p0: 106, i1: 31, p1: 107.4 }];
+      s.rings = [
+        [5, 5],
+        [14, 14],
+        [23, 23]
+      ];
+      return s;
+    }
+    case "inv_head_shoulders":
+      return { ...mirrorShape(patternCandles("head_shoulders", n, seed)) };
+    case "double_top": {
+      const cs = fromPath(
+        [
+          [0, 100],
+          [6, 120],
+          [11, 108],
+          [16, 120.5],
+          [20, 107],
+          [29, 95]
+        ],
+        30,
+        rnd,
+        1.2,
+        1.0
+      );
+      const s = empty(cs);
+      s.hlines = [108];
+      s.rings = [
+        [6, 6],
+        [16, 16]
+      ];
+      return s;
+    }
+    case "double_bottom":
+      return mirrorShape(patternCandles("double_top", n, seed));
+    case "triangle_sym": {
+      const closes = Array.from({ length: n }, (_, i) => {
+        const prog = Math.min(1, i / 27);
+        const mid = 110 - prog * 1,
+          amp = 15 * (1 - prog) + 1.5;
+        return i >= 28 ? 110 + (i - 27) * 3.4 : mid + amp * Math.sin(i * 0.95) * 0.85;
+      });
+      const s = empty(closesToCandles(closes, rnd, 1.0));
+      s.segs = [
+        { i0: 0, p0: 126, i1: 27, p1: 111 },
+        { i0: 0, p0: 94, i1: 27, p1: 108.5 }
+      ];
+      s.rings = [[28, 29]];
+      return s;
+    }
+    case "triangle_asc": {
+      const top = 120;
+      const low = (i: number) => 100 + (i / 26) * 17;
+      const closes = Array.from({ length: n }, (_, i) =>
+        i >= 27 ? top + (i - 26) * 3.2 : low(i) + (top - 0.6 - low(i)) * (0.5 + 0.5 * Math.sin(i * 0.95))
+      );
+      const s = empty(closesToCandles(closes, rnd, 0.9));
+      s.hlines = [top];
+      s.segs = [{ i0: 0, p0: 99, i1: 26, p1: 116.4 }];
+      s.rings = [[27, 28]];
+      return s;
+    }
+    case "triangle_desc":
+      return mirrorShape(patternCandles("triangle_asc", n, seed));
+    case "flag": {
+      const cs = fromPath(
+        [
+          [0, 100],
+          [9, 136],
+          [20, 128],
+          [29, 156]
+        ],
+        30,
+        rnd,
+        1.6,
+        1.2
+      );
+      const s = empty(cs);
+      s.segs = [
+        { i0: 10, p0: 139, i1: 21, p1: 132 },
+        { i0: 10, p0: 131, i1: 21, p1: 124 }
+      ];
+      s.rings = [[22, 23]];
+      return s;
+    }
+    case "engulfing_bull": {
+      const at = n - 6;
+      const cs = walk(at, -1.4, 2.4, 130);
+      const o = last(cs);
+      cs.push(cd(o, o - 1.2, o + 0.4, o - 1.8, 30)); // pequeña bajista
+      cs.push(cd(o - 1.8, o + 3.4, o + 3.9, o - 2.3, 78)); // alcista grande que la envuelve
+      for (let k = 0; k < n - at - 2; k++) {
+        const oo = last(cs),
+          c = oo + 1.5 + (rnd() - 0.4) * 2;
+        cs.push(cd(oo, c, Math.max(oo, c) + rnd(), Math.min(oo, c) - rnd(), 30 + rnd() * 24));
+      }
+      return { ...empty(cs), rings: [[at, at + 1]], at: at + 1 };
+    }
+    case "engulfing_bear":
+      return mirrorShape(patternCandles("engulfing_bull", n, seed));
+    case "morning_star": {
+      const at = n - 7;
+      const cs = walk(at, -1.3, 2.2, 135);
+      const o = last(cs);
+      cs.push(cd(o, o - 7, o + 0.8, o - 7.6, 60)); // bajista grande
+      cs.push(cd(o - 8.6, o - 8.1, o - 7.5, o - 9.3, 28)); // pequeña con hueco a la baja
+      cs.push(cd(o - 7.8, o - 0.8, o - 0.2, o - 8.3, 82)); // alcista grande que sube de la mitad
+      for (let k = 0; k < n - at - 3; k++) {
+        const oo = last(cs),
+          c = oo + 1.4 + (rnd() - 0.4) * 2;
+        cs.push(cd(oo, c, Math.max(oo, c) + rnd(), Math.min(oo, c) - rnd(), 30 + rnd() * 24));
+      }
+      return { ...empty(cs), rings: [[at, at + 2]], at: at + 2 };
+    }
+    case "evening_star":
+      return mirrorShape(patternCandles("morning_star", n, seed));
+    case "harami": {
+      const at = n - 6;
+      const cs = walk(at, -1.4, 2.2, 135);
+      const o = last(cs);
+      cs.push(cd(o, o - 8, o + 0.6, o - 8.6, 70)); // bajista grande
+      cs.push(cd(o - 5.2, o - 3.4, o - 2.8, o - 5.8, 30)); // pequeña dentro del cuerpo
+      for (let k = 0; k < n - at - 2; k++) {
+        const oo = last(cs),
+          c = oo + 1.3 + (rnd() - 0.4) * 2;
+        cs.push(cd(oo, c, Math.max(oo, c) + rnd(), Math.min(oo, c) - rnd(), 30 + rnd() * 24));
+      }
+      return { ...empty(cs), rings: [[at, at + 1]], at: at + 1 };
+    }
+    case "three_soldiers": {
+      const at = n - 8;
+      const cs = walk(at, -1.3, 2.2, 135);
+      let o = last(cs);
+      for (let k = 0; k < 3; k++) {
+        const c = o + 3.6;
+        cs.push(cd(o + 0.4, c, c + 0.4, o + 0.1, 52 + k * 8));
+        o = c - 0.8;
+      }
+      for (let k = 0; k < n - at - 3; k++) {
+        const oo = last(cs),
+          c = oo + 0.8 + (rnd() - 0.45) * 2.2;
+        cs.push(cd(oo, c, Math.max(oo, c) + rnd(), Math.min(oo, c) - rnd(), 30 + rnd() * 20));
+      }
+      return { ...empty(cs), rings: [[at, at + 2]], at: at + 2 };
+    }
+    case "ma": {
+      const cs = walk(n, 1.0, 5.2);
+      const s = empty(cs);
+      s.series = [
+        {
+          pts: sma(
+            cs.map((c) => c.c),
+            6
+          ),
+          color: "a"
+        }
+      ];
+      s.ma = true;
+      return s;
+    }
+    case "ema": {
+      const cs = walk(n, 1.1, 5.6);
+      const closes = cs.map((c) => c.c);
+      const s = empty(cs);
+      s.series = [
+        { pts: sma(closes, 10), color: "c", dashed: true },
+        { pts: ema(closes, 10), color: "a" }
+      ];
+      return s;
+    }
+    case "ma_cross": {
+      const cs = fromPath(
+        [
+          [0, 132],
+          [15, 100],
+          [39, 142]
+        ],
+        40,
+        rnd,
+        4.2,
+        1.4
+      );
+      const closes = cs.map((c) => c.c);
+      const fast = sma(closes, 5),
+        slow = sma(closes, 15);
+      let ci = -1;
+      for (let i = 17; i < n; i++)
+        if (
+          fast[i - 1] !== undefined &&
+          slow[i - 1] !== undefined &&
+          fast[i - 1]! <= slow[i - 1]! &&
+          fast[i]! > slow[i]!
+        ) {
+          ci = i;
+          break;
+        }
+      const s = empty(cs);
+      s.series = [
+        { pts: slow, color: "c" },
+        { pts: fast, color: "a" }
+      ];
+      if (ci >= 0) s.rings = [[ci, ci]];
+      s.at = ci;
+      return s;
+    }
+    case "bollinger": {
+      // movimiento moderado, luego calma (las bandas se estrechan) y por fin una expansión con tendencia (las bandas se abren)
+      const closes: number[] = [];
+      let p = 100;
+      for (let i = 0; i < n; i++) {
+        p += i < 12 ? (rnd() - 0.5) * 6 : i < 27 ? (rnd() - 0.5) * 1.1 : (rnd() - 0.38) * 9;
+        closes.push(p);
+      }
+      const cs = closesToCandles(closes, rnd, 0.8);
+      const b = bollinger(closes);
+      const s = empty(cs);
+      s.series = [
+        { pts: b.upper, color: "a" },
+        { pts: b.mid, color: "dim", dashed: true },
+        { pts: b.lower, color: "a" }
+      ];
+      return s;
+    }
+    case "macd": {
+      const cs = [...walk(14, -1.4, 3, 130)];
+      cs.push(...walk(n - 14, 1.7, 3.2, last(cs)));
+      const m = macdSeries(cs.map((c) => c.c));
+      const s = empty(cs);
+      s.panel = "macd";
+      s.panelMark = bullishCross(m.line, m.signal);
+      s.macd = true;
+      return s;
+    }
+    case "rsi": {
+      const cs = fromPath(
+        [
+          [0, 100],
+          [7, 102],
+          [21, 146],
+          [26, 138],
+          [36, 98],
+          [39, 104]
+        ],
+        40,
+        rnd,
+        3.4,
+        1.4
+      );
+      const r = rsiSeries(cs.map((c) => c.c));
+      const s = empty(cs);
+      s.panel = "rsi";
+      s.panelMark = r.findIndex((v) => v !== undefined && v > 70);
+      return s;
+    }
+    case "stochastic": {
+      const cs = fromPath(
+        [
+          [0, 100],
+          [18, 140],
+          [24, 138],
+          [38, 108]
+        ],
+        40,
+        rnd,
+        3.6,
+        1.6
+      );
+      const st = stochSeries(cs);
+      const s = empty(cs);
+      s.panel = "stoch";
+      let hi = false;
+      for (let i = 1; i < cs.length && s.panelMark < 0; i++) {
+        if (st.k[i]! > 80) hi = true;
+        if (
+          hi &&
+          st.k[i - 1] !== undefined &&
+          st.d[i - 1] !== undefined &&
+          st.d[i] !== undefined &&
+          st.k[i - 1]! >= st.d[i - 1]! &&
+          st.k[i]! < st.d[i]!
+        )
+          s.panelMark = i;
+      }
+      return s;
+    }
+    case "stop_loss":
+    case "risk_reward": {
+      const cs = fromPath(
+        [
+          [0, 96],
+          [7, 100],
+          [25, 130]
+        ],
+        26,
+        rnd,
+        1.2,
+        0.8
+      );
+      const entry = cs[8]!.c;
+      const s = empty(cs);
+      s.hlines = [r2(entry)];
+      s.zones = [
+        { i0: 8, i1: 25, p0: r2(entry - 6), p1: r2(entry), color: "bad" },
+        { i0: 8, i1: 25, p0: r2(entry), p1: r2(entry + 14), color: "good" }
+      ];
+      s.rings = [[8, 8]];
+      s.at = 8;
+      return s;
+    }
+    default:
+      return patternCandles("uptrend", n, seed);
+  }
+}
+function defaultN(kind: string): number {
+  return kind === "macd"
+    ? 46
+    : kind === "rsi" || kind === "stochastic" || kind === "ma_cross"
+      ? 40
+      : kind === "bollinger"
+        ? 44
+        : kind === "head_shoulders" || kind === "inv_head_shoulders"
+          ? 34
+          : kind.startsWith("triangle")
+            ? 32
+            : kind === "double_top" || kind === "double_bottom" || kind === "flag"
+              ? 30
+              : 28;
+}
+
+// ───────────────────────── escena ─────────────────────────
+const r3 = (n: number) => +n.toFixed(3);
+const r1 = (n: number) => +n.toFixed(1);
+function tw(n: N, p: string, f: number | undefined, t: number, at: number, d: number, e = "none") {
+  (n.tw ??= []).push({ p, f, t, at: r3(at), d: r3(d), e } as Tw);
+}
+function pulse(n: N, from: number, to: number, amp = 1.3, period = 0.9) {
+  for (let t = from; t + period <= to + 0.01; t += period) {
+    tw(n, "s", 1, amp, t, period / 2, "power1.out");
+    tw(n, "s", amp, 1, t + period / 2, period / 2, "power1.in");
+  }
+}
+const text = (
+  x: number,
+  y: number,
+  t: string,
+  fs: number,
+  fw: number,
+  color: string,
+  o: Record<string, unknown> = {}
+): N => ({
+  k: "text",
+  x,
+  y,
+  w: 0,
+  st: { text: t, fs: Math.round(fs), fw, lh: 1.12, color, ha: "center", align: "center", tw: 960, ...o }
+});
+const svgDoc = (w: number, h: number, inner: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r1(w)} ${r1(h)}" preserveAspectRatio="none">${inner}</svg>`;
+
+export interface ConceptSceneOpts {
+  /** Ancho y alto de la zona donde se dibuja (la zona ESCENA o el lienzo entero). */
+  W: number;
+  H: number;
+  pal: Pal;
+  /** Marco oscuro tras el gráfico. Por defecto solo en lienzo completo (9:16); en la zona de escena el gráfico se integra en el fondo, sin recuadro. */
+  frame?: boolean;
+}
+
+/** Escena de velas (estilo de gráfica de trading, con nuestros colores) que explica un concepto. `a`..`b` son tiempos absolutos. */
+export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: { kind: ConceptId; label: string }): N {
+  const { W, H, pal } = o;
+  const u = W / 1080;
+  const g: N = { k: "group", x: 0, y: 0, w: W, h: H, vis: [r3(a), r3(b)], kids: [] };
+  const shape = patternCandles(pat.kind);
+  const { candles } = shape;
+  const title = text(
+    W / 2,
+    H * 0.1,
+    pat.label.toUpperCase(),
+    (pat.label.length > 22 ? 48 : pat.label.length > 14 ? 60 : 76) * u,
+    900,
+    "#ffffff",
+    { ls: 0.02, tw: W - 80 * u }
+  );
+  tw(title, "op", 0, 1, a + 0.1, 0.5, "power2.out");
+  tw(title, "y", 28, 0, a + 0.1, 0.5, "power3.out");
+  const tag = text(W / 2, H * 0.1 + 96 * u, "ILUSTRACIÓN", 28 * u, 800, pal.dim, { ls: 0.18 });
+  tw(tag, "op", 0, 1, a + 0.35, 0.4, "power2.out");
+  g.kids!.push(title, tag);
+
+  const hasPanel = shape.panel !== "volume";
+  // la zona ESCENA de un vídeo de noticias es casi cuadrada (≈ 936×870): ahí el gráfico ocupa más alto; en el lienzo entero (9:16) hay más aire
+  const squat = H < W * 1.3;
+  const ax = 40 * u,
+    aw = W - 80 * u,
+    ay = H * (squat ? 0.25 : 0.22),
+    ah = H * (hasPanel ? (squat ? 0.4 : 0.27) : squat ? 0.52 : 0.34),
+    gap = 24 * u,
+    ph = H * (hasPanel ? (squat ? 0.19 : 0.17) : squat ? 0.1 : 0.07),
+    bodyH = ah + gap + ph;
+  const frame: N = {
+    k: "rect",
+    x: ax - 16 * u,
+    y: ay - 16 * u,
+    w: aw + 32 * u,
+    h: bodyH + 32 * u,
+    st: { fill: "rgba(10,18,40,.55)", rad: 22 * u }
+  };
+  tw(frame, "op", 0, 1, a + 0.15, 0.4);
+  if (o.frame ?? !squat) g.kids!.push(frame);
+
+  const n = candles.length,
+    pitch = aw / n,
+    bw = pitch * 0.62;
+  const prices = [
+    ...candles.flatMap((c) => [c.h, c.l]),
+    ...shape.hlines,
+    ...shape.segs.flatMap((s) => [s.p0, s.p1]),
+    ...shape.zones.flatMap((z) => [z.p0, z.p1]),
+    ...shape.series.flatMap((s) => s.pts.filter((p): p is number => p !== undefined))
+  ];
+  const lo = Math.min(...prices) - 1.5,
+    hi = Math.max(...prices) + 1.5;
+  const Y = (p: number) => (1 - (p - lo) / (hi - lo)) * ah; // dentro del cuerpo (0 = arriba)
+  const X = (i: number) => pitch * (i + 0.5);
+  const col = (c: Candle) => (c.c >= c.o ? pal.good : pal.bad);
+  const sc = (k: "a" | "c" | "dim") => (k === "a" ? pal.a : k === "c" ? "#7dd3fc" : "rgba(255,255,255,.55)");
+
+  // panel inferior: datos
+  let panelBars = "",
+    panelLines = "",
+    panelRef = "",
+    panelY: (v: number) => number = () => 0;
+  const py0 = ah + gap;
+  if (shape.panel === "volume") {
+    const vmax = Math.max(...candles.map((c) => c.v));
+    panelBars = candles
+      .map(
+        (c, i) =>
+          `<rect x="${r1(X(i) - bw / 2)}" y="${r1(py0 + ph * (1 - c.v / vmax))}" width="${r1(bw)}" height="${r1(ph * (c.v / vmax))}" fill="${col(c)}88"/>`
+      )
+      .join("");
+  } else if (shape.panel === "macd") {
+    const m = macdSeries(candles.map((c) => c.c));
+    const ab = Math.max(...m.line.map(Math.abs), ...m.signal.map(Math.abs), ...m.hist.map(Math.abs)) * 1.15 || 1;
+    panelY = (v) => py0 + ph / 2 - (v / ab) * (ph / 2);
+    panelBars = m.hist
+      .map(
+        (h, i) =>
+          `<rect x="${r1(X(i) - bw / 2)}" y="${r1(Math.min(panelY(0), panelY(h)))}" width="${r1(bw)}" height="${r1(Math.max(2, Math.abs(panelY(h) - panelY(0))))}" fill="${h >= 0 ? pal.good : pal.bad}99"/>`
+      )
+      .join("");
+    panelRef = `<line x1="0" y1="${r1(panelY(0))}" x2="${r1(aw)}" y2="${r1(panelY(0))}" stroke="#fff" stroke-opacity=".25" stroke-width="${r1(2 * u)}" stroke-dasharray="8 10"/>`;
+    const poly = (arr: number[], c: string) =>
+      `<polyline points="${arr.map((v, i) => `${r1(X(i))},${r1(panelY(v))}`).join(" ")}" fill="none" stroke="${c}" stroke-width="${r1(6 * u)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    panelLines = poly(m.signal, "#7dd3fc") + poly(m.line, pal.a);
+  } else {
+    const isRsi = shape.panel === "rsi";
+    panelY = (v) => py0 + ph * (1 - v / 100);
+    const refs = isRsi ? [70, 30] : [80, 20];
+    panelRef = refs
+      .map(
+        (v) =>
+          `<line x1="0" y1="${r1(panelY(v))}" x2="${r1(aw)}" y2="${r1(panelY(v))}" stroke="#fff" stroke-opacity=".3" stroke-width="${r1(2 * u)}" stroke-dasharray="8 10"/>`
+      )
+      .join("");
+    const pl = (arr: (number | undefined)[], c: string) => {
+      const pts = arr
+        .map((v, i) => (v === undefined ? "" : `${r1(X(i))},${r1(panelY(v))}`))
+        .filter(Boolean)
+        .join(" ");
+      return `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${r1(6 * u)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    };
+    if (isRsi) panelLines = pl(rsiSeries(candles.map((c) => c.c)), pal.a);
+    else {
+      const st = stochSeries(candles);
+      panelLines = pl(st.d, "#7dd3fc") + pl(st.k, pal.a);
+    }
+  }
+
+  // cuerpo: rejilla, zonas, velas y barras (se revela con un barrido de izquierda a derecha: un solo nodo)
+  const grid = [0, 1, 2, 3, 4]
+    .map(
+      (k) =>
+        `<line x1="0" y1="${r1((k * ah) / 4)}" x2="${r1(aw)}" y2="${r1((k * ah) / 4)}" stroke="#fff" stroke-opacity=".09" stroke-width="${r1(2 * u)}" stroke-dasharray="8 10"/>`
+    )
+    .join("");
+  const zones = shape.zones
+    .map(
+      (z) =>
+        `<rect x="${r1(X(z.i0) - pitch / 2)}" y="${r1(Y(z.p1))}" width="${r1((z.i1 - z.i0 + 1) * pitch)}" height="${r1(Math.max(2, Y(z.p0) - Y(z.p1)))}" fill="${z.color === "a" ? pal.a : z.color === "good" ? pal.good : pal.bad}" fill-opacity=".18"/>`
+    )
+    .join("");
+  const candleSvg = candles
+    .map((c, i) => {
+      const cl = col(c),
+        top = Y(Math.max(c.o, c.c)),
+        bot = Y(Math.min(c.o, c.c));
+      return `<line x1="${r1(X(i))}" y1="${r1(Y(c.h))}" x2="${r1(X(i))}" y2="${r1(Y(c.l))}" stroke="${cl}" stroke-width="${r1(4 * u)}"/><rect x="${r1(X(i) - bw / 2)}" y="${r1(top)}" width="${r1(bw)}" height="${r1(Math.max(4 * u, bot - top))}" rx="${r1(2 * u)}" fill="${cl}"/>`;
+    })
+    .join("");
+  const body: N = {
+    k: "group",
+    x: ax,
+    y: ay,
+    w: aw,
+    h: bodyH,
+    st: { clip: true },
+    kids: [
+      {
+        k: "svg",
+        x: 0,
+        y: 0,
+        w: aw,
+        h: bodyH,
+        st: { svg: svgDoc(aw, bodyH, grid + zones + panelRef + panelBars + candleSvg) }
+      }
+    ]
+  };
+  tw(body, "op", 0, 1, a + 0.2, 0.3);
+  const reveal = Math.min(3.2, (b - a) * 0.4);
+  tw(body, "clipR", 100, 0, a + 0.45, reveal, "none");
+  g.kids!.push(body);
+
+  // capa de líneas (niveles, rectas, medias, bandas, panel): aparece cuando ya están las velas
+  const parts: string[] = [];
+  const dash = `stroke-dasharray="${r1(18 * u)} ${r1(12 * u)}"`;
+  for (const p of shape.hlines)
+    parts.push(
+      `<line x1="0" y1="${r1(Y(p))}" x2="${r1(aw)}" y2="${r1(Y(p))}" stroke="${pal.a}" stroke-width="${r1(5 * u)}" ${dash}/>`
+    );
+  for (const s of shape.segs) {
+    const x0 = X(s.i0),
+      y0 = Y(s.p0),
+      x1 = X(s.i1),
+      y1 = Y(s.p1);
+    parts.push(
+      `<line x1="${r1(x0)}" y1="${r1(y0)}" x2="${r1(x1)}" y2="${r1(y1)}" stroke="${pal.a}" stroke-width="${r1(6 * u)}" stroke-linecap="round" ${s.dashed ? dash : ""}/>`
+    );
+  }
+  for (const s of shape.series) {
+    const pts = s.pts
+      .map((p, i) => (p === undefined ? "" : `${r1(X(i))},${r1(Y(p))}`))
+      .filter(Boolean)
+      .join(" ");
+    if (pts)
+      parts.push(
+        `<polyline points="${pts}" fill="none" stroke="${sc(s.color)}" stroke-width="${r1(6 * u)}" stroke-linejoin="round" stroke-linecap="round" ${s.dashed ? dash : ""}/>`
+      );
+  }
+  parts.push(panelLines);
+  const overlay: N = { k: "svg", x: ax, y: ay, w: aw, h: bodyH, st: { svg: svgDoc(aw, bodyH, parts.join("")) } };
+  const tdone = a + 0.45 + reveal + 0.15;
+  tw(overlay, "op", 0, 1, tdone, 0.6);
+  g.kids!.push(overlay);
+
+  // marca vertical y anillo en el panel (cruce o extremo del indicador)
+  if (shape.panelMark >= 0) {
+    const cx = ax + X(shape.panelMark);
+    const val =
+      shape.panel === "macd"
+        ? (() => {
+            const m = macdSeries(candles.map((c) => c.c));
+            return (m.line[shape.panelMark]! + m.signal[shape.panelMark]!) / 2;
+          })()
+        : shape.panel === "rsi"
+          ? rsiSeries(candles.map((c) => c.c))[shape.panelMark]!
+          : (stochSeries(candles).k[shape.panelMark] ?? 50);
+    const cy = ay + panelY(val);
+    const v: N = { k: "rect", x: cx - 2 * u, y: ay, w: 4 * u, h: bodyH, st: { fill: `${pal.a}66` } };
+    tw(v, "op", 0, 1, tdone, 0.5);
+    const ring: N = {
+      k: "rect",
+      x: cx - 62 * u,
+      y: cy - 62 * u,
+      w: 124 * u,
+      h: 124 * u,
+      st: { radp: 50, bw: 6 * u, bc: pal.a }
+    };
+    tw(ring, "op", 0, 1, tdone, 0.3);
+    tw(ring, "s", 1.7, 1, tdone, 0.5, "back.out(2)");
+    pulse(ring, tdone + 0.6, b - 0.4, 1.12, 1.1);
+    g.kids!.push(v, ring);
+  }
+  // anillos sobre las velas clave
+  shape.rings.forEach(([i0, i1], k) => {
+    const sel = candles.slice(i0, i1 + 1);
+    const top = Math.min(...sel.map((c) => Y(c.h))),
+      bot = Math.max(...sel.map((c) => Y(c.l)));
+    const cx = ax + (X(i0) + X(i1)) / 2,
+      cy = ay + (top + bot) / 2;
+    const rad = Math.max(60 * u, Math.max(bot - top, (i1 - i0) * pitch + pitch) / 2 + 34 * u);
+    const ring: N = {
+      k: "rect",
+      x: cx - rad,
+      y: cy - rad,
+      w: 2 * rad,
+      h: 2 * rad,
+      st: { radp: 50, bw: 6 * u, bc: pal.a }
+    };
+    const t = tdone + k * 0.25;
+    tw(ring, "op", 0, 1, t, 0.3);
+    tw(ring, "s", 1.7, 1, t, 0.5, "back.out(2)");
+    pulse(ring, t + 0.6, b - 0.4, 1.12, 1.1);
+    g.kids!.push(ring);
+  });
+  return g;
+}

@@ -70,7 +70,8 @@ const TEXTY = new Set([
   "quote",
   "steps",
   "score",
-  "indic"
+  "indic",
+  "concept"
 ]);
 const OPENING = new Set(["place", "travel", "orbit", "quake", "local", "chart"]);
 const EMPHASIS = new Set(["stat", "change", "headline", "alert"]);
