@@ -130,6 +130,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Mapa de localización cuando la noticia nombra una ciudad, región o país (sin red: contorno Natural Earth incluido). Prioridad más baja entre las escenas de datos. */
+    MAP_DATA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Proxy HTTP de salida (p. ej. el de un contenedor VPN) para TODO lo que se descarga de URLs ajenas: feeds, noticias e imágenes. Vacío = conexión directa. */
     EGRESS_PROXY_URL: z
       .string()

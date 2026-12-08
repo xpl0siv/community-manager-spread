@@ -88,6 +88,15 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 - Ajuste: `QUAKES_DATA=true|false`. Prioridad entre escenas de datos: bolsa → marcador → indicador → terremoto (solo una por vídeo).
 - Límites: un sismo por vídeo; la zona del Pacífico cerca de la línea de fecha se recorta en el borde del mapa; la magnitud de USGS puede diferir de la de los servicios nacionales (IGN, JMA…).
 
+## Mapa de localización (ciudades, regiones y países)
+
+Cuando el titular nombra un lugar (o el texto lo nombra dos veces) y **no hay otra escena de datos reales**, el vídeo incluye una escena **«UBICACIÓN»**: el contorno del mundo
+(Natural Earth 1:110m, dominio público) encuadrado en el lugar, una chincheta que cae con ondas, el nombre **tal como aparece en el texto** y la atribución «Mapa: Natural Earth».
+
+- **Sin red:** ≈ 120 lugares con coordenadas propias (ciudades de España, comunidades, capitales y países). No se descarga nada ni se usan teselas de OpenStreetMap (su política de uso no permite el uso masivo).
+- **Reglas:** el nombre debe empezar por mayúscula (así «lima» o «palma» no valen) y el rótulo es el literal del texto. Prioridad más baja: bolsa → marcador → indicador → terremoto → tiempo → ficha → mapa.
+- Ajuste: `MAP_DATA=true|false`. Límites: el contorno 1:110m es tosco a escala de ciudad (se ve la costa y los países, no calles); un lugar por vídeo; los lugares fuera del catálogo no tienen mapa; las coordenadas son aproximadas.
+
 ## Avisos de contraste en el panel y portadas con datos
 
 - **Revisión:** cuando el texto contradice a un dato real (marcador, indicador o magnitud), la escena **no se muestra** y se añade un **motivo de revisión** al vídeo: pide

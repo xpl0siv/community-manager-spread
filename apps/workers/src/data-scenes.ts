@@ -5,7 +5,7 @@ import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveHackerNews, resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
-import { LAND_PATH, resolveQuake } from "@cms/quakes";
+import { LAND_PATH, pickMapPlace, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
 import { contrastLeader, contrastScore, fetchBadge, resolveMatch, resolveStandings, withBadges } from "@cms/sports";
@@ -19,6 +19,7 @@ export interface DataScenes {
   score?: BuildProjectInput["score"];
   indicator?: BuildProjectInput["indicator"];
   quake?: BuildProjectInput["quake"];
+  map?: BuildProjectInput["map"];
   local?: BuildProjectInput["local"];
   person?: BuildProjectInput["person"];
   rank?: BuildProjectInput["rank"];
@@ -305,6 +306,33 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       out.notes.push(
         `Dato contrastado de ${fct.source} sobre «${fct.title}» (${fct.url}); comprueba que es de lo que habla la noticia.`
       );
+    }
+  }
+
+  // 9) mapa de localización de la ciudad/región/país que nombra la noticia (sin red); solo si no hay otra escena de datos
+  const taken =
+    out.market ??
+    out.score ??
+    out.indicator ??
+    out.quake ??
+    out.local ??
+    out.person ??
+    out.rank ??
+    out.table ??
+    out.fact;
+  if (config.MAP_DATA && !taken) {
+    const hit = pickMapPlace(i.title, body);
+    if (hit) {
+      out.map = {
+        label: hit.label,
+        lat: hit.place.lat,
+        lon: hit.place.lon,
+        span: hit.place.span,
+        kind: hit.place.kind,
+        source: "Natural Earth",
+        landPath: LAND_PATH
+      };
+      out.notes.push(`Mapa de localización de «${hit.label}» (contorno de Natural Earth, coordenadas aproximadas).`);
     }
   }
   return out;

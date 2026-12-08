@@ -22,6 +22,7 @@ export type Layout =
   | "score"
   | "indic"
   | "quake"
+  | "map"
   | "local"
   | "person"
   | "rank"
@@ -99,6 +100,17 @@ export interface QuakeScene {
   others: { lat: number; lon: number; mag: number }[];
   landPath: string;
 }
+/** Mapa de localización de un lugar que la noticia nombra (ciudad, región o país). `label` es el literal del texto. Solo motor nativo. */
+export interface MapScene {
+  label: string;
+  lat: number;
+  lon: number;
+  /** Anchura de la ventana en grados de longitud. */
+  span: number;
+  kind: "city" | "region" | "country";
+  source: string;
+  landPath: string;
+}
 /** Tiempo o calidad del aire REAL de una ciudad (de @cms/local). Solo motor nativo. */
 export interface LocalScene {
   kind: "weather" | "air";
@@ -158,6 +170,7 @@ export interface PlannedScene {
   score?: ScoreData;
   indicator?: IndicatorScene;
   quake?: QuakeScene;
+  map?: MapScene;
   local?: LocalScene;
   person?: PersonScene;
   rank?: RankScene;

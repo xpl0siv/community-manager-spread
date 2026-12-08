@@ -14,6 +14,7 @@ import {
   type TableScene,
   type FactScene,
   type QuakeScene,
+  type MapScene,
   type ScoreData,
   type Layout,
   type PlannedItem,
@@ -165,6 +166,8 @@ export interface BuildProjectInput {
   indicator?: IndicatorScene;
   /** Terremoto real (USGS) inferido de la noticia: añade una escena con mapa. Solo motor nativo. */
   quake?: QuakeScene;
+  /** Mapa de localización del lugar que nombra la noticia (la escena de datos de menor prioridad). */
+  map?: MapScene;
   /** Tiempo o calidad del aire real de la ciudad de la noticia: añade una tarjeta. Solo motor nativo. */
   local?: LocalScene;
   /** Persona pública de la noticia (cargo y partido, de Wikidata): añade una ficha sin foto. Solo motor nativo. */
@@ -206,7 +209,7 @@ export interface BuildResult {
   height: number;
   captions: number;
   images: number;
-  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "local" | "person" | "rank" | "table" | "fact" | null;
+  chart: "bars" | "stat" | "line" | "score" | "indic" | "quake" | "map" | "local" | "person" | "rank" | "table" | "fact" | null;
   breaking: boolean;
   cuesUsed: boolean;
   scenes: number;

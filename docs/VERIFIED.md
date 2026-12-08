@@ -1581,3 +1581,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Medido DESPUÉS (CPU de usuario, mínimo de 3 pasadas): sin nada 55,80 s · grano 54,67 s (**dentro del ruido, ≈ 1,3 ms/fotograma en el banco**) · cámara 59,10 s (+5,9 %) · ambos 58,27 s (**+4,4 %**; pared 17,31 → 18,06 s, +4,3 %). En otras sesiones de medida: cámara +1,9 % y ambos +0,9 %: la máquina de pruebas tiene ruido de ±2 puntos. Resumen: **de +22 % a entre +1 % y +4,4 %**.
 - Estado: PASS (23 tests de Rust, `tsc`, suite). NOT_RUN: Windows/NVENC (solo Linux/x264 aquí); el efecto del grano sobre el tamaño del MP4 y la calidad con x264 (no se ha medido: es estático, pero cualquier ruido sube la entropía); la cámara es el coste que queda (≈ +2 % a +6 %): viene de remuestrear con bilinear los sprites de la escena mientras hay zoom; la vía para bajarla más sería una resamplificación propia de una sola pasada o limitar el zoom a las escenas de énfasis (no hecho). `RENDER_GRAIN` y `RENDER_CAMERA` siguen como interruptores. El modo de mezcla `blend` de nodos `img` (V-193) se mantiene pero ya no lo usa el grano.
 
+## V-196 · Escena de mapa de localización (ciudades, regiones, países)
+
+- Requisito (del propietario): al indicarse una ciudad existente, mostrar su representación en un mapa en pantalla.
+- Ejecución: catálogo `packages/quakes/src/places.ts` (≈ 120 lugares, sin red), detección con rótulo literal, escena `map` en `native.ts`, interruptor `MAP_DATA`; render real con `cms-render --snap` de Ceuta, Sevilla y Japón; tests de Vitest (detección, mayúscula inicial, «Palma de Mallorca» una sola vez, prioridad frente al terremoto, rótulo/atribución/ondas).
+- Observado: el contorno real sale encuadrado con la chincheta en su sitio (Ceuta en el estrecho, Sevilla en el valle del Guadalquivir, Tokio en Honshu); el rótulo es el literal del titular.
+- Estado: PASS. NOT_RUN: un vídeo completo con el worker y la voz; la precisión de las coordenadas fuera de los casos mirados (son del autor, aproximadas); el contorno 1:110m es tosco a escala de ciudad; no se han añadido teselas de OpenStreetMap (decisión consciente: política de uso y dependencia de red).
+

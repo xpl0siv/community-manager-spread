@@ -26,7 +26,7 @@ import {
   type BuildResult,
   type SceneBase
 } from "./project.js";
-import type { ChartSeries, Layout, PlannedScene, QuakeScene, ScoreData } from "./scenes.js";
+import type { ChartSeries, Layout, MapScene, PlannedScene, QuakeScene, ScoreData } from "./scenes.js";
 import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
@@ -1346,6 +1346,126 @@ export function scenesToNodes(
           }
         });
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.9);
+        break;
+      }
+      case "map": {
+        // mapa de localización del lugar que nombra la noticia: contorno real (Natural Earth), chincheta que cae y ondas; el rótulo es el literal del texto
+        const mp = sc.map;
+        if (!mp) break;
+        const px = W * 0.06;
+        const kick = { es: "UBICACIÓN", ca: "UBICACIÓ", en: "LOCATION" }[lang as "es" | "ca" | "en"] ?? "UBICACIÓN";
+        const lab = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.02,
+          w: 0,
+          st: { text: kick, fs: c.fs(0.045), fw: 900, ls: 0.14, lh: 1.2, color: pal.b, ha: "left" }
+        });
+        c.from(lab, { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.4), ease: mood.ease }, 0.05);
+        const nm = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.088,
+          w: W * 0.88,
+          st: {
+            text: mp.label,
+            fs: c.fs(mp.label.length > 14 ? 0.1 : 0.13),
+            fw: 900,
+            lh: 1.05,
+            color: "#ffffff",
+            tw: W * 0.88,
+            ha: "left"
+          }
+        });
+        c.from(nm, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.15);
+        const ax = W * 0.04,
+          aw = W * 0.92,
+          ay = H * 0.29,
+          ah = H * 0.62;
+        const lonSpan = mp.span,
+          latSpan = (lonSpan * ah) / aw;
+        const x0 = mp.lon + 180 - lonSpan / 2,
+          y0 = Math.min(Math.max(90 - mp.lat - latSpan / 2, 0), 180 - latSpan);
+        const step = lonSpan > 40 ? 10 : 2;
+        const grat =
+          [...Array(Math.ceil(720 / step)).keys()]
+            .map(
+              (k) =>
+                `<line x1="${k * step - 360}" y1="0" x2="${k * step - 360}" y2="180" stroke="#ffffff" stroke-opacity=".07" stroke-width="${r3(lonSpan / 700)}"/>`
+            )
+            .join("") +
+          [...Array(Math.ceil(180 / step) + 1).keys()]
+            .map(
+              (k) =>
+                `<line x1="-360" y1="${k * step}" x2="720" y2="${k * step}" stroke="#ffffff" stroke-opacity=".07" stroke-width="${r3(lonSpan / 700)}"/>`
+            )
+            .join("");
+        const sx = (lon: number) => ax + ((lon + 180 - x0) / lonSpan) * aw,
+          sy = (lat: number) => ay + ((90 - lat - y0) / latSpan) * ah;
+        const sw = r3(lonSpan / 420);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(x0)} ${r3(y0)} ${r3(lonSpan)} ${r3(latSpan)}" preserveAspectRatio="none"><rect x="-360" y="0" width="1080" height="180" fill="rgba(255,255,255,.05)"/>${grat}${landLayers(mp.landPath, x0, lonSpan, `fill="${alpha(pal.a, "38")}" stroke="${pal.a}" stroke-opacity=".75" stroke-width="${sw}" stroke-linejoin="round"`)}</svg>`;
+        const mapN = c.add({
+          k: "group",
+          x: ax,
+          y: ay,
+          w: aw,
+          h: ah,
+          st: { clip: true, bw: 2, bc: "rgba(255,255,255,.2)", rad: 14 },
+          kids: [{ k: "svg", x: 0, y: 0, w: aw, h: ah, st: { svg } }]
+        });
+        c.from(
+          mapN,
+          { opacity: 0, scale: 1.14 },
+          { opacity: 1, scale: 1, duration: c.du(0.9), ease: "power2.out" },
+          0.2
+        );
+        const ex = sx(mp.lon),
+          ey = sy(mp.lat),
+          R0 = S * (mp.kind === "city" ? 0.03 : 0.04);
+        for (let k = 0; k < 2; k++) {
+          const ring = c.add({
+            k: "rect",
+            x: ex - R0,
+            y: ey - R0,
+            w: 2 * R0,
+            h: 2 * R0,
+            st: { radp: 50, bw: 4, bc: pal.b }
+          });
+          anim(
+            ring,
+            { scale: 0.3, opacity: 0.9 },
+            {
+              scale: 2.8,
+              opacity: 0,
+              duration: r3(1.6 * c.mood.speed),
+              ease: "power1.out",
+              repeat: Math.max(1, Math.floor((c.d - 1.2) / 1.6))
+            },
+            c.at(1.0 + k * 0.6)
+          );
+        }
+        const dot = c.add({
+          k: "rect",
+          x: ex - R0 * 0.5,
+          y: ey - R0 * 0.5,
+          w: R0,
+          h: R0,
+          st: { fill: pal.b, bw: 4, bc: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 0, b: 30, c: alpha(pal.b, "cc") }] }
+        });
+        c.from(
+          dot,
+          { scale: 0, opacity: 0, y: -ah * 0.12 },
+          { scale: 1, opacity: 1, y: 0, duration: c.du(0.5), ease: mood.pop },
+          0.9
+        );
+        const src = c.add({
+          k: "text",
+          x: ax,
+          y: ay + ah + H * 0.015,
+          w: aw,
+          st: { text: `Mapa: ${mp.source}`, fs: c.fs(0.032), fw: 500, lh: 1.2, color: pal.dim, tw: aw }
+        });
+        c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.4);
         break;
       }
       case "local": {
@@ -3386,12 +3506,13 @@ const initials = (name: string) => {
       : name.slice(0, 3)
   ).toUpperCase();
 };
-const DATA_SCENES = ["chart", "score", "indic", "quake", "local", "person", "rank", "table", "fact"] as const;
+const DATA_SCENES = ["chart", "score", "indic", "quake", "map", "local", "person", "rank", "table", "fact"] as const;
 const DATA_SCENE_RESULT = {
   chart: "line",
   score: "score",
   indic: "indic",
   quake: "quake",
+  map: "map",
   local: "local",
   person: "person",
   rank: "rank",
@@ -3799,6 +3920,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });
   else if (i.quake) specs = withScene(specs, { layout: "quake", icons: [], quake: i.quake });
+  else if (i.map) specs = withScene(specs, { layout: "map", icons: [], map: i.map });
   else if (i.local) specs = withScene(specs, { layout: "local", icons: [], local: i.local });
   else if (i.person) specs = withScene(specs, { layout: "person", icons: [], person: i.person });
   else if (i.rank) specs = withScene(specs, { layout: "rank", icons: [], rank: i.rank });

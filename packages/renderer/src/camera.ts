@@ -96,7 +96,7 @@ function base(sc: PlannedScene, first: boolean, last: boolean): Pick<Shot, "size
   if (sc.layout === "fall") return { size: "PM", angle: "picado", move: "pull-out", why: "caída: picado y se aleja" };
   if (sc.layout === "alert")
     return { size: "PP", angle: "holandes", move: "push-in", why: "alerta: plano holandés, inestabilidad" };
-  if (sc.layout === "quake")
+  if (sc.layout === "quake" || sc.layout === "map")
     return { size: "PG", angle: "cenital", move: "pull-out", why: "mapa: cenital, se abre para situar" };
   if (OPENING.has(sc.layout) || first)
     return {

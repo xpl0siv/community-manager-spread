@@ -372,3 +372,39 @@ describe("escena de dato contrastado (otras)", () => {
     );
   });
 });
+
+describe("escena de mapa de localización", () => {
+  const map = {
+    label: "Ceuta",
+    lat: 35.89,
+    lon: -5.32,
+    span: 9,
+    kind: "city" as const,
+    source: "Natural Earth",
+    landPath: "M10,10 L20,10 L20,20Z"
+  };
+  it("rotula con el literal del texto, dibuja la tierra, la chincheta con ondas y la atribución", () => {
+    const { plan, result } = buildNativePlan({ ...input, category: "society", map });
+    expect(result.chart).toBe("map");
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["UBICACIÓN", "Ceuta", "Mapa: Natural Earth"]));
+    expect(nodes.some((n) => n.k === "svg" && String(n.st?.svg).includes('d="M10,10 L20,10 L20,20Z"'))).toBe(true);
+    expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.8))).toHaveLength(2);
+  });
+  it("una escena de datos reales de mayor prioridad desplaza al mapa", () => {
+    const quake = {
+      mag: 5,
+      place: "x",
+      lat: 0,
+      lon: 0,
+      depthKm: 1,
+      time: "2026-12-03T10:59Z",
+      source: "USGS",
+      others: [],
+      landPath: "M0,0Z"
+    };
+    const { result } = buildNativePlan({ ...input, category: "world", quake, map });
+    expect(result.chart).toBe("quake");
+  });
+});

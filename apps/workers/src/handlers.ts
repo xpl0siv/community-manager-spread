@@ -551,7 +551,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       (r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, Awaited<typeof dataTask>]
     );
     const { cues, ttsSource, audioInfo, voice } = tts;
-    const { market, score, indicator, quake, local, person, rank, table, fact } = data;
+    const { market, score, indicator, quake, map, local, person, rank, table, fact } = data;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
       title: input.title,
@@ -582,6 +582,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       score,
       indicator,
       quake,
+      map,
       local,
       person,
       rank,
