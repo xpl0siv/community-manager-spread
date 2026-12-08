@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { allocate, detectCandlePattern, dossierScenes, patternCandles, type DossierIn } from "../src/dossier-plan.js";
+import {
+  allocate,
+  bullishCross,
+  detectCandlePattern,
+  dossierScenes,
+  ema,
+  macdSeries,
+  patternCandles,
+  type DossierIn
+} from "../src/dossier-plan.js";
 import { PALETTES } from "../src/design.js";
 import { buildNativePlan, type N } from "../src/native.js";
 
@@ -313,5 +322,50 @@ describe("velas japonesas para explicar patrones", () => {
     );
     expect(withPat.times.some((x) => x.name === "candles")).toBe(true);
     expect(without.times.some((x) => x.name === "candles")).toBe(false);
+  });
+});
+
+describe("conceptos de bolsa representativos y MACD", () => {
+  it("cada concepto nombrado se detecta con su literal; el texto sin conceptos no", () => {
+    for (const [txt, kind] of [
+      ["el soporte aguanta", "support"],
+      ["rompe la resistencia", "resistance"],
+      ["una tendencia alcista clara", "uptrend"],
+      ["mercado bajista", "downtrend"],
+      ["la media móvil de 50", "ma"],
+      ["una rotura con volumen", "breakout"],
+      ["abre con un gap", "gap"],
+      ["mucha volatilidad", "volatility"],
+      ["el indicador MACD cruza", "macd"]
+    ] as const)
+      expect(detectCandlePattern(txt)?.kind, txt).toBe(kind);
+    expect(detectCandlePattern("el IBEX sube")).toBeUndefined();
+  });
+  it("niveles y rectas: el soporte toca un mínimo, la resistencia un máximo y la tendencia sube/baja", () => {
+    const s = patternCandles("support");
+    expect(s.hlines[0]!).toBeLessThanOrEqual(Math.min(...s.candles.map((c) => c.l)) + 1);
+    const r = patternCandles("resistance");
+    expect(r.hlines[0]!).toBeGreaterThanOrEqual(Math.max(...r.candles.map((c) => c.h)) - 1);
+    const u = patternCandles("uptrend").trend!;
+    expect(u[3]).toBeGreaterThan(u[1]);
+    const d = patternCandles("downtrend").trend!;
+    expect(d[3]).toBeLessThan(d[1]);
+    const b = patternCandles("breakout");
+    expect(b.candles[b.at]!.c).toBeGreaterThan(b.hlines[0]!);
+    const g = patternCandles("gap");
+    expect(g.candles[g.at]!.l).toBeGreaterThan(g.candles[g.at - 1]!.h); // hueco real entre velas
+  });
+  it("MACD: EMA bien calculada, histograma = línea − señal y cruce alcista tras el giro", () => {
+    expect(ema([10, 10, 10], 3)).toEqual([10, 10, 10]);
+    const e = ema([1, 2], 3);
+    expect(e[1]).toBeCloseTo(1.5, 6); // k = 0,5
+    const { candles, macd } = patternCandles("macd");
+    expect(macd).toBe(true);
+    const m = macdSeries(candles.map((c) => c.c));
+    m.hist.forEach((h, i) => expect(h).toBeCloseTo(m.line[i]! - m.signal[i]!, 9));
+    const ci = bullishCross(m.line, m.signal);
+    expect(ci).toBeGreaterThan(14); // después del giro de tendencia (vela 14)
+    expect(m.line[ci]!).toBeGreaterThan(m.signal[ci]!);
+    expect(m.line[ci - 1]!).toBeLessThanOrEqual(m.signal[ci - 1]!);
   });
 });

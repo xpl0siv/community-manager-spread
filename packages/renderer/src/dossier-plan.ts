@@ -57,7 +57,7 @@ export interface DossierSceneOpts {
   cta?: string;
   /** Frases de la narración con su momento (para las tarjetas de frase clave del director). Sin ellas, el director solo amplía gráficos. */
   phrases?: { start: number; end: number; text: string }[];
-  /** Guion: si nombra un patrón de velas (colgado, martillo, estrella fugaz, doji) el director añade su escena de velas. */
+  /** Guion: si nombra un patrón de velas (colgado, martillo, estrella fugaz, doji) el director añade su escena de velas (hasta 2 conceptos). */
   script?: string;
   /** Duración máxima de una escena sin cambio visual (s). Por defecto 9,5. */
   maxScene?: number;
@@ -614,28 +614,52 @@ function commonDays(d: DossierIn): number {
   return new Set(ts.flatMap((t) => t.dates).filter((x) => x >= start && x <= end)).size;
 }
 
-export type CandleKind = "hanging" | "hammer" | "shooting" | "doji";
+export type CandleKind =
+  | "hanging"
+  | "hammer"
+  | "shooting"
+  | "doji"
+  | "support"
+  | "resistance"
+  | "uptrend"
+  | "downtrend"
+  | "ma"
+  | "breakout"
+  | "gap"
+  | "volatility"
+  | "macd";
 const PATTERNS: { kind: CandleKind; rx: RegExp }[] = [
   { kind: "hanging", rx: /(?<![a-z])(hombre\s+colgado|colgado)(?![a-z])/ },
   { kind: "hammer", rx: /(?<![a-z])martillo(?![a-z])/ },
   { kind: "shooting", rx: /(?<![a-z])estrella\s+fugaz(?![a-z])/ },
-  { kind: "doji", rx: /(?<![a-z])doji(?![a-z])/ }
+  { kind: "doji", rx: /(?<![a-z])doji(?![a-z])/ },
+  { kind: "support", rx: /(?<![a-z])soportes?(?![a-z])/ },
+  { kind: "resistance", rx: /(?<![a-z])resistencias?(?![a-z])/ },
+  { kind: "uptrend", rx: /(?<![a-z])(tendencia|mercado)\s+alcista(?![a-z])/ },
+  { kind: "downtrend", rx: /(?<![a-z])(tendencia|mercado)\s+bajista(?![a-z])/ },
+  { kind: "ma", rx: /(?<![a-z])medias?\s+mov(?:il|iles)(?![a-z])/ },
+  { kind: "breakout", rx: /(?<![a-z])(rotura|ruptura|breakout)(?![a-z])/ },
+  { kind: "gap", rx: /(?<![a-z])gaps?(?![a-z])/ },
+  { kind: "volatility", rx: /(?<![a-z])volatilidad(?![a-z])/ },
+  { kind: "macd", rx: /(?<![a-z])macd(?![a-z])/ }
 ];
-/** Patrón de velas nombrado en el texto, con el literal tal como aparece (el rótulo del vídeo). */
-export function detectCandlePattern(text: string): { kind: CandleKind; label: string } | undefined {
+/** Conceptos de bolsa nombrados en el texto (patrones de velas, soporte/resistencia, tendencias, media móvil, rotura, gap, volatilidad), en orden de aparición, con el literal del texto (máx. `max`, distintos). */
+export function detectCandleConcepts(text: string, max = 2): { kind: CandleKind; label: string }[] {
   const t = text.normalize("NFC");
-  const flat = t
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
-  if (flat.length !== t.length) return undefined;
+  const flat = t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
+  if (flat.length !== t.length) return [];
+  const hits: { kind: CandleKind; label: string; at: number }[] = [];
   for (const { kind, rx } of PATTERNS) {
     const m = rx.exec(flat);
-    if (m) return { kind, label: t.slice(m.index, m.index + m[0].length) };
+    if (m) hits.push({ kind, label: t.slice(m.index, m.index + m[0].length), at: m.index });
   }
-  return undefined;
+  return hits
+    .sort((x, y) => x.at - y.at)
+    .slice(0, max)
+    .map(({ kind, label }) => ({ kind, label }));
 }
+/** El primer concepto nombrado (compatibilidad). */
+export const detectCandlePattern = (text: string) => detectCandleConcepts(text, 1)[0];
 
 export interface Candle {
   o: number;
@@ -644,70 +668,176 @@ export interface Candle {
   c: number;
   v: number;
 }
-/** Velas ILUSTRATIVAS (no son datos de mercado) con el patrón en la posición `at`: tendencia previa, la vela del patrón y la confirmación. */
-export function patternCandles(kind: CandleKind, n = 28, seed = 11): { candles: Candle[]; at: number } {
-  let s = seed;
-  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const at = n - 6,
-    up = kind !== "hammer";
-  const out: Candle[] = [];
-  let price = up ? 100 : 140;
-  for (let i = 0; i < n; i++) {
-    const open = price;
-    let close: number,
-      high: number,
-      low: number,
-      v = 26 + rnd() * 22;
-    if (i < at) {
-      const drift = up ? 1.1 : -1.1;
-      close = open + drift + (rnd() - 0.5) * 3.2;
-      high = Math.max(open, close) + rnd() * 1.6;
-      low = Math.min(open, close) - rnd() * 1.6;
-    } else if (i === at) {
-      v *= 2.4;
-      if (kind === "doji") {
-        close = open + (rnd() - 0.5) * 0.25;
-        high = open + 3.4;
-        low = open - 3.4;
-      } else if (kind === "shooting") {
-        close = open + 0.35;
-        high = close + 5.2;
-        low = open - 0.2;
-      } else {
-        close = open + (kind === "hammer" ? 0.5 : 0.35);
-        high = close + 0.2;
-        low = open - 5.4;
-      }
-    } else {
-      const dir = kind === "hammer" ? 1 : -1; // el colgado, la estrella y el doji en máximos anticipan caída; el martillo en mínimos, subida
-      const k = i - at;
-      close = open + dir * (k === 1 ? 2.6 : 1.5) + (rnd() - 0.5) * 2.2;
-      high = Math.max(open, close) + rnd() * 1.4;
-      low = Math.min(open, close) - rnd() * 1.4;
-      v *= k === 1 ? 1.6 : 1.1;
-    }
-    out.push({ o: +open.toFixed(2), h: +high.toFixed(2), l: +low.toFixed(2), c: +close.toFixed(2), v: +v.toFixed(1) });
-    price = close;
-  }
-  return { candles: out, at };
+export interface ConceptShape {
+  candles: Candle[];
+  /** Vela clave a rodear con el anillo (-1 = ninguna). */
+  at: number;
+  /** Líneas horizontales de precio (soporte, resistencia, rotura). */
+  hlines: number[];
+  /** Recta de tendencia entre dos velas (índice, precio). */
+  trend?: [number, number, number, number];
+  /** Dibujar la media móvil simple de 6 velas. */
+  ma?: boolean;
+  /** Mostrar el panel del indicador MACD (12, 26, 9) bajo las velas. */
+  macd?: boolean;
+}
+/** Media móvil exponencial (semilla: el primer valor). */
+export function ema(values: number[], period: number): number[] {
+  const k = 2 / (period + 1);
+  const out: number[] = [];
+  values.forEach((v, i) => out.push(i === 0 ? v : v * k + out[i - 1]! * (1 - k)));
+  return out;
+}
+/** MACD estándar: línea = EMA(12) − EMA(26); señal = EMA(9) de la línea; histograma = línea − señal. */
+export function macdSeries(closes: number[], fast = 12, slow = 26, sig = 9) {
+  const f = ema(closes, fast),
+    sl = ema(closes, slow);
+  const line = f.map((v, i) => v - sl[i]!);
+  const signal = ema(line, sig);
+  return { line, signal, hist: line.map((v, i) => v - signal[i]!) };
+}
+/** Primer cruce alcista de la línea sobre la señal (tras la fase de calentamiento), o -1. */
+export function bullishCross(line: number[], signal: number[], from = 15): number {
+  for (let i = Math.max(1, from); i < line.length; i++)
+    if (line[i - 1]! <= signal[i - 1]! && line[i]! > signal[i]!) return i;
+  return -1;
 }
 
-/** Escena de velas japonesas con volumen (estilo de gráfica de trading, con nuestros colores) para explicar un patrón; es una ilustración. */
+/** Velas ILUSTRATIVAS (no son datos de mercado) que muestran la forma del concepto: tendencia previa, vela clave y confirmación, niveles, rectas o medias. */
+export function patternCandles(kind: CandleKind, n = kind === "macd" ? 46 : 28, seed = 11): ConceptShape {
+  let s = seed;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const mk = (open: number, close: number, wick = 1.5, v = 26 + rnd() * 22): Candle => ({
+    o: +open.toFixed(2),
+    c: +close.toFixed(2),
+    h: +(Math.max(open, close) + rnd() * wick).toFixed(2),
+    l: +(Math.min(open, close) - rnd() * wick).toFixed(2),
+    v: +v.toFixed(1)
+  });
+  const out: Candle[] = [];
+  const walk = (count: number, drift: number, noise = 3.2, start = 100) => {
+    let price = start;
+    for (let i = 0; i < count; i++) {
+      const c = price + drift + (rnd() - 0.5) * noise;
+      out.push(mk(price, c));
+      price = c;
+    }
+    return price;
+  };
+  const last = () => out[out.length - 1]!.c;
+  if (kind === "hanging" || kind === "hammer" || kind === "shooting" || kind === "doji") {
+    const at = n - 6,
+      up = kind !== "hammer";
+    walk(at, up ? 1.1 : -1.1, 3.2, up ? 100 : 140);
+    const open = last();
+    const v = (26 + rnd() * 22) * 2.4;
+    let c: Candle;
+    if (kind === "doji") c = { o: open, c: +(open + (rnd() - 0.5) * 0.25).toFixed(2), h: open + 3.4, l: open - 3.4, v };
+    else if (kind === "shooting") c = { o: open, c: open + 0.35, h: open + 5.55, l: open - 0.2, v };
+    else c = { o: open, c: open + (kind === "hammer" ? 0.5 : 0.35), h: open + 0.7, l: open - 5.4, v };
+    out.push({ ...c, o: +c.o.toFixed(2), c: +c.c.toFixed(2), h: +c.h.toFixed(2), l: +c.l.toFixed(2) });
+    const dir = kind === "hammer" ? 1 : -1; // en máximos anticipan caída; el martillo en mínimos, subida
+    for (let k = 1; k <= n - at - 1; k++) {
+      const o = last();
+      const cc = mk(
+        o,
+        o + dir * (k === 1 ? 2.6 : 1.5) + (rnd() - 0.5) * 2.2,
+        1.4,
+        (26 + rnd() * 22) * (k === 1 ? 1.6 : 1.1)
+      );
+      out.push(cc);
+    }
+    return { candles: out, at, hlines: [] };
+  }
+  if (kind === "uptrend" || kind === "downtrend") {
+    const up = kind === "uptrend";
+    walk(n, up ? 1.5 : -1.5, 3, up ? 100 : 145);
+    // recta que une los mínimos (alcista) o los máximos (bajista) de la primera y la última zona
+    const idx = (a: number, b: number, f: (k: Candle) => number, pick: (x: number, y: number) => number) => {
+      let bi = a;
+      for (let i = a; i < b; i++) if (pick(f(out[i]!), f(out[bi]!)) === f(out[i]!)) bi = i;
+      return bi;
+    };
+    const f = up ? (k: Candle) => k.l : (k: Candle) => k.h;
+    const pick = up ? Math.min : Math.max;
+    const i0 = idx(0, 6, f, pick),
+      i1 = idx(n - 8, n, f, pick);
+    return { candles: out, at: -1, hlines: [], trend: [i0, f(out[i0]!), i1, f(out[i1]!)] };
+  }
+  if (kind === "support" || kind === "resistance") {
+    let price = 106;
+    for (let i = 0; i < n; i++) {
+      const c = 106 + 7 * Math.sin(i * 0.85 + (kind === "support" ? 0 : 1.6)) + (rnd() - 0.5) * 2;
+      out.push(mk(price, c, 1.1));
+      price = c;
+    }
+    const lvl = kind === "support" ? Math.min(...out.map((k) => k.l)) + 0.6 : Math.max(...out.map((k) => k.h)) - 0.6;
+    return { candles: out, at: -1, hlines: [+lvl.toFixed(2)] };
+  }
+  if (kind === "ma") {
+    walk(n, 1.0, 5.2);
+    return { candles: out, at: -1, hlines: [], ma: true };
+  }
+  if (kind === "breakout") {
+    const at = n - 7;
+    let price = 104;
+    for (let i = 0; i < at; i++) {
+      const c = 104 + 5 * Math.sin(i * 0.8) + (rnd() - 0.5) * 1.6;
+      out.push(mk(price, Math.min(c, 109.2), 1.0));
+      price = out[out.length - 1]!.c;
+    }
+    const res = Math.max(...out.map((k) => k.h)) + 0.4;
+    out.push({ ...mk(price, res + 6.5, 0.6, (26 + rnd() * 22) * 3), o: +price.toFixed(2) });
+    for (let k = 0; k < n - at - 1; k++) out.push(mk(last(), last() + 1.3 + (rnd() - 0.4) * 2, 1.2));
+    return { candles: out, at, hlines: [+res.toFixed(2)] };
+  }
+  if (kind === "gap") {
+    const at = n - 9;
+    walk(at, 1.0, 3);
+    const prev = out[at - 1]!;
+    const o = prev.h + 5;
+    out.push({ ...mk(o, o + 2.2, 0.6, (26 + rnd() * 22) * 2.2), o: +o.toFixed(2) });
+    for (let k = 0; k < n - at - 1; k++) out.push(mk(last(), last() + 1.0 + (rnd() - 0.45) * 2.4, 1.2));
+    return { candles: out, at, hlines: [] };
+  }
+  if (kind === "macd") {
+    // bajada, giro y subida: el MACD cruza su señal hacia arriba poco después del giro
+    walk(14, -1.4, 3, 130);
+    walk(n - 14, 1.7, 3.2, last());
+    return { candles: out, at: -1, hlines: [], macd: true };
+  }
+  // volatilidad: mitad agitada (rangos grandes) y mitad tranquila
+  let price = 110;
+  for (let i = 0; i < n; i++) {
+    const wild = i < n / 2;
+    const c = price + (rnd() - 0.5) * (wild ? 15 : 2.2);
+    out.push(mk(price, c, wild ? 5 : 0.8, wild ? 40 + rnd() * 30 : 18 + rnd() * 10));
+    price = c;
+  }
+  return { candles: out, at: -1, hlines: [] };
+}
+
+/** Escena de velas japonesas con volumen (estilo de gráfica de trading, con nuestros colores) para explicar un concepto; es una ilustración. */
 function candleScene(o: DossierSceneOpts, a: number, b: number, pat: { kind: CandleKind; label: string }): Scene {
   const { W, H, pal } = o;
   const g = sceneGroup(W, H, a, b);
-  const title = text(W / 2, H * 0.13, pat.label.toUpperCase(), 76, 900, "#ffffff", { ls: 0.02 });
+  const title = text(W / 2, H * 0.13, pat.label.toUpperCase(), pat.label.length > 14 ? 60 : 76, 900, "#ffffff", {
+    ls: 0.02,
+    tw: W - 100
+  });
   enter(title, a + 0.1, 0.5);
   const tag = text(W / 2, H * 0.13 + 100, "ILUSTRACIÓN", 28, 800, pal.dim, { ls: 0.18 });
   enter(tag, a + 0.35, 0.4, 10);
   g.kids!.push(title, tag);
-  const { candles, at } = patternCandles(pat.kind);
+  const shape = patternCandles(pat.kind);
+  const { candles, at } = shape;
   const ax = 40,
     aw = W - 80,
     ay = H * 0.24,
-    ah = H * 0.34,
+    isMacd = pat.kind === "macd",
+    ah = isMacd ? H * 0.27 : H * 0.34,
     vy = ay + ah + 24,
-    vh = H * 0.07;
+    vh = isMacd ? H * 0.17 : H * 0.07;
   const frame: N = {
     k: "rect",
     x: ax - 16,
@@ -735,18 +865,24 @@ function candleScene(o: DossierSceneOpts, a: number, b: number, pat: { kind: Can
   };
   tw(gridN, "op", 0, 1, a + 0.15, 0.4);
   g.kids!.push(frame, gridN);
-  const lo = Math.min(...candles.map((c) => c.l)) - 1.5,
-    hi = Math.max(...candles.map((c) => c.h)) + 1.5;
+  const lo = Math.min(...candles.map((c) => c.l), ...shape.hlines) - 1.5,
+    hi = Math.max(...candles.map((c) => c.h), ...shape.hlines) + 1.5;
   const Y = (v: number) => ay + (1 - (v - lo) / (hi - lo)) * ah;
   const n = candles.length,
     pitch = aw / n,
     bw = pitch * 0.62,
     vmax = Math.max(...candles.map((c) => c.v));
+  const M = isMacd ? macdSeries(candles.map((c) => c.c)) : undefined;
+  const mAbs = M
+    ? Math.max(...M.line.map(Math.abs), ...M.signal.map(Math.abs), ...M.hist.map(Math.abs)) * 1.15 || 1
+    : 1;
+  const MY = (v: number) => vy + vh / 2 - (v / mAbs) * (vh / 2);
+  const X = (i: number) => ax + pitch * (i + 0.5);
   const reveal = Math.min(3.2, (b - a) * 0.4);
   candles.forEach((c, i) => {
     const up = c.c >= c.o,
       col = up ? pal.good : pal.bad,
-      cx = ax + pitch * (i + 0.5),
+      cx = X(i),
       t = a + 0.5 + (reveal * i) / n;
     const wick: N = {
       k: "rect",
@@ -767,32 +903,118 @@ function candleScene(o: DossierSceneOpts, a: number, b: number, pat: { kind: Can
         oy: 0.5,
         st: { fill: col, rad: 2 }
       };
-    const vol: N = {
-      k: "rect",
-      x: cx - bw / 2,
-      y: vy + vh * (1 - c.v / vmax),
-      w: bw,
-      h: vh * (c.v / vmax),
-      oy: 1,
-      st: { fill: `${col}88` }
-    };
+    // volumen bajo las velas; con el MACD, en su lugar, el histograma (positivo = verde, negativo = rojo) desde la línea cero
+    const hv = M?.hist[i] ?? 0;
+    const vol: N = M
+      ? {
+          k: "rect",
+          x: cx - bw / 2,
+          y: Math.min(MY(0), MY(hv)),
+          w: bw,
+          h: Math.max(2, Math.abs(MY(hv) - MY(0))),
+          oy: hv >= 0 ? 1 : 0,
+          st: { fill: `${hv >= 0 ? pal.good : pal.bad}99` }
+        }
+      : {
+          k: "rect",
+          x: cx - bw / 2,
+          y: vy + vh * (1 - c.v / vmax),
+          w: bw,
+          h: vh * (c.v / vmax),
+          oy: 1,
+          st: { fill: `${col}88` }
+        };
     for (const nn of [wick, body, vol]) {
       tw(nn, "op", 0, 1, t, 0.25);
       tw(nn, "sy", 0.05, 1, t, 0.35, "power2.out");
     }
     g.kids!.push(wick, body, vol);
   });
-  // el patrón: anillo que late sobre su vela, y rótulo con la palabra del texto
-  const px = ax + pitch * (at + 0.5),
-    pc = candles[at]!,
-    py = (Y(pc.h) + Y(pc.l)) / 2,
-    pr = Math.max(70, (Y(pc.l) - Y(pc.h)) / 2 + 36);
-  const ring: N = { k: "rect", x: px - pr, y: py - pr, w: 2 * pr, h: 2 * pr, st: { radp: 50, bw: 6, bc: pal.a } };
-  const tp = a + 0.5 + reveal + 0.2;
-  tw(ring, "op", 0, 1, tp, 0.3);
-  tw(ring, "s", 1.7, 1, tp, 0.5, "back.out(2)");
-  pulse(ring, tp + 0.6, b - 0.4, 1.12, 1.1);
-  g.kids!.push(ring);
+  const tdone = a + 0.5 + reveal + 0.2;
+  // niveles, recta de tendencia y media móvil: una sola capa SVG con las coordenadas de pantalla, que aparece cuando ya están las velas
+  const parts: string[] = [];
+  for (const p of shape.hlines)
+    parts.push(
+      `<line x1="0" y1="${Y(p) - ay}" x2="${aw}" y2="${Y(p) - ay}" stroke="${pal.a}" stroke-width="5" stroke-dasharray="18 12"/>`
+    );
+  if (shape.trend) {
+    const [i0, p0, i1, p1] = shape.trend;
+    const x0 = X(i0) - ax,
+      y0 = Y(p0) - ay,
+      x1 = X(i1) - ax,
+      y1 = Y(p1) - ay,
+      k = (y1 - y0) / (x1 - x0);
+    parts.push(
+      `<line x1="${r3(x0 - 30)}" y1="${r3(y0 - 30 * k)}" x2="${r3(x1 + 60)}" y2="${r3(y1 + 60 * k)}" stroke="${pal.a}" stroke-width="6" stroke-linecap="round"/>`
+    );
+  }
+  if (shape.ma) {
+    const pts = candles
+      .map((_, i) => {
+        if (i < 5) return undefined;
+        const m = candles.slice(i - 5, i + 1).reduce((x, c) => x + c.c, 0) / 6;
+        return `${r3(X(i) - ax)},${r3(Y(m) - ay)}`;
+      })
+      .filter(Boolean)
+      .join(" ");
+    parts.push(
+      `<polyline points="${pts}" fill="none" stroke="${pal.a}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`
+    );
+  }
+  if (M) {
+    const poly = (arr: number[], col: string) =>
+      `<polyline points="${arr.map((v, i) => `${r3(X(i) - ax)},${r3(MY(v) - ay)}`).join(" ")}" fill="none" stroke="${col}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`;
+    parts.push(
+      `<line x1="0" y1="${r3(MY(0) - ay)}" x2="${aw}" y2="${r3(MY(0) - ay)}" stroke="#ffffff" stroke-opacity=".25" stroke-width="2" stroke-dasharray="8 10"/>`,
+      poly(M.signal, "#7dd3fc"),
+      poly(M.line, pal.a)
+    );
+  }
+  if (parts.length) {
+    // la capa cubre las velas y, con el MACD, también su panel
+    const oh = Math.round(vy + vh - ay + 8);
+    const overlay: N = {
+      k: "svg",
+      x: ax,
+      y: ay,
+      w: aw,
+      h: oh,
+      st: {
+        svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${aw} ${oh}" preserveAspectRatio="none">${parts.join("")}</svg>`
+      }
+    };
+    tw(overlay, "op", 0, 1, tdone, 0.6);
+    g.kids!.push(overlay);
+  }
+  if (M) {
+    // cruce alcista: línea vertical punteada por las velas y el panel, y anillo sobre el punto de cruce
+    const ci = bullishCross(M.line, M.signal);
+    if (ci >= 0) {
+      const cx = X(ci),
+        cy = MY((M.line[ci]! + M.signal[ci]!) / 2);
+      const v: N = { k: "rect", x: cx - 2, y: ay, w: 4, h: vy + vh - ay, st: { fill: `${pal.a}66` } };
+      tw(v, "op", 0, 1, tdone, 0.5);
+      const ring: N = { k: "rect", x: cx - 62, y: cy - 62, w: 124, h: 124, st: { radp: 50, bw: 6, bc: pal.a } };
+      tw(ring, "op", 0, 1, tdone, 0.3);
+      tw(ring, "s", 1.7, 1, tdone, 0.5, "back.out(2)");
+      pulse(ring, tdone + 0.6, b - 0.4, 1.12, 1.1);
+      g.kids!.push(v, ring);
+    }
+  }
+  // la vela clave: anillo que late sobre ella (en el gap, sobre el hueco entre las dos velas)
+  if (at >= 0) {
+    const pc = candles[at]!,
+      prev = candles[at - 1]!;
+    const gap = pat.kind === "gap";
+    const px = gap ? (X(at) + X(at - 1)) / 2 : X(at),
+      py = gap ? Y((prev.h + pc.l) / 2) : (Y(pc.h) + Y(pc.l)) / 2,
+      pr = Math.max(70, gap ? 90 : (Y(pc.l) - Y(pc.h)) / 2 + 36);
+    const ring: N = { k: "rect", x: px - pr, y: py - pr, w: 2 * pr, h: 2 * pr, st: { radp: 50, bw: 6, bc: pal.a } };
+    tw(ring, "op", 0, 1, tdone, 0.3);
+    tw(ring, "s", 1.7, 1, tdone, 0.5, "back.out(2)");
+    pulse(ring, tdone + 0.6, b - 0.4, 1.12, 1.1);
+    g.kids!.push(ring);
+  }
   return { group: g, start: a, end: b };
 }
 
@@ -914,8 +1136,9 @@ export function dossierScenes(
   const parts0: Part[] = [];
   const add = (name: string, weight: number, build: Part["build"]) => parts0.push({ name, weight, build });
   if (d.hook.value) add("hook", 1.1, (a, b) => hook(d, o, a, b));
-  const pattern = detectCandlePattern(`${d.headline} ${o.script ?? ""}`);
-  if (pattern) add("candles", 1.6, (a, b) => candleScene(o, a, b, pattern));
+  detectCandleConcepts(`${d.headline} ${o.script ?? ""}`).forEach((pat, k) =>
+    add(k ? `candles:${pat.kind}` : "candles", 1.6, (a, b) => candleScene(o, a, b, pat))
+  );
   if (d.ranking && d.ranking.all.length >= 3) {
     add("ranking", 1.8, (a, b) => rankingBars(d, o, a, b));
     if (d.ranking.up.length) add("up", 1.1, (a, b) => rankingTop(d, o, a, b, "up"));
