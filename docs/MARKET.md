@@ -326,3 +326,25 @@ Nunca bloquea: sin modelo o si falla, solo omite.
 - **Ejemplo real (`EJEMPLO_REAL: <id>` en el texto del tutorial):** el worker pide 120 velas diarias con `fetchOhlc` (`@cms/market`): Yahoo Finance para acciones e índices y Binance para cripto, con caché por día. Los indicadores se calculan con **todo el histórico**, igual que en cualquier plataforma de gráficos, y luego se recortan a las 40 últimas velas. La señal (cruce, sobrecompra o pico de volumen) solo se marca si de verdad aparece en el tramo. Si los datos no llegan, se ilustra como siempre y queda un aviso: no se inventa nada. El guion sabe que habrá un ejemplo real, pero no lo describe, porque no ve los datos.
 - **Requisitos previos:** el registro de conceptos (`requires`) alimenta `missingPrereqs` y la línea «SE DA POR SABIDO».
 - **Plan de curso:** `coursePlan()` es determinista, no usa el modelo. El endpoint es `GET /v1/admin/topic/course`.
+
+## Guion visual por frase y simulación (`npm run tutorial:sim`)
+
+Cada elemento del dibujo de un concepto entra **con la frase que lo nombra**. El momento es el real de la voz (`SpeechTimeline.startOf`), no una fracción del bloque:
+
+- **Tendencia:** la escalera de máximos y mínimos entra con la definición, la recta con «cómo se traza» y los puntos de contacto con «al menos tres mínimos». Cuando la voz vuelve a los toques, los puntos laten otra vez. La ilustración toca la recta en 4 mínimos y ninguna vela la perfora.
+- **Patrones de velas:** la vela clave se rodea mientras se **describe** (en la definición). La vela siguiente se rodea con «confírmala». Si la voz nombra «resistencia» o «soporte», el nivel se dibuja en el máximo o el mínimo de la vela clave, con la palabra literal.
+- **Indicadores:** las líneas entran con `se_ve` y la señal con `se_lee`.
+
+Espaciado humano (`scheduleSteps`):
+- nada entra antes de ver las velas (barrido de 2,2 s + 2,5 s para entender qué son);
+- pasan ≥ 1,5 s entre un elemento y el siguiente;
+- nada entra en el último segundo y medio de la escena.
+
+**Contexto del guionista.** Cada ficha lleva la línea «En pantalla», con lo que se dibuja y en qué orden (`conceptScreen`). Las frases `se_ve` y `se_lee` deben hablar solo de eso. La definición debe empezar por el nombre del concepto; si ninguna frase lo hace, el bloque se reescribe. Cada bloque tiene 60-85 palabras, para que una escena no pase de ≈ 30 s. Si el cierre no termina con una pregunta, se añade una de plantilla y queda un aviso.
+
+**Simulación.** `npm run tutorial:sim -- --file guion.txt --concepts uptrend,shooting,doji [--snap carpeta]` muestra:
+- cuándo dice la voz cada frase;
+- qué escena sale y cuándo entra cada elemento;
+- los avisos (`lintVisualScript`): escenas largas sin cambios, huecos de más de 14 s, elementos que llegan tarde, explicación que no empieza por el nombre, falta de cierre o vídeo de más de 90 s.
+
+Con `--snap` y el motor compilado guarda los fotogramas de esos instantes. La voz se aproxima a 2,75 palabras por segundo con pausas en la puntuación; el motor es el real.

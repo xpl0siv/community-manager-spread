@@ -15,7 +15,7 @@ const hookSystem = (names: string[], lang: string) =>
 
 const ROLES = ["definicion", "analogia", "se_ve", "se_lee", "falla", "regla"] as const;
 const blockSystem = (name: string, def: string, spec: string, lang: string, first: boolean, prev?: string) =>
-  `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} el bloque que explica «${name}» (definición de apoyo: ${def}${spec ? ` Ficha de apoyo — ${spec}` : ""}). Responde SOLO con un objeto JSON, sin texto fuera de él, con esta forma: {"frases":[{"rol":"definicion","texto":"…"},{"rol":"analogia","texto":"…"},{"rol":"se_ve","texto":"…"},{"rol":"se_lee","texto":"…"},{"rol":"falla","texto":"…"},{"rol":"regla","texto":"…"}]}. Una o dos frases por rol, en ESE orden, 65-95 palabras en total: definicion = ${first ? "di" : `une con lo anterior${prev ? ` («${prev}»)` : ""} en media frase y di`} su nombre exacto «${name}» y qué es; analogia = una analogía sencilla y cotidiana; se_ve = cómo se ve en el gráfico (qué mirar y dónde: de esta frase depende cuándo aparece el dibujo); se_lee = cómo se lee, qué suele indicar (cuándo se señala la jugada clave); falla = cuándo falla o el error típico del principiante; regla = una regla práctica de una frase. Apóyate en la ficha para cada punto, redactándola con tus palabras y alargándola con naturalidad (no la copies tal cual), sin contradecirla ni añadir cifras. ${STYLE.replace(" Responde SOLO con el texto, sin títulos, listas ni comillas.", "")}`;
+  `Eres profesor de bolsa y guionista de vídeos tutoriales verticales para principiantes. Escribe en ${lang} el bloque que explica «${name}» (definición de apoyo: ${def}${spec ? ` Ficha de apoyo — ${spec}` : ""}). Responde SOLO con un objeto JSON, sin texto fuera de él, con esta forma: {"frases":[{"rol":"definicion","texto":"…"},{"rol":"analogia","texto":"…"},{"rol":"se_ve","texto":"…"},{"rol":"se_lee","texto":"…"},{"rol":"falla","texto":"…"},{"rol":"regla","texto":"…"}]}. Una o dos frases por rol, en ESE orden, 60-85 palabras en total: definicion = ${first ? "EMPIEZA la frase por" : `une con lo anterior${prev ? ` («${prev}»)` : ""} en una frase corta aparte y EMPIEZA la siguiente por`} su nombre exacto «${name}» («${name} es…», «La ${name}…») y di qué es, describiendo su forma (es cuando aparece en pantalla); analogia = una analogía sencilla y cotidiana; se_ve = cómo se ve en el gráfico (qué mirar y dónde: de esta frase depende cuándo aparece el dibujo); se_lee = cómo se lee, qué suele indicar (cuándo se señala la jugada clave); falla = cuándo falla o el error típico del principiante; regla = una regla práctica de una frase. Apóyate en la ficha para cada punto, redactándola con tus palabras y alargándola con naturalidad (no la copies tal cual), sin contradecirla ni añadir cifras. El vídeo dibuja SOLO lo que dice «En pantalla» de la ficha y en ese orden: las frases se_ve y se_lee hablan de eso y no nombran niveles, volumen, medias ni otros indicadores que no estén ahí. ${STYLE.replace(" Responde SOLO con el texto, sin títulos, listas ni comillas.", "")}`;
 
 /** Lee el JSON de un bloque (con vallas de código, texto alrededor o comillas tipográficas); devuelve las frases con su papel o undefined. */
 export function parseBlockJson(raw: string): { role: string; text: string }[] | undefined {
@@ -62,13 +62,34 @@ export interface WriteOpts {
 type Msg = { role: string; content: string };
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
 
 /** Comprueba un bloque suelto: nombra el concepto, tiene cuerpo suficiente y no pasa de frases largas ni recomienda. */
 export function blockIssues(text: string, name: string, min = 45): string[] {
   const out = checkTutorialScript(text, [name], 1).filter(
     (x) => !/demasiado (corto|largo)|pregunta a la audiencia/.test(x)
   );
-  if (words(text) < min) out.push(`es demasiado corto (${words(text)} palabras; apunta a 65-95)`);
+  if (words(text) < min) out.push(`es demasiado corto (${words(text)} palabras; apunta a 60-85)`);
+  if (words(text) > 110)
+    out.push(
+      `es demasiado largo (${words(text)} palabras; apunta a 60-85): el gráfico se queda quieto demasiado tiempo`
+    );
+  // el vídeo ancla la escena en la frase que EMPIEZA por el nombre: «Tras una subida, aparece la Estrella fugaz…» la hace menos fiable
+  const nm = norm(name);
+  const sents = text.match(/[^.!?…]+[.!?…]*/g)?.map((s) => norm(s).replace(/^[\s¿¡"«]+/, "")) ?? [];
+  if (
+    !sents.some((s) =>
+      new RegExp(
+        `^(?:(?:ahora|y|pero|primero|despues|luego|por ultimo|veamos|vamos con|pasemos a)[,:]?\\s+)?(?:(?:el|la|los|las|un|una)\\s+)?${nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`
+      ).test(s)
+    )
+  )
+    out.push(`ninguna frase empieza por «${name}» (la definición debe empezar por el nombre)`);
   return out;
 }
 
@@ -178,10 +199,21 @@ export async function writeTutorialScript(
     ...(/\?/.test(t.slice(-120)) ? [] : ["no termina con una pregunta a la audiencia"]),
     ...(words(t) < 20 ? [`es demasiado corto (${words(t)} palabras)`] : [])
   ]);
-  parts.push({
-    kind: "outro",
-    sentences: sentences(outro.text, (i) => (i === 0 && names.length > 1 ? "puente" : "cierre"))
-  });
+  const outroSents = outro.text.trim()
+    ? sentences(outro.text, (i) => (i === 0 && names.length > 1 ? "puente" : "cierre"))
+    : [];
+  // sin pregunta final (o sin cierre) el vídeo se corta en seco y la llamada a la acción no tiene tiempo: se añade una de plantilla
+  if (!/\?\s*$/.test(outro.text.trim())) {
+    outroSents.push({
+      role: "cierre",
+      text:
+        names.length > 1
+          ? `¿Cuál de estos ${names.length} conceptos te cuesta más? Te leo en comentarios.`
+          : `¿Ya conocías ${/^(el|la|los|las) /i.test(names[0]!) ? names[0] : `«${names[0]}»`}? Te leo en comentarios.`
+    });
+    notes.push("Tutorial: el cierre no terminaba con una pregunta; se añadió una de plantilla");
+  }
+  parts.push({ kind: "outro", sentences: outroSents });
   if (outro.issues.length) notes.push(`Tutorial: el cierre ${outro.issues[0]}`);
   const script = parts
     .flatMap((p) => p.sentences.map((x) => x.text))

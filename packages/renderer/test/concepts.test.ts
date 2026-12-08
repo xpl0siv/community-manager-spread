@@ -26,7 +26,12 @@ import {
   coursePlan,
   realShape,
   REAL_KINDS,
-  tutorialTitle
+  tutorialTitle,
+  conceptSteps,
+  scheduleSteps,
+  firstStepAt,
+  conceptScreen,
+  lintVisualScript
 } from "../src/concepts.js";
 import { PALETTES } from "../src/design.js";
 import { CONCEPT_SPECS } from "../src/concept-specs.js";
@@ -585,5 +590,101 @@ describe("curso, prerrequisitos y ejemplo real", () => {
     // una figura con ejemplo real pedido sigue siendo ilustración (no se finge)
     const fig = conceptScene({ W: 1080, H: 1920, pal }, 0, 6, { kind: "double_top", label: "Doble techo", real: ex });
     expect(texts(fig)).toContain("ILUSTRACIÓN");
+  });
+});
+
+describe("guion visual por frase (caso real: tendencia alcista, estrella fugaz y doji)", () => {
+  const S = [
+    "Una tendencia alcista es cuando el precio forma máximos y mínimos cada vez más altos.",
+    "Para identificarla, trazas una recta justo por debajo de esos mínimos.",
+    "Piensa en subir una escalera: cada escalón queda más alto que el anterior.",
+    "Dibuja la recta con al menos tres mínimos y no la fuerces.",
+    "Mientras el precio respete esa recta, los compradores llevan la iniciativa.",
+    "Ojo: una recta con solo dos puntos no confirma nada; cuantos más toques y más tiempo, más fiable."
+  ];
+  const T = [5.4, 11.3, 15.9, 21.3, 26.1, 30.7];
+  it("tendencia: escalera al definirla, recta al decir cómo se traza, toques al hablar de los mínimos y repaso al volver a ellos", () => {
+    const st = conceptSteps(
+      "uptrend",
+      S.map((text) => ({ text })),
+      T
+    );
+    expect(st.swings).toBeGreaterThan(5.4);
+    expect(st.swings).toBeLessThan(11.3);
+    expect(st.lines).toBeCloseTo(11.6, 1);
+    expect(st.touches).toBeCloseTo(21.6, 1);
+    expect(st.touchesAgain).toBeCloseTo(31.0, 1);
+    expect(st.ring).toBeUndefined(); // la tendencia no tiene vela clave: no se programa nada que no se dibuje
+  });
+  it("la ilustración de la tendencia cumple su regla: la recta toca ≥ 3 mínimos y ninguna vela la perfora", () => {
+    for (const k of ["uptrend", "downtrend"]) {
+      const s = patternCandles(k);
+      expect(s.touches!.length).toBeGreaterThanOrEqual(3);
+      const g = s.segs[0]!;
+      const line = (i: number) => g.p0 + ((g.p1 - g.p0) * (i - g.i0)) / (g.i1 - g.i0);
+      for (let i = g.i0; i < s.candles.length; i++) {
+        const c = s.candles[i]!;
+        if (k === "uptrend") expect(c.l).toBeGreaterThanOrEqual(line(i) - 0.01);
+        else expect(c.h).toBeLessThanOrEqual(line(i) + 0.01);
+      }
+      for (const p of s.touches!)
+        expect(Math.abs((k === "uptrend" ? s.candles[p.i]!.l : s.candles[p.i]!.h) - p.p)).toBeLessThan(0.02);
+    }
+  });
+  it("estrella fugaz: la vela se rodea mientras se DESCRIBE, la siguiente al hablar de confirmar y la resistencia (palabra literal) cuando se nombra", () => {
+    const st = conceptSteps(
+      "shooting",
+      [
+        { text: "Tras una subida, aparece la Estrella fugaz: vela de cuerpo pequeño abajo y sombra superior larga." },
+        { text: "Como un cohete que sube y no se sostiene." },
+        { text: "El precio rechaza los máximos: los compradores pierden fuerza." },
+        { text: "Necesita una vela bajista siguiente que la confirme." },
+        { text: "Es más fiable si coincide con una resistencia." }
+      ],
+      [38.3, 44.9, 48.6, 52.5, 55.9]
+    );
+    expect(st.ring).toBeLessThan(44.9);
+    expect(st.confirm).toBeCloseTo(52.8, 1);
+    expect(st.level).toMatchObject({ word: "Resistencia", side: "high" });
+  });
+  it("programación humana: nunca antes de ver las velas, ≥ 1,5 s entre elementos y nada en el último segundo y medio", () => {
+    const sch = scheduleSteps({ lines: 10, ring: 10.2, touches: 10.3, confirm: 29.9 }, 8, 30);
+    const ts = Object.values(sch).sort((a, b) => a! - b!) as number[];
+    expect(ts[0]).toBeGreaterThanOrEqual(firstStepAt(8, 30));
+    for (let k = 1; k < ts.length; k++) expect(ts[k]! - ts[k - 1]!).toBeGreaterThanOrEqual(1.49);
+    expect(Math.max(...ts)).toBeLessThanOrEqual(30 - 1.6);
+  });
+  it("lo que se ve en pantalla va en la ficha del guionista, para que la voz hable solo de lo que se dibuja", () => {
+    expect(conceptScreen("shooting")).toMatch(/rodeada.*vela siguiente.*resistencia/);
+    expect(conceptScreen("uptrend")).toMatch(/recta.*puntos de contacto/);
+    expect(conceptScreen("macd")).toMatch(/panel inferior con las dos líneas del MACD/);
+    expect(tutorialContent(["doji"])).toMatch(/En pantalla \(habla solo de esto, en este orden\): /);
+  });
+  it("el plan nativo expone el guion visual y la revisión avisa de lo que no acompaña (sin cierre, ancla débil)", () => {
+    const script = `¿Tendencia alcista o Estrella fugaz? Hoy te lo explico. ${S.join(" ")} Tras una subida, aparece la Estrella fugaz: vela de cuerpo pequeño abajo y sombra superior larga. Como un cohete que sube y no se sostiene. Necesita una vela bajista siguiente que la confirme.`;
+    let t = 0.3;
+    const cues = script.split(" ").map((w) => {
+      const c = { text: w, start: t, end: t + 0.3 };
+      t += 0.36 + (/[.?!]$/.test(w) ? 0.45 : 0);
+      return c;
+    });
+    const { result } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Tendencia alcista y Estrella fugaz",
+      script,
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: t + 0.4,
+      cues,
+      category: "economy",
+      tutorial: true,
+      concepts: ["uptrend", "shooting"]
+    });
+    expect(result.visual!.map((v) => v.kind)).toEqual(["uptrend", "shooting"]);
+    expect(result.visual![0]!.steps?.touches).toBeGreaterThan(result.visual![0]!.steps!.lines!);
+    expect(result.visual![1]!.steps?.confirm).toBeDefined();
+    const w = lintVisualScript({ script, duration: t + 0.4, visual: result.visual! });
+    expect(w.some((x) => /no termina con una pregunta/.test(x))).toBe(true);
+    expect(w.some((x) => /«Estrella fugaz»: la explicación no empieza por su nombre/.test(x))).toBe(true);
   });
 });

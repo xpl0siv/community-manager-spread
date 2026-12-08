@@ -18,6 +18,7 @@ const content = [
   "- Soporte [support]: Nivel de precio donde las compras han frenado varias veces las caídas.",
   "  · Analogía: Como el suelo de una habitación.",
   "  · Cómo se ve: Una línea horizontal que los mínimos tocan varias veces.",
+  "  · En pantalla (habla solo de esto, en este orden): velas de ejemplo; una línea horizontal de nivel",
   "- MACD [macd]: Resta de dos medias exponenciales con su línea de señal y un histograma.",
   "REGLAS: no inventes precios, cifras de mercado ni fechas."
 ].join("\n");
@@ -44,7 +45,7 @@ describe("guionista de tutoriales", () => {
     const d = tutorialDefs(content);
     expect(d[0]).toMatchObject({ name: "Soporte" });
     expect(d[0]!.spec).toBe(
-      "Analogía: Como el suelo de una habitación. Cómo se ve: Una línea horizontal que los mínimos tocan varias veces."
+      "Analogía: Como el suelo de una habitación. Cómo se ve: Una línea horizontal que los mínimos tocan varias veces. En pantalla (habla solo de esto, en este orden): velas de ejemplo; una línea horizontal de nivel"
     );
     expect(d[1]!.spec).toBe("");
   });
@@ -169,6 +170,33 @@ describe("analizador rápido con un tutorial", () => {
     const r = await analyzeArticle(article, o(m.f));
     expect(m.calls.filter((c) => /explica «MACD»/.test(c.system))).toHaveLength(3);
     expect(r.analysis.notes.join(" ")).toMatch(/Tutorial: el bloque de «MACD»/);
+  });
+  it("guion visual: la ficha dice qué se ve en pantalla; un bloque que no EMPIEZA ninguna frase por el nombre se reescribe", async () => {
+    const m = mock((kind, n) =>
+      kind === "Soporte" && n === 1
+        ? toJson(
+            BLOCK.Soporte!.replace(
+              "El soporte es como el suelo",
+              "Piensa en el suelo; así es el soporte, como el suelo"
+            )
+          )
+        : undefined
+    );
+    await analyzeArticle(article, o(m.f));
+    const sop = m.calls.filter((c) => /explica «Soporte»/.test(c.system));
+    expect(sop[0]!.system).toMatch(/En pantalla \(habla solo de esto, en este orden\)/);
+    expect(sop[0]!.system).toMatch(/EMPIEZA la frase por su nombre exacto «Soporte»/);
+    expect(sop).toHaveLength(2);
+    expect(sop[1]!.messages.at(-1)!.content).toMatch(/ninguna frase empieza por «Soporte»/);
+  });
+  it("si el cierre no termina con una pregunta, se añade una de plantilla y se avisa (el vídeo no se corta en seco)", async () => {
+    const m = mock((kind) =>
+      kind === "outro" ? "El soporte te da el lugar y el MACD el impulso. Es contenido educativo." : undefined
+    );
+    const r = await analyzeArticle(article, o(m.f));
+    expect(r.analysis.script.trim()).toMatch(/¿Cuál de estos 2 conceptos te cuesta más\? Te leo en comentarios\.$/);
+    expect(r.analysis.notes.join(" ")).toMatch(/se añadió una de plantilla/);
+    expect(r.analysis.lesson!.parts.at(-1)!.sentences.at(-1)!.role).toBe("cierre");
   });
   it("devuelve el PLAN DE CLASE: gancho, un bloque por concepto con el papel de cada frase y cierre; las frases son el guion", async () => {
     const m = mock();

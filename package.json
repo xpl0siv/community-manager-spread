@@ -27,7 +27,8 @@
     "model:bench": "tsx tools/model-bench.mts",
     "parallax:setup": "node tools/parallax-setup.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "tutorial:sim": "tsx tools/tutorial-sim.mts"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

@@ -1726,3 +1726,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: rótulo «EJEMPLO REAL · BANCO SANTANDER» y «Datos: Yahoo Finance · SAN · velas diarias hasta 04/12/2026»; el MACD ya se ve formado desde la primera vela (antes, calculado solo con 40 velas, empezaba plano); una figura con ejemplo pedido sigue siendo «ILUSTRACIÓN»; si Yahoo responde 429, ilustración y aviso; el panel pedía el plan de curso 10 veces por los repintados: corregido a 1
 - NOT_RUN: **descarga real de Yahoo/Binance** (bloqueadas en el sandbox); que el guion de un modelo real respete «no describas precios del gráfico»
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-216 · Guion visual por frase y simulación de tutoriales
+- requirement (del propietario): simular el vídeo de un guion real (tendencia alcista, estrella fugaz, doji) y ajustar escena y contexto para que el gráfico acompañe a la voz
+- execution: `tools/tutorial-sim.mts` con el guion del propietario; `conceptSteps`/`scheduleSteps`/`lintVisualScript`/`conceptScreen`; `SpeechTimeline.startOf`; render real con `cms-render --snap` en 12 instantes; pruebas del caso real (renderer) y del guionista (reintento sin nombre al inicio, cierre de plantilla)
+- observed ANTES: la tendencia pasaba 36 s con 2 cambios y su recta tocaba solo 2 mínimos, mientras la voz decía «al menos tres» y «dos puntos no confirman nada»; las líneas entraban 2 s antes de nombrarlas; la estrella fugaz y el doji se rodeaban al final del bloque (48 s y 72 s) en vez de cuando se describen (38 s y 59 s); la «resistencia» y la «vela siguiente» no se dibujaban; el guion no tenía cierre
+- observed DESPUÉS: tendencia con velas 3,4 s → escalera 7,9 s → recta 11,2 s → toques 21,2 s → repaso 30,6 s; estrella fugaz rodeada a 40,9 s, confirmación a 52,4 s y resistencia a 55,8 s; doji a 61,9 s y vela siguiente a 73,6 s; en los fotogramas, cada elemento coincide con su frase
+- NOT_RUN: voz real (los tiempos son aproximados, 2,75 palabras/s); un modelo real con la nueva ficha «En pantalla»; el patrón de los avisos en otros conceptos fuera de estos tres
+- status: PASS (con lo anterior sin ejecutar)

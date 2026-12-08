@@ -251,6 +251,14 @@ export interface BuildResult {
   cuesUsed: boolean;
   scenes: number;
   sceneLayouts: string[];
+  /** Guion visual de las escenas de concepto (tutoriales): ventana de cada escena e instante en que la voz pide cada elemento. */
+  visual?: {
+    label: string;
+    kind: string;
+    start: number;
+    end: number;
+    steps?: import("./concepts.js").ConceptSteps;
+  }[];
   /** Plano de cada escena según el camarógrafo («PG · normal · pull-out»); ausente si no hay cámara. */
   shots?: string[];
   /** Transición especial con la que entra cada escena (undefined = la de siempre). */

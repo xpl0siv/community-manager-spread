@@ -180,6 +180,8 @@ export interface PlannedScene {
     beats?: { lines: number; ring: number };
     /** Velas reales del «ejemplo real» del tutorial (solo se usan en los conceptos que se calculan de los precios). */
     real?: import("./concepts.js").RealCandles;
+    /** Guion visual: instante (s) de cada elemento según la voz. */
+    steps?: import("./concepts.js").ConceptSteps;
   };
   map?: MapScene;
   local?: LocalScene;

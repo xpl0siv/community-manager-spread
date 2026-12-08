@@ -169,6 +169,17 @@ export class SpeechTimeline {
   }
 
   /** Segundo en el que se pronuncia la primera aparición de alguno de los textos (o undefined). */
+  /**
+   * Instante en que la voz EMPIEZA un fragmento literal del guion (sus primeros caracteres), buscando desde `from` (posición en `text`).
+   * Sirve para el guion visual de una escena: cada elemento entra con su frase. `undefined` si no aparece.
+   */
+  startOf(fragment: string, from = 0): { t: number; pos: number } | undefined {
+    const head = normalize(fragment).slice(0, 28).trim();
+    if (!head) return undefined;
+    const pos = this.text.indexOf(head, Math.max(0, from));
+    return pos < 0 ? undefined : { t: this.at(pos), pos };
+  }
+
   find(needles: string[]): number | undefined {
     const low = this.text.toLowerCase();
     const hits = needles.map((n) => low.indexOf(n.toLowerCase())).filter((i) => i >= 0);

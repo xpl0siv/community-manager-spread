@@ -456,7 +456,8 @@ export function conceptBriefFull(ids: string[]): string {
               `  · Cuándo falla: ${f.fail}`,
               `  · Regla práctica: ${f.tip}`
             ]
-          : [])
+          : []),
+        `  · En pantalla (habla solo de esto, en este orden): ${conceptScreen(c.id)}`
       ].join("\n");
     })
     .join("\n");
@@ -695,6 +696,10 @@ export interface ConceptShape {
   macd?: boolean;
   /** Velas reales (ejemplo real): el margen de precios es proporcional y el rótulo dice de dónde salen. */
   real?: boolean;
+  /** Puntos donde el precio toca la recta (tendencias/canales): se marcan cuando la voz habla de «toques» o «mínimos». */
+  touches?: { i: number; p: number }[];
+  /** Máximos y mínimos alternos (la «escalera» de una tendencia): se unen cuando la voz los define. */
+  swings?: { i: number; p: number }[];
   /** Series del panel ya calculadas con el histórico completo (ejemplo real); si faltan, se calculan de las velas dibujadas. */
   pre?: {
     macd?: { line: number[]; signal: number[]; hist: number[] };
@@ -770,7 +775,9 @@ export function mirrorShape(s: ConceptShape): ConceptShape {
       color: z.color === "good" ? "bad" : z.color === "bad" ? "good" : z.color
     })),
     series: s.series.map((x) => ({ ...x, pts: x.pts.map((p) => (p === undefined ? undefined : m(p))) })),
-    trend: s.trend ? [s.trend[0], m(s.trend[1]), s.trend[2], m(s.trend[3])] : undefined
+    trend: s.trend ? [s.trend[0], m(s.trend[1]), s.trend[2], m(s.trend[3])] : undefined,
+    touches: s.touches?.map((x) => ({ i: x.i, p: m(x.p) })),
+    swings: s.swings?.map((x) => ({ i: x.i, p: m(x.p) }))
   };
 }
 
@@ -822,23 +829,40 @@ export function patternCandles(kind: string, n = defaultN(kind), seed = 11): Con
     }
     case "uptrend":
     case "downtrend": {
-      const up = kind === "uptrend";
-      const cs = walk(n, up ? 1.5 : -1.5, 3, up ? 100 : 145);
-      const f = up ? (k: Candle) => k.l : (k: Candle) => k.h;
-      const pick = up ? Math.min : Math.max;
-      const best = (a: number, b: number) => {
-        let bi = a;
-        for (let i = a; i < b; i++) if (pick(f(cs[i]!), f(cs[bi]!)) === f(cs[i]!)) bi = i;
-        return bi;
-      };
-      const i0 = best(0, 6),
-        i1 = best(n - 8, n);
+      // escalera de máximos y mínimos crecientes cuyos MÍNIMOS tocan la recta en 4 puntos (la regla dice «al menos tres»: con dos no se
+      // confirma nada); entre toque y toque el precio sube y retrocede sin cruzar la recta. La bajista es el reflejo exacto.
+      const L = (i: number) => 100 + 1.45 * i;
+      const T = [2, 10, 18, 25].filter((i) => i < n - 1);
+      const wp: [number, number][] = [[0, L(0) + 5]];
+      T.forEach((ti, k) => {
+        wp.push([ti, L(ti) + 1.6]);
+        const nx = T[k + 1] ?? n - 1;
+        wp.push([Math.round((ti + nx) / 2), L((ti + nx) / 2) + 9]);
+      });
+      wp.push([n - 1, L(n - 1) + 6]);
+      const cs = fromPath(wp, n, rnd, 1.4, 1.0).map((c, i) => {
+        const floor = L(i) + 0.35; // nada perfora la recta
+        const l = T.includes(i) ? r2(L(i)) : r2(Math.max(c.l, floor));
+        const o = Math.max(c.o, l + 0.2),
+          cl = Math.max(c.c, l + 0.2);
+        return { ...c, o: r2(o), c: r2(cl), l, h: r2(Math.max(c.h, o, cl) + 0.1) };
+      });
       const s = empty(cs);
-      s.segs = [
-        { i0, p0: f(cs[i0]!), i1: n - 1, p1: f(cs[i0]!) + ((f(cs[i1]!) - f(cs[i0]!)) / (i1 - i0)) * (n - 1 - i0) }
-      ];
-      s.trend = [i0, f(cs[i0]!), i1, f(cs[i1]!)];
-      return s;
+      s.segs = [{ i0: T[0]!, p0: L(T[0]!), i1: n - 1, p1: L(n - 1) }];
+      s.trend = [T[0]!, L(T[0]!), T[T.length - 1]!, L(T[T.length - 1]!)];
+      s.touches = T.map((i) => ({ i, p: L(i) }));
+      // escalera: mínimo (toque) → máximo del tramo → siguiente mínimo… (máximos y mínimos cada vez más altos)
+      s.swings = T.flatMap((ti, k) => {
+        const nx = T[k + 1];
+        if (nx === undefined) return [{ i: ti, p: cs[ti]!.l }];
+        let hi = ti;
+        for (let j = ti; j <= nx; j++) if (cs[j]!.h > cs[hi]!.h) hi = j;
+        return [
+          { i: ti, p: cs[ti]!.l },
+          { i: hi, p: cs[hi]!.h }
+        ];
+      });
+      return kind === "uptrend" ? s : mirrorShape(s);
     }
     case "sideways": {
       const closes = Array.from({ length: n }, (_, i) => 106 + 4.5 * Math.sin(i * 0.75) + (rnd() - 0.5) * 2);
@@ -1480,7 +1504,14 @@ export function conceptScene(
   o: ConceptSceneOpts,
   a: number,
   b: number,
-  pat: { kind: ConceptId; label: string; beats?: { lines: number; ring: number }; real?: RealCandles }
+  pat: {
+    kind: ConceptId;
+    label: string;
+    beats?: { lines: number; ring: number };
+    real?: RealCandles;
+    /** Guion visual con tiempos absolutos de la voz (manda sobre `beats`). */
+    steps?: ConceptSteps;
+  }
 ): N {
   const { W, H, pal } = o;
   const u = W / 1080;
@@ -1663,7 +1694,7 @@ export function conceptScene(
   // tres tiempos que siguen el hilo de una clase: 1) las velas (qué es), 2) las líneas o el indicador (cómo se construye) y 3) el anillo sobre la señal (cómo se lee);
   // en una escena larga se reparten a lo largo de ella (así cambia algo mientras la voz explica) y en una corta entran pronto
   const dur = b - a;
-  const reveal = Math.max(1.2, Math.min(dur > 9 ? 4 : 2.8, dur * 0.3));
+  const reveal = revealSec(a, b, !!pat.steps);
   tw(body, "clipR", 100, 0, a + 0.45, reveal, "none");
   g.kids!.push(body);
 
@@ -1698,17 +1729,27 @@ export function conceptScene(
   // tiempos humanos: tras ver las velas hacen falta ≈ 2,5 s para entender qué es antes de que aparezca el siguiente elemento, y otros ≈ 2,5 s hasta la señal;
   // con el texto de la narración (beats) los elementos entran un poco ANTES de que la voz los nombre (0,4 s)
   const lead = 0.4;
-  const minLines = a + 0.45 + Math.max(reveal, 2.5);
-  const tdone = pat.beats
+  const minLines = firstStepAt(a, b, !!pat.steps);
+  let tdone = pat.beats
     ? Math.max(minLines, a + pat.beats.lines * dur - lead)
     : dur > 9
       ? a + Math.min(dur * 0.28, 6)
       : a + 0.45 + reveal * 0.85; // líneas, niveles, medias e indicador
-  const tring = pat.beats
+  let tring = pat.beats
     ? Math.max(tdone + 2.5, a + pat.beats.ring * dur - lead)
     : dur > 9
       ? a + Math.min(dur * 0.5, 10)
       : tdone + 0.2; // señal que se rodea
+  // guion visual con los tiempos REALES de la voz: cada elemento entra con su frase (0,4 s antes), nunca antes de que se vean las velas y con
+  // ≥ 1,5 s entre uno y otro (lo que una persona necesita para mirarlo); lo que caería al final de la escena se adelanta para que se vea
+  const st = pat.steps;
+  const tAt = st ? scheduleSteps(st, a, b) : {};
+  if (st) {
+    if (tAt.lines !== undefined) tdone = tAt.lines;
+    else if (!shape.ma && !shape.segs.length && !shape.hlines.length && !shape.series.length) tdone = minLines;
+    if (tAt.ring !== undefined) tring = tAt.ring;
+    else tring = Math.max(tring, tdone + 1.5);
+  }
   tw(overlay, "op", 0, 1, tdone, 0.6);
   g.kids!.push(overlay);
 
@@ -1764,6 +1805,108 @@ export function conceptScene(
     pulse(ring, t + 0.6, b - 0.4, 1.12, 1.1);
     g.kids!.push(ring);
   });
+  // escalera de máximos y mínimos crecientes (o decrecientes): se traza de izquierda a derecha mientras la voz los define
+  if (tAt.swings !== undefined && shape.swings && shape.swings.length > 2) {
+    const pts = shape.swings.map((p) => `${r1(X(p.i))},${r1(Y(p.p))}`).join(" ");
+    const dots = shape.swings
+      .map(
+        (p, k) =>
+          `<circle cx="${r1(X(p.i))}" cy="${r1(Y(p.p))}" r="${r1(9 * u)}" fill="${k % 2 ? pal.good : "#ffffff"}"/>`
+      )
+      .join("");
+    const zz: N = {
+      k: "svg",
+      x: ax,
+      y: ay,
+      w: aw,
+      h: bodyH,
+      st: {
+        svg: svgDoc(
+          aw,
+          bodyH,
+          `<polyline points="${pts}" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="${r1(4 * u)}" stroke-linejoin="round" stroke-dasharray="${r1(10 * u)} ${r1(8 * u)}"/>${dots}`
+        )
+      }
+    };
+    tw(zz, "op", 0, 1, tAt.swings, 0.3);
+    tw(zz, "clipR", 100, 0, tAt.swings, 1.6, "power1.inOut");
+    // cuando entra la recta, la escalera se atenúa (deja de ser lo importante)
+    if (tAt.lines !== undefined && tAt.lines > tAt.swings) tw(zz, "op", 1, 0.35, tAt.lines, 0.6);
+    g.kids!.push(zz);
+  }
+  // puntos de contacto con la recta («al menos tres mínimos»): aparecen uno a uno cuando la voz habla de los toques
+  if (tAt.touches !== undefined && shape.touches?.length) {
+    shape.touches.forEach((p, k) => {
+      const r = 15 * u;
+      const dot: N = {
+        k: "rect",
+        x: ax + X(p.i) - r,
+        y: ay + Y(p.p) - r,
+        w: 2 * r,
+        h: 2 * r,
+        st: { fill: "#ffffff", radp: 50, bw: 5 * u, bc: pal.a, sh: [{ dx: 0, dy: 0, b: 16, c: pal.a }] }
+      };
+      const t = tAt.touches! + k * 0.3;
+      tw(dot, "op", 0, 1, t, 0.25);
+      tw(dot, "s", 2, 1, t, 0.4, "back.out(2)");
+      if (tAt.touchesAgain !== undefined) {
+        // la voz vuelve a los toques: se cuentan otra vez, uno a uno
+        tw(dot, "s", 1, 1.7, tAt.touchesAgain + k * 0.35, 0.2, "power2.out");
+        tw(dot, "s", 1.7, 1, tAt.touchesAgain + k * 0.35 + 0.2, 0.35, "power2.in");
+      }
+      g.kids!.push(dot);
+    });
+  }
+  const key = shape.rings[0]?.[1] ?? -1;
+  // vela de confirmación (la siguiente a la vela clave)
+  if (tAt.confirm !== undefined && key >= 0 && key + 1 < n) {
+    const c = candles[key + 1]!;
+    const top = Y(c.h),
+      bot = Y(c.l);
+    const rad = Math.max(48 * u, (bot - top) / 2 + 28 * u);
+    const cx = ax + X(key + 1),
+      cy = ay + (top + bot) / 2;
+    const ring: N = {
+      k: "rect",
+      x: cx - rad,
+      y: cy - rad,
+      w: 2 * rad,
+      h: 2 * rad,
+      st: { radp: 50, bw: 6 * u, bc: col(c) }
+    };
+    tw(ring, "op", 0, 1, tAt.confirm, 0.3);
+    tw(ring, "s", 1.7, 1, tAt.confirm, 0.5, "back.out(2)");
+    g.kids!.push(ring);
+  }
+  // nivel que la voz nombra en un patrón de velas («coincide con una resistencia»): en el máximo (o mínimo) de la vela clave, con su palabra literal
+  if (tAt.level !== undefined && st?.level && key >= 0) {
+    const kc = candles[key]!;
+    const py = ay + Y(st.level.side === "high" ? kc.h : kc.l);
+    const ln: N = {
+      k: "svg",
+      x: ax,
+      y: py - 4 * u,
+      w: aw,
+      h: 8 * u,
+      st: {
+        svg: svgDoc(
+          aw,
+          8 * u,
+          `<line x1="0" y1="${r1(4 * u)}" x2="${r1(aw)}" y2="${r1(4 * u)}" stroke="${pal.a}" stroke-width="${r1(5 * u)}" ${dash}/>`
+        )
+      }
+    };
+    tw(ln, "op", 0, 1, tAt.level, 0.4);
+    tw(ln, "clipR", 100, 0, tAt.level, 0.6, "power2.out");
+    // la palabra va por fuera del nivel, salvo que no quepa entre el nivel y el borde del gráfico
+    const above = st.level.side === "high" ? py - ay > 70 * u : ay + ah - py < 70 * u;
+    const lab = text(ax + 18 * u, py + (above ? -46 : 14) * u, st.level.word, 30 * u, 800, pal.a, {
+      ha: "left",
+      align: "left"
+    });
+    tw(lab, "op", 0, 1, tAt.level + 0.2, 0.4);
+    g.kids!.push(ln, lab);
+  }
   return g;
 }
 
@@ -1858,4 +2001,249 @@ export function lessonConcept(part: {
   const byId = part.concept ? CONCEPT_BY_ID.get(part.concept) : undefined;
   const c = byId ?? CONCEPTS.find((x) => part.label && sNorm(x.label) === sNorm(part.label));
   return c ? { kind: c.id, label: part.label ?? c.label } : undefined;
+}
+
+// ───────────────────────── guion visual por frase (tiempos ABSOLUTOS de la voz) ─────────────────────────
+/** Instantes (s) en los que entra cada elemento del dibujo de un concepto, sacados de cuándo dice la voz cada frase. */
+export interface ConceptSteps {
+  /** Rectas, niveles, medias o el indicador (lo que «se ve»). */
+  lines?: number;
+  /** La vela o la señal clave rodeada. */
+  ring?: number;
+  /** Los puntos donde el precio toca la recta (cuando se habla de «toques» o de «al menos tres mínimos»). */
+  touches?: number;
+  /** La escalera de máximos y mínimos de una tendencia (cuando la definición habla de ellos). */
+  swings?: number;
+  /** Segunda mención de los toques («con solo dos puntos no confirma nada; cuantos más toques…»): los puntos laten otra vez. */
+  touchesAgain?: number;
+  /** La vela siguiente que confirma un patrón de velas. */
+  confirm?: number;
+  /** Un nivel nombrado por la voz en un patrón de velas («coincide con una resistencia»): se dibuja en el máximo o el mínimo de la vela clave. */
+  level?: { t: number; word: string; side: "high" | "low" };
+}
+const TOUCH_KINDS = new Set(["uptrend", "downtrend", "channel", "support", "resistance"]);
+/**
+ * Guion visual de un bloque: qué elemento entra con qué frase. `times[k]` es el instante en que la voz EMPIEZA la frase k del bloque. Con el plan
+ * de clase manda el papel de la frase (`se_ve` → líneas, `se_lee` → señal); si no, las palabras. En los patrones de velas la vela clave se rodea
+ * cuando se DESCRIBE (en la definición), y la vela siguiente cuando se habla de confirmarla.
+ */
+export function conceptSteps(kind: string, sents: { role?: string; text: string }[], times: number[]): ConceptSteps {
+  if (!sents.length || times.length !== sents.length) return {};
+  const n = sents.map((s) => sNorm(s.text));
+  const fam = CONCEPT_BY_ID.get(kind)?.family;
+  const shape = patternCandles(kind);
+  const out: ConceptSteps = {};
+  const role = (r: string) => sents.findIndex((s) => s.role === r);
+  let li = role("se_ve");
+  if (li < 0) {
+    const see = n.findIndex((s, k) => k >= 1 && /se ve|grafico|veras|ves /.test(s));
+    li = see >= 1 ? see : n.findIndex((s, k) => k >= 1 && LINE_WORDS.test(s));
+  }
+  const hasLines =
+    shape.segs.length + shape.hlines.length + shape.series.length + shape.zones.length > 0 ||
+    shape.panel !== "volume" ||
+    kind === "volume";
+  if (li >= 0 && hasLines) out.lines = times[li]! + 0.3;
+  // la definición de una tendencia («máximos y mínimos cada vez más altos»): se une la escalera mientras se dice
+  if (shape.swings?.length && /maximos|minimos/.test(n[0]!)) {
+    const span = (times[1] ?? times[0]! + 5) - times[0]!;
+    out.swings = times[0]! + Math.min(3, span * 0.5);
+  }
+  if (fam === "velas") {
+    // la forma de la vela se describe en la definición: se rodea mientras se describe (no al final del bloque)
+    const span = (times[1] ?? times[0]! + 4) - times[0]!;
+    out.ring = times[0]! + Math.min(2.2, span * 0.45);
+    const ci = n.findIndex((s, k) => k >= 1 && /confirm|vela siguiente|siguiente vela|la siguiente/.test(s));
+    if (ci >= 0) out.confirm = times[ci]! + 0.3;
+    const lv = n.findIndex((s) => /resistencia|soporte/.test(s));
+    if (lv >= 0) {
+      const m = /resistencia|soporte/i.exec(sents[lv]!.text.normalize("NFC"));
+      const w = m ? m[0] : "";
+      if (w) {
+        out.level = {
+          t: times[lv]! + 0.3,
+          word: w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(),
+          side: /resist/i.test(w) ? "high" : "low"
+        };
+      }
+    }
+  } else {
+    let ri = role("se_lee");
+    if (ri < 0) ri = n.findIndex((s, k) => k > Math.max(0, li) && RING_WORDS.test(s));
+    if (ri >= 0 && (shape.rings.length || shape.panelMark >= 0)) out.ring = times[ri]! + 0.3;
+  }
+  if (TOUCH_KINDS.has(kind)) {
+    const ti = n.findIndex(
+      (s, k) => k >= 1 && k !== li && /toque|toca|tres minimos|tres maximos|minimos|maximos|puntos/.test(s)
+    );
+    if (ti >= 0) {
+      out.touches = times[ti]! + 0.3;
+      const t2 = n.findIndex((s, k) => k > ti && /toque|puntos|toca/.test(s));
+      if (t2 > ti) out.touchesAgain = times[t2]! + 0.3;
+    }
+  }
+  return out;
+}
+
+const STEP_NAME: Record<string, string> = {
+  swings: "la escalera",
+  touchesAgain: "el repaso de los toques",
+  lines: "la recta/el indicador",
+  ring: "la señal",
+  touches: "los toques",
+  confirm: "la confirmación",
+  level: "el nivel"
+};
+type StepKey = "swings" | "touchesAgain" | "lines" | "ring" | "touches" | "confirm" | "level";
+/** Barrido de las velas: con guion visual, 2,2 s (la vela clave tiene que estar dibujada cuando la voz la describe); sin él, más lento en escenas largas. */
+export function revealSec(a: number, b: number, steps: boolean): number {
+  const dur = b - a;
+  return steps ? Math.min(2.2, Math.max(1.2, dur * 0.3)) : Math.max(1.2, Math.min(dur > 9 ? 4 : 2.8, dur * 0.3));
+}
+/** Primer instante en que puede entrar un elemento: con las velas ya dibujadas y ≈ 2,5 s para entender qué son. */
+export function firstStepAt(a: number, b: number, steps = true): number {
+  return a + 0.45 + Math.max(revealSec(a, b, steps), 2.5);
+}
+/**
+ * Programa el guion visual dentro de la escena [a, b]: cada elemento 0,4 s antes de que la voz lo nombre, nunca antes de `firstStepAt`, con ≥ 1,5 s
+ * entre uno y otro (lo que una persona necesita para mirarlo) y sin quedar en el último segundo y medio (se adelanta para que se vea).
+ */
+export function scheduleSteps(st: ConceptSteps, a: number, b: number): Partial<Record<StepKey, number>> {
+  const out: Partial<Record<StepKey, number>> = {};
+  const ev = (
+    [
+      ["swings", st.swings],
+      ["touchesAgain", st.touchesAgain],
+      ["lines", st.lines],
+      ["ring", st.ring],
+      ["touches", st.touches],
+      ["confirm", st.confirm],
+      ["level", st.level?.t]
+    ] as const
+  )
+    .filter((e): e is readonly [(typeof e)[0], number] => e[1] !== undefined)
+    .sort((x, y) => x[1] - y[1]);
+  const min = firstStepAt(a, b, true);
+  let prev = min - 1.5;
+  for (const [k, t0] of ev) {
+    const tt = +Math.min(Math.max(t0 - 0.4, min, prev + 1.5), b - 1.6).toFixed(2);
+    out[k] = tt;
+    prev = tt;
+  }
+  return out;
+}
+
+const PANEL_TXT: Record<string, string> = {
+  macd: "un panel inferior con las dos líneas del MACD y su histograma",
+  rsi: "un panel inferior con el RSI entre 0 y 100 y las líneas de 70 y 30",
+  stoch: "un panel inferior con las dos líneas del estocástico y las de 80 y 20",
+  volume: "las barras de volumen debajo"
+};
+/**
+ * Qué se VE en la escena de un concepto, en el orden en que aparece: se lo damos al guionista para que la voz hable de lo que hay en pantalla
+ * (y no de una resistencia, un volumen o una media que no se dibuja) y en el mismo orden en que entra cada cosa.
+ */
+export function conceptScreen(id: string): string {
+  const c = CONCEPT_BY_ID.get(id);
+  if (!c) return "";
+  const s = patternCandles(id);
+  if (c.family === "velas")
+    return [
+      "velas de ejemplo con el movimiento previo",
+      `la vela «${c.label}» rodeada mientras describes su forma (en la primera frase)`,
+      "la vela siguiente rodeada si hablas de confirmarla",
+      "una línea de resistencia o de soporte en su máximo o mínimo solo si la nombras"
+    ].join("; ");
+  const out = ["velas de ejemplo"];
+  if (s.touches?.length)
+    out.push(
+      "una recta que toca varios mínimos o máximos (cuando digas cómo se traza)",
+      "los puntos de contacto marcados (cuando hables de los toques)"
+    );
+  else {
+    if (s.hlines.length) out.push(`${s.hlines.length > 1 ? "líneas horizontales" : "una línea horizontal"} de nivel`);
+    if (s.segs.length) out.push(s.segs.length > 1 ? "las rectas de la figura" : "una recta");
+    if (s.series.length)
+      out.push(
+        s.series.length > 2
+          ? "las bandas sobre el precio"
+          : s.series.length > 1
+            ? "dos medias sobre el precio"
+            : "una media sobre el precio"
+      );
+    if (s.zones.length) out.push("zonas sombreadas de riesgo y beneficio");
+  }
+  if (s.panel !== "volume" || id === "volume") out.push(PANEL_TXT[s.panel] ?? "");
+  if (s.rings.length || s.panelMark >= 0) out.push("la señal o la vela clave rodeada cuando expliques cómo se lee");
+  return out.filter(Boolean).join("; ");
+}
+
+/**
+ * Revisión del GUION VISUAL de un tutorial (simulación antes de renderizar): avisos de lo que hará que el vídeo no acompañe a la voz.
+ * `visual` es el que devuelve `buildNativePlan` (`result.visual`).
+ */
+export function lintVisualScript(o: {
+  script: string;
+  duration: number;
+  visual: NonNullable<import("./project.js").BuildResult["visual"]>;
+  lessonUsed?: boolean;
+}): string[] {
+  const w: string[] = [];
+  const sents = splitSentences(o.script);
+  for (const v of o.visual) {
+    const d = v.end - v.start;
+    const st = v.steps ?? {};
+    const sch = scheduleSteps(st, v.start, v.end);
+    const changes = 1 + Object.keys(sch).length; // velas + cada elemento
+    if (!v.steps) w.push(`«${v.label}»: no se pudo alinear con la voz (se usan tiempos aproximados)`);
+    if (d > 24 && changes < 3)
+      w.push(
+        `«${v.label}»: ${d.toFixed(0)} s en pantalla con solo ${changes} cambio(s); acorta el bloque o di cómo se ve / cómo se lee`
+      );
+    const evs = [v.start + 0.45, ...Object.values(sch).filter((x): x is number => x !== undefined), v.end].sort(
+      (x, y) => x - y
+    );
+    const gap = Math.max(...evs.slice(1).map((x, k) => x - evs[k]!));
+    if (gap > 14)
+      w.push(
+        `«${v.label}»: ${gap.toFixed(0)} s seguidos sin que cambie nada en el gráfico (conviene acortar ese tramo)`
+      );
+    if (d / changes > 12)
+      w.push(`«${v.label}»: un cambio cada ${(d / changes).toFixed(0)} s (lo cómodo es cada 5-10 s)`);
+    for (const [k, t0] of Object.entries({
+      swings: st.swings,
+      lines: st.lines,
+      ring: st.ring,
+      touches: st.touches,
+      confirm: st.confirm,
+      level: st.level?.t
+    }))
+      if (
+        t0 !== undefined &&
+        sch[k as keyof typeof sch] !== undefined &&
+        Math.abs(sch[k as keyof typeof sch]! - (t0 - 0.4)) > 1.5
+      )
+        w.push(
+          `«${v.label}»: ${STEP_NAME[k] ?? k} se pide a ${t0.toFixed(1)} s pero entra a ${sch[k as keyof typeof sch]!.toFixed(1)} s (frases muy seguidas o al final de la escena)`
+        );
+    const c = CONCEPT_BY_ID.get(v.kind);
+    if (c) {
+      const first = sents.find(
+        (s) => sNorm(s).includes(sNorm(c.label)) && !/\?$/.test(s.trim()) && sents.indexOf(s) > 0
+      );
+      if (
+        first &&
+        !new RegExp(`^(?:[¿¡"«\\s]*)(?:(?:el|la|los|las|un|una)\\s+)?${escRx(sNorm(c.label))}`).test(sNorm(first))
+      )
+        w.push(
+          `«${v.label}»: la explicación no empieza por su nombre («${first.slice(0, 40)}…»); el ancla de la escena es menos fiable`
+        );
+    }
+  }
+  if (!/\?\s*$/.test(o.script.trim())) w.push("el guion no termina con una pregunta a la audiencia (falta el cierre)");
+  if (o.duration > 90)
+    w.push(
+      `dura ${o.duration.toFixed(0)} s: para un vídeo corto conviene ≤ 90 s (menos conceptos o bloques más cortos)`
+    );
+  return w;
 }

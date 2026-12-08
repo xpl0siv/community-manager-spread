@@ -33,6 +33,7 @@ import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
 import {
   conceptBeats,
+  conceptSteps,
   conceptScene,
   conceptSentence,
   lessonBeats,
@@ -4214,23 +4215,43 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
                 beats: lessonBeats(p.sentences) ?? conceptBeats(p.sentences.map((x) => x.text)),
                 real: i.realExample
               },
-              anchor: sentenceAnchor(p.sentences[0]!.text)
-            } as SceneBase
+              anchor: sentenceAnchor(p.sentences[0]!.text),
+              _blk: p.sentences
+            } as SceneBase & { _blk?: { role: string; text: string }[] }
           ];
         })
     : undefined;
+  // GUION VISUAL: el instante real en que la voz empieza cada frase del bloque (cursor en orden: el gancho que los nombra a todos no cuenta)
+  let vCursor = 0;
+  const withSteps = (sc: SceneBase, blk: { role?: string; text: string }[]): SceneBase => {
+    if (!sc.concept || !blk.length || !(i.cues?.length ?? 0)) return sc;
+    const times: number[] = [];
+    for (const s of blk) {
+      const hit = timeline.startOf(s.text, vCursor);
+      if (!hit) return sc; // sin alinear (guion editado, cues de frase…): se queda con las fracciones de siempre
+      times.push(hit.t);
+      vCursor = hit.pos + 1;
+    }
+    return { ...sc, concept: { ...sc.concept, steps: conceptSteps(sc.concept.kind, blk, times) } };
+  };
   const conceptSpecs: SceneBase[] = lessonSpecs?.length
-    ? lessonSpecs
+    ? lessonSpecs.map((sc) => {
+        const { _blk, ...rest } = sc as SceneBase & { _blk?: { role: string; text: string }[] };
+        return withSteps(rest, _blk ?? []);
+      })
     : conceptList.map((cpt, k) => {
         const from = cIdx[k]!;
         const next = cIdx.slice(k + 1).find((x) => x > from);
         const block = from >= 0 ? sentences.slice(from, next ?? sentences.length) : [];
-        return {
-          layout: "concept",
-          icons: [],
-          concept: { ...cpt, beats: conceptBeats(block), real: i.realExample },
-          anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
-        };
+        return withSteps(
+          {
+            layout: "concept",
+            icons: [],
+            concept: { ...cpt, beats: conceptBeats(block), real: i.realExample },
+            anchor: from >= 0 ? sentenceAnchor(sentences[from]!) : cpt.label
+          },
+          block.map((text) => ({ text }))
+        );
       });
   // en un tutorial el gráfico del concepto se queda en pantalla mientras se explica (hasta que entra el siguiente): sin iconos de relleno entre medias
   if (i.tutorial && conceptSpecs.length) specs = conceptSpecs;
@@ -4698,6 +4719,16 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       cuesUsed: timeline.usesCues,
       scenes: planned.length,
       sceneLayouts: planned.map((x) => x.layout),
+      // guion visual de cada concepto (para la simulación y el registro): ventana de la escena e instante de cada elemento según la voz
+      visual: planned
+        .filter((x) => x.layout === "concept" && x.concept)
+        .map((x) => ({
+          label: x.concept!.label,
+          kind: x.concept!.kind,
+          start: x.start,
+          end: x.end,
+          steps: x.concept!.steps
+        })),
       shots: shots?.map(shotLabel),
       transitions: fxs,
       wordLevel: timeline.wordLevel,
