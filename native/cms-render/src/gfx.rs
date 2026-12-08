@@ -22,9 +22,6 @@ pub fn parse_color(s: &str) -> Color {
 
 pub fn with_alpha(c: Color, a: f32) -> Color { Color::from_rgba(c.red(), c.green(), c.blue(), (c.alpha() * a).clamp(0.0, 1.0)).unwrap_or(c) }
 
-/// CSS `#rrggbb` → SVG hex tal cual (para inyectar en SVG).
-pub fn svg_color(s: &str) -> String { s.to_string() }
-
 pub fn rrect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
     let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
     let mut pb = PathBuilder::new();
@@ -152,10 +149,6 @@ pub fn shadow_of(src: &Pixmap, pad: u32, dx: f32, dy: f32, sigma: f32, color: Co
     out.draw_pixmap(pad as i32 + dx.round() as i32, pad as i32 + dy.round() as i32, sil.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     blur(&mut out, sigma);
     out
-}
-
-pub fn over(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32) {
-    dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint { opacity, quality: FilterQuality::Nearest, ..Default::default() }, Transform::identity(), None);
 }
 
 #[cfg(test)]

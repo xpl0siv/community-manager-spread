@@ -2,7 +2,7 @@ use crate::ease::ease;
 use crate::ir::Tween;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Props { pub x: f32, pub y: f32, pub sx: f32, pub sy: f32, pub rot: f32, pub op: f32, pub xp: f32, pub yp: f32, pub wp: f32, pub clip_r: f32, pub scx: f32, pub scy: f32, pub val: f32, pub draw: f32 }
+pub struct Props { pub x: f32, pub y: f32, pub sx: f32, pub sy: f32, pub rot: f32, pub op: f32, pub xp: f32, pub yp: f32, pub wp: f32, pub clip_r: f32, pub scx: f32, pub scy: f32, pub val: f32 }
 
 fn eval_prop(list: &[&Tween], t: f32, base: f32) -> f32 {
     let mut cur = base;
@@ -37,7 +37,7 @@ pub fn eval(tws: &[Tween], t: f32) -> Props {
     Props {
         x: get("x", 0.0), y: get("y", 0.0), sx: get("sx", 1.0) * s, sy: get("sy", 1.0) * s, rot: get("rot", 0.0), op: get("op", 1.0),
         xp: get("xp", 0.0), yp: get("yp", 0.0), wp: get("wp", 100.0), clip_r: get("clipR", 0.0), scx: get("scx", 0.0), scy: get("scy", 0.0),
-        val: get("val", 0.0), draw: get("draw", 1.0),
+        val: get("val", 0.0),
     }
 }
 

@@ -2,7 +2,6 @@
 use crate::gfx::*;
 use resvg::{tiny_skia::*, usvg};
 use std::collections::HashMap;
-use std::sync::Arc;
 
 const FONTS: [(u32, &[u8]); 6] = [
     (400, include_bytes!("../fonts/Inter-Regular.otf")), (500, include_bytes!("../fonts/Inter-Medium.otf")),
@@ -24,7 +23,7 @@ pub struct TStyle { pub fs: f32, pub fw: u32, pub color: String, pub ls: f32, pu
 impl Default for TStyle { fn default() -> Self { Self { fs: 32.0, fw: 700, color: "#ffffff".into(), ls: 0.0, lh: 1.2, width: 0.0, align: "left".into(), upper: false, balance: false, shadow: None } } }
 
 pub struct WordBox { pub text: String, pub x: f32, pub w: f32, pub line: usize }
-pub struct Layout { pub words: Vec<WordBox>, pub lines: usize, pub w: f32, pub h: f32, pub asc: f32 }
+pub struct Layout { pub words: Vec<WordBox>, pub w: f32, pub h: f32 }
 
 impl Fonts {
     pub fn new() -> Self {
@@ -92,8 +91,7 @@ impl Fonts {
             cursor[l] += ww[i] + space;
             out.push(WordBox { text: w.to_string(), x, w: ww[i], line: l });
         }
-        let (asc, _) = self.metrics(st);
-        Layout { words: out, lines: nl, w: block_w, h: nl as f32 * st.lh * st.fs, asc }
+        Layout { words: out, w: block_w, h: nl as f32 * st.lh * st.fs }
     }
 
     /// Baseline (desde el borde superior de la caja de línea) según el modelo de CSS: semi-interlineado centrado.
@@ -130,4 +128,3 @@ impl Fonts {
 
 fn xml_escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;") }
 
-pub fn rc<T>(t: T) -> Arc<T> { Arc::new(t) }

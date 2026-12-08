@@ -14,7 +14,7 @@ pub enum Extra {
     Words(Vec<WordPrep>),
     Counter(HashMap<String, Sprite>),
     Pattern { pm: Pixmap, tile: f32, mask: Option<Mask> },
-    Wedges { mask: Option<Mask> },
+    Wedges,
     Darken(Vec<f32>),
     Gif { frames: Vec<(Pixmap, f32)>, total: f32 },
     /// foto con profundidad: se desplaza e ilumina en cada fotograma (ver parallax.rs)
@@ -40,21 +40,19 @@ fn tstyle(n: &Node) -> TStyle {
 fn rect_sprite(n: &Node, w: f32, h: f32) -> Sprite {
     let r = n.f("rad", 0.0).max(n.f("radp", 0.0) / 100.0 * w.min(h));
     let mut shape = pm(w, h);
-    if let Some(fill) = n.v("fill") {
-        if let (Some(path), Some(shader)) = (rrect_path(0.0, 0.0, w, h, r), fill_shader(fill, 0.0, 0.0, w, h)) {
+    if let Some(fill) = n.v("fill")
+        && let (Some(path), Some(shader)) = (rrect_path(0.0, 0.0, w, h, r), fill_shader(fill, 0.0, 0.0, w, h)) {
             let mut p = Paint::default(); p.shader = shader; p.anti_alias = true;
             shape.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
         }
-    }
     let sw = n.f("bw", 0.0);
-    if sw > 0.0 {
-        if let (Some(path), Some(c)) = (rrect_path(sw / 2.0, sw / 2.0, w - sw, h - sw, (r - sw / 2.0).max(0.0)), n.s("bc")) {
+    if sw > 0.0
+        && let (Some(path), Some(c)) = (rrect_path(sw / 2.0, sw / 2.0, w - sw, h - sw, (r - sw / 2.0).max(0.0)), n.s("bc")) {
             let mut p = Paint::default(); p.set_color(parse_color(c)); p.anti_alias = true;
             let mut stroke = Stroke { width: sw, ..Default::default() };
             if let Some(d) = n.v("bdash").and_then(|v| v.as_array()) { let v: Vec<f32> = d.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect(); if v.len() >= 2 { stroke.dash = StrokeDash::new(v, 0.0); } }
             shape.stroke_path(&path, &p, &stroke, Transform::identity(), None);
         }
-    }
     if let Some(ac) = n.s("accentBar") { // borde izquierdo de 8 px que sigue la curva de la esquina
         let mut a = pm(w, h);
         if let Some(path) = rrect_path(0.0, 0.0, w, h, r) { let mut p = Paint::default(); p.set_color(parse_color(ac)); p.anti_alias = true; a.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
@@ -85,17 +83,16 @@ fn rect_sprite(n: &Node, w: f32, h: f32) -> Sprite {
 
 fn radial_sprite(n: &Node, w: f32, h: f32) -> Sprite {
     let sigma = n.f("blur", 0.0);
-    let sc = if sigma > 16.0 { 0.5 } else if sigma > 6.0 { 0.5 } else { 1.0 };
+    let sc = if sigma > 6.0 { 0.5 } else { 1.0 };
     let pad = (sigma * 3.0 * sc).ceil();
     let (sw, sh) = (w * sc, h * sc);
     let mut out = pm(sw + 2.0 * pad, sh + 2.0 * pad);
-    if let Some(fill) = n.v("fill") {
-        if let Some(shader) = fill_shader(fill, pad, pad, sw, sh) {
+    if let Some(fill) = n.v("fill")
+        && let Some(shader) = fill_shader(fill, pad, pad, sw, sh) {
             let mut p = Paint::default(); p.shader = shader; p.anti_alias = true;
             if fill.get("rad").is_some() { out.fill_rect(Rect::from_xywh(pad, pad, sw, sh).unwrap(), &p, Transform::identity(), None); }
             else if let Some(path) = ellipse_path(pad, pad, sw, sh) { out.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
         }
-    }
     if sigma > 0.0 { blur(&mut out, sigma * sc); }
     Sprite { pm: out, ox: -pad / sc, oy: -pad / sc, sc, soft: true }
 }
@@ -335,9 +332,9 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             // GIF animado: se decodifican todos los fotogramas (con sus retardos) y se reproducen en bucle desde el inicio de la ventana de visibilidad
             use image::AnimationDecoder;
             let mut frames = vec![]; let mut total = 0.0f32;
-            if let Some(path) = n.s("path") {
-                if let Ok(file) = std::fs::File::open(path) {
-                    if let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)) {
+            if let Some(path) = n.s("path")
+                && let Ok(file) = std::fs::File::open(path)
+                    && let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)) {
                         // GIF: lado ≤ 2048 px y ≤ 192 MiB de fotogramas decodificados en total
                         let (gw, gh) = image::ImageDecoder::dimensions(&dec);
                         let max_frames = if gw == 0 || gh == 0 || gw > 2048 || gh > 2048 { 0 } else { (192usize * 1024 * 1024 / (gw as usize * gh as usize * 4)).min(200) };
@@ -351,8 +348,6 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
                             }
                         }
                     }
-                }
-            }
             extra = Extra::Gif { frames, total };
         }
         "par" => {
@@ -401,9 +396,7 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             extra = Extra::Darken(rows);
         }
         "wedges" => {
-            // máscara a media resolución (coordenadas del lienzo / 2)
-            let half = n.v("mask").map(|m| { let mut m = m.clone(); for k in ["cx", "cy", "rx", "ry"] { if let Some(v) = m.get(k).and_then(|x| x.as_f64()) { m[k] = serde_json::json!(v / 2.0); } } m });
-            extra = Extra::Wedges { mask: half.and_then(|m| radial_mask((w / 2).max(1), (h / 2).max(1), &m)) };
+            extra = Extra::Wedges;
         }
         "counter" => {
             let st = tstyle(n);
@@ -452,8 +445,6 @@ pub fn fmt_number(v: f32, dec: usize, dsep: &str, gsep: &str) -> String {
     match frac { Some(f) => format!("{grouped}{dsep}{f}"), None => grouped }
 }
 
-pub struct Ctx<'a> { pub w: u32, pub h: u32, pub _p: std::marker::PhantomData<&'a ()> }
-
 /// Cristal esmerilado: desenfoca lo que hay DETRÁS de la caja (lienzo ya dibujado) y le añade un velo oscuro suave, recortado a un rectángulo redondeado.
 /// Mejora la legibilidad de subtítulos, títulos e iconos sobre fondos claros o con movimiento.
 #[allow(clippy::too_many_arguments)]
@@ -496,7 +487,7 @@ fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alph
 
 pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Option<&Mask>, t: f32, _w: u32, _h: u32) {
     let n = &p.n;
-    if let Some([a, b]) = n.vis { if t < a || t > b { return; } }
+    if let Some([a, b]) = n.vis && (t < a || t > b) { return; }
     let (cw, ch) = (cv.width(), cv.height());
     let pr = eval(&n.tw, t);
     let op = n.f("op", 1.0) * pr.op;
@@ -617,7 +608,7 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             cv.draw_pixmap(0, 0, layer.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
             return;
         }
-        Extra::Wedges { .. } => {
+        Extra::Wedges => {
             // cada rayo se rellena con un degradado radial (el desvanecido de la máscara): sin capas ni máscaras por píxel
             let color = parse_color(n.s("color").unwrap_or("#ffffff"));
             let (from, on, period, r) = (n.f("from", 0.0), n.f("on", 7.0), n.f("period", 22.0), n.f("r", 2000.0));
@@ -670,15 +661,14 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
             let data = cv.data_mut();
             for y in 0..ch.min(rows.len()) {
                 let m = ((1.0 - rows[y] * a).clamp(0.0, 1.0) * 256.0) as u32;
-                for px in data[y * cw * 4..(y + 1) * cw * 4].chunks_exact_mut(4) { px[0] = (px[0] as u32 * m >> 8) as u8; px[1] = (px[1] as u32 * m >> 8) as u8; px[2] = (px[2] as u32 * m >> 8) as u8; }
+                for px in data[y * cw * 4..(y + 1) * cw * 4].chunks_exact_mut(4) { px[0] = ((px[0] as u32 * m) >> 8) as u8; px[1] = ((px[1] as u32 * m) >> 8) as u8; px[2] = ((px[2] as u32 * m) >> 8) as u8; }
             }
             return;
         }
         Extra::None | Extra::Parallax(None) => {}
     }
-    if n.b("opaque") && a >= 0.999 && mask.is_none() && tf.is_identity() {
-        if let Some(sp) = &p.sprite { if sp.pm.width() == cv.width() && sp.pm.height() == cv.height() { cv.data_mut().copy_from_slice(sp.pm.data()); return; } }
-    }
+    if n.b("opaque") && a >= 0.999 && mask.is_none() && tf.is_identity()
+        && let Some(sp) = &p.sprite && sp.pm.width() == cv.width() && sp.pm.height() == cv.height() { cv.data_mut().copy_from_slice(sp.pm.data()); return; }
     if let Some(sp) = &p.sprite {
         // `wp`: anchura animada (barras de progreso): se escala el sprite desde el borde izquierdo
         let tf2 = if (pr.wp - 100.0).abs() > 0.01 { tf.pre_translate(p.bx, 0.0).pre_scale((pr.wp / 100.0).max(0.0001), 1.0).pre_translate(-p.bx, 0.0) } else { tf };
