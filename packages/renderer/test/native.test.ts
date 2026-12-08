@@ -693,3 +693,63 @@ describe("escena «change»: la punta de la flecha sigue la tangente de la curva
     });
   }
 });
+
+describe("apertura épica: la miniatura es el primer fotograma y la cámara la atraviesa hacia el titular", () => {
+  const title = "El Gobierno aprueba el mayor plan de vivienda de la historia en Valencia";
+  const coverOf = (pl: { root: N }) =>
+    all(pl.root).find((n) => n.k === "group" && (n.kids ?? []).some((k) => k.k === "flow"))!;
+  const openerOf = (pl: { root: N }) =>
+    pl.root.kids!.find((n) => n.k === "group" && n.vis?.[0] === 0 && n.vis[1] === 0.95);
+  const image = { path: "/tmp/thumb.jpg", width: 1080, height: 1920 };
+
+  it("con miniatura vertical: imagen a pantalla completa visible desde 0 s (sin entrar desde vacío) y despejada antes de 1 s", () => {
+    const { plan } = buildNativePlan({ ...base, title, opener: { image } });
+    const op = openerOf(plan)!;
+    expect(op).toBeTruthy();
+    expect(op.vis![0]).toBe(0);
+    const img = all(op).find((n) => n.k === "img")!;
+    expect(img).toMatchObject({ x: 0, y: 0, w: 1080, h: 1920 });
+    // sin opacidad 0 al inicio: el primer fotograma ES la portada (la vista previa de la plataforma)
+    expect(
+      all(op).some((n) => (n.tw ?? []).some((t) => t.p === "op" && t.at === 0 && t.f === 0 && n.k !== "rect"))
+    ).toBe(false);
+    const fade = (op.tw ?? []).find((t) => t.p === "op")!;
+    expect(fade.at + fade.d).toBeLessThanOrEqual(1);
+    // va por encima de la portada del titular (se dibuja después)
+    expect(plan.root.kids!.indexOf(op)).toBeGreaterThan(plan.root.kids!.indexOf(coverOf(plan)));
+  });
+
+  it("el titular disruptivo arranca cuando la cámara atraviesa la miniatura y la portada dura un poco más", () => {
+    const sin = coverOf(buildNativePlan({ ...base, title }).plan);
+    const con = coverOf(buildNativePlan({ ...base, title, opener: { image } }).plan);
+    expect(con.vis![1]).toBeGreaterThan(sin.vis![1]!);
+    const firstKey = (g: N) =>
+      Math.min(...(g.kids ?? []).filter((n) => n.k === "text").flatMap((n) => (n.tw ?? []).map((t) => t.at)));
+    expect(firstKey(sin)).toBe(0);
+    expect(firstKey(con)).toBeCloseTo(0.9, 2);
+  });
+
+  it("miniatura apaisada: tarjeta entera (sin recortar su título) sobre la misma foto desenfocada", () => {
+    const { plan } = buildNativePlan({ ...base, title, opener: { image: { ...image, width: 1280, height: 720 } } });
+    const imgs = all(openerOf(plan)!).filter((n) => n.k === "img");
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0]!.st?.blur).toBeGreaterThan(0);
+    expect(imgs[1]!.w! / imgs[1]!.h!).toBeCloseTo(1280 / 720, 1);
+    expect(imgs[1]!.w!).toBeLessThanOrEqual(1080);
+  });
+
+  it("portada compuesta al vuelo (plan IR) cuando aún no hay miniatura elegida; sin titular o con viral.hook desactivado no hay apertura", () => {
+    const plan0: N = {
+      k: "group",
+      x: 0,
+      y: 0,
+      w: 1080,
+      h: 1920,
+      kids: [{ k: "img", x: 0, y: 0, w: 1080, h: 1920, st: { path: "/x.jpg" } }]
+    };
+    expect(openerOf(buildNativePlan({ ...base, title, opener: { plan: plan0 } }).plan)).toBeTruthy();
+    expect(
+      openerOf(buildNativePlan({ ...base, title, opener: { image }, viral: { hook: false } }).plan)
+    ).toBeUndefined();
+  });
+});

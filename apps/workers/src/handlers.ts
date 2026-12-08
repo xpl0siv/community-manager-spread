@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { access, copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
@@ -27,6 +27,7 @@ import {
   resolveArticleContext,
   getRenderInput,
   getSetting,
+  getArticleVisuals,
   setSetting,
   loadPublicationJob,
   saveAnalysis,
@@ -39,6 +40,9 @@ import {
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import {
   loadWatermark,
+  buildCoverPlan,
+  COVER_SIZE,
+  type CoverFormat,
   buildNativePlan,
   buildProject,
   depthAvailable,
@@ -180,6 +184,12 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     // formato de bolsa: el dossier verificado (creado desde un tema) se adjunta al análisis; el modelo solo escribió el guion
     const ds = DossierData.safeParse(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined));
     if (ds.success) analysis.dossier = ds.data;
+    // casillas de la creación: «sin imágenes de fondo» (marcada por defecto en el panel) y «parallax»; el editor puede cambiarlas después
+    const vis = await getArticleVisuals(d.pool, id).catch(() => undefined);
+    if (vis && analysis.imagesMode === undefined) {
+      if (!vis.images) analysis.imagesMode = "none";
+      analysis.parallax = vis.parallax;
+    }
     // REVISIÓN: el guion vuelve al modelo con lo que no cuadra (cifras/fechas fuera del informe, frases sin respaldo); lo que siga sin poder
     // contrastarse se omite y se sigue. Nunca bloquea: sin modelo o si falla, solo se omite.
     const prune = ds.success
@@ -625,6 +635,41 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       direction: planned ? a?.direction : undefined
     });
     const build = (planned: boolean) => buildProject({ ...baseInput(planned), projectDir });
+    /**
+     * Apertura épica (motor nativo): la portada ELEGIDA en el panel si la hay (al regenerar); si no, una portada «bold» compuesta al vuelo
+     * con el título y la primera foto (mismo plan IR que las portadas, sin rasterizar aparte). Cualquier fallo: apertura de siempre.
+     */
+    const openerFor = async (): Promise<BuildProjectInput["opener"]> => {
+      if (!d.config.RENDER_OPENER || !d.config.VIRAL_HOOK) return undefined;
+      try {
+        const dir = path.dirname(video);
+        const thumb = path.join(dir, `${id}-thumb.jpg`);
+        const meta = await readFile(path.join(dir, `${id}-thumb.json`), "utf8")
+          .then((s) => JSON.parse(s) as { format?: CoverFormat })
+          .catch(() => undefined);
+        const has = await access(thumb).then(
+          () => true,
+          () => false
+        );
+        if (has) {
+          const sz = COVER_SIZE[meta?.format === "tall" ? "tall" : "wide"];
+          return { image: { path: thumb, width: sz.w, height: sz.h } };
+        }
+        return {
+          plan: buildCoverPlan({
+            variant: "bold",
+            format: "tall",
+            title: input.title,
+            category: a?.category,
+            language: input.language,
+            bgPath: visuals[0]?.path
+          }).root
+        };
+      } catch (e) {
+        d.log.warn({ id }, `apertura con miniatura omitida (${msg(e)})`);
+        return undefined;
+      }
+    };
     let proj: BuildResult | undefined;
     let engine: "native" | "hyperframes" = "hyperframes";
     let lint: Awaited<ReturnType<typeof lintProject>> | undefined;
@@ -637,7 +682,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       // motor nativo (Rust): mucho más rápido; en «auto» cualquier fallo cae a HyperFrames
       if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
         try {
-          const nb = buildNativePlan({ ...baseInput(true), projectDir });
+          const nb = buildNativePlan({ ...baseInput(true), opener: await openerFor(), projectDir });
           await mkdir(projectDir, { recursive: true });
           await d.renderNative({
             plan: { ...nb.plan, fps: d.config.RENDER_FPS },

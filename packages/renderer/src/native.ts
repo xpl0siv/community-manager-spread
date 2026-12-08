@@ -3746,6 +3746,76 @@ export function keyWords(title: string): CoverKey[] {
   return picked.map(({ text, from, to }) => ({ text, from, to }));
 }
 
+/** Segundos que la miniatura ocupa la apertura antes de que la cámara la atraviese (el titular disruptivo arranca entonces). */
+export const OPENER_LEAD = 0.9;
+/**
+ * Apertura «épica» con la MINIATURA (ver `BuildProjectInput.opener`): el primer fotograma ES la portada (lo que la plataforma enseña de
+ * vista previa), a los 0,45 s «golpea» (contrae con un temblor corto y destello de acento) y a los 0,6 s la cámara la atraviesa
+ * (zoom ×1,9 y fundido, despejado a 0,94 s) hasta el titular, que entra justo debajo. Una portada apaisada va como tarjeta sobre su propia foto desenfocada.
+ */
+function openerGroup(
+  o: NonNullable<BuildProjectInput["opener"]>,
+  width: number,
+  height: number,
+  pal: Pal
+): N | undefined {
+  const lead = OPENER_LEAD;
+  const g: N = {
+    k: "group",
+    x: 0,
+    y: 0,
+    w: width,
+    h: height,
+    vis: [0, r3(lead + 0.05)],
+    st: { layer: true },
+    kids: []
+  };
+  const inner: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };
+  if (o.image) {
+    const ar = o.image.width / Math.max(1, o.image.height);
+    if (Math.abs(ar - width / height) < 0.05)
+      inner.kids!.push({ k: "img", x: 0, y: 0, w: width, h: height, st: { path: o.image.path } });
+    else {
+      // apaisada en vídeo vertical: tarjeta centrada (sin recortar el título de la portada) sobre la misma foto desenfocada y oscurecida
+      inner.kids!.push({ k: "img", x: 0, y: 0, w: width, h: height, st: { path: o.image.path, blur: 24 } });
+      inner.kids!.push({ k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: "rgba(0,0,0,.45)" } });
+      const cw = Math.round(width * 0.92),
+        ch = Math.round(cw / ar);
+      const cx = Math.round((width - cw) / 2),
+        cy = Math.round((height - ch) / 2);
+      inner.kids!.push({
+        k: "rect",
+        x: cx,
+        y: cy,
+        w: cw,
+        h: ch,
+        st: { fill: "#000000", rad: 18, sh: [{ dx: 0, dy: 18, b: 50, c: "rgba(0,0,0,.6)" }] }
+      });
+      inner.kids!.push({ k: "img", x: cx, y: cy, w: cw, h: ch, st: { path: o.image.path, rad: 18 } });
+    }
+  } else if (o.plan && typeof o.plan === "object") inner.kids!.push(o.plan as N);
+  else return undefined;
+  g.kids!.push(inner);
+  // golpe: contracción breve con temblor (offsets relativos que vuelven a 0) y la cámara atraviesa la portada
+  anim(inner, undefined, { scale: 0.95, duration: 0.12, ease: "power2.in" }, 0.45);
+  [
+    [14, 0.035],
+    [-11, 0.035],
+    [7, 0.035],
+    [0, 0.04]
+  ].reduce((t, [dx, d]) => {
+    anim(inner, undefined, { x: dx!, duration: d!, ease: "none" }, r3(t));
+    return t + d!;
+  }, 0.47);
+  anim(inner, undefined, { scale: 1.9, duration: 0.38, ease: "power3.in" }, 0.6);
+  anim(g, undefined, { opacity: 0, duration: 0.22, ease: "power2.in" }, 0.72);
+  const flash: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: alpha(pal.a, "55") } };
+  anim(flash, { opacity: 0 }, { opacity: 1, duration: 0.08, ease: "none" }, 0.45);
+  anim(flash, undefined, { opacity: 0, duration: 0.25, ease: "power2.out" }, 0.53);
+  g.kids!.push(flash);
+  return g;
+}
+
 /**
  * Portada de apertura «disruptiva». El PRIMER fotograma ya trae contenido (no hay entrada desde vacío):
  *  fase 1 (0 s)   : la palabra/cifra principal enorme, con golpe de escala y destello de acento;
@@ -3763,8 +3833,12 @@ function coverGroup(o: {
   center: number;
   /** Grano sobre el fondo de la portada (por defecto sí). */
   grain?: boolean;
+  /** Inicio de las fases (s): con apertura de miniatura, el titular arranca cuando la cámara la atraviesa. */
+  t0?: number;
 }): N {
   const { width, height, pal, intro } = o;
+  const t0 = o.t0 ?? 0;
+  const step = t0 ? 0.07 : 0.1; // con miniatura delante, el titular se forma algo más rápido (misma duración total de la portada)
   const ws = o.title.split(/\s+/).filter(Boolean);
   const keys = keyWords(o.title);
   const g: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, intro + 0.05], st: { layer: true }, kids: [] };
@@ -3781,7 +3855,7 @@ function coverGroup(o: {
   if (grainC) g.kids!.push(grainC);
   // destello de acento en el primer instante: el golpe que para el scroll
   const flash: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: alpha(pal.a, "44") } };
-  anim(flash, { opacity: 1 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+  anim(flash, { opacity: 1 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, t0);
   g.kids!.push(flash);
 
   const avail = (width - 2 * o.pad) * 0.9; // el golpe de escala (1,12×) sigue cabiendo en el ancho
@@ -3834,11 +3908,16 @@ function coverGroup(o: {
         return t + d!;
       }, at);
     if (n === 0) {
-      anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0);
-      glitch(0.02);
+      anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, t0);
+      glitch(t0 + 0.02);
     } else {
-      anim(node, { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" }, 0.45);
-      glitch(0.47);
+      anim(
+        node,
+        { opacity: 0, scale: 1.12 },
+        { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" },
+        r3(t0 + 0.45)
+      );
+      glitch(t0 + 0.47);
     }
     g.kids!.push(node);
     y += fs * 1.05;
@@ -3864,14 +3943,14 @@ function coverGroup(o: {
       },
       kids: []
     };
-    const t0 = keys.length ? 0.9 : 0.15;
+    const tw = t0 + (keys.length ? 0.9 : 0.15);
     ws.forEach((_, k) => {
       const wn: N = { k: "flowword", st: { i: k } };
       anim(
         wn,
         { yPercent: 115, opacity: 0 },
         { yPercent: 0, opacity: 1, duration: 0.5, ease: "power3.out" },
-        r3(t0 + k * 0.1)
+        r3(tw + k * step)
       );
       flow.kids!.push(wn);
     });
@@ -4122,10 +4201,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.table) specs = withScene(specs, { layout: "table", icons: [], table: i.table });
   else if (i.fact) specs = withScene(specs, { layout: "fact", icons: [], fact: i.fact });
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  // apertura épica: la miniatura va delante del titular (solo vertical y con portada de titular)
+  const opLead = viral.hook && i.title.trim() && i.opener && width < height ? OPENER_LEAD : 0;
+  const firstAt = r3(2.4 + opLead * 0.6);
   // la primera escena no se anima detrás de la portada del titular: entra justo cuando esta se despeja
-  if (viral.hook && i.title.trim() && planned.length && planned[0]!.start < 2.4) {
+  if (viral.hook && i.title.trim() && planned.length && planned[0]!.start < firstAt) {
     const shifted = planned.map((sc) => ({ ...sc }));
-    shifted[0]!.start = 2.4;
+    shifted[0]!.start = firstAt;
     for (let k = 1; k < shifted.length; k++)
       shifted[k]!.start = r3(Math.max(shifted[k]!.start, shifted[k - 1]!.start + 1.8));
     if (shifted.every((sc) => sc.start <= duration - 1.4)) {
@@ -4137,7 +4219,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   }
   // portada inicial: los primeros segundos son el titular a gran tamaño, sin subtítulos ni datos encima.
   // Respeta el ajuste `viral.hook` (desactivado = sin portada, subtítulos y datos desde el segundo 0)
-  const INTRO = viral.hook && i.title.trim() ? 3.0 : 0;
+  const INTRO = viral.hook && i.title.trim() ? r3(3.0 + opLead * 0.6) : 0;
   // DIRECTOR DE ESCENAS (ver director.ts): una sola escena activa en la zona ESCENA, un porcentaje = una escena, varios = comparativa,
   // y el cierre siempre es resumen → comparación → llamada a la acción. Nada se superpone: todo lo que se ve de datos es una escena.
   const ctaTxt = CTA[lang] ?? CTA.es!;
@@ -4473,8 +4555,24 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // portada de apertura «disruptiva»: palabra/cifra principal enorme desde el primer fotograma y el titular por fases debajo
   // (ver coverGroup); al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
   if (INTRO) {
-    K.push(coverGroup({ title: i.title, width, height, pad: P.pad, pal, intro: INTRO, center: 0.3, grain: i.grain }));
-    sfx.push({ t: 0.05, k: "hit" });
+    K.push(
+      coverGroup({
+        title: i.title,
+        width,
+        height,
+        pad: P.pad,
+        pal,
+        intro: INTRO,
+        center: 0.3,
+        grain: i.grain,
+        t0: opLead
+      })
+    );
+    const op = opLead ? openerGroup(i.opener!, width, height, pal) : undefined;
+    if (op) {
+      K.push(op);
+      sfx.push({ t: 0.45, k: "hit" }, { t: 0.62, k: "whoosh" }, { t: r3(opLead + 0.05), k: "hit" });
+    } else sfx.push({ t: 0.05, k: "hit" });
   }
   // (la llamada a la acción es la última ESCENA del cierre; ver director.ts)
 
@@ -4851,7 +4949,8 @@ function buildDossierNativePlan(
   // el gancho arranca bajo la portada (que se ve hasta ~3 s): el primer fotograma es el titular solo,
   // sin cifras ni subtítulos encima; al despejarse la portada el gancho ya está formado
   const firstScene = scenes[0];
-  if (firstScene?.vis) firstScene.vis = [2.4, firstScene.vis[1]];
+  const opLead = i.title.trim() && i.opener ? OPENER_LEAD : 0;
+  if (firstScene?.vis) firstScene.vis = [r3(2.4 + opLead * 0.6), firstScene.vis[1]];
   K.push(...scenes);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = times
     .slice(1)
@@ -4866,17 +4965,22 @@ function buildDossierNativePlan(
         height,
         pad: P.pad,
         pal,
-        intro: 3.0,
+        intro: r3(3.0 + opLead * 0.6),
         center: 0.3,
-        grain: i.grain
+        grain: i.grain,
+        t0: opLead
       })
     );
-    sfx.push({ t: 0.05, k: "hit" });
+    const op = opLead ? openerGroup(i.opener!, width, height, pal) : undefined;
+    if (op) {
+      K.push(op);
+      sfx.push({ t: 0.45, k: "hit" }, { t: 0.62, k: "whoosh" }, { t: r3(opLead + 0.05), k: "hit" });
+    } else sfx.push({ t: 0.05, k: "hit" });
   }
   // subtítulos por trozos (mismo sistema que el formato de noticias)
   chunks.forEach((ch) => {
     // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
-    const from = Math.max(ch.start, 2.9);
+    const from = Math.max(ch.start, r3(2.9 + opLead * 0.6));
     if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",

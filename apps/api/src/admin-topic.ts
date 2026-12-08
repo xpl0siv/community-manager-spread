@@ -2,7 +2,14 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
-import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext } from "@cms/database";
+import {
+  articlesLastHour,
+  getChannelContext,
+  receiveArticle,
+  setArticleContext,
+  setArticleVisuals,
+  parseArticleVisuals
+} from "@cms/database";
 import { CONCEPTS, FAMILY_LABEL, tutorialContent, tutorialTitle } from "@cms/renderer";
 import { planTopicResearch, verifyTopic, type TopicVerification, type VerifySource } from "@cms/ai";
 import { pool as runPool } from "@cms/dossier";
@@ -157,7 +164,7 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
    * Crea el artículo con el informe verificado como texto base: el pipeline escribe el guion final SOLO con esos datos (el contrato
    * «INFORME VERIFICADO» ya lo instruye) y lo monta con cms-render. Si la propuesta caducó se rehace sola con el tema que se mande.
    */
-  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown } }>(
+  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown; visuals?: unknown } }>(
     "/v1/admin/topic/create",
     async (req, reply) => {
       const t = typeof req.body?.token === "string" && /^[0-9a-f]{32}$/.test(req.body.token) ? req.body.token : "";
@@ -237,6 +244,8 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       const c = req.body?.context;
       if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
         await setArticleContext(pool, r.id, c);
+      const vis = parseArticleVisuals(req.body?.visuals);
+      if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
       const notes: string[] = [];
       if (recovered) notes.push("La propuesta había caducado: se volvió a verificar el tema.");
       return reply.code(r.created ? 202 : 200).send({
@@ -263,7 +272,7 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
    * Tutorial de conceptos de bolsa (tema libre): SIN búsqueda ni cotejo de fuentes. Crea el artículo con el texto didáctico (conceptos, definiciones y
    * reglas) y el pipeline habitual escribe el guion y monta el vídeo con las escenas ilustradas de cada concepto. Hasta 3 conceptos (4 como máximo).
    */
-  app.post<{ Body: { concepts?: unknown; q?: unknown; context?: unknown } }>(
+  app.post<{ Body: { concepts?: unknown; q?: unknown; context?: unknown; visuals?: unknown } }>(
     "/v1/admin/topic/tutorial",
     async (req, reply) => {
       const raw = Array.isArray(req.body?.concepts) ? req.body.concepts : [];
@@ -293,6 +302,8 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
       const c = req.body?.context;
       if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
         await setArticleContext(pool, r.id, c);
+      const vis = parseArticleVisuals(req.body?.visuals);
+      if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
       return reply.code(202).send({ status: "accepted", id: r.id, concepts: ids, extended: ids.length > 3 });
     }
   );

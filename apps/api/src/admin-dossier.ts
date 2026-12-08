@@ -4,7 +4,15 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { DossierData } from "@cms/contracts";
-import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext, setSetting } from "@cms/database";
+import {
+  articlesLastHour,
+  getChannelContext,
+  receiveArticle,
+  setArticleContext,
+  setArticleVisuals,
+  parseArticleVisuals,
+  setSetting
+} from "@cms/database";
 import {
   analyzeTopic,
   clampDossier,
@@ -153,7 +161,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
    * vuelve a analizar el tema; si no hay valores con serie o el formato no es válido se sigue como vídeo normal con las noticias leídas (y un aviso).
    * Solo se detiene cuando no hay ni noticias ni datos de los que partir.
    */
-  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown } }>(
+  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown; visuals?: unknown } }>(
     "/v1/admin/sources/dossier/create",
     async (req, reply) => {
       const t = typeof req.body?.token === "string" && /^[0-9a-f]{32}$/.test(req.body.token) ? req.body.token : "";
@@ -220,6 +228,8 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
       const c = req.body?.context;
       if (c === "none" || (typeof c === "string" && /^[0-9a-f-]{36}$/i.test(c) && (await getChannelContext(pool, c))))
         await setArticleContext(pool, r.id, c);
+      const vis = parseArticleVisuals(req.body?.visuals);
+      if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
       return reply.code(r.created ? 202 : 200).send({
         status: r.created ? "accepted" : "duplicate",
         id: r.id,

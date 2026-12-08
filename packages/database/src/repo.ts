@@ -787,6 +787,21 @@ export async function getDefaultChannelContext(
  * Contexto elegido para UN vídeo al crearlo: el id de una cuenta con contexto, o «none» (sin contexto). Si no se eligió nada se usa el
  * predeterminado. Se guarda aparte del artículo (en `system_settings`) y lo lee el análisis editorial.
  */
+/** Fondos elegidos AL CREAR el vídeo (casillas «sin imágenes de fondo» y «parallax»). Se aplican al análisis; el editor puede cambiarlos. */
+export type ArticleVisuals = { images: boolean; parallax: boolean };
+/** Lee la elección del cuerpo de una petición; `undefined` si no viene o no es válida (entonces manda la configuración). */
+export function parseArticleVisuals(v: unknown): ArticleVisuals | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  if (typeof o.images !== "boolean") return undefined;
+  return { images: o.images, parallax: o.images && o.parallax === true };
+}
+export async function setArticleVisuals(pool: Pool, articleId: string, v: ArticleVisuals): Promise<void> {
+  await setSetting(pool, `article_visuals:${articleId}`, v);
+}
+export async function getArticleVisuals(pool: Pool, articleId: string): Promise<ArticleVisuals | undefined> {
+  return parseArticleVisuals(await getSetting<unknown>(pool, `article_visuals:${articleId}`));
+}
 export type ArticleContextChoice = string | "none";
 export async function setArticleContext(
   pool: Pool,

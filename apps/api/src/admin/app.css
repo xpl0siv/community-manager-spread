@@ -3507,3 +3507,14 @@ ul.cal li {
 .pg-error {
   accent-color: var(--bad, #ff4d6d);
 }
+
+/* casillas de fondos al crear un vídeo (sin imágenes / parallax) */
+.vm-vis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.vm-vis .tt-chk input:disabled + span {
+  opacity: 0.55;
+}

@@ -8,6 +8,7 @@ import {
   createPool,
   getDefaultChannelContext,
   getSetting,
+  getArticleVisuals,
   migrate,
   resolveArticleContext
 } from "@cms/database";
@@ -49,7 +50,9 @@ describe.skipIf(!DB)("contexto predeterminado de la cuenta", () => {
   });
   afterAll(async () => {
     for (const art of createdArticles) {
-      await pool.query("DELETE FROM system_settings WHERE key=$1", [`article_context:${art}`]);
+      await pool.query("DELETE FROM system_settings WHERE key = ANY($1)", [
+        [`article_context:${art}`, `article_visuals:${art}`]
+      ]);
       await pool.query("DELETE FROM outbox WHERE payload->>'articleId'=$1", [art]);
       await pool.query("DELETE FROM article_sources WHERE article_id=$1", [art]);
       await pool.query("DELETE FROM articles WHERE id=$1", [art]);
@@ -147,6 +150,23 @@ describe.skipIf(!DB)("contexto predeterminado de la cuenta", () => {
     expect((await text({ context: "00000000-0000-4000-8000-000000000000" })).statusCode).toBe(400);
     const c = await mk({ context: "no-es-un-id" });
     expect(await getSetting(pool, `article_context:${c}`)).toBeUndefined(); // se ignora: queda el predeterminado
+  });
+
+  it("las casillas de fondos de la creación se guardan con el vídeo (parallax solo si hay imágenes); un valor inválido se ignora", async () => {
+    const mk = async (visuals: unknown) => {
+      const r = await call("POST" as never, "/v1/admin/sources/text", {
+        title: `Fondos ${Math.random()}`,
+        content: "Texto de prueba. ".repeat(12),
+        visuals
+      });
+      expect(r.statusCode).toBe(202);
+      createdArticles.push(r.json().id);
+      return getArticleVisuals(pool, r.json().id);
+    };
+    expect(await mk({ images: false, parallax: true })).toEqual({ images: false, parallax: false });
+    expect(await mk({ images: true, parallax: true })).toEqual({ images: true, parallax: true });
+    expect(await mk({ images: "no" })).toBeUndefined();
+    expect(await mk(undefined)).toBeUndefined();
   });
 
   it("quitar el contexto lo borra y deja de ser predeterminado; todo queda auditado", async () => {

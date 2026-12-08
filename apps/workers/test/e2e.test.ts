@@ -23,6 +23,7 @@ import {
   requestRegenerate,
   saveVideoEdits,
   setChannelContext,
+  setArticleVisuals,
   getSetting,
   setSetting
 } from "@cms/database";
@@ -576,6 +577,8 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
         nat++;
         expect(o.plan.width).toBe(1080);
         expect(o.plan.root.kids?.length).toBeGreaterThan(3);
+        // apertura épica: sin miniatura elegida, la portada se compone al vuelo y es el primer fotograma (despejada a 0,95 s)
+        expect(o.plan.root.kids?.some((n) => n.k === "group" && n.vis?.[0] === 0 && n.vis[1] === 0.95)).toBe(true);
         fakeVideo(o.output);
         return { stdout: "", stderr: "" };
       },
@@ -832,6 +835,19 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
       await pool.query("DELETE FROM social_accounts WHERE id=$1", [acc]);
     }
   });
+  it("casillas de la creación: «sin imágenes de fondo» llega al análisis como imagesMode «none»; con imágenes y parallax, parallax activo", async () => {
+    const run = async (ext: string, vis: { images: boolean; parallax: boolean }) => {
+      const r = await receiveArticle(pool, { ...ARTICLE, externalId: ext });
+      await setArticleVisuals(pool, r.id, vis);
+      await drain("editorial", (_d, p) => editorialHandler(deps, p));
+      const a = (await pool.query("SELECT analysis FROM editorial_reviews WHERE article_id=$1", [r.id])).rows[0]
+        .analysis as EditorialAnalysis;
+      return { imagesMode: a.imagesMode, parallax: a.parallax };
+    };
+    expect(await run("vis-e2e-1", { images: false, parallax: false })).toEqual({ imagesMode: "none", parallax: false });
+    expect(await run("vis-e2e-2", { images: true, parallax: true })).toEqual({ imagesMode: undefined, parallax: true });
+  });
+
   it("contraste: una cifra falsa de la noticia se desmiente con la serie real ANTES de que el modelo escriba el guion", async () => {
     const ts: number[] = [];
     const close: number[] = [];

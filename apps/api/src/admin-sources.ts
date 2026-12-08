@@ -4,7 +4,14 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { needsTranslation, languageName } from "@cms/ai";
-import { articlesLastHour, getChannelContext, receiveArticle, setArticleContext } from "@cms/database";
+import {
+  articlesLastHour,
+  getChannelContext,
+  receiveArticle,
+  setArticleContext,
+  setArticleVisuals,
+  parseArticleVisuals
+} from "@cms/database";
 import {
   articleFromHit,
   fetchArticle,
@@ -161,7 +168,8 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
   const ingest = async (
     a: { url: string; title: string; content: string; language?: string | null },
     reply: { code: (n: number) => { send: (b: unknown) => unknown } },
-    contextChoice?: string
+    contextChoice?: string,
+    visuals?: unknown
   ) => {
     // contexto elegido para este vídeo: una cuenta que TENGA contexto, o «none»
     if (contextChoice && contextChoice !== "none" && !(await getChannelContext(pool, contextChoice)))
@@ -178,19 +186,24 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
       language: a.language ?? undefined
     });
     if (contextChoice) await setArticleContext(pool, r.id, contextChoice);
+    const vis = parseArticleVisuals(visuals);
+    if (vis && r.created) await setArticleVisuals(pool, r.id, vis);
     return reply.code(r.created ? 202 : 200).send({ status: r.created ? "accepted" : "duplicate", id: r.id });
   };
   const ctxOf = (v: unknown): string | undefined =>
     v === "none" || (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) ? (v as string) : undefined;
 
-  app.post<{ Body: { token?: unknown; context?: unknown } }>("/v1/admin/sources/create", async (req, reply) => {
-    const e = get(req.body?.token);
-    if (!e?.article)
-      return reply.code(410).send({ error: "expired", message: "La noticia caducó: vuelve a elegirla." });
-    return ingest(e.article, reply, ctxOf(req.body?.context));
-  });
+  app.post<{ Body: { token?: unknown; context?: unknown; visuals?: unknown } }>(
+    "/v1/admin/sources/create",
+    async (req, reply) => {
+      const e = get(req.body?.token);
+      if (!e?.article)
+        return reply.code(410).send({ error: "expired", message: "La noticia caducó: vuelve a elegirla." });
+      return ingest(e.article, reply, ctxOf(req.body?.context), req.body?.visuals);
+    }
+  );
 
-  app.post<{ Body: { title?: unknown; content?: unknown; language?: unknown; context?: unknown } }>(
+  app.post<{ Body: { title?: unknown; content?: unknown; language?: unknown; context?: unknown; visuals?: unknown } }>(
     "/v1/admin/sources/text",
     async (req, reply) => {
       const { title, content, language } = req.body ?? {};
@@ -203,7 +216,8 @@ export function registerAdminSources(app: FastifyInstance, config: Config, pool:
       return ingest(
         { url: `https://manual.local/${Date.now()}`, title: title.trim(), content: content.trim(), language: lang },
         reply,
-        ctxOf(req.body?.context)
+        ctxOf(req.body?.context),
+        req.body?.visuals
       );
     }
   );

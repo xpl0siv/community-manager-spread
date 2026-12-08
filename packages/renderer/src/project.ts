@@ -155,6 +155,12 @@ export interface BuildProjectInput {
   transitions?: boolean;
   /** Grano fino sobre el fondo y las escenas (por defecto sí; `false` lo quita). */
   grain?: boolean;
+  /**
+   * Apertura «épica»: la MINIATURA es el primer fotograma y la primera escena (irrumpe y la cámara la atraviesa hacia el titular).
+   * `image`: la portada elegida en el panel (JPEG); `plan`: una portada compuesta al vuelo (IR de `buildCoverPlan`) si aún no hay elegida.
+   * Solo motor nativo y formato vertical; sin ella, la apertura es la de siempre.
+   */
+  opener?: { image?: { path: string; width: number; height: number }; plan?: unknown };
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
   sourceText?: string;
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */

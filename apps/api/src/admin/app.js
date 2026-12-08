@@ -1745,6 +1745,9 @@ const views = {
     );
     const W = {
       ctx: "",
+      // casillas de la creación: sin imágenes de fondo (marcada por defecto) y parallax (desmarcada; solo con imágenes)
+      noImages: true,
+      parallax: false,
       dossier: null,
       topicv: null,
       step: "source",
@@ -1892,10 +1895,44 @@ const views = {
         sel,
         ctxAccounts.length
           ? null
-          : el("span", { class: "dim" }, "Aún no hay contexto guardado: créalo en Cuentas → «Contexto».")
+          : el("span", { class: "dim" }, "Aún no hay contexto guardado: créalo en Cuentas → «Contexto»."),
+        W.tut ? null : visualsPicker()
       );
     };
-    const ctxBody = () => (W.ctx ? { context: W.ctx } : {});
+    const ctxBody = () => ({
+      ...(W.ctx ? { context: W.ctx } : {}),
+      visuals: { images: !W.noImages, parallax: !W.noImages && W.parallax }
+    });
+    /** Casillas de fondos para ESTE vídeo. Se pueden cambiar luego en el editor (Fondos). */
+    const visualsPicker = () => {
+      const chk = (checked, disabled, onChange, label, hint) => {
+        const c = el("input", { type: "checkbox", disabled: disabled ? "" : null });
+        c.checked = checked;
+        c.addEventListener("change", () => onChange(c.checked));
+        return el("label", { class: "tt-chk" }, c, el("span", {}, label), el("span", { class: "dim" }, hint));
+      };
+      const par = chk(
+        W.parallax && !W.noImages,
+        W.noImages,
+        (v) => (W.parallax = v),
+        "Parallax",
+        " · profundidad sobre las fotos (motor nativo)"
+      );
+      const noImg = chk(
+        W.noImages,
+        false,
+        (v) => {
+          W.noImages = v;
+          const box = par.querySelector("input");
+          box.disabled = v;
+          if (v) box.checked = false;
+          else box.checked = W.parallax;
+        },
+        "Sin imágenes de fondo",
+        " · solo fondo animado y escenas"
+      );
+      return el("div", { class: "vm-f vm-vis", role: "group", "aria-label": "Fondos del vídeo" }, noImg, par);
+    };
     const create = () =>
       go(async () => {
         if (!(await ensureOllama(create))) return;

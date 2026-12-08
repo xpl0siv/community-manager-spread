@@ -170,6 +170,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Apertura «épica»: la miniatura (la elegida en el panel, o una portada compuesta al vuelo) es el primer fotograma y la cámara la atraviesa hacia el titular. Solo motor nativo. */
+    RENDER_OPENER: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Grano fino sobre el fondo y las escenas (textura). Cuesta ≈ 1,3 ms por fotograma (≈ +2 %): `false` lo quita. */
     RENDER_GRAIN: z
       .enum(["true", "false"])
