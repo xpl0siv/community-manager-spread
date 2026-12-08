@@ -645,4 +645,12 @@ export {
   TOPIC_VERIFY_SYSTEM,
   type VerifySource
 } from "./topicverify.js";
-export { checkTutorialScript, isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
+export {
+  checkTutorialScript,
+  isTutorialText,
+  tutorialDefs,
+  tutorialNames,
+  tutorialSystem,
+  tutorialWords
+} from "./tutorial.js";
+export { writeTutorialScript, blockIssues } from "./tutorial-write.js";

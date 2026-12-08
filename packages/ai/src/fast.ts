@@ -4,7 +4,8 @@ import { DATA_STORYTELLING_FORMAT } from "./storytelling.js";
 import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
-import { checkTutorialScript, isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
+import { isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
+import { writeTutorialScript } from "./tutorial-write.js";
 import {
   AiError,
   assertLocalBaseUrl,
@@ -514,8 +515,32 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats: OllamaStats | undefined,
     attempts = 0;
   const retryErrors: string[] = [];
-  const maxAttempts = tutorial ? 3 : 2;
+  const maxAttempts = 2;
   const tutorialNotes: string[] = [];
+  if (tutorial) {
+    // tutorial: se escribe por bloques (gancho → un bloque por concepto → cierre), cada uno con su comprobación y reintento
+    try {
+      const w = await writeTutorialScript(article.content, {
+        baseUrl: opts.baseUrl,
+        model: opts.model,
+        fetch: opts.fetch,
+        numCtx: opts.numCtx,
+        timeoutMs: opts.timeoutMs,
+        lang: opts.targetLanguage ? languageName(opts.targetLanguage) : "español",
+        clean: cleanScript
+      });
+      script = w.script;
+      attempts = w.calls;
+      stats = (w.stats as OllamaStats | undefined) ?? stats;
+      retryErrors.push(...w.retryErrors);
+      tutorialNotes.push(...w.notes);
+    } catch (e) {
+      if (e instanceof AiError) throw e;
+      throw ollamaDown(e, opts.baseUrl);
+    }
+    if (script.split(/\s+/).filter(Boolean).length < 12)
+      throw new AiError("Guion de tutorial vacío o demasiado corto", false);
+  }
   for (; attempts < maxAttempts && !script; attempts++) {
     let r;
     try {
@@ -536,26 +561,9 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats = r.stats ?? stats;
     const cleaned = cleanScript(stripThink(r.content));
     const words = cleaned.split(/\s+/).filter(Boolean).length;
-    const limit = tutorial ? Math.round(tRange[1] * 1.8) : 220;
-    if (words < 12 || words > limit) {
+    if (words < 12 || words > 220) {
       retryErrors.push(`guion de ${words} palabras`);
       continue;
-    }
-    if (tutorial) {
-      // ARNÉS: se comprueba la estructura y se pide una versión corregida (hasta 2 veces); si aun así queda algo, se acepta y se avisa
-      const issues = checkTutorialScript(cleaned, tNames);
-      if (issues.length && attempts < maxAttempts - 1) {
-        retryErrors.push(`tutorial: ${issues.join("; ")}`);
-        messages.push(
-          { role: "assistant", content: cleaned },
-          {
-            role: "user",
-            content: `Revisión del guion: ${issues.join("; ")}. Reescribe el guion COMPLETO corrigiéndolo, con la misma estructura y reglas. Responde solo con el guion.`
-          }
-        );
-        continue;
-      }
-      tutorialNotes.push(...issues.map((x) => `Tutorial: el guion ${x}`));
     }
     script = cleaned;
   }

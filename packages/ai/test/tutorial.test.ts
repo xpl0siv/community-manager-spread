@@ -69,21 +69,35 @@ describe("guionista de tutoriales", () => {
   });
 });
 
+const HOOK =
+  "¿Alguna vez has visto que el precio cae y se detiene siempre en el mismo sitio? Hoy vas a entender por qué ocurre y cómo leer los cambios de impulso.";
+const BLOCK: Record<string, string> = {
+  Soporte:
+    "El soporte es como el suelo de una habitación: un nivel de precio donde las compras han frenado varias veces las caídas. En el gráfico lo ves como una línea horizontal que los mínimos tocan una y otra vez. Si el precio rebota ahí, el nivel gana peso. Si lo pierde, el suelo se ha roto y suele ser una señal de debilidad. El error típico es dibujarlo con un solo toque, y necesitas varios. Regla práctica: cuantas más veces aguanta, más importa.",
+  MACD: "Ahora el MACD, que mide el impulso. Resta dos medias exponenciales, una rápida y otra lenta, y compara el resultado con su línea de señal. Imagina dos corredores: cuando el rápido adelanta al lento, el impulso cambia. En el gráfico verás dos líneas y un histograma. Si la línea cruza por encima de la señal, suele indicar impulso al alza. Falla en mercados laterales, donde da muchas señales falsas. Regla práctica: confírmalo siempre con otra herramienta."
+};
+const OUTRO =
+  "El soporte te da el lugar y el MACD te da el impulso. Recuerda que esto es contenido educativo y no un consejo de inversión. ¿Qué concepto te gustaría ver después?";
+
 describe("analizador rápido con un tutorial", () => {
   const article = { url: "https://topic.local/t", title: "Soporte y MACD", language: "es", content };
-  const mock = (replies: string[]) => {
-    const calls: { messages: { role: string; content: string }[]; predict: number }[] = [];
-    let k = 0;
+  type Call = { system: string; messages: { role: string; content: string }[]; predict: number };
+  /** Modelo simulado: responde según la parte pedida (gancho, bloque de un concepto o cierre); `override` permite fallar a propósito. */
+  const mock = (override: (kind: string, attempt: number) => string | undefined = () => undefined) => {
+    const calls: Call[] = [];
+    const seen: Record<string, number> = {};
     const f = (async (_u: string, i: RequestInit) => {
       const b = JSON.parse(String(i.body));
-      calls.push({ messages: b.messages, predict: b.options.num_predict });
-      return new Response(
-        JSON.stringify({
-          message: { content: replies[Math.min(k++, replies.length - 1)] },
-          eval_count: 300,
-          eval_duration: 6e9
-        })
-      );
+      const system: string = b.messages[0].content;
+      const kind = /SOLO el gancho/.test(system)
+        ? "hook"
+        : /SOLO el cierre/.test(system)
+          ? "outro"
+          : (/explica «([^»]+)»/.exec(system)?.[1] ?? "?");
+      seen[kind] = (seen[kind] ?? 0) + 1;
+      calls.push({ system, messages: b.messages, predict: b.options.num_predict });
+      const text = override(kind, seen[kind]!) ?? (kind === "hook" ? HOOK : kind === "outro" ? OUTRO : BLOCK[kind]!);
+      return new Response(JSON.stringify({ message: { content: text }, eval_count: 100, eval_duration: 2e9 }));
     }) as unknown as typeof fetch;
     return { f, calls };
   };
@@ -95,32 +109,34 @@ describe("analizador rápido con un tutorial", () => {
     targetLanguage: "es"
   });
 
-  it("usa el prompt de profesor, deja sitio para un guion largo y no lo trata como una noticia (sin contexto del canal ni comprobación de respaldo)", async () => {
-    const m = mock([GOOD]);
+  it("escribe por partes (gancho, un bloque por concepto, cierre), ensambla un guion largo y no lo trata como una noticia", async () => {
+    const m = mock();
     const r = await analyzeArticle(article, { ...o(m.f), channelContext: { text: "Sé breve", seconds: 30 } });
-    expect(m.calls).toHaveLength(1);
-    expect(m.calls[0]!.messages[0]!.content).toMatch(/profesor de bolsa/);
-    expect(m.calls[0]!.messages[0]!.content).not.toMatch(/Sé breve/);
-    expect(m.calls[0]!.predict).toBeGreaterThan(600);
-    expect(r.analysis.script.split(/\s+/).length).toBeGreaterThan(150);
+    expect(m.calls).toHaveLength(4); // gancho + 2 bloques + cierre
+    expect(m.calls.every((c) => /profesor de bolsa/.test(c.system) && !/Sé breve/.test(c.system))).toBe(true);
+    expect(m.calls[1]!.system).toMatch(/definición de apoyo: Nivel de precio donde las compras/);
+    expect(m.calls[2]!.system).toMatch(/une con lo anterior/); // el segundo bloque enlaza con el primero
+    const words = r.analysis.script.split(/\s+/).length;
+    expect(words).toBeGreaterThan(190);
+    expect(r.analysis.script.indexOf("soporte")).toBeLessThan(r.analysis.script.indexOf("MACD"));
+    expect(r.analysis.script.trim().endsWith("?")).toBe(true);
+    expect(r.attempts).toBe(4);
     expect(r.analysis.reviewReasons.join(" ")).not.toMatch(/poco respaldada/);
+    expect(checkTutorialScript(r.analysis.script, ["Soporte", "MACD"])).toEqual([]);
   });
-  it("si el primer guion falla el arnés, pide una versión corregida con los avisos y se queda con la buena", async () => {
-    const m = mock([GOOD.replace(/MACD/g, "indicador"), GOOD]);
+  it("un bloque que no nombra su concepto o es muy corto se reescribe solo ese bloque, con los avisos", async () => {
+    const m = mock((kind, n) => (kind === "MACD" && n === 1 ? "Mide el impulso y ya." : undefined));
     const r = await analyzeArticle(article, o(m.f));
-    expect(m.calls).toHaveLength(2);
-    const fb = m.calls[1]!.messages.at(-1)!;
-    expect(fb.role).toBe("user");
-    expect(fb.content).toMatch(/no nombra el concepto «MACD»/);
-    expect(m.calls[1]!.messages.some((x) => x.role === "assistant")).toBe(true);
-    expect(r.analysis.script).toContain("MACD");
-    expect(r.attempts).toBe(2);
+    expect(m.calls).toHaveLength(5); // un reintento, solo del bloque de MACD
+    const retry = m.calls.filter((c) => /explica «MACD»/.test(c.system))[1]!;
+    expect(retry.messages.at(-1)!.content).toMatch(/no nombra el concepto «MACD»/);
+    expect(r.analysis.script).toContain("dos corredores");
+    expect(r.analysis.notes.join(" ")).not.toMatch(/Tutorial:/);
   });
-  it("si tras las correcciones sigue fallando se acepta el último y se deja un aviso para la revisión", async () => {
-    const bad = GOOD.replace(/MACD/g, "indicador");
-    const m = mock([bad, bad, bad]);
+  it("si un bloque sigue mal tras las correcciones se acepta el mejor y se deja un aviso para la revisión", async () => {
+    const m = mock((kind) => (kind === "MACD" ? "Algo breve sobre el indicador." : undefined));
     const r = await analyzeArticle(article, o(m.f));
-    expect(m.calls).toHaveLength(3);
-    expect(r.analysis.notes.join(" ")).toMatch(/Tutorial: el guion no nombra el concepto «MACD»/);
+    expect(m.calls.filter((c) => /explica «MACD»/.test(c.system))).toHaveLength(3);
+    expect(r.analysis.notes.join(" ")).toMatch(/Tutorial: el bloque de «MACD»/);
   });
 });

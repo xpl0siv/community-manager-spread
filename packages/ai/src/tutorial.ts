@@ -20,6 +20,19 @@ export function tutorialNames(content: string): string[] {
   return out;
 }
 
+/** Nombre y definición de cada concepto del texto base, en el orden dado. */
+export function tutorialDefs(content: string): { name: string; def: string }[] {
+  const i = content.indexOf("CONCEPTOS:");
+  if (i < 0) return [];
+  const out: { name: string; def: string }[] = [];
+  for (const line of content.slice(i + 10).split("\n")) {
+    const m = /^- ([^:]{2,60}):\s*(.*)$/.exec(line);
+    if (m) out.push({ name: m[1]!.trim(), def: m[2]!.trim() });
+    else if (/^REGLAS:/.test(line)) break;
+  }
+  return out;
+}
+
 /** Palabras objetivo: ≈ 65 por concepto más 75 de gancho, puente y cierre (2 conceptos ≈ 80 s de voz). */
 export function tutorialWords(n: number): [number, number] {
   const lo = 75 + 65 * Math.max(1, Math.min(4, n));
