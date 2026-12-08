@@ -31,6 +31,7 @@ import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
 import { grainFile } from "./grain.js";
+import { planCamera, shotLabel, shotPoses, type Shot } from "./camera.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -345,7 +346,9 @@ export function scenesToNodes(
   mood: Mood,
   tr: TransitionName,
   lang: string,
-  captionFs: number
+  captionFs: number,
+  /** Plan del camarógrafo (un plano por escena); sin él, las escenas no llevan cámara. */
+  shots?: Shot[]
 ): N[] {
   const { w: W, h: H } = stage;
   const wide = W > H * 1.4;
@@ -2202,7 +2205,7 @@ export function scenesToNodes(
           const t = c.add({
             k: "text",
             x: W * 0.05,
-            y: H * 0.04,
+            y: H * 0.085, // margen superior: con la cámara (zoom) el escenario recorta lo que está pegado al borde
             w: W * 0.9,
             st: { text: sc.label, fs: c.fs(0.062), fw: 800, ls: 0.04, color: pal.ink, align: "center", tw: W * 0.9 }
           });
@@ -2296,10 +2299,14 @@ export function scenesToNodes(
             w: 0,
             st: { text: unit, fs: Math.round(vf * 0.5), fw: 800, lh: 1.21, color: col, ha: "left" }
           });
+        // el valor final se alinea al borde izquierdo de su barra (la flecha llega por la izquierda y nunca lo tapa); anchura estimada del
+        // texto: ≈ 0,58 de su cuerpo por carácter más la unidad
+        const estW = fmtN(to).length * vf * 0.58 + (unit ? vf * 0.5 * (unit.length * 0.62 + 0.9) : 0);
+        const valBx = Math.min(cxB - bw / 2 + estW / 2, W * 0.97 - estW / 2);
         const valB = c.add({
           k: "hrow",
-          x: cxB,
-          y: baseY - hB - vf * 1.5,
+          x: valBx,
+          y: baseY - hB - vf * 1.75,
           w: 0,
           h: vf,
           st: { gap: 8, align: "baseline" },
@@ -2317,6 +2324,16 @@ export function scenesToNodes(
           bx = cxB - bw / 2 - 12,
           by = baseY - hB - 10,
           cy2 = Math.min(ay, by) - H * 0.12;
+        // punta de la flecha: dos trazos de 30 px a ±28° de la tangente de la curva en su extremo (derivada de la cuadrática = destino − control),
+        // para que siga siempre la dirección real de la curva, suba o baje
+        const qx = (ax + bx) / 2;
+        const ang = Math.atan2(by - cy2, bx - qx);
+        const hl = 30,
+          sp = (28 * Math.PI) / 180;
+        const hx1 = bx - hl * Math.cos(ang - sp),
+          hy1 = by - hl * Math.sin(ang - sp),
+          hx2 = bx - hl * Math.cos(ang + sp),
+          hy2 = by - hl * Math.sin(ang + sp);
         const arrow = c.add({
           k: "group",
           x: 0,
@@ -2332,7 +2349,7 @@ export function scenesToNodes(
               w: W,
               h: H,
               st: {
-                svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r3(W)} ${r3(H)}"><path d="M ${r3(ax)} ${r3(ay)} Q ${r3((ax + bx) / 2)} ${r3(cy2)} ${r3(bx)} ${r3(by)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"/><path d="M ${r3(bx - 26)} ${r3(by - (up ? -2 : 22))} L ${r3(bx + 4)} ${r3(by)} L ${r3(bx - 16)} ${r3(by + (up ? 26 : -26))}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+                svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r3(W)} ${r3(H)}"><path d="M ${r3(ax)} ${r3(ay)} Q ${r3(qx)} ${r3(cy2)} ${r3(bx)} ${r3(by)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"/><path d="M ${r3(hx1)} ${r3(hy1)} L ${r3(bx)} ${r3(by)} L ${r3(hx2)} ${r3(hy2)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
               }
             }
           ]
@@ -3064,7 +3081,27 @@ export function scenesToNodes(
       kids: c.kids
     };
     transition(scene, r3(t0), d, last, tr, W, mood);
-    out.push(scene);
+    const shot = shots?.[n];
+    if (shot) {
+      // la cámara es SOLO una transformación animada de un grupo envolvente (escala, desplazamiento, rotación): sin coste por píxel
+      const { from, to } = shotPoses(shot, W, H);
+      const cam: N = { k: "group", x: 0, y: 0, w: W, h: H, vis: [r3(t0), r3(t0 + d)], kids: [scene] };
+      const rec = (p: typeof from) => ({
+        scale: p.scale,
+        scaleY: p.scaleY,
+        x: r3(p.x),
+        y: r3(p.y),
+        rotation: r3(p.rotation)
+      });
+      const f = rec(from),
+        t = rec(to);
+      for (const k of ["scale", "scaleY", "x", "y", "rotation"] as const) {
+        const ident = k === "scale" || k === "scaleY" ? 1 : 0;
+        if (f[k] === ident && t[k] === ident) continue;
+        anim(cam, { [k]: f[k] }, { [k]: t[k], duration: d, ease: "none" }, r3(t0));
+      }
+      out.push(cam);
+    } else out.push(scene);
   });
   return out;
 }
@@ -3823,6 +3860,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   planned.forEach((s, n) => {
     if (n > 0) sfx.push({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" });
   });
+  // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
+  const shots = i.camera === false ? undefined : planCamera(planned);
   const stage: N = {
     k: "group",
     x: P.stage.left,
@@ -3832,7 +3871,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5,
     oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5,
     st: { clip: true },
-    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption)
+    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption, shots)
   };
 
   // gráfico de barras de datos: solo ocupa SU hueco del cierre (la comparación con 3 o más cifras); ninguna otra escena convive con él
@@ -4198,6 +4237,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       cuesUsed: timeline.usesCues,
       scenes: planned.length,
       sceneLayouts: planned.map((x) => x.layout),
+      shots: shots?.map(shotLabel),
       wordLevel: timeline.wordLevel,
       scenesInferred,
       palette: pal.name,

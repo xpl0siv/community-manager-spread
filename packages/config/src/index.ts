@@ -155,6 +155,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** El camarógrafo: plano, ángulo y movimiento de cámara por escena (solo transformaciones del grupo: sin coste apreciable). */
+    RENDER_CAMERA: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Grano fino sobre el fondo y las escenas (textura). Cuesta ≈ +25 % de CPU por fotograma al renderizar: `false` lo quita. */
     RENDER_GRAIN: z
       .enum(["true", "false"])

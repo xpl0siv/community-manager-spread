@@ -148,6 +148,8 @@ export interface BuildProjectInput {
   dataPoints?: ChartPoint[];
   sourceLabel?: string;
   images?: VisualInput[];
+  /** El camarógrafo (plano, ángulo y movimiento por escena). Por defecto sí; `false` lo quita. */
+  camera?: boolean;
   /** Grano fino sobre el fondo y las escenas (por defecto sí; `false` lo quita). */
   grain?: boolean;
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
@@ -209,6 +211,8 @@ export interface BuildResult {
   cuesUsed: boolean;
   scenes: number;
   sceneLayouts: string[];
+  /** Plano de cada escena según el camarógrafo («PG · normal · pull-out»); ausente si no hay cámara. */
+  shots?: string[];
   wordLevel: boolean;
   scenesInferred: boolean;
   palette: string;

@@ -382,7 +382,8 @@ describe("director de escenas: zonas y reglas de composición", () => {
     // ninguna escena del escenario está activa mientras se ve la tarjeta
     const stage = plan.root.kids!.find((n) => n.k === "group" && n.st?.clip === true)!;
     for (const sc of stage.kids ?? []) {
-      if (!sc.vis || !sc.kids?.length) continue; // la escena «databars» es solo el hueco de la tarjeta y va vacía
+      const inner = sc.st?.layer ? sc : (sc.kids?.[0] ?? sc); // con cámara cada escena va dentro de un grupo envolvente
+      if (!sc.vis || !inner.kids?.length) continue; // la escena «databars» es solo el hueco de la tarjeta y va vacía
       const overlap = Math.min(sc.vis[1], card.vis![1]) - Math.max(sc.vis[0], card.vis![0]);
       expect(overlap).toBeLessThanOrEqual(0.2501);
     }
@@ -649,4 +650,44 @@ describe("fondo más claro y grano", () => {
     const none = veil(mk());
     expect(Math.max(...none.map((x) => x[1]))).toBeLessThanOrEqual(0.6);
   });
+});
+
+describe("escena «change»: la punta de la flecha sigue la tangente de la curva", () => {
+  const build = (script: string) =>
+    buildNativePlan({
+      ...base,
+      images: [],
+      camera: false,
+      audioDurationSec: 20,
+      title: "Gasto",
+      script: `El Banco de España advierte de la deuda pública. ${script}`,
+      sourceText: "766.000 euros 503.000 euros",
+      scenes: []
+    }).plan;
+  const arrowSvg = (pl: { root: N }) =>
+    all(pl.root)
+      .filter((n) => n.k === "svg" && /Q /.test(String(n.st?.svg)))
+      .map((n) => String(n.st?.svg))[0];
+  const nums = (s: string) => (s.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const angle = (dx: number, dy: number) => (Math.atan2(dy, dx) * 180) / Math.PI;
+  for (const [name, script] of [
+    ["sube", "El gasto pasó de 503.000 a más de 766.000 en cinco años."],
+    ["baja", "El paro pasó de 766.000 a menos de 503.000 en cinco años."]
+  ] as const) {
+    it(`${name}: la bisectriz de la punta apunta en la dirección en que la curva llega al destino (< 1°) y la punta tiene 28° de abertura`, () => {
+      const svg = arrowSvg(build(script))!;
+      expect(svg).toBeTruthy();
+      const [curve, head] = svg.match(/d="([^"]+)"/g)!.map((d) => d.slice(3, -1));
+      const [ax, ay, qx, qy, bx, by] = nums(curve!.replace(/[MQ]/g, ""));
+      const [h1x, h1y, tx, ty, h2x, h2y] = nums(head!.replace(/[ML]/g, ""));
+      expect([tx, ty]).toEqual([bx, by]); // la punta está en el extremo de la curva
+      const tangent = angle(bx! - qx!, by! - qy!);
+      const bisector = angle(tx! - (h1x! + h2x!) / 2, ty! - (h1y! + h2y!) / 2);
+      expect(Math.abs(tangent - bisector)).toBeLessThan(1);
+      const a1 = angle(tx! - h1x!, ty! - h1y!),
+        a2 = angle(tx! - h2x!, ty! - h2y!);
+      expect(Math.abs(Math.abs(a1 - a2) - 56)).toBeLessThan(1);
+      expect(ax).toBeLessThan(bx!); // de la primera barra a la segunda
+    });
+  }
 });

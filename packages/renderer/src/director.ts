@@ -250,8 +250,19 @@ export function quantityFigures(
 ): { figures: DirFigure[]; changes: DirChange[] } {
   const figures: DirFigure[] = [];
   const changes: DirChange[] = [];
-  for (const ch of chunks) {
-    if (ch.start + ch.duration < afterSec + 0.6) continue;
+  // ventana de 2 trozos: «pasó de 503.000 a más de / 766.000…» puede partirse entre dos subtítulos; cada palabra se trata una sola vez
+  const seen = new Set<string>();
+  for (let ci = 0; ci < chunks.length; ci++) {
+    const ch0 = chunks[ci]!;
+    if (ch0.start + ch0.duration < afterSec + 0.6) continue;
+    const nxt = chunks[ci + 1];
+    const ch: DirChunk = {
+      start: ch0.start,
+      duration: (nxt ? nxt.start + nxt.duration : ch0.start + ch0.duration) - ch0.start,
+      words: [...ch0.words, ...(nxt?.words ?? [])]
+    };
+    const lim = ch0.words.length;
+    const gid = (k: number) => (k < lim ? `${ci}:${k}` : `${ci + 1}:${k - lim}`);
     const toks = ch.words.map((w) => w.text);
     const chEnd = ch.start + ch.duration;
     const when = (k: number) => r3(Math.min(Math.max(ch.words[k]!.start, ch.start, afterSec), chEnd - 0.2));
@@ -261,7 +272,7 @@ export function quantityFigures(
       const v = parseEsNumber(toks[k]!);
       if (v === undefined) continue;
       const u = unitAfter(toks, k);
-      if (isYear(v, u.unit)) continue;
+      if (isYear(v, u.unit) || seen.has(gid(k))) continue;
       nums.push({ k, v, unit: u.unit, used: u.used });
     }
     const used = new Set<number>();
@@ -289,10 +300,13 @@ export function quantityFigures(
       changes.push({ from: a.v, to: b.v, unit, subject: cleanLabel(subj.join(" ")), tFrom: when(a.k), tTo: when(b.k) });
       used.add(a.k);
       used.add(b.k);
+      seen.add(gid(a.k));
+      seen.add(gid(b.k));
       n++;
     }
     for (const x of nums) {
-      if (used.has(x.k)) continue;
+      if (used.has(x.k) || x.k >= lim) continue;
+      seen.add(gid(x.k));
       const unit = x.unit || units.get(x.v) || "";
       // una cifra suelta cuenta si es grande o lleva una unidad de peso (dinero, magnitudes, puntos); «3 casos» no merece una escena
       const strong = /[€$£]|mil|millon|billon|puntos/.test(unit);
