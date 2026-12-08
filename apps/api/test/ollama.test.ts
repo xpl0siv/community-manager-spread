@@ -137,6 +137,86 @@ describe.skipIf(!DB)("Ollama caído: aviso y reintento", () => {
     expect(await queued()).toBe(1); // solo el trabajo original
   });
 
+  describe("indicador de estado de los modelos (panel)", () => {
+    const models = () => get("/v1/admin/models/status");
+    it("exige la clave de API y devuelve el estado del modelo de lenguaje y del de profundidad (solo el nombre del archivo, nunca la ruta)", async () => {
+      expect((await app.inject({ method: "GET", url: "/v1/admin/models/status" })).statusCode).toBe(401);
+      ollamaProbeDeps.fetch = (async () => json({ models: [{ name: "qwen3:8b" }] })) as unknown as typeof fetch;
+      const j = (await models()).json();
+      expect(j.llm).toMatchObject({
+        reachable: true,
+        modelInstalled: true,
+        api: "ollama",
+        hasKey: false,
+        host: "127.0.0.1:11434"
+      });
+      expect(typeof j.llm.latencyMs).toBe("number");
+      expect(j.depth.file).toMatch(/\.onnx$/);
+      expect(j.depth.file).not.toMatch(/[\\/]/);
+      expect(j.depth).toMatchObject({ enabled: false, installed: false });
+      expect(Number.isNaN(Date.parse(j.checkedAt))).toBe(false);
+    });
+    it("un servidor que no responde figura como «down» con su motivo", async () => {
+      ollamaProbeDeps.fetch = (async () => {
+        throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+      }) as unknown as typeof fetch;
+      expect((await models()).json().llm).toMatchObject({
+        reachable: false,
+        problem: "down",
+        detail: expect.stringMatching(/rechazada/)
+      });
+    });
+    it("Strata (LLM_API=openai) que rechaza la clave: problema «auth» con la ayuda de renovarla; se envía la clave y NUNCA se devuelve su valor", async () => {
+      const secret = "sk-strata-clave-de-prueba-123";
+      const a2 = buildServer(
+        loadConfig({
+          APP_ENV: "test",
+          API_KEY: "k".repeat(32),
+          DATABASE_URL: "x",
+          REDIS_URL: "y",
+          DATA_ROOT: "/tmp/cms-ollama",
+          OLLAMA_MODEL: "qwen4",
+          LLM_API_KEY: secret
+        }),
+        pool
+      );
+      let auth = "";
+      ollamaProbeDeps.fetch = (async (_u: URL, init: RequestInit) => {
+        auth = String((init.headers as Record<string, string>).authorization ?? "");
+        return json({ error: { type: "authentication_error", message: "missing or wrong API key" } }, 401);
+      }) as unknown as typeof fetch;
+      process.env.LLM_API = "openai";
+      try {
+        const r = await a2.inject({ method: "GET", url: "/v1/admin/models/status", headers: h });
+        const j = r.json();
+        expect(auth).toBe(`Bearer ${secret}`);
+        expect(j.llm).toMatchObject({ reachable: false, problem: "auth", api: "openai", hasKey: true });
+        expect(j.llm.detail).toMatch(/start-system\.ps1/);
+        expect(r.body).not.toContain(secret);
+        // la ruta antigua del estado también lo distingue (el asistente de «Ollama no responde» lo usa)
+        expect((await a2.inject({ method: "GET", url: "/v1/admin/ollama/status", headers: h })).json().problem).toBe(
+          "auth"
+        );
+        // con la clave buena responde conectado
+        ollamaProbeDeps.fetch = (async () => json({ data: [{ id: "qwen4-35b-a3b" }] })) as unknown as typeof fetch;
+        expect(
+          (await a2.inject({ method: "GET", url: "/v1/admin/models/status", headers: h })).json().llm
+        ).toMatchObject({
+          reachable: true,
+          modelInstalled: true,
+          models: ["qwen4-35b-a3b"]
+        });
+      } finally {
+        delete process.env.LLM_API;
+        await a2.close();
+      }
+    });
+    it("un 403 de Ollama tras un proxy también se distingue de «caído»", async () => {
+      ollamaProbeDeps.fetch = (async () => new Response("", { status: 403 })) as unknown as typeof fetch;
+      expect((await models()).json().llm).toMatchObject({ reachable: false, problem: "auth" });
+    });
+  });
+
   it("con Ollama ya arrancado vuelve a poner la noticia en cola (queda auditado); no se puede repetir", async () => {
     ollamaProbeDeps.fetch = (async () => json({ models: [{ name: "qwen3:8b" }] })) as unknown as typeof fetch;
     const r = await retry();

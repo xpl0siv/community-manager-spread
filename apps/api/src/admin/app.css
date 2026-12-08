@@ -3385,3 +3385,70 @@ ul.cal li {
   border-radius: 12px;
   padding: 14px;
 }
+
+/* indicador permanente del estado de los modelos (cabecera) */
+.mchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mdot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dim, #888);
+  flex: none;
+}
+.mchip.ok .mdot,
+.mrow.ok .mdot {
+  background: #2fd39a;
+  box-shadow: 0 0 0 3px rgba(47, 211, 154, 0.2);
+}
+.mchip.warn .mdot,
+.mrow.warn .mdot {
+  background: #f2b84b;
+}
+.mchip.bad .mdot,
+.mrow.bad .mdot {
+  background: #ef5b5b;
+  animation: mpulse 1.4s ease-in-out infinite;
+}
+@keyframes mpulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mchip.bad .mdot,
+  .mrow.bad .mdot {
+    animation: none;
+  }
+}
+.mbox {
+  display: grid;
+  gap: 14px;
+  min-width: min(520px, 86vw);
+}
+.mrow {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.mrow .mdot {
+  margin-top: 5px;
+}
+.mrow > div > div {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .mchip {
+    min-height: 36px;
+  }
+  #mchip-t {
+    max-width: 38vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

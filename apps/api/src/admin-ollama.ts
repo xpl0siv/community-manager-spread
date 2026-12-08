@@ -2,7 +2,10 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { assertLocalBaseUrl, llmApi, ollamaErrorKind } from "@cms/ai";
+import { access } from "node:fs/promises";
+import path from "node:path";
 import { getArticle, retryEditorial } from "@cms/database";
+import { depthModelPath } from "@cms/renderer";
 
 /** Solo para tests: sustituye la conexión con Ollama. */
 export const ollamaProbeDeps: { fetch?: typeof fetch } = {};
@@ -15,9 +18,19 @@ export interface OllamaStatus {
   modelInstalled: boolean;
   /** Modelos instalados (hasta 12), por si el configurado no existe. */
   models: string[];
-  problem?: "down" | "model_missing" | "not_configured" | "not_allowed";
+  problem?: "down" | "model_missing" | "not_configured" | "not_allowed" | "auth";
   detail?: string;
+  /** Protocolo que habla el servidor: «ollama» o «openai» (llama-server, LM Studio, Strata). */
+  api?: "ollama" | "openai";
+  /** Tiempo de la consulta de estado en ms (solo si respondió). */
+  latencyMs?: number;
+  /** ¿Hay LLM_API_KEY configurada? (nunca se devuelve el valor). */
+  hasKey?: boolean;
 }
+
+/** Mensaje cuando el servidor rechaza la clave: Strata la renueva y la copia de docker.env/.env queda vieja. */
+const AUTH_HELP =
+  "El servidor del modelo rechazó la clave de API (401/403). Si es Strata, su clave se renueva: ejecuta scripts\\start-system.ps1 (la copia a docker.env y recrea los contenedores) o pega la api_key actual en LLM_API_KEY y recrea con «docker compose up -d».";
 
 const same = (a: string, b: string) => a === b || a === `${b}:latest` || `${a}:latest` === b;
 
@@ -30,7 +43,17 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
   } catch {
     /* url inválida: la validación de config ya avisa */
   }
-  const base: OllamaStatus = { reachable: false, host, model, modelInstalled: false, models: [] };
+  const api = llmApi();
+  const base: OllamaStatus = {
+    reachable: false,
+    host,
+    model,
+    modelInstalled: false,
+    models: [],
+    api,
+    hasKey: !!config.LLM_API_KEY
+  };
+  const t0 = Date.now();
   try {
     assertLocalBaseUrl(config.OLLAMA_BASE_URL, config.ALLOW_REMOTE_OLLAMA);
   } catch (e) {
@@ -46,6 +69,7 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
         },
         signal: AbortSignal.timeout(3000)
       });
+      if (r.status === 401 || r.status === 403) return { ...base, problem: "auth", detail: AUTH_HELP };
       if (!r.ok) return { ...base, problem: "down", detail: `llama-server respondió ${r.status}` };
       const jj = (await r.json()) as { data?: { id?: string }[] };
       const ids = (jj.data ?? []).flatMap((m) => (typeof m.id === "string" ? [m.id] : [])).slice(0, 12);
@@ -55,6 +79,7 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
         reachable: true,
         models: ids,
         modelInstalled: true,
+        latencyMs: Date.now() - t0,
         problem: model ? undefined : "not_configured"
       };
     }
@@ -62,16 +87,19 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(3000)
     });
+    if (res.status === 401 || res.status === 403) return { ...base, problem: "auth", detail: AUTH_HELP };
     if (!res.ok) return { ...base, problem: "down", detail: `Ollama respondió ${res.status}` };
     const j = (await res.json()) as { models?: { name?: string }[] };
     const models = (j.models ?? []).flatMap((m) => (typeof m.name === "string" ? [m.name] : [])).slice(0, 12);
-    if (!model) return { ...base, reachable: true, models, problem: "not_configured" };
+    const latencyMs = Date.now() - t0;
+    if (!model) return { ...base, reachable: true, models, latencyMs, problem: "not_configured" };
     const installed = (j.models ?? []).some((m) => typeof m.name === "string" && same(m.name, model));
     return {
       ...base,
       reachable: true,
       models,
       modelInstalled: installed,
+      latencyMs,
       problem: installed ? undefined : "model_missing"
     };
   } catch (e) {
@@ -84,8 +112,34 @@ export async function probeOllama(config: Config): Promise<OllamaStatus> {
   }
 }
 
+export interface ModelsStatus {
+  checkedAt: string;
+  /** Modelo de lenguaje (Ollama, llama-server, LM Studio o Strata). */
+  llm: OllamaStatus;
+  /** Modelo de profundidad del efecto «parallax» (opcional). Solo el nombre del archivo, nunca la ruta. */
+  depth: { enabled: boolean; installed: boolean; file: string };
+}
+
+export async function modelsStatus(config: Config): Promise<ModelsStatus> {
+  const file = depthModelPath(config);
+  const [llm, installed] = await Promise.all([
+    probeOllama(config),
+    access(file).then(
+      () => true,
+      () => false
+    )
+  ]);
+  return {
+    checkedAt: new Date().toISOString(),
+    llm,
+    depth: { enabled: !!config.PARALLAX_DEFAULT, installed, file: path.basename(file) }
+  };
+}
+
 export function registerAdminOllama(app: FastifyInstance, config: Config, pool: Pool) {
   app.get("/v1/admin/ollama/status", async () => probeOllama(config));
+  // Estado de TODOS los modelos para el indicador del panel (consulta ligera: no carga nada ni gasta tokens)
+  app.get("/v1/admin/models/status", async () => modelsStatus(config));
 
   // Reintenta el guion de una noticia que falló por Ollama. Solo si Ollama ya responde: si no, se dice por qué sin gastar otro intento.
   app.post<{ Params: { id: string } }>("/v1/admin/articles/:id/retry", async (req, reply) => {

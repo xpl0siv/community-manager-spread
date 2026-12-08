@@ -93,3 +93,9 @@ El panel se usa en pantallas desde 320 px: sin desbordes horizontales en ninguna
 - **Navegador → panel:** si el navegador pierde la red o el servidor del panel no responde, aparece un aviso fijo («Sin conexión con el servidor del panel»); al volver cambia a «La conexión parece haber vuelto» con **«Reintentar»**. Nada se reintenta solo en bucle: decides tú.
 - **Vídeos fallidos por la red** (el último error menciona `fetch failed`, `ENOTFOUND`, tiempo agotado…): el editor ofrece **«Recrear ahora»** (vuelve a generar voz y vídeo).
 - API: `GET /v1/admin/net/status[?probe=1]`.
+
+## Estado de los modelos
+En la cabecera hay un indicador (`Modelo conectado` / `Modelo desconectado` / `Modelo: clave rechazada` / `Modelo sin configurar`) que se comprueba solo cada 20 s mientras la pestaña está visible (como la comprobación de `dev.ps1`). Al pulsarlo se abre el detalle: modelo de lenguaje (Ollama, llama-server, LM Studio o Strata: servidor, dirección, latencia y si hay clave de API; nunca se muestra su valor) y modelo de profundidad del «parallax» (opcional; solo el nombre del archivo). La consulta es ligera: lista los modelos del servidor, no carga nada ni gasta tokens. Ruta: `GET /v1/admin/models/status`.
+
+Un `401/403` se distingue de «caído»: con Strata significa que su clave de API se renovó y la de `docker.env`/`.env` quedó vieja; el aviso explica cómo sincronizarla (`scripts\start-system.ps1`).
+

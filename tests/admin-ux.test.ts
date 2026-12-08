@@ -335,3 +335,34 @@ describe("panel: pantalla de publicación de TikTok (Content Sharing Guidelines)
     expect(flat).toContain("Recrear ahora");
   });
 });
+
+describe("panel: indicador del estado de los modelos", () => {
+  const html = readFileSync(new URL("../apps/api/src/admin/index.html", import.meta.url), "utf8");
+  const flat = js.replace(/\s+/g, " ");
+  it("hay un botón en la cabecera, oculto hasta iniciar sesión, con texto accesible y estado", () => {
+    expect(html).toMatch(/id="btn-models"[^>]*hidden/s);
+    expect(html).toContain('id="mchip-t"');
+    expect(flat).toContain("modelsUi.start();");
+  });
+  it("se comprueba solo cada 20 s, solo con la pestaña visible, y al volver a la pestaña; sin clave se para", () => {
+    expect(flat).toContain("}, 20000)");
+    expect(flat).toContain('document.visibilityState === "visible"');
+    expect(flat).toContain('addEventListener("visibilitychange"');
+    expect(flat).toContain("clearInterval(timer)");
+  });
+  it("consulta la ruta ligera de estado y distingue conectado, sin configurar, clave rechazada y desconectado", () => {
+    expect(flat).toContain("/v1/admin/models/status");
+    for (const t of ["Modelo conectado", "Modelo sin configurar", "Modelo: clave rechazada", "Modelo desconectado"])
+      expect(js).toContain(t);
+    expect(js).toContain("Comprobar ahora");
+  });
+  it("el asistente de «Ollama no responde» explica el 401 de Strata y cómo renovar la clave", () => {
+    expect(js).toContain("El servidor del modelo rechazó la clave de API");
+    expect(js).toContain("start-system.ps1");
+  });
+  it("el punto de estado respeta «reducir movimiento» y en móvil el texto se recorta sin desbordar", () => {
+    const c = css.replace(/\s+/g, " ");
+    expect(c).toMatch(/prefers-reduced-motion: reduce\) \{ \.mchip\.bad \.mdot/);
+    expect(c).toMatch(/#mchip-t \{ max-width: 38vw; overflow: hidden; text-overflow: ellipsis/);
+  });
+});
