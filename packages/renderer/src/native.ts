@@ -3295,7 +3295,18 @@ export function scenesToNodes(
     if (shot) {
       // la cámara es SOLO una transformación animada de un grupo envolvente (escala, desplazamiento, rotación): sin coste por píxel
       const { from, to } = shotPoses(shot, W, H);
-      const cam: N = { k: "group", x: 0, y: 0, w: W, h: H, vis: [r3(t0), r3(t0 + d)], kids: [scene] };
+      // st.cam (solo escenas de concepto, que llevan varios sprites grandes: panel, velas y líneas): el motor dibuja a escala 1 lo que hay dentro y transforma
+      // la capa una sola vez (ver draw.rs). Medido: −20 % por fotograma en esas escenas; en las de iconos y en el dossier sería más lento y no se usa.
+      const cam: N = {
+        k: "group",
+        x: 0,
+        y: 0,
+        w: W,
+        h: H,
+        vis: [r3(t0), r3(t0 + d)],
+        ...(sc.layout === "concept" ? { st: { cam: true } } : {}),
+        kids: [scene]
+      };
       const rec = (p: typeof from) => ({
         scale: p.scale,
         scaleY: p.scaleY,

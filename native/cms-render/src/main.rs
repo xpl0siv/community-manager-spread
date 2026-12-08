@@ -1,4 +1,5 @@
-mod anim; mod draw; mod ease; mod gfx; mod gpu; mod fxpost;
+mod anim; mod draw; mod ease; mod gfx; mod gpu; mod blit;
+mod fxpost;
 mod grain; mod ir; mod parallax; mod text;
 use anyhow::{Context, Result};
 use rayon::prelude::*;

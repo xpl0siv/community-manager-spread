@@ -329,4 +329,24 @@ describe("ficha didáctica de cada concepto (el spec que amplía la petición)",
     expect(parseTutorial(txt)?.ids).toEqual(["macd", "support"]);
     expect(conceptBriefFull(["doji"])).toMatch(/Regla práctica: Mira siempre la vela que viene después/);
   });
+  it("rendimiento: solo la cámara de las escenas de concepto lleva st.cam (capa a escala 1 transformada una vez); las demás no", () => {
+    const b = {
+      template: "news-vertical" as const,
+      projectDir: "/tmp/x",
+      title: "Soporte y MACD",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 40,
+      category: "economy" as const
+    };
+    const script =
+      "Primero el soporte, el nivel donde las compras frenan las caídas, con su explicación. Después el MACD, que mide el impulso con dos medias. Ojo con las señales falsas.";
+    const { plan } = buildNativePlan({ ...b, script, tutorial: true, concepts: ["support", "macd"] });
+    expect(flat(plan.root).filter((n) => n.k === "group" && n.st?.cam).length).toBe(2);
+    const { plan: news } = buildNativePlan({
+      ...b,
+      category: "politics",
+      script: "El pleno aprobó una ley importante hoy en el Congreso de los Diputados tras un largo debate."
+    });
+    expect(flat(news.root).some((n) => n.st?.cam)).toBe(false);
+  });
 });

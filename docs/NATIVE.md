@@ -60,3 +60,10 @@ Opción por vídeo (**Videos → editar → Fondos → «Parallax»**) o para to
 - **Docker:** añade a `docker.env` `COMPOSE_PATH_SEPARATOR=,` y `COMPOSE_FILE=docker-compose.full.yml,docker-compose.gpu.yml` (o usa `-f docker-compose.full.yml -f docker-compose.gpu.yml`) y arranca con `docker compose --env-file docker.env up -d --build`, con `RENDER_NATIVE_GPU=true` (y `RENDER_NATIVE_ENCODER=nvenc` para codificar en la GPU) en `docker.env`; necesita controladores NVIDIA y NVIDIA Container Toolkit. **En Docker Desktop con WSL2 (Windows) la GPU sirve para NVENC, pero NVIDIA no ofrece Vulkan dentro de WSL2: el parallax en GPU puede no encontrar adaptador. Para eso usa el motor nativo fuera de Docker (`scripts\dev.ps1`), donde Vulkan/DirectX 12 ven la RTX.**
 - **No confundir** con `RENDER_GPU` / `RENDER_BROWSER_GPU`, que son del motor HyperFrames (Chrome).
 
+## Rendimiento del motor (V-208)
+
+- **Composición rápida de sprites** (`blit.rs`): el 95 % de los dibujos son «source-over» de un sprite sin escala ni giro (fondos desenfocados, tarjetas, SVG de gráficos, capas de escena). Un bucle de enteros con aritmética SWAR (dos canales por registro de 32 bits) y recorte/máscara propios sustituye al recorrido general de tiny-skia (≈ 10 ns/píxel → ≈ 2 ns). Tiene tests contra tiny-skia (diferencia ≤ 2 niveles), con opacidad, recorte, máscara y fuera del lienzo.
+- **Cámara en capa** (`st.cam`, solo escenas de concepto): lo de dentro se dibuja a escala 1 (caminos rápidos) y la capa se transforma una vez; −20 % por fotograma en esas escenas. En las escenas de iconos y en el dossier salía más lento (medido), por eso no se usa en ellas.
+- **Manchas desenfocadas del fondo**: el desenfoque sigue calculándose a media resolución, pero se amplía una sola vez al prepararlo.
+- **Qué manda hoy:** el codificador x264 (≈ 12 ms/fotograma en CPU, compartiendo núcleos con el dibujo); `superfast` no ayuda (el fichero se triplica y el tiempo no baja). Con `RENDER_NATIVE_ENCODER=nvenc` el límite pasa a ser el dibujo.
+

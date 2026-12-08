@@ -97,6 +97,14 @@ fn radial_sprite(n: &Node, w: f32, h: f32) -> Sprite {
             else if let Some(path) = ellipse_path(pad, pad, sw, sh) { out.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None); }
         }
     if sigma > 0.0 { blur(&mut out, sigma * sc); }
+    if sc != 1.0 {
+        // el desenfoque se calcula a media resolución (barato), pero se amplía UNA vez aquí: dibujarlo a media resolución reescalado en cada fotograma costaba ≈ 5 ms por mancha grande
+        let (fw, fh) = ((out.width() as f32 / sc).round().max(1.0), (out.height() as f32 / sc).round().max(1.0));
+        if let Some(mut full) = Pixmap::new(fw as u32, fh as u32) {
+            full.draw_pixmap(0, 0, out.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, blend_mode: BlendMode::Source, ..Default::default() }, Transform::from_scale(fw / out.width() as f32, fh / out.height() as f32), None);
+            return Sprite { pm: full, ox: -pad / sc, oy: -pad / sc, sc: 1.0, soft: true };
+        }
+    }
     Sprite { pm: out, ox: -pad / sc, oy: -pad / sc, sc, soft: true }
 }
 
@@ -488,6 +496,9 @@ fn glass(cv: &mut Pixmap, tf: Transform, x: f32, y: f32, w: f32, h: f32, rad: f3
 fn draw_sprite_blend(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>, blend: BlendMode) {
     if alpha <= 0.002 { return; }
     let t = tf.pre_translate(x + sp.ox, y + sp.oy).pre_scale(1.0 / sp.sc, 1.0 / sp.sc);
+    // camino rápido: source-over sin escala ni giro (solo traslación) → bucle de enteros en vez del recorrido general de tiny-skia
+    if blend == BlendMode::SourceOver && sp.sc == 1.0 && t.sx == 1.0 && t.sy == 1.0 && t.kx == 0.0 && t.ky == 0.0
+        && crate::blit::over(cv, &sp.pm, t.tx.round() as i32, t.ty.round() as i32, alpha, mask) { return; }
     let q = if sp.soft || ((t.is_identity() || t.is_translate()) && sp.sc == 1.0) { FilterQuality::Nearest } else { FilterQuality::Bilinear };
     cv.draw_pixmap(0, 0, sp.pm.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), quality: q, blend_mode: blend, ..Default::default() }, t, mask);
 }
@@ -522,6 +533,16 @@ pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Opti
     let tf = parent.pre_translate(pr.x + pr.xp * p.bw / 100.0, pr.y + pr.yp * p.bh / 100.0).pre_translate(ox, oy).pre_rotate(pr.rot).pre_scale(pr.sx, pr.sy)
         .pre_concat(Transform::from_skew(n.f("skx", 0.0).to_radians().tan(), 0.0)).pre_translate(-ox, -oy);
     let layer = n.b("layer") && a < 0.999;
+    // grupo de CÁMARA con zoom/giro: sus hijos se dibujan a escala 1 en una capa (con los caminos rápidos de traslación) y la capa se transforma UNA vez;
+    // si no, cada sprite del grupo (tarjetas, SVG de gráficos, fondos) se reescalaría por separado en cada fotograma
+    if n.b("cam") && !layer && !(tf.sx == 1.0 && tf.sy == 1.0 && tf.kx == 0.0 && tf.ky == 0.0) {
+        let (lw, lh) = (p.bw.ceil().max(1.0) as u32, p.bh.ceil().max(1.0) as u32);
+        if let Some(mut l) = Pixmap::new(lw, lh) {
+            for k in &p.kids { draw(k, &mut l, Transform::identity(), 1.0, None, t, lw, lh); }
+            cv.draw_pixmap(0, 0, l.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), quality: FilterQuality::Bilinear, ..Default::default() }, tf.pre_translate(p.bx, p.by), mask);
+            return;
+        }
+    }
     // un recorte rectangular que ya cubre el lienzo entero (p. ej. el grupo de una foto a pantalla completa) no recorta nada: se evita crear y aplicar la máscara en cada fotograma
     let covers_canvas = pr.clip_r <= 0.01 && n.f("rad", 0.0) <= 0.0 && n.f("radp", 0.0) <= 0.0 && tf.is_identity()
         && p.bx <= 0.0 && p.by <= 0.0 && p.bx + p.bw >= cw as f32 && p.by + p.bh >= ch as f32;
@@ -545,7 +566,7 @@ pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Opti
         draw_self(p, &mut l, ltf, 1.0, None, &pr, t);
         let ktf = ltf.pre_translate(p.bx, p.by);
         for k in &p.kids { draw(k, &mut l, ktf, 1.0, lmask.as_ref(), t, lw, lh); }
-        cv.draw_pixmap(x0, y0, l.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask);
+        if !crate::blit::over(cv, &l, x0, y0, a, mask) { cv.draw_pixmap(x0, y0, l.as_ref(), &PixmapPaint { opacity: a.clamp(0.0, 1.0), ..Default::default() }, Transform::identity(), mask); }
         return;
     }
     let own_mask: Option<Mask> = clip_path.as_ref().and_then(|path| match mask {
