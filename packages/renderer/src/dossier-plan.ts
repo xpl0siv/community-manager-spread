@@ -55,6 +55,12 @@ export interface DossierSceneOpts {
   brand?: string;
   /** Texto del botón del cierre. */
   cta?: string;
+  /** Frases de la narración con su momento (para las tarjetas de frase clave del director). Sin ellas, el director solo amplía gráficos. */
+  phrases?: { start: number; end: number; text: string }[];
+  /** Guion: si nombra un patrón de velas (colgado, martillo, estrella fugaz, doji) el director añade su escena de velas. */
+  script?: string;
+  /** Duración máxima de una escena sin cambio visual (s). Por defecto 9,5. */
+  maxScene?: number;
 }
 
 const r3 = (n: number) => +n.toFixed(3);
@@ -608,32 +614,319 @@ function commonDays(d: DossierIn): number {
   return new Set(ts.flatMap((t) => t.dates).filter((x) => x >= start && x <= end)).size;
 }
 
+export type CandleKind = "hanging" | "hammer" | "shooting" | "doji";
+const PATTERNS: { kind: CandleKind; rx: RegExp }[] = [
+  { kind: "hanging", rx: /(?<![a-z])(hombre\s+colgado|colgado)(?![a-z])/ },
+  { kind: "hammer", rx: /(?<![a-z])martillo(?![a-z])/ },
+  { kind: "shooting", rx: /(?<![a-z])estrella\s+fugaz(?![a-z])/ },
+  { kind: "doji", rx: /(?<![a-z])doji(?![a-z])/ }
+];
+/** Patrón de velas nombrado en el texto, con el literal tal como aparece (el rótulo del vídeo). */
+export function detectCandlePattern(text: string): { kind: CandleKind; label: string } | undefined {
+  const t = text.normalize("NFC");
+  const flat = t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+  if (flat.length !== t.length) return undefined;
+  for (const { kind, rx } of PATTERNS) {
+    const m = rx.exec(flat);
+    if (m) return { kind, label: t.slice(m.index, m.index + m[0].length) };
+  }
+  return undefined;
+}
+
+export interface Candle {
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+/** Velas ILUSTRATIVAS (no son datos de mercado) con el patrón en la posición `at`: tendencia previa, la vela del patrón y la confirmación. */
+export function patternCandles(kind: CandleKind, n = 28, seed = 11): { candles: Candle[]; at: number } {
+  let s = seed;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const at = n - 6,
+    up = kind !== "hammer";
+  const out: Candle[] = [];
+  let price = up ? 100 : 140;
+  for (let i = 0; i < n; i++) {
+    const open = price;
+    let close: number,
+      high: number,
+      low: number,
+      v = 26 + rnd() * 22;
+    if (i < at) {
+      const drift = up ? 1.1 : -1.1;
+      close = open + drift + (rnd() - 0.5) * 3.2;
+      high = Math.max(open, close) + rnd() * 1.6;
+      low = Math.min(open, close) - rnd() * 1.6;
+    } else if (i === at) {
+      v *= 2.4;
+      if (kind === "doji") {
+        close = open + (rnd() - 0.5) * 0.25;
+        high = open + 3.4;
+        low = open - 3.4;
+      } else if (kind === "shooting") {
+        close = open + 0.35;
+        high = close + 5.2;
+        low = open - 0.2;
+      } else {
+        close = open + (kind === "hammer" ? 0.5 : 0.35);
+        high = close + 0.2;
+        low = open - 5.4;
+      }
+    } else {
+      const dir = kind === "hammer" ? 1 : -1; // el colgado, la estrella y el doji en máximos anticipan caída; el martillo en mínimos, subida
+      const k = i - at;
+      close = open + dir * (k === 1 ? 2.6 : 1.5) + (rnd() - 0.5) * 2.2;
+      high = Math.max(open, close) + rnd() * 1.4;
+      low = Math.min(open, close) - rnd() * 1.4;
+      v *= k === 1 ? 1.6 : 1.1;
+    }
+    out.push({ o: +open.toFixed(2), h: +high.toFixed(2), l: +low.toFixed(2), c: +close.toFixed(2), v: +v.toFixed(1) });
+    price = close;
+  }
+  return { candles: out, at };
+}
+
+/** Escena de velas japonesas con volumen (estilo de gráfica de trading, con nuestros colores) para explicar un patrón; es una ilustración. */
+function candleScene(o: DossierSceneOpts, a: number, b: number, pat: { kind: CandleKind; label: string }): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const title = text(W / 2, H * 0.13, pat.label.toUpperCase(), 76, 900, "#ffffff", { ls: 0.02 });
+  enter(title, a + 0.1, 0.5);
+  const tag = text(W / 2, H * 0.13 + 100, "ILUSTRACIÓN", 28, 800, pal.dim, { ls: 0.18 });
+  enter(tag, a + 0.35, 0.4, 10);
+  g.kids!.push(title, tag);
+  const { candles, at } = patternCandles(pat.kind);
+  const ax = 40,
+    aw = W - 80,
+    ay = H * 0.24,
+    ah = H * 0.34,
+    vy = ay + ah + 24,
+    vh = H * 0.07;
+  const frame: N = {
+    k: "rect",
+    x: ax - 16,
+    y: ay - 16,
+    w: aw + 32,
+    h: ah + vh + 80,
+    st: { fill: "rgba(10,18,40,.55)", rad: 22 }
+  };
+  tw(frame, "op", 0, 1, a + 0.15, 0.4);
+  const grid = [0, 1, 2, 3, 4]
+    .map(
+      (k) =>
+        `<line x1="0" y1="${(k * ah) / 4}" x2="${aw}" y2="${(k * ah) / 4}" stroke="#ffffff" stroke-opacity=".09" stroke-width="2" stroke-dasharray="8 10"/>`
+    )
+    .join("");
+  const gridN: N = {
+    k: "svg",
+    x: ax,
+    y: ay,
+    w: aw,
+    h: ah,
+    st: {
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${aw} ${ah}" preserveAspectRatio="none">${grid}</svg>`
+    }
+  };
+  tw(gridN, "op", 0, 1, a + 0.15, 0.4);
+  g.kids!.push(frame, gridN);
+  const lo = Math.min(...candles.map((c) => c.l)) - 1.5,
+    hi = Math.max(...candles.map((c) => c.h)) + 1.5;
+  const Y = (v: number) => ay + (1 - (v - lo) / (hi - lo)) * ah;
+  const n = candles.length,
+    pitch = aw / n,
+    bw = pitch * 0.62,
+    vmax = Math.max(...candles.map((c) => c.v));
+  const reveal = Math.min(3.2, (b - a) * 0.4);
+  candles.forEach((c, i) => {
+    const up = c.c >= c.o,
+      col = up ? pal.good : pal.bad,
+      cx = ax + pitch * (i + 0.5),
+      t = a + 0.5 + (reveal * i) / n;
+    const wick: N = {
+      k: "rect",
+      x: cx - 2,
+      y: Y(c.h),
+      w: 4,
+      h: Math.max(2, Y(c.l) - Y(c.h)),
+      oy: 0.5,
+      st: { fill: col }
+    };
+    const top = Y(Math.max(c.o, c.c)),
+      body: N = {
+        k: "rect",
+        x: cx - bw / 2,
+        y: top,
+        w: bw,
+        h: Math.max(4, Y(Math.min(c.o, c.c)) - top),
+        oy: 0.5,
+        st: { fill: col, rad: 2 }
+      };
+    const vol: N = {
+      k: "rect",
+      x: cx - bw / 2,
+      y: vy + vh * (1 - c.v / vmax),
+      w: bw,
+      h: vh * (c.v / vmax),
+      oy: 1,
+      st: { fill: `${col}88` }
+    };
+    for (const nn of [wick, body, vol]) {
+      tw(nn, "op", 0, 1, t, 0.25);
+      tw(nn, "sy", 0.05, 1, t, 0.35, "power2.out");
+    }
+    g.kids!.push(wick, body, vol);
+  });
+  // el patrón: anillo que late sobre su vela, y rótulo con la palabra del texto
+  const px = ax + pitch * (at + 0.5),
+    pc = candles[at]!,
+    py = (Y(pc.h) + Y(pc.l)) / 2,
+    pr = Math.max(70, (Y(pc.l) - Y(pc.h)) / 2 + 36);
+  const ring: N = { k: "rect", x: px - pr, y: py - pr, w: 2 * pr, h: 2 * pr, st: { radp: 50, bw: 6, bc: pal.a } };
+  const tp = a + 0.5 + reveal + 0.2;
+  tw(ring, "op", 0, 1, tp, 0.3);
+  tw(ring, "s", 1.7, 1, tp, 0.5, "back.out(2)");
+  pulse(ring, tp + 0.6, b - 0.4, 1.12, 1.1);
+  g.kids!.push(ring);
+  return { group: g, start: a, end: b };
+}
+
+/** Vista ampliada de una serie: las últimas sesiones (40 % de los puntos, mínimo 30), con sus cifras recalculadas sobre ese tramo. */
+export function zoomTicker(t: DossierTickerIn): DossierTickerIn | undefined {
+  const n = t.points.length;
+  // con pocos puntos la ampliación quedaría suave y poco creíble: solo se amplía si el tramo conserva ≥ 30 puntos reales (aspecto de gráfica real, con sus picos)
+  if (n < 45) return undefined;
+  const k = Math.max(30, Math.ceil(n * 0.4));
+  const points = t.points.slice(n - k),
+    dates = t.dates.slice(n - k);
+  const first = points[0]!,
+    peak = Math.max(...points);
+  return {
+    ...t,
+    points,
+    dates,
+    proxy: `últimas ${k} sesiones`,
+    events: t.events.filter((e) => dates.includes(e.date)),
+    sincePct: first ? +((t.last / first - 1) * 100).toFixed(2) : t.sincePct,
+    fromPeakPct: peak ? +((t.last / peak - 1) * 100).toFixed(2) : t.fromPeakPct
+  };
+}
+
+/** Tarjeta de frase clave: la narración literal de ese tramo en grande (el director la usa para romper escenas largas sin inventar contenido). */
+function phraseScene(o: DossierSceneOpts, a: number, b: number, txt: string, idx: number, total: number): Scene {
+  const { W, H, pal } = o;
+  const g = sceneGroup(W, H, a, b);
+  const kick = text(W / 2, H * 0.2, total > 1 ? `EN CORTO · ${idx}/${total}` : "EN CORTO", 34, 800, pal.a, {
+    ls: 0.16
+  });
+  enter(kick, a + 0.1, 0.4, 12);
+  const bar: N = { k: "rect", x: W / 2 - 60, y: H * 0.2 + 70, w: 120, h: 6, ox: 0.5, st: { fill: pal.a, rad: 3 } };
+  tw(bar, "sx", 0, 1, a + 0.2, 0.5, "power3.out");
+  const fs = txt.length > 110 ? 50 : txt.length > 70 ? 58 : 68;
+  const body = text(W / 2, H * 0.3, txt, fs, 800, "#ffffff", { tw: W - 150, lh: 1.18 });
+  enter(body, a + 0.35, 0.55);
+  g.kids!.push(kick, bar, body);
+  return { group: g, start: a, end: b };
+}
+
+type Part = { name: string; weight: number; build: (a: number, b: number) => Scene };
+
+/**
+ * EL DIRECTOR DE BOLSA. El reparto por pesos deja escenas de 15-20 s con el mismo cuadro (los gráficos no cambian mientras la voz sigue):
+ * ninguna escena aguanta más de `maxScene` s (9,5 por defecto). Si una parte pasa del tope, se parte así, sin inventar datos:
+ *  - un gráfico de una serie → su vista ampliada a las últimas sesiones (datos reales recalculados) y, si aún sobra, frases clave;
+ *  - cualquier otra parte → la parte (≤ 8,5 s) y, con el resto, tarjetas con la narración literal de ese tramo (el cierre las lleva ANTES
+ *    del veredicto, que siempre es lo último).
+ * Cada subescena tiene entre 3 y 9,5 s; el total no cambia.
+ */
+export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts): { parts: Part[]; spans: number[] } {
+  const max = o.maxScene ?? 9.5;
+  const base = allocate(
+    parts.map((p) => p.weight),
+    o.duration
+  );
+  const out: { part: Part; span: number }[] = [];
+  // frases enteras del tramo (sin cortar a mitad), hasta ≈ 150 caracteres
+  const phrasesIn = (a: number, b: number) => {
+    let acc = "";
+    for (const c of (o.phrases ?? []).filter((c) => c.start >= a - 0.2 && c.start < b - 0.5)) {
+      const next = `${acc} ${c.text}`.replace(/\s+/g, " ").trim();
+      if (acc && next.length > 150) break;
+      acc = next;
+    }
+    return acc;
+  };
+  let t0 = 0;
+  parts.forEach((p, k) => {
+    const span = base[k]!;
+    const a = t0;
+    t0 += span;
+    if (span <= max) return void out.push({ part: p, span });
+    const isLast = p.name === "verdict";
+    const tick = p.name.startsWith("ticker:") ? d.tickers.find((t) => `ticker:${t.ticker}` === p.name) : undefined;
+    const zoom = tick ? zoomTicker(tick) : undefined;
+    const pieces: { part: Part; span: number }[] = [];
+    // la parte original ocupa su primer tramo (≤ 7 s); el verdict va al final y sus tarjetas, antes
+    const own = Math.min(8.5, span / 2);
+    const rest = span - own;
+    const nf = Math.max(1, Math.ceil(rest / 9));
+    const fill = rest / nf;
+    const mk = (name: string, build: (a2: number, b2: number) => Scene): Part => ({ name, weight: 1, build });
+    const fillers: { part: Part; span: number }[] = [];
+    let cursor = isLast ? a : a + own;
+    for (let f = 0; f < nf; f++) {
+      const fa = cursor,
+        fb = cursor + fill;
+      cursor = fb;
+      const txt = phrasesIn(fa, fb);
+      if (f === 0 && zoom)
+        fillers.push({ part: mk(`${p.name}:zoom`, (x, y) => tickerScene(zoom, 0, o, x, y)), span: fill });
+      else if (txt) {
+        const total = nf - (zoom ? 1 : 0),
+          idx = f + 1 - (zoom ? 1 : 0);
+        fillers.push({
+          part: mk(`${p.name}:frase`, (x, y) => phraseScene(o, x, y, txt, idx, total)),
+          span: fill
+        });
+      } else {
+        fillers.length = 0; // sin narración ni vista ampliada que mostrar no se parte: repetir el mismo cuadro no ayudaría
+        break;
+      }
+    }
+    if (!fillers.length) return void out.push({ part: p, span });
+    if (isLast) pieces.push(...fillers, { part: p, span: own });
+    else pieces.push({ part: p, span: own }, ...fillers);
+    out.push(...pieces);
+  });
+  return { parts: out.map((x) => x.part), spans: out.map((x) => r3(x.span)) };
+}
+
 /** Todas las escenas del dossier repartidas en `duration` segundos. */
 export function dossierScenes(
   d: DossierIn,
   o: DossierSceneOpts
 ): { scenes: N[]; times: { name: string; start: number; end: number }[] } {
-  const parts: { name: string; weight: number; build: (a: number, b: number) => Scene }[] = [];
-  if (d.hook.value) parts.push({ name: "hook", weight: 1.1, build: (a, b) => hook(d, o, a, b) });
+  const parts0: Part[] = [];
+  const add = (name: string, weight: number, build: Part["build"]) => parts0.push({ name, weight, build });
+  if (d.hook.value) add("hook", 1.1, (a, b) => hook(d, o, a, b));
+  const pattern = detectCandlePattern(`${d.headline} ${o.script ?? ""}`);
+  if (pattern) add("candles", 1.6, (a, b) => candleScene(o, a, b, pattern));
   if (d.ranking && d.ranking.all.length >= 3) {
-    parts.push({ name: "ranking", weight: 1.8, build: (a, b) => rankingBars(d, o, a, b) });
-    if (d.ranking.up.length) parts.push({ name: "up", weight: 1.1, build: (a, b) => rankingTop(d, o, a, b, "up") });
-    if (d.ranking.down.length)
-      parts.push({ name: "down", weight: 1.1, build: (a, b) => rankingTop(d, o, a, b, "down") });
+    add("ranking", 1.8, (a, b) => rankingBars(d, o, a, b));
+    if (d.ranking.up.length) add("up", 1.1, (a, b) => rankingTop(d, o, a, b, "up"));
+    if (d.ranking.down.length) add("down", 1.1, (a, b) => rankingTop(d, o, a, b, "down"));
   }
-  if (d.comparison && d.comparison.rows.length)
-    parts.push({ name: "events", weight: 2.2, build: (a, b) => eventsScene(d, o, a, b) });
-  d.tickers.forEach((t, k) =>
-    parts.push({ name: `ticker:${t.ticker}`, weight: 2, build: (a, b) => tickerScene(t, k, o, a, b) })
-  );
-  if (d.tickers.length >= 2 && commonDays(d) >= 8)
-    parts.push({ name: "compare", weight: 2, build: (a, b) => compareScene(d, o, a, b) });
-  if (d.balance.length) parts.push({ name: "balance", weight: 1.5, build: (a, b) => balance(d, o, a, b) });
-  parts.push({ name: "verdict", weight: 1.2, build: (a, b) => verdict(d, o, a, b) });
-  const spans = allocate(
-    parts.map((p) => p.weight),
-    o.duration
-  );
+  if (d.comparison && d.comparison.rows.length) add("events", 2.2, (a, b) => eventsScene(d, o, a, b));
+  d.tickers.forEach((t, k) => add(`ticker:${t.ticker}`, 2, (a, b) => tickerScene(t, k, o, a, b)));
+  if (d.tickers.length >= 2 && commonDays(d) >= 8) add("compare", 2, (a, b) => compareScene(d, o, a, b));
+  if (d.balance.length) add("balance", 1.5, (a, b) => balance(d, o, a, b));
+  add("verdict", 1.2, (a, b) => verdict(d, o, a, b));
+  const { parts, spans } = directDossier(parts0, d, o);
   let t = 0;
   const scenes: N[] = [];
   const times: { name: string; start: number; end: number }[] = [];

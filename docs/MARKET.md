@@ -88,6 +88,14 @@ profundidad, hora UTC y los sismos ≥ 2,5 de los últimos 7 días en un radio d
 - Ajuste: `QUAKES_DATA=true|false`. Prioridad entre escenas de datos: bolsa → marcador → indicador → terremoto (solo una por vídeo).
 - Límites: un sismo por vídeo; la zona del Pacífico cerca de la línea de fecha se recorta en el borde del mapa; la magnitud de USGS puede diferir de la de los servicios nacionales (IGN, JMA…).
 
+## Velas japonesas para explicar patrones (bolsa)
+
+Si el guion de un vídeo de bolsa nombra un patrón de velas (**«hombre colgado»/«colgado», «martillo», «estrella fugaz», «doji»**), el director añade una escena de **velas con volumen** al estilo de una gráfica de trading, con nuestros colores: tendencia previa, la vela del patrón rodeada por un anillo que late, y la confirmación. El rótulo es la palabra literal del guion y la escena lleva la etiqueta **ILUSTRACIÓN**: son velas sintéticas que muestran la forma del patrón, **no datos de mercado**. La vista ampliada de las series reales conserva ≥ 30 puntos para mantener el aspecto de gráfica real con sus picos.
+
+## Director de bolsa
+
+Ninguna escena se queda quieta más de 9,5 s: una serie larga muestra su vista ampliada a las últimas sesiones y el resto se rellena con tarjetas «EN CORTO» con la narración literal; el veredicto es lo último.
+
 ## Mapa de localización (ciudades, regiones y países)
 
 Cuando el titular nombra un lugar (o el texto lo nombra dos veces) y **no hay otra escena de datos reales**, el vídeo incluye una escena **«UBICACIÓN»**: el contorno del mundo

@@ -70,6 +70,46 @@ pub fn soften(cv: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, sigma: f32) {
     cv.draw_pixmap(rx as i32, ry as i32, sub.as_ref(), &PixmapPaint { blend_mode: BlendMode::Source, ..Default::default() }, Transform::identity(), None);
 }
 
+/// Tinte de transición sobre TODO el lienzo (nunca una forma): `white`, `black`, `burn` (sobreexposición cálida) y `bands` (persianas
+/// horizontales a todo el ancho). La intensidad `v` (0..1) tiene un TOPE por tipo para que ningún fotograma quede liso (nada de «parpadeos»
+/// completamente blancos o negros): como mucho se mezcla un 34-55 % con el color.
+pub fn tint(cv: &mut Pixmap, kind: &str, v: f32) {
+    let v = v.clamp(0.0, 1.0);
+    if v < 0.01 { return; }
+    let (w, h) = (cv.width() as usize, cv.height() as usize);
+    let d = cv.data_mut();
+    let mix = |c: u8, to: f32, k: f32| (c as f32 + (to - c as f32) * k).round().clamp(0.0, 255.0) as u8;
+    match kind {
+        "white" | "black" => {
+            let (to, k) = if kind == "white" { (255.0, 0.34 * v) } else { (0.0, 0.55 * v) };
+            for px in d.chunks_exact_mut(4) { for c in 0..3 { px[c] = mix(px[c], to, k); } }
+        }
+        "burn" => {
+            // sobreexposición: se aclara (ganancia) y se tiñe de cálido; techo del 40 % hacia el blanco cálido
+            let k = 0.4 * v;
+            for px in d.chunks_exact_mut(4) {
+                let g = 1.0 + 0.5 * v;
+                let (r, gr, b) = ((px[0] as f32 * g).min(255.0), (px[1] as f32 * g).min(255.0), (px[2] as f32 * g).min(255.0));
+                px[0] = mix(r as u8, 255.0, k);
+                px[1] = mix(gr as u8, 226.0, k);
+                px[2] = mix(b as u8, 176.0, k);
+            }
+        }
+        _ => {
+            // bandas: 10 franjas a todo el ancho que se oscurecen escalonadas (máx. 60 %), alternando el orden
+            let n = 10usize;
+            for y in 0..h {
+                let k = (y * n / h).min(n - 1);
+                let stag = if k % 2 == 0 { 0.0 } else { 0.25 };
+                let p = ((v * 1.25 - stag).clamp(0.0, 1.0)) * 0.6;
+                if p < 0.005 { continue; }
+                let row = &mut d[y * w * 4..(y + 1) * w * 4];
+                for px in row.chunks_exact_mut(4) { for c in 0..3 { px[c] = mix(px[c], 0.0, p); } }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +150,40 @@ mod tests {
         soften(&mut g, 0.0, 0.0, 80.0, 80.0, 20.0);
         let m2 = g.pixel(40, 40).unwrap().red();
         assert!(m2 > 60 && m2 < 200 && g.pixel(40, 40).unwrap().alpha() == 255, "sigma alto (media resolución): {m2}");
+    }
+    fn plano(v: u8) -> Pixmap {
+        let mut p = Pixmap::new(40, 40).unwrap();
+        p.fill(Color::from_rgba8(v, v, v, 255));
+        p
+    }
+    #[test]
+    fn tinte_nunca_deja_el_fotograma_liso() {
+        // el máximo de cada tipo no vuelve blanco/negro un fotograma de color medio ni uno oscuro/claro
+        for (kind, base) in [("white", 40u8), ("black", 200), ("burn", 40), ("bands", 200)] {
+            let mut p = plano(base);
+            tint(&mut p, kind, 1.0);
+            let r = p.pixel(5, 5).unwrap();
+            match kind {
+                "white" | "burn" => assert!(r.green() < 200, "{kind}: {}", r.green()),
+                _ => assert!(r.red() > 40, "{kind}: {}", r.red()),
+            }
+            assert_eq!(r.alpha(), 255);
+        }
+    }
+    #[test]
+    fn tinte_es_gradual_y_cero_no_toca() {
+        let mut p = plano(100);
+        tint(&mut p, "white", 0.0);
+        assert_eq!(p.pixel(0, 0).unwrap().red(), 100);
+        let (mut a, mut b) = (plano(100), plano(100));
+        tint(&mut a, "white", 0.3);
+        tint(&mut b, "white", 0.9);
+        assert!(a.pixel(0, 0).unwrap().red() > 100 && b.pixel(0, 0).unwrap().red() > a.pixel(0, 0).unwrap().red());
+    }
+    #[test]
+    fn bandas_cubren_todo_el_ancho_sin_recuadro() {
+        let mut p = plano(200);
+        tint(&mut p, "bands", 1.0);
+        for y in [0usize, 20, 39] { assert_eq!(p.pixel(0, y as u32).unwrap().red(), p.pixel(39, y as u32).unwrap().red()); }
     }
 }

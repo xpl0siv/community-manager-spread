@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, dossierScenes, type DossierIn } from "../src/dossier-plan.js";
+import { allocate, detectCandlePattern, dossierScenes, patternCandles, type DossierIn } from "../src/dossier-plan.js";
 import { PALETTES } from "../src/design.js";
 import { buildNativePlan, type N } from "../src/native.js";
 
@@ -205,5 +205,113 @@ describe("plan completo del formato de bolsa", () => {
   it("sin dossier el formato de siempre; en horizontal no se usa el dossier", () => {
     expect(buildNativePlan({ ...base, dossier: undefined }).result.palette).not.toBe("gold");
     expect(buildNativePlan({ ...base, template: "news-horizontal" }).result.backdrop).not.toBe("dossier");
+  });
+});
+
+describe("director de bolsa: ninguna escena se queda quieta", () => {
+  const ticker = (n: number) => ({
+    ticker: "IBEX",
+    name: "IBEX 35",
+    currency: "EUR",
+    dates: Array.from(
+      { length: n },
+      (_, k) => `2026-0${1 + Math.floor(k / 28)}-${String((k % 28) + 1).padStart(2, "0")}`
+    ),
+    points: Array.from({ length: n }, (_, k) => 19000 + k * 10),
+    last: 19000 + (n - 1) * 10,
+    events: [],
+    sincePct: 5,
+    fromPeakPct: -1
+  });
+  const d = {
+    kicker: "REPASO",
+    headline: "Qué son los puntos",
+    hook: { value: "+1%", text: "en un solo día", tone: "up" as const },
+    tickers: [ticker(60)],
+    balance: [{ kind: "ticker" as const, label: "IBEX", text: "sube", tone: "up" as const }],
+    verdict: { text: "IBEX 35 mantiene +1%" }
+  };
+  const phrases = Array.from({ length: 30 }, (_, k) => ({
+    start: k * 3,
+    end: k * 3 + 3,
+    text: `Frase número ${k} de la narración.`
+  }));
+  it("con 93 s y 4 partes, ninguna escena pasa de 9,5 s, el total no cambia y el veredicto es lo último", () => {
+    const { times } = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 93, pal: PALETTES.gold, phrases } as never
+    );
+    const longest = Math.max(...times.map((t) => t.end - t.start));
+    expect(longest).toBeLessThanOrEqual(9.6);
+    expect(times[0]!.start).toBe(0);
+    expect(times.at(-1)!.end).toBe(93);
+    expect(times.at(-1)!.name).toBe("verdict");
+    expect(times.length).toBeGreaterThanOrEqual(10);
+    times.slice(1).forEach((t, k) => expect(t.start).toBeCloseTo(times[k]!.end, 2)); // sin huecos ni solapes
+    expect(times.some((t) => t.name.endsWith(":zoom"))).toBe(true); // vista ampliada del gráfico real
+    expect(times.some((t) => t.name.endsWith(":frase"))).toBe(true);
+  });
+  it("las frases clave son la narración literal del tramo, nunca texto nuevo", () => {
+    const { scenes } = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 93, pal: PALETTES.gold, phrases } as never
+    );
+    const texts = scenes.flatMap((s) => (s.kids ?? []).filter((n) => n.k === "text").map((n) => String(n.st?.text)));
+    const quoted = texts.filter((t) => t.startsWith("Frase número"));
+    expect(quoted.length).toBeGreaterThan(0);
+    for (const q of quoted) expect(phrases.some((p) => q.includes(p.text.slice(0, 15)))).toBe(true);
+  });
+  it("una escena que ya cabe no se toca", () => {
+    const { times } = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 24, pal: PALETTES.gold, phrases } as never
+    );
+    expect(times.map((t) => t.name)).toEqual(["hook", "ticker:IBEX", "balance", "verdict"]);
+  });
+});
+
+describe("velas japonesas para explicar patrones", () => {
+  it("detecta el patrón nombrado y devuelve el literal del texto", () => {
+    expect(detectCandlePattern("Qué es el Hombre Colgado en bolsa")).toEqual({
+      kind: "hanging",
+      label: "Hombre Colgado"
+    });
+    expect(detectCandlePattern("la vela colgado avisa")?.label).toBe("colgado");
+    expect(detectCandlePattern("un martillo en mínimos")?.kind).toBe("hammer");
+    expect(detectCandlePattern("estrella fugaz")?.kind).toBe("shooting");
+    expect(detectCandlePattern("el mercado sube")).toBeUndefined();
+  });
+  it("el colgado: tendencia alcista previa, cuerpo pequeño arriba, sombra inferior ≥ 2× el cuerpo y confirmación bajista", () => {
+    const { candles, at } = patternCandles("hanging");
+    const c = candles[at]!;
+    const body = Math.abs(c.c - c.o);
+    expect(candles[at - 1]!.c).toBeGreaterThan(candles[0]!.o + 10);
+    expect(Math.min(c.o, c.c) - c.l).toBeGreaterThanOrEqual(2 * body);
+    expect(c.h - Math.max(c.o, c.c)).toBeLessThanOrEqual(body + 0.5);
+    expect(candles[at + 1]!.c).toBeLessThan(candles[at + 1]!.o);
+    expect(candles.every((k) => k.h >= Math.max(k.o, k.c) && k.l <= Math.min(k.o, k.c))).toBe(true);
+    expect(c.v).toBeGreaterThan(candles[at - 1]!.v); // volumen alto en la vela clave
+  });
+  it("el martillo viene de una bajada y la escena entra en el dossier solo si el guion nombra el patrón", () => {
+    const { candles, at } = patternCandles("hammer");
+    expect(candles[at - 1]!.c).toBeLessThan(candles[0]!.o - 10);
+    const d = {
+      kicker: "R",
+      headline: "Cómo funciona",
+      hook: { value: "+1%", text: "x", tone: "up" as const },
+      tickers: [],
+      balance: [],
+      verdict: { text: "v" }
+    };
+    const withPat = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 30, pal: PALETTES.gold, script: "El hombre colgado avisa" } as never
+    );
+    const without = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 30, pal: PALETTES.gold, script: "Nada de velas" } as never
+    );
+    expect(withPat.times.some((x) => x.name === "candles")).toBe(true);
+    expect(without.times.some((x) => x.name === "candles")).toBe(false);
   });
 });

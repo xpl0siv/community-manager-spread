@@ -1383,10 +1383,27 @@ export function scenesToNodes(
           aw = W * 0.92,
           ay = H * 0.29,
           ah = H * 0.62;
-        const lonSpan = mp.span,
-          latSpan = (lonSpan * ah) / aw;
-        const x0 = mp.lon + 180 - lonSpan / 2,
-          y0 = Math.min(Math.max(90 - mp.lat - latSpan / 2, 0), 180 - latSpan);
+        // varios lugares en la escena (p. ej. «Ceuta … Asturias y Melilla»): se enmarcan todos y cada uno lleva su chincheta con su rótulo
+        const pins = mp.pins ?? [];
+        const pts = pins.length ? pins : [{ label: mp.label, lat: mp.lat, lon: mp.lon }];
+        const lonsP = pts.map((q) => q.lon),
+          latsP = pts.map((q) => q.lat);
+        const cLon = pins.length ? (Math.min(...lonsP) + Math.max(...lonsP)) / 2 : mp.lon,
+          cLat = pins.length ? (Math.min(...latsP) + Math.max(...latsP)) / 2 : mp.lat;
+        const aspect = ah / aw;
+        const lonSpan = pins.length
+          ? Math.min(
+              70,
+              Math.max(
+                (Math.max(...lonsP) - Math.min(...lonsP)) * 1.6,
+                ((Math.max(...latsP) - Math.min(...latsP)) * 1.6) / aspect,
+                mp.kind === "country" ? 10 : 8
+              )
+            )
+          : mp.span;
+        const latSpan = lonSpan * aspect;
+        const x0 = cLon + 180 - lonSpan / 2,
+          y0 = Math.min(Math.max(90 - cLat - latSpan / 2, 0), 180 - latSpan);
         const step = lonSpan > 40 ? 10 : 2;
         const grat =
           [...Array(Math.ceil(720 / step)).keys()]
@@ -1421,45 +1438,81 @@ export function scenesToNodes(
           { opacity: 1, scale: 1, duration: c.du(0.9), ease: "power2.out" },
           0.2
         );
-        const ex = sx(mp.lon),
-          ey = sy(mp.lat),
-          R0 = S * (mp.kind === "city" ? 0.03 : 0.04);
-        for (let k = 0; k < 2; k++) {
-          const ring = c.add({
+        const many = pins.length > 0;
+        const R0 = S * (many ? 0.02 : mp.kind === "city" ? 0.03 : 0.04);
+        const lf = c.fs(0.036);
+        const used: { side: number; y: number }[] = [];
+        const order = [...pts].sort((p1, p2) => p1.lon - p2.lon);
+        const rank = (lon: number) => order.findIndex((o) => o.lon === lon) + 0.5;
+        pts.forEach((q, k) => {
+          const ex = sx(q.lon),
+            ey = sy(q.lat),
+            t = 0.9 + k * 0.45;
+          for (let r = 0; r < 2; r++) {
+            const ring = c.add({
+              k: "rect",
+              x: ex - R0,
+              y: ey - R0,
+              w: 2 * R0,
+              h: 2 * R0,
+              st: { radp: 50, bw: 4, bc: pal.b }
+            });
+            anim(
+              ring,
+              { scale: 0.3, opacity: 0.9 },
+              {
+                scale: 2.8,
+                opacity: 0,
+                duration: r3(1.6 * c.mood.speed),
+                ease: "power1.out",
+                repeat: Math.max(1, Math.floor((c.d - t - 0.3) / 1.6))
+              },
+              c.at(t + 0.1 + r * 0.6)
+            );
+          }
+          const dot = c.add({
             k: "rect",
-            x: ex - R0,
-            y: ey - R0,
-            w: 2 * R0,
-            h: 2 * R0,
-            st: { radp: 50, bw: 4, bc: pal.b }
+            x: ex - R0 * 0.5,
+            y: ey - R0 * 0.5,
+            w: R0,
+            h: R0,
+            st: { fill: pal.b, bw: 4, bc: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 0, b: 30, c: alpha(pal.b, "cc") }] }
           });
-          anim(
-            ring,
-            { scale: 0.3, opacity: 0.9 },
-            {
-              scale: 2.8,
-              opacity: 0,
-              duration: r3(1.6 * c.mood.speed),
-              ease: "power1.out",
-              repeat: Math.max(1, Math.floor((c.d - 1.2) / 1.6))
-            },
-            c.at(1.0 + k * 0.6)
+          c.from(
+            dot,
+            { scale: 0, opacity: 0, y: -ah * 0.12 },
+            { scale: 1, opacity: 1, y: 0, duration: c.du(0.5), ease: mood.pop },
+            t
           );
-        }
-        const dot = c.add({
-          k: "rect",
-          x: ex - R0 * 0.5,
-          y: ey - R0 * 0.5,
-          w: R0,
-          h: R0,
-          st: { fill: pal.b, bw: 4, bc: "#ffffff", radp: 50, sh: [{ dx: 0, dy: 0, b: 30, c: alpha(pal.b, "cc") }] }
+          if (many) {
+            // rótulo literal junto a la chincheta, hacia el lado con más sitio y sin pisar al de otra chincheta
+            const side = rank(q.lon) < pts.length / 2 ? -1 : 1;
+            let ly = ey - lf * 0.6;
+            for (const u of used) if (u.side === side && Math.abs(u.y - ly) < lf * 1.25) ly = u.y + lf * 1.3;
+            used.push({ side, y: ly });
+            const tl = c.add({
+              k: "text",
+              x: ex + side * (R0 * 0.9 + 10),
+              y: ly,
+              w: 0,
+              st: {
+                text: q.label,
+                fs: lf,
+                fw: 800,
+                lh: 1.1,
+                color: "#ffffff",
+                ha: side > 0 ? "left" : "right",
+                tsh: { dx: 0, dy: 2, b: 8, c: "rgba(0,0,0,.65)" }
+              }
+            });
+            c.from(
+              tl,
+              { opacity: 0, x: side * 12 },
+              { opacity: 1, x: 0, duration: c.du(0.4), ease: mood.ease },
+              t + 0.15
+            );
+          }
         });
-        c.from(
-          dot,
-          { scale: 0, opacity: 0, y: -ah * 0.12 },
-          { scale: 1, opacity: 1, y: 0, duration: c.du(0.5), ease: mood.pop },
-          0.9
-        );
         const src = c.add({
           k: "text",
           x: ax,
@@ -2706,8 +2759,6 @@ export function scenesToNodes(
               : "");
           const kidsN: N[] = [];
           let y = ch * 0.5;
-          // el texto más ancho del par (Inter es más ancha que la tipografía del navegador) no debe desbordar la tarjeta
-          const fit = (fs: number, s: string) => Math.min(fs, Math.floor((cw * 0.88) / Math.max(1, s.length * 0.62)));
           // etiqueta: mismo tamaño en las dos tarjetas (el del texto más largo, hasta 2 líneas) y misma altura de bloque,
           // para que los valores queden alineados y ninguna etiqueta quede diminuta frente a la otra
           const lab0 = c.fs(0.062),
@@ -2716,7 +2767,21 @@ export function scenesToNodes(
           let labelFs = lab0;
           while (Math.ceil(longest / cpl(labelFs)) > 2 && labelFs > lab0 * 0.55) labelFs = Math.floor(labelFs * 0.94);
           const labLines = Math.min(2, Math.max(1, Math.ceil(longest / cpl(labelFs))));
-          const valFs = it.value ? fit(c.fs(wide ? 0.12 : 0.105), it.value) : c.fs(0.105),
+          // el valor se mide CON su unidad (p. ej. «27,85%») y con el texto más largo del par, con cifras en negrita (≈ 0,7 em por carácter):
+          // las dos tarjetas comparten tamaño y ninguna cifra se sale por el borde
+          const shownLen = Math.max(
+            ...(sc.items ?? [it]).map((x) => {
+              const u =
+                x.unit ??
+                (numOf(x.value) !== undefined && /^\d{1,3}([.,]\d+)?$/.test(x.value ?? "") && numOf(x.value)! <= 100
+                  ? "%"
+                  : "");
+              return `${x.value ?? ""}${u}`.length;
+            })
+          );
+          const valFs = it.value
+              ? Math.min(c.fs(wide ? 0.12 : 0.105), Math.floor((cw * 0.86) / Math.max(1, shownLen * 0.7)))
+              : c.fs(0.105),
             icoS = cw * 0.26;
           const blocks: { h: number; mk: (y: number) => N }[] = [];
           if (it.icon) blocks.push({ h: icoS, mk: (yy) => c.icon(it.icon!, (cw - icoS) / 2, yy, icoS, icoS, col) });
@@ -3227,36 +3292,24 @@ export function scenesToNodes(
   });
   // transiciones especiales en cada cambio de escena (las elige el camarógrafo): nodos efecto/superposición con ventana propia
   fxs?.forEach((fx, n) => {
-    if (fx && scenes[n]) out.push(...transitionFx(fx, scenes[n]!.start, W, H, pal, mood));
+    if (fx && scenes[n]) out.push(...transitionFx(fx, scenes[n]!.start, W, H, mood));
   });
   return out;
 }
 
-/** Nodos de una transición especial centrada en el instante `b` (cuando entra la escena): sube hasta el pico y baja. */
-function transitionFx(fx: TransitionFx, b: number, W: number, H: number, pal: Pal, mood: Mood): N[] {
-  const h = r3(0.32 * mood.speed),
+/**
+ * Nodo de una transición especial centrada en el instante `b` (cuando entra la escena): la intensidad `val` sube hasta el pico y baja.
+ * Es SIEMPRE un efecto de lienzo completo de Rust (nodo `fx`), nunca un rectángulo dibujado: así no aparece ninguna forma geométrica
+ * en la zona de escena y la intensidad máxima (topada en Rust) nunca deja un fotograma liso.
+ */
+export function transitionFx(fx: TransitionFx, b: number, W: number, H: number, mood: Mood): N[] {
+  const h = r3(0.3 * mood.speed),
     t0 = r3(Math.max(0, b - h)),
-    win: [number, number] = [t0, r3(b + h)];
-  const pulse = (n: N, p: "val" | "opacity", peak: number) => {
-    anim(n, { [p]: 0 }, { [p]: peak, duration: h, ease: "power2.in" }, t0);
-    anim(n, undefined, { [p]: 0, duration: h, ease: "power2.out" }, r3(t0 + h));
-    return n;
-  };
-  if (fx === "mosaic" || fx === "blur")
-    return [pulse({ k: "fx", x: 0, y: 0, w: W, h: H, vis: win, st: { kind: fx } }, "val", 1)];
-  if (fx === "dip-black" || fx === "dip-white" || fx === "burn") {
-    const fill = fx === "dip-black" ? "#000000" : fx === "dip-white" ? "#ffffff" : "#ffe0b0";
-    return [pulse({ k: "rect", x: 0, y: 0, w: W, h: H, vis: win, st: { fill } }, "opacity", fx === "burn" ? 0.95 : 1)];
-  }
-  // bandas horizontales: persianas del color del fondo que se cierran y se abren
-  const bars = 8,
-    bh = Math.ceil(H / bars);
-  return [...Array(bars).keys()].map((k) => {
-    const bar: N = { k: "rect", x: 0, y: k * bh, w: W, h: bh + 1, oy: k % 2 ? 0 : 1, vis: win, st: { fill: pal.bg0 } };
-    anim(bar, { scaleY: 0 }, { scaleY: 1, duration: h, ease: "power2.in" }, t0);
-    anim(bar, undefined, { scaleY: 0, duration: h, ease: "power2.out" }, r3(t0 + h));
-    return bar;
-  });
+    kind = { "dip-white": "white", "dip-black": "black" }[fx as string] ?? fx;
+  const n: N = { k: "fx", x: 0, y: 0, w: W, h: H, vis: [t0, r3(b + h)], st: { kind } };
+  anim(n, { val: 0 }, { val: 1, duration: h, ease: "power2.in" }, t0);
+  anim(n, undefined, { val: 0, duration: h, ease: "power2.out" }, r3(t0 + h));
+  return [n];
 }
 
 function particles(c: C, count: number, seed: number) {
@@ -4672,7 +4725,17 @@ function buildDossierNativePlan(
       circ(width / 2, height * 0.1, width * 0.7, pal.a, 0.12)
     ]
   });
-  const { scenes, times } = dossierScenes(i.dossier!, { W: width, H: height, duration, pal, brand: i.brand });
+  // los trozos de la narración (con su momento) alimentan al director de bolsa: ninguna escena se queda quieta más de ≈ 8,5 s
+  const { chunks } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, 70);
+  const { scenes, times } = dossierScenes(i.dossier!, {
+    W: width,
+    H: height,
+    duration,
+    pal,
+    brand: i.brand,
+    script: i.script,
+    phrases: chunks.map((c) => ({ start: c.start, end: r3(c.start + c.duration), text: c.text }))
+  });
   // el gancho arranca bajo la portada (que se ve hasta ~3 s): el primer fotograma es el titular solo,
   // sin cifras ni subtítulos encima; al despejarse la portada el gancho ya está formado
   const firstScene = scenes[0];
@@ -4699,7 +4762,6 @@ function buildDossierNativePlan(
     sfx.push({ t: 0.05, k: "hit" });
   }
   // subtítulos por trozos (mismo sistema que el formato de noticias)
-  const { chunks } = alignCaptions(i.script, i.cues ?? [], i.audioDurationSec, 70);
   chunks.forEach((ch) => {
     // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
     const from = Math.max(ch.start, 2.9);

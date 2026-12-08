@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planCamera, planTransitions } from "../src/camera.js";
-import { buildNativePlan, type N } from "../src/native.js";
+import { buildNativePlan, transitionFx, type N } from "../src/native.js";
 import type { PlannedScene } from "../src/scenes.js";
 
 const sc = (layout: string, start: number): PlannedScene =>
@@ -53,5 +53,40 @@ describe("transiciones coordinadas con la cámara", () => {
     const off = buildNativePlan({ ...base, transitions: false });
     expect(off.result.transitions).toBeUndefined();
     expect(flat(off.plan.root).some((n) => n.k === "fx")).toBe(false);
+  });
+});
+
+describe("las transiciones nunca dibujan una forma", () => {
+  const mood = { speed: 1 } as never;
+  it.each(["mosaic", "blur", "dip-black", "dip-white", "burn", "bands"] as const)(
+    "%s es un único nodo fx de lienzo completo con ventana corta y val animada (sin rectángulos)",
+    (fx) => {
+      const nodes = transitionFx(fx, 10, 1080, 1920, mood);
+      expect(nodes).toHaveLength(1);
+      const n = nodes[0]!;
+      expect(n.k).toBe("fx");
+      expect(["mosaic", "blur", "white", "black", "burn", "bands"]).toContain(n.st?.kind);
+      expect(n.vis![1] - n.vis![0]).toBeLessThanOrEqual(0.7);
+      const val = n.tw!.filter((t) => t.p === "val");
+      expect(Math.max(...val.map((t) => t.t))).toBe(1);
+      expect(val.every((t) => t.t >= 0 && t.t <= 1)).toBe(true);
+    }
+  );
+  it("en un plan completo no queda ningún rectángulo con ventana de tiempo corta que cubra la escena", () => {
+    const { plan } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Sevilla estrena metro",
+      script:
+        "Sevilla estrena su metro. Es la mayor obra en veinte años y costó 450 millones. Los vecinos celebran el estreno. El alcalde promete ampliarla. Cuéntanos qué opinas.",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 30,
+      category: "society",
+      map: { label: "Sevilla", lat: 37.4, lon: -6, span: 14, kind: "city", source: "Natural Earth", landPath: "M0,0Z" }
+    });
+    const bad = flat(plan.root).filter(
+      (n) => n.k === "rect" && n.vis && n.vis[1] - n.vis[0] <= 0.7 && (n.w ?? 0) >= 1000 && (n.h ?? 0) >= 150
+    );
+    expect(bad).toEqual([]);
   });
 });

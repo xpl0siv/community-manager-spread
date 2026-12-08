@@ -108,6 +108,8 @@ export interface MapScene {
   /** Anchura de la ventana en grados de longitud. */
   span: number;
   kind: "city" | "region" | "country";
+  /** Otros lugares nombrados en el mismo texto (con su rótulo literal): se enmarcan todos y cada uno lleva su chincheta. */
+  pins?: { label: string; lat: number; lon: number }[];
   source: string;
   landPath: string;
 }

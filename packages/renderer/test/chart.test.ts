@@ -408,3 +408,51 @@ describe("escena de mapa de localización", () => {
     expect(result.chart).toBe("quake");
   });
 });
+
+describe("tarjetas de comparación: la cifra con su unidad cabe en la tarjeta", () => {
+  it("«27,85%» (la más larga del par) no se sale: las dos cifras comparten tamaño y miden menos que el ancho útil", () => {
+    const { plan } = buildNativePlan({
+      ...input,
+      category: "economy",
+      script:
+        "Entre 2015 y 2025 los precios subieron un 84,6% frente al 27,85% de los salarios. El Banco de España descarta una burbuja. Cuéntanos qué opinas.",
+      dataPoints: [
+        { label: "Dato 1", value: 84.6, unit: "%" },
+        { label: "Salarial", value: 27.85, unit: "%" }
+      ]
+    });
+    const vals = flat(plan.root).filter(
+      (n) =>
+        n.k === "text" && n.st?.align === "center" && n.st?.fw === 900 && /^(84,6|27,85)%$/.test(String(n.st?.text))
+    );
+    expect(vals.length).toBeGreaterThanOrEqual(2);
+    const fs = new Set(vals.map((n) => n.st!.fs));
+    expect(fs.size).toBe(1);
+    for (const v of vals)
+      expect(Number(v.st!.fs) * 0.7 * String(v.st!.text).length).toBeLessThanOrEqual(1080 * 0.4 * 0.9);
+  });
+});
+
+describe("mapa con varias chinchetas", () => {
+  it("dibuja un rótulo literal y una chincheta por lugar y enmarca todos", () => {
+    const map = {
+      label: "España",
+      lat: 40.2,
+      lon: -3.7,
+      span: 22,
+      kind: "country" as const,
+      pins: [
+        { label: "Ceuta", lat: 35.89, lon: -5.32 },
+        { label: "Asturias", lat: 43.3, lon: -5.9 },
+        { label: "Melilla", lat: 35.29, lon: -2.94 }
+      ],
+      source: "Natural Earth",
+      landPath: "M0,0Z"
+    };
+    const { plan } = buildNativePlan({ ...input, category: "society", map });
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["España", "Ceuta", "Asturias", "Melilla"]));
+    expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.8))).toHaveLength(6); // 3 chinchetas × 2 ondas
+  });
+});

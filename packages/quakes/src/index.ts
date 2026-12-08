@@ -1,7 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 export { LAND_PATH } from "./land.js";
-export { pickMapPlace, placesMentioned, type GeoPlace, type PlaceHit } from "./places.js";
+export { pickMapPlace, pickMapScene, placesMentioned, type GeoPlace, type PlaceHit } from "./places.js";
 
 /** Un terremoto real (USGS) con los sismos recientes de su entorno para el mapa. Nunca lo escribe un modelo. */
 export interface QuakeData {

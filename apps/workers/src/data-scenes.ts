@@ -5,7 +5,7 @@ import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveHackerNews, resolveTech } from "@cms/tech";
 import { resolveMarketChart } from "@cms/market";
-import { LAND_PATH, pickMapPlace, resolveQuake } from "@cms/quakes";
+import { LAND_PATH, pickMapScene, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
 import { contrastLeader, contrastScore, fetchBadge, resolveMatch, resolveStandings, withBadges } from "@cms/sports";
@@ -321,18 +321,24 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.table ??
     out.fact;
   if (config.MAP_DATA && !taken) {
-    const hit = pickMapPlace(i.title, body);
-    if (hit) {
+    const found = pickMapScene(i.title, body);
+    if (found) {
+      const hit = found.main;
       out.map = {
         label: hit.label,
         lat: hit.place.lat,
         lon: hit.place.lon,
         span: hit.place.span,
         kind: hit.place.kind,
+        pins: found.pins.length
+          ? found.pins.map((h) => ({ label: h.label, lat: h.place.lat, lon: h.place.lon }))
+          : undefined,
         source: "Natural Earth",
         landPath: LAND_PATH
       };
-      out.notes.push(`Mapa de localización de «${hit.label}» (contorno de Natural Earth, coordenadas aproximadas).`);
+      out.notes.push(
+        `Mapa de localización de «${hit.label}»${found.pins.length ? ` con ${found.pins.map((h) => `«${h.label}»`).join(", ")}` : ""} (contorno de Natural Earth, coordenadas aproximadas).`
+      );
     }
   }
   return out;

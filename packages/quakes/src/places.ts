@@ -195,3 +195,22 @@ export function pickMapPlace(title: string, body: string): PlaceHit | undefined 
   const inTitle = (h: PlaceHit) => strip(title).includes(strip(h.label));
   return hits.find((h) => inTitle(h) || h.count >= 2);
 }
+
+/**
+ * El lugar principal del mapa y los demás lugares (ciudades/regiones) que el MISMO texto nombra cerca de él: si la noticia dice «Ceuta lideró…,
+ * seguida de Asturias y Melilla», el mapa de España muestra también esas tres chinchetas con su rótulo literal (máx. 4). Si el principal
+ * es una ciudad o región, también lleva su chincheta; un país sin lugares dentro no lleva chincheta de sus subzonas.
+ */
+export function pickMapScene(title: string, body: string): { main: PlaceHit; pins: PlaceHit[] } | undefined {
+  const main = pickMapPlace(title, body);
+  if (!main) return undefined;
+  const near = placesMentioned(title, body).filter(
+    (h) =>
+      h.place.name !== main.place.name &&
+      h.place.kind !== "country" &&
+      Math.abs(h.place.lat - main.place.lat) <= Math.max(main.place.span * 0.6, 6) &&
+      Math.abs(h.place.lon - main.place.lon) <= Math.max(main.place.span, 10)
+  );
+  const pins = main.place.kind === "country" ? near : near.length ? [main, ...near] : [];
+  return { main, pins: pins.slice(0, 4) };
+}

@@ -688,6 +688,7 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
                 let (x, y, fw, fh) = (0.0, 0.0, w as f32, h as f32);
                 match kind.as_str() {
                     "blur" => crate::fxpost::soften(cv, x, y, fw, fh, v * 26.0),
+                    "white" | "black" | "burn" | "bands" => crate::fxpost::tint(cv, kind, v),
                     _ => crate::fxpost::mosaic(cv, x, y, fw, fh, 2.0 + v * v * 70.0),
                 }
             }

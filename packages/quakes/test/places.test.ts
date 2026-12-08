@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickMapPlace, placesMentioned } from "../src/index.js";
+import { pickMapPlace, pickMapScene, placesMentioned } from "../src/index.js";
 
 describe("lugares con mapa", () => {
   it("devuelve el literal del texto (con tilde y mayúsculas), nunca el alias", () => {
@@ -29,5 +29,25 @@ describe("lugares con mapa", () => {
       expect(Math.abs(x.place.lat)).toBeLessThanOrEqual(90);
       expect(Math.abs(x.place.lon)).toBeLessThanOrEqual(180);
     }
+  });
+});
+
+describe("mapa con varios lugares en el mismo texto", () => {
+  it("«Ceuta lideró…, seguida de Asturias y Melilla» en un mapa de España lleva las tres chinchetas con su rótulo literal", () => {
+    const r = pickMapScene(
+      "El precio de la vivienda en España sube",
+      "Ceuta lideró con un 16,7%, seguida de Asturias y Melilla. España vuelve a subir."
+    )!;
+    expect(r.main.label).toBe("España");
+    expect(r.pins.map((p) => p.label).sort()).toEqual(["Asturias", "Ceuta", "Melilla"]);
+  });
+  it("sin otros lugares cerca no hay chinchetas extra; lugares lejanos no se mezclan", () => {
+    expect(pickMapScene("Sevilla estrena metro", "")!.pins).toEqual([]);
+    const r = pickMapScene("España y Japón firman", "España. Tokio. España. Tokio.")!;
+    expect(r.pins.map((p) => p.label)).not.toContain("Tokio");
+  });
+  it("una ciudad principal con otras cercanas se incluye a sí misma entre las chinchetas", () => {
+    const r = pickMapScene("Madrid y Toledo", "Madrid Toledo")!;
+    expect(r.pins.map((p) => p.label).sort()).toEqual(["Madrid", "Toledo"]);
   });
 });
