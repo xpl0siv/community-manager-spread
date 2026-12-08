@@ -478,12 +478,30 @@ fn glass(cv: &mut Pixmap, tf: Transform, x: f32, y: f32, w: f32, h: f32, rad: f3
     }
 }
 
-fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>) {
+fn draw_sprite_blend(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>, blend: BlendMode) {
     if alpha <= 0.002 { return; }
     let t = tf.pre_translate(x + sp.ox, y + sp.oy).pre_scale(1.0 / sp.sc, 1.0 / sp.sc);
     let q = if sp.soft || ((t.is_identity() || t.is_translate()) && sp.sc == 1.0) { FilterQuality::Nearest } else { FilterQuality::Bilinear };
-    cv.draw_pixmap(0, 0, sp.pm.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), quality: q, ..Default::default() }, t, mask);
+    cv.draw_pixmap(0, 0, sp.pm.as_ref(), &PixmapPaint { opacity: alpha.clamp(0.0, 1.0), quality: q, blend_mode: blend, ..Default::default() }, t, mask);
 }
+
+fn draw_sprite(cv: &mut Pixmap, sp: &Sprite, tf: Transform, x: f32, y: f32, alpha: f32, mask: Option<&Mask>) {
+    draw_sprite_blend(cv, sp, tf, x, y, alpha, mask, BlendMode::SourceOver);
+}
+
+/// Modo de mezcla del estilo `blend` de un nodo (como `mix-blend-mode` de CSS): permite superponer texturas, como el grano, sin tapar lo de debajo.
+fn blend_of(name: Option<&str>) -> BlendMode {
+    match name {
+        Some("soft-light") => BlendMode::SoftLight,
+        Some("overlay") => BlendMode::Overlay,
+        Some("multiply") => BlendMode::Multiply,
+        Some("screen") => BlendMode::Screen,
+        Some("hard-light") => BlendMode::HardLight,
+        Some("lighten") => BlendMode::Lighten,
+        _ => BlendMode::SourceOver,
+    }
+}
+
 
 pub fn draw(p: &Prep, cv: &mut Pixmap, parent: Transform, alpha: f32, mask: Option<&Mask>, t: f32, _w: u32, _h: u32) {
     let n = &p.n;
@@ -672,13 +690,38 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
     if let Some(sp) = &p.sprite {
         // `wp`: anchura animada (barras de progreso): se escala el sprite desde el borde izquierdo
         let tf2 = if (pr.wp - 100.0).abs() > 0.01 { tf.pre_translate(p.bx, 0.0).pre_scale((pr.wp / 100.0).max(0.0001), 1.0).pre_translate(-p.bx, 0.0) } else { tf };
-        draw_sprite(cv, sp, tf2, p.bx, p.by, a, mask);
+        draw_sprite_blend(cv, sp, tf2, p.bx, p.by, a, mask, blend_of(n.s("blend")));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn el_modo_de_mezcla_se_lee_del_estilo() {
+        assert!(matches!(blend_of(Some("soft-light")), BlendMode::SoftLight));
+        assert!(matches!(blend_of(Some("overlay")), BlendMode::Overlay));
+        assert!(matches!(blend_of(Some("desconocido")), BlendMode::SourceOver));
+        assert!(matches!(blend_of(None), BlendMode::SourceOver));
+    }
+
+    #[test]
+    fn la_luz_suave_con_gris_medio_no_cambia_el_fondo_y_con_gris_claro_aclara() {
+        // una textura gris 128 en «soft-light» deja el fondo igual; una más clara lo aclara (así el grano solo aporta textura, no tinte)
+        let mut bg = Pixmap::new(2, 1).unwrap();
+        bg.fill(Color::from_rgba8(60, 60, 60, 255));
+        let mut mid = Pixmap::new(2, 1).unwrap();
+        mid.fill(Color::from_rgba8(128, 128, 128, 255));
+        let sp = Sprite { pm: mid, ox: 0.0, oy: 0.0, sc: 1.0, soft: false };
+        draw_sprite_blend(&mut bg, &sp, Transform::identity(), 0.0, 0.0, 1.0, None, BlendMode::SoftLight);
+        assert!((bg.data()[0] as i32 - 60).abs() <= 2);
+        let mut light = Pixmap::new(2, 1).unwrap();
+        light.fill(Color::from_rgba8(220, 220, 220, 255));
+        let sp = Sprite { pm: light, ox: 0.0, oy: 0.0, sc: 1.0, soft: false };
+        draw_sprite_blend(&mut bg, &sp, Transform::identity(), 0.0, 0.0, 1.0, None, BlendMode::SoftLight);
+        assert!(bg.data()[0] > 62);
+    }
+
     #[test]
     fn numeros_con_separadores() {
         assert_eq!(fmt_number(4.5, 1, ",", "."), "4,5");

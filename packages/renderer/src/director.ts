@@ -35,6 +35,18 @@ export interface DirFigure {
   label: string;
   /** Segundo en que se pronuncia. */
   t: number;
+  /** Palabras que preceden a la cifra (para detectar «frente a», «respecto a»…). */
+  pre?: string[];
+}
+/** «pasó de 503.000 a más de 766.000»: una magnitud que cambia de un valor a otro. */
+export interface DirChange {
+  from: number;
+  to: number;
+  unit: string;
+  /** Qué cambia («Gasto público»), con palabras literales del guion. */
+  subject: string;
+  tFrom: number;
+  tTo: number;
 }
 export interface DirectorInput {
   planned: PlannedScene[];
@@ -45,6 +57,8 @@ export interface DirectorInput {
   introEnd: number;
   cta: boolean;
   lang: string;
+  /** Texto de la noticia: de ahí sale la unidad (€, puntos…) cuando el guion dice la cifra sin ella. */
+  sourceText?: string;
   /** Textos del cierre ya resueltos por idioma/categoría. */
   text: { summary: string; question: string; save: string; datum: string };
 }
@@ -66,7 +80,7 @@ const MIN_SCENE = 1.6;
 const MIN_CLOSE = 1.8; // duración mínima de cada pieza del cierre (s)
 const MAX_CLOSE = 2.4; // y máxima
 const OVERLAP = 0.25; // fundido entre escenas consecutivas (transición, no superposición de contenido)
-const DATA_LAYOUTS = new Set(["stat", "compare", "rank", "databars", "summary"]);
+const DATA_LAYOUTS = new Set(["stat", "compare", "rank", "databars", "summary", "change"]);
 
 const LEAD = new Set([
   "de",
@@ -130,13 +144,171 @@ export function percentFigures(
           after.push(w);
           if (/[.,;:!?]$/.test(raw)) break;
         }
-        label = after.join(" ").trim();
-        if (label) label = label.charAt(0).toUpperCase() + label.slice(1);
+        label = cleanLabel(after.join(" "));
       }
-      out.push({ value, unit: "%", label: label.slice(0, 40), t });
+      out.push({
+        value,
+        unit: "%",
+        label: label.slice(0, 40),
+        t,
+        pre: ch.words.slice(Math.max(0, k - 4), k).map((w) => stripP(w.text).toLowerCase())
+      });
     }
   }
   return out;
+}
+
+const FN_WORDS = new Set(
+  "en de del con para por que y a al la el los las un una unos unas se su sus lo le les o u ni como más menos pero sobre entre hasta desde sin según tras ante bajo es son fue ha han hay muy ya".split(
+    " "
+  )
+);
+/** Quita preposiciones/artículos del final (y del principio) de una etiqueta; si no queda ninguna palabra con contenido, devuelve «». */
+export function cleanLabel(raw: string): string {
+  const ws = raw
+    .replace(/[.,;:!?]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  while (ws.length && FN_WORDS.has(ws[ws.length - 1]!.toLowerCase())) ws.pop();
+  while (ws.length && FN_WORDS.has(ws[0]!.toLowerCase())) ws.shift();
+  if (!ws.some((w) => w.length >= 4 && !FN_WORDS.has(w.toLowerCase()))) return "";
+  const out = ws.join(" ").slice(0, 40);
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+const NUM_RE = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/;
+const stripP = (w: string) => w.replace(/^[("«¿¡"“]+/, "").replace(/[.,;:!?)»"”]+$/, "");
+/** «503.000» → 503000, «1,602» → 1.602, «11,9» → 11.9 (formato español). */
+export function parseEsNumber(w: string): number | undefined {
+  const m = NUM_RE.exec(stripP(w));
+  if (!m) return undefined;
+  const v = parseFloat(m[2] ? `${m[1]!.replace(/\./g, "")}.${m[2]}` : m[1]!.replace(/\./g, ""));
+  return Number.isFinite(v) ? v : undefined;
+}
+const CURRENCY: Record<string, string> = {
+  euro: "€",
+  euros: "€",
+  "€": "€",
+  dólar: "$",
+  dólares: "$",
+  dolar: "$",
+  dolares: "$",
+  $: "$",
+  libra: "£",
+  libras: "£",
+  "£": "£"
+};
+const MAGNITUDE = new Set(["mil", "millón", "millones", "billón", "billones", "miles"]);
+const NOUN_UNIT = new Set(
+  "puntos punto personas habitantes empleos viviendas años casos muertos víctimas trabajadores parados afiliados toneladas kilómetros km metros grados barriles unidades".split(
+    " "
+  )
+);
+/** Unidad que sigue a la cifra en `toks[k]`: «euros» → «€», «millones de euros» → «millones de €», «puntos» → «puntos». */
+function unitAfter(toks: string[], k: number): { unit: string; used: number } {
+  const t1 = (toks[k + 1] ?? "").toLowerCase();
+  const sym = (x: string) => CURRENCY[stripP(x).toLowerCase()];
+  if (sym(t1)) return { unit: sym(t1)!, used: 1 };
+  if (MAGNITUDE.has(stripP(t1))) {
+    const t2 = (toks[k + 2] ?? "").toLowerCase(),
+      t3 = toks[k + 3] ?? "";
+    if (t2 === "de" && sym(t3)) return { unit: `${stripP(t1)} de ${sym(t3)}`, used: 3 };
+    if (sym(t2)) return { unit: `${stripP(t1)} ${sym(t2)}`, used: 2 };
+    if (t2 === "de" && NOUN_UNIT.has(stripP(t3).toLowerCase()))
+      return { unit: `${stripP(t1)} de ${stripP(t3)}`, used: 3 };
+    return { unit: stripP(t1), used: 1 };
+  }
+  if (NOUN_UNIT.has(stripP(t1))) return { unit: stripP(t1), used: 1 };
+  return { unit: "", used: 0 };
+}
+const isYear = (v: number, unit: string) => !unit && Number.isInteger(v) && v >= 1900 && v <= 2100;
+const VERB_RE = /(ó|aron|ieron|ió|a|an|e|en)$/i;
+
+/** Mapa «cifra → unidad» leído del texto de la noticia (para poner «€» cuando el guion dice «766.000» y la fuente «766.000 euros»). */
+export function unitsFromText(text: string): Map<number, string> {
+  const toks = text.split(/\s+/).filter(Boolean);
+  const out = new Map<number, string>();
+  for (let k = 0; k < toks.length; k++) {
+    const v = parseEsNumber(toks[k]!);
+    if (v === undefined || /%/.test(toks[k + 1] ?? "")) continue;
+    const u = unitAfter(toks, k).unit;
+    if (u && !out.has(v)) out.set(v, u);
+  }
+  return out;
+}
+
+/**
+ * Cifras que NO son porcentajes (dinero, cantidades, puntos…) y cambios «de X a Y», con el instante en que se dicen.
+ * Una cifra suelta cuenta si lleva unidad o es grande (≥ 1.000); los años no cuentan. La unidad sale del propio guion o, si falta,
+ * de la noticia (`units`): nunca se inventa una moneda.
+ */
+export function quantityFigures(
+  chunks: DirChunk[],
+  afterSec: number,
+  known: DirectorInput["dataPoints"] = [],
+  units: Map<number, string> = new Map()
+): { figures: DirFigure[]; changes: DirChange[] } {
+  const figures: DirFigure[] = [];
+  const changes: DirChange[] = [];
+  for (const ch of chunks) {
+    if (ch.start + ch.duration < afterSec + 0.6) continue;
+    const toks = ch.words.map((w) => w.text);
+    const chEnd = ch.start + ch.duration;
+    const when = (k: number) => r3(Math.min(Math.max(ch.words[k]!.start, ch.start, afterSec), chEnd - 0.2));
+    const nums: { k: number; v: number; unit: string; used: number }[] = [];
+    for (let k = 0; k < toks.length; k++) {
+      if (/%/.test(toks[k]!) || /%/.test(toks[k + 1] ?? "")) continue;
+      const v = parseEsNumber(toks[k]!);
+      if (v === undefined) continue;
+      const u = unitAfter(toks, k);
+      if (isYear(v, u.unit)) continue;
+      nums.push({ k, v, unit: u.unit, used: u.used });
+    }
+    const used = new Set<number>();
+    // cambios: «de X a Y», «desde X hasta Y» (con «más de / menos de / unos» opcionales entre medias)
+    for (let n = 0; n + 1 < nums.length; n++) {
+      const a = nums[n]!,
+        b = nums[n + 1]!;
+      const before = stripP(toks[a.k - 1] ?? "").toLowerCase();
+      const between = toks.slice(a.k + 1 + a.used, b.k).map((x) => stripP(x).toLowerCase());
+      const linkOk =
+        between.length >= 1 &&
+        between.length <= 4 &&
+        /^(a|hasta)$/.test(between[0]!) &&
+        between.slice(1).every((x) => /^(más|menos|de|unos|casi|cerca|alrededor|unas)$/.test(x));
+      if (!/^(de|desde)$/.test(before) || !linkOk || a.v === b.v) continue;
+      const unit = b.unit || a.unit || units.get(b.v) || units.get(a.v) || "";
+      // sujeto: palabras que preceden al verbo que antecede a «de» («El gasto público pasó de …» → «Gasto público»)
+      let j = a.k - 2;
+      const subj: string[] = [];
+      if (j >= 0 && VERB_RE.test(stripP(toks[j]!)) && !FN_WORDS.has(stripP(toks[j]!).toLowerCase())) j--;
+      for (; j >= 0 && subj.length < 4; j--) {
+        if (/[.,;:!?]$/.test(toks[j]!)) break;
+        subj.unshift(stripP(toks[j]!));
+      }
+      changes.push({ from: a.v, to: b.v, unit, subject: cleanLabel(subj.join(" ")), tFrom: when(a.k), tTo: when(b.k) });
+      used.add(a.k);
+      used.add(b.k);
+      n++;
+    }
+    for (const x of nums) {
+      if (used.has(x.k)) continue;
+      const unit = x.unit || units.get(x.v) || "";
+      // una cifra suelta cuenta si es grande o lleva una unidad de peso (dinero, magnitudes, puntos); «3 casos» no merece una escena
+      const strong = /[€$£]|mil|millon|billon|puntos/.test(unit);
+      if (!strong && x.v < (unit ? 100 : 1000)) continue;
+      let label = known.find((p) => Math.abs(p.value - x.v) < 1e-6)?.label ?? "";
+      if (!label) label = cleanLabel(toks.slice(x.k + 1 + x.used, x.k + 4 + x.used).join(" "));
+      figures.push({
+        value: x.v,
+        unit,
+        label,
+        t: when(x.k),
+        pre: toks.slice(Math.max(0, x.k - 4), x.k).map((w) => stripP(w).toLowerCase())
+      });
+    }
+  }
+  return { figures, changes };
 }
 
 interface Cue {
@@ -145,12 +317,26 @@ interface Cue {
   data: boolean;
   /** Cifra (porcentaje) a la que responde, si la hay. */
   fig?: DirFigure;
+  /** Segunda cifra, si la escena es una comparativa. */
+  cmpB?: DirFigure;
 }
 
 const hasValue = (sc: PlannedScene, v: number) =>
   (sc.layout === "stat" && sc.value !== undefined && Math.abs(sc.value - v) < 1e-6) ||
   (sc.layout === "compare" && (sc.items ?? []).some((it) => numOf(it.value) === v));
 
+const changeScene = (c: DirChange, start: number): PlannedScene => ({
+  layout: "change",
+  icons: [],
+  value: c.to,
+  from: c.from,
+  ...(c.unit ? { unit: c.unit } : {}),
+  ...(c.subject ? { label: c.subject } : {}),
+  // segundo (dentro de la escena) en que se dice el valor final: ahí empieza a crecer
+  delay: r3(Math.max(0.5, c.tTo - start)),
+  start: 0,
+  end: 0
+});
 const statScene = (f: DirFigure): PlannedScene => ({
   layout: "stat",
   icons: [],
@@ -171,7 +357,10 @@ const compareScene = (a: DirFigure, b: DirFigure, lang: string, datum: string): 
 
 export function directScenes(inp: DirectorInput): DirectorOutput {
   const { duration, introEnd, lang } = inp;
-  const figures = percentFigures(inp.chunks, introEnd, inp.dataPoints);
+  const units = inp.sourceText ? unitsFromText(inp.sourceText) : new Map<number, string>();
+  const pct = percentFigures(inp.chunks, introEnd, inp.dataPoints);
+  const qty = quantityFigures(inp.chunks, introEnd, inp.dataPoints, units);
+  const figures = [...pct, ...qty.figures].sort((a, b) => a.t - b.t);
 
   // ───────── 1. cuerpo: escenas del plan + una escena por cada porcentaje dicho ─────────
   let cues: Cue[] = inp.planned.map((sc) => ({ start: sc.start, sc: { ...sc }, data: DATA_LAYOUTS.has(sc.layout) }));
@@ -187,13 +376,25 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
     cues.push(cue);
     figCue.set(f, cue);
   }
+  // «pasó de 503.000 a más de 766.000»: la magnitud que cambia, con su unidad (€ si la dice el guion o la noticia)
+  for (const ch of qty.changes)
+    cues.push({
+      start: r3(Math.max(introEnd, ch.tFrom - 0.3)),
+      sc: changeScene(ch, r3(Math.max(introEnd, ch.tFrom - 0.3))),
+      data: true
+    });
   cues.sort((a, b) => a.start - b.start);
 
   // varios porcentajes seguidos → comparativa (A frente a B)
   for (let k = 1; k < figures.length; k++) {
     const a = figures[k - 1]!,
       b = figures[k]!;
-    if (b.t - a.t > 5.5) continue;
+    if (b.t - a.t > 5.5 || a.unit !== b.unit) continue;
+    // solo se comparan cifras que se relacionan: casi a la vez, o con un enlace («frente a», «respecto a»…) y etiquetas con contenido
+    const linked = (b.pre ?? []).some((w) =>
+      /^(frente|respecto|contra|vs|mientras|comparado|comparada|aunque|pero)$/.test(w)
+    );
+    if (!(b.t - a.t < 2.2 || (linked && a.label && b.label))) continue;
     const ca = figCue.get(a),
       cb = figCue.get(b);
     if (!ca || !cb || ca === cb) continue;
@@ -201,15 +402,26 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
     if (b.t - a.t < 2.2) {
       // casi a la vez: la comparativa entra ya con la primera cifra
       ca.sc = cmp;
+      ca.cmpB = b;
       ca.data = true;
       cues = cues.filter((c) => c !== cb);
       figCue.set(b, ca);
     } else {
       cb.sc = cmp;
+      cb.cmpB = b;
       cb.data = true;
     }
   }
   cues.sort((a, b) => a.start - b.start);
+  // como mucho 2 comparativas seguidas: encadenar más cansa y mezcla asuntos distintos; la tercera pasa a cifra suelta
+  let run = 0;
+  for (const c of cues) {
+    if (c.sc.layout !== "compare" || !c.cmpB) {
+      run = 0;
+      continue;
+    }
+    if (++run > 2 && c.fig) c.sc = statScene(c.cmpB);
+  }
 
   // separación mínima: gana la escena que responde al texto (dato) sobre la de relleno; entre iguales se retrasa la posterior
   const body: Cue[] = [];
@@ -236,6 +448,13 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
     if (!seen.has(id)) {
       seen.add(id);
       key.push({ label: p.label, value: p.value, unit: p.unit ?? "" });
+    }
+  }
+  for (const c of qty.changes) {
+    const id = `${c.to}|${c.unit}`;
+    if (!seen.has(id)) {
+      seen.add(id);
+      key.push({ label: c.subject || `${inp.text.datum} ${key.length + 1}`, value: c.to, unit: c.unit });
     }
   }
   for (const f of figures) {

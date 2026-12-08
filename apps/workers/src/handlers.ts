@@ -566,9 +566,11 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       dataPoints: a?.dataPoints.map((p) => ({ label: p.label, value: p.value, unit: p.unit, period: p.period })),
       sourceLabel: sourceLabel(input.url),
       images: visuals,
+      sourceText: input.content ?? undefined,
       sticker,
       overlay,
       progressBar: d.config.PROGRESS_BAR,
+      grain: d.config.RENDER_GRAIN,
       dossier: dossier as BuildProjectInput["dossier"],
       brand: d.config.CHANNEL_BRAND || undefined,
       dataLine: dossier

@@ -30,6 +30,7 @@ import type { ChartSeries, Layout, PlannedScene, QuakeScene, ScoreData } from ".
 import { alignCaptions } from "./speech.js";
 import { dossierScenes } from "./dossier-plan.js";
 import { directScenes } from "./director.js";
+import { grainFile } from "./grain.js";
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
@@ -2178,6 +2179,167 @@ export function scenesToNodes(
         if (K2 && K2 !== "pin") c.plate(W * 0.82, cy - S * 0.1, S * 0.28, c.plateIcon(K2, "cb"), "b", 0.9);
         break;
       }
+      case "change": {
+        // «pasó de 503.000 a más de 766.000»: dos barras (antes/después) con el crecimiento animado, el contador del valor final y una flecha.
+        // Solo se dibujan cifras del guion (con su unidad); la altura de las barras es proporcional, sin cálculos mostrados.
+        const from = sc.from ?? 0,
+          to = sc.value ?? 0,
+          up = to >= from,
+          unit = sc.unit ?? "";
+        const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        const fmtN = (v: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(v);
+        const col = up ? pal.good : pal.bad;
+        const delay = Math.max(0.5, sc.delay ?? 1.2);
+        const mx = Math.max(Math.abs(from), Math.abs(to), 1e-9);
+        const baseY = H * 0.82,
+          hMax = H * 0.5,
+          bw = W * 0.24,
+          cxA = W * 0.27,
+          cxB = W * 0.73;
+        const hA = Math.max(16, (Math.abs(from) / mx) * hMax),
+          hB = Math.max(16, (Math.abs(to) / mx) * hMax);
+        if (sc.label) {
+          const t = c.add({
+            k: "text",
+            x: W * 0.05,
+            y: H * 0.04,
+            w: W * 0.9,
+            st: { text: sc.label, fs: c.fs(0.062), fw: 800, ls: 0.04, color: pal.ink, align: "center", tw: W * 0.9 }
+          });
+          c.from(t, { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: c.du(0.4), ease: mood.ease }, 0.05);
+        }
+        const base = c.add({
+          k: "rect",
+          x: W * 0.08,
+          y: baseY,
+          w: W * 0.84,
+          h: 3,
+          st: { fill: "rgba(255,255,255,.35)" }
+        });
+        c.from(base, { opacity: 0 }, { opacity: 1, duration: c.du(0.3), ease: "none" }, 0);
+        const barA = c.add({
+          k: "rect",
+          x: cxA - bw / 2,
+          y: baseY - hA,
+          w: bw,
+          h: hA,
+          ox: 0.5,
+          oy: 1,
+          st: { fill: grad(180, [0, "rgba(255,255,255,.55)"], [1, "rgba(255,255,255,.25)"]), rad: 12 }
+        });
+        c.from(barA, { scaleY: 0 }, { scaleY: 1, duration: c.du(0.7), ease: "power3.out" }, 0.2);
+        // la barra del valor final nace a la altura de la primera y, cuando el guion dice el segundo valor, crece hasta el suyo
+        const r0 = Math.min(1, hA / hB);
+        const barB = c.add({
+          k: "rect",
+          x: cxB - bw / 2,
+          y: baseY - hB,
+          w: bw,
+          h: hB,
+          ox: 0.5,
+          oy: 1,
+          st: {
+            fill: grad(180, [0, col], [1, alpha(col, "99")]),
+            rad: 12,
+            sh: [{ dx: 0, dy: 0, b: 30, c: alpha(col, "77") }]
+          }
+        });
+        c.from(
+          barB,
+          { scaleY: 0, opacity: 0 },
+          { scaleY: r0, opacity: 1, duration: c.du(0.7), ease: "power3.out" },
+          0.3
+        );
+        c.to(barB, { scaleY: 1, duration: c.du(1.1), ease: "power3.out" }, delay);
+        const vf = c.fs(0.085);
+        const labA = c.add({
+          k: "text",
+          x: cxA,
+          y: baseY - hA - vf * 1.35,
+          w: 0,
+          st: {
+            text: `${fmtN(from)}${unit ? ` ${unit}` : ""}`,
+            fs: Math.round(vf * 0.62),
+            fw: 800,
+            lh: 1.1,
+            color: pal.dim,
+            ha: "center"
+          }
+        });
+        c.from(labA, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: c.du(0.4), ease: mood.ease }, 0.7);
+        const num: N = {
+          k: "counter",
+          x: 0,
+          y: 0,
+          w: 0,
+          h: vf,
+          st: {
+            fs: vf,
+            fw: 900,
+            lh: 1,
+            ls: -0.03,
+            color: "#ffffff",
+            dec: decOf(to),
+            dsep,
+            gsep,
+            tsh: { dx: 0, dy: 6, b: 24, c: alpha(col, "99") },
+            ha: "left"
+          }
+        };
+        c.from(num, { val: from }, { val: to, duration: c.du(1.1), ease: "power2.out" }, delay);
+        const parts: N[] = [num];
+        if (unit)
+          parts.push({
+            k: "text",
+            x: 0,
+            y: 0,
+            w: 0,
+            st: { text: unit, fs: Math.round(vf * 0.5), fw: 800, lh: 1.21, color: col, ha: "left" }
+          });
+        const valB = c.add({
+          k: "hrow",
+          x: cxB,
+          y: baseY - hB - vf * 1.5,
+          w: 0,
+          h: vf,
+          st: { gap: 8, align: "baseline" },
+          kids: parts
+        });
+        c.from(
+          valB,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: c.du(0.4), ease: mood.ease },
+          Math.min(delay, 0.9)
+        );
+        // flecha curva de la cima de la primera barra a la de la segunda (se traza al decir el segundo valor)
+        const ax = cxA + bw / 2 + 10,
+          ay = baseY - hA - 10,
+          bx = cxB - bw / 2 - 12,
+          by = baseY - hB - 10,
+          cy2 = Math.min(ay, by) - H * 0.12;
+        const arrow = c.add({
+          k: "group",
+          x: 0,
+          y: 0,
+          w: W,
+          h: H,
+          st: { clip: true },
+          kids: [
+            {
+              k: "svg",
+              x: 0,
+              y: 0,
+              w: W,
+              h: H,
+              st: {
+                svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r3(W)} ${r3(H)}"><path d="M ${r3(ax)} ${r3(ay)} Q ${r3((ax + bx) / 2)} ${r3(cy2)} ${r3(bx)} ${r3(by)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"/><path d="M ${r3(bx - 26)} ${r3(by - (up ? -2 : 22))} L ${r3(bx + 4)} ${r3(by)} L ${r3(bx - 16)} ${r3(by + (up ? 26 : -26))}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+              }
+            }
+          ]
+        });
+        c.from(arrow, { clipR: 100 }, { clipR: 0, duration: c.du(0.9), ease: "power2.inOut" }, delay);
+        break;
+      }
       case "summary": {
         // cierre 1/3 · RESUMEN: hasta tres cifras clave, una por fila, dentro de la zona de escena
         const rows = (sc.items ?? []).slice(0, 3);
@@ -2983,6 +3145,8 @@ function revealWords(
 // ---------------- fondos ----------------
 function backdrop(style: string, pal: Pal, W: number, H: number, total: number): N[] {
   const S = Math.min(W, H);
+  // fondo menos oscuro: un toque del color de acento en los dos extremos del degradado
+  pal = { ...pal, bg0: mixHex(pal.bg0, pal.a, 0.12), bg1: mixHex(pal.bg1, pal.a, 0.26) };
   const base: N = {
     k: "rect",
     x: 0,
@@ -3292,6 +3456,8 @@ function coverGroup(o: {
   pal: Pal;
   intro: number;
   center: number;
+  /** Grano sobre el fondo de la portada (por defecto sí). */
+  grain?: boolean;
 }): N {
   const { width, height, pal, intro } = o;
   const ws = o.title.split(/\s+/).filter(Boolean);
@@ -3303,9 +3469,11 @@ function coverGroup(o: {
     y: 0,
     w: width,
     h: height,
-    st: { fill: grad(180, [0, pal.bg0], [1, pal.bg1]), opaque: true }
+    st: { fill: grad(180, [0, mixHex(pal.bg0, pal.a, 0.12)], [1, mixHex(pal.bg1, pal.a, 0.26)]), opaque: true }
   });
   g.kids!.push(circ(width / 2, height * 0.3, width * 0.95, pal.a, 0.18));
+  const grainC = o.grain === false ? undefined : grainNode(width, height, 0.55);
+  if (grainC) g.kids!.push(grainC);
   // destello de acento en el primer instante: el golpe que para el scroll
   const flash: N = { k: "rect", x: 0, y: 0, w: width, h: height, st: { fill: alpha(pal.a, "44") } };
   anim(flash, { opacity: 1 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
@@ -3406,6 +3574,27 @@ function coverGroup(o: {
   }
   anim(g, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, intro - 0.5);
   return g;
+}
+
+/** Mezcla dos colores «#rrggbb» (t = 0 → a, t = 1 → b). */
+function mixHex(a: string, b: string, t: number): string {
+  const p = (h: string) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${[0, 1, 2]
+    .map((k) =>
+      Math.round(x[k]! + (y[k]! - x[k]!) * t)
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+}
+
+/** Capa de grano a pantalla completa (modo «soft-light»): textura sobre lo que haya debajo. */
+function grainNode(width: number, height: number, opacity = 0.5): N | undefined {
+  const file = grainFile();
+  return file
+    ? { k: "img", x: 0, y: 0, w: width, h: height, st: { path: file, blend: "soft-light", op: opacity } }
+    : undefined;
 }
 
 export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
@@ -3512,16 +3701,16 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     st: {
       stops: imgs.length
         ? [
-            [0, 0.62],
-            [0.3, 0.42],
-            [0.56, 0.42],
-            [1, 0.8]
+            [0, 0.5],
+            [0.3, 0.3],
+            [0.56, 0.3],
+            [1, 0.72]
           ]
         : [
-            [0, 0.55],
-            [0.34, 0.1],
-            [0.52, 0.1],
-            [1, 0.72]
+            [0, 0.4],
+            [0.34, 0.05],
+            [0.52, 0.05],
+            [1, 0.6]
           ]
     }
   });
@@ -3536,8 +3725,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         fill: {
           rad: {
             s: [
-              [0, "rgba(4,8,18,0.5)"],
-              [0.75, "rgba(4,8,18,0.28)"],
+              [0, "rgba(4,8,18,0.36)"],
+              [0.75, "rgba(4,8,18,0.2)"],
               [1, "rgba(4,8,18,0)"]
             ]
           }
@@ -3608,6 +3797,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     introEnd: INTRO,
     cta: !!viral.cta,
     lang,
+    sourceText: i.sourceText,
     text: {
       summary: (CLOSING[lang] ?? CLOSING.es!).summary,
       datum: (CLOSING[lang] ?? CLOSING.es!).datum,
@@ -3672,6 +3862,9 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     sfx.push({ t: barsSlot[0], k: "pop" });
   }
   K.push(stage);
+  // grano fino sobre el fondo y las escenas (los subtítulos, la etiqueta y el narrador van después, nítidos)
+  const grain = i.grain === false ? undefined : grainNode(width, height);
+  if (grain) K.push(grain);
 
   // marca de categoría, lugar, título
   const badgeText = breaking ? L.breaking! : L[cat]!;
@@ -3923,7 +4116,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // portada de apertura «disruptiva»: palabra/cifra principal enorme desde el primer fotograma y el titular por fases debajo
   // (ver coverGroup); al despejarse deja la primera escena centrada, sin solapamientos ni subtítulos encima
   if (INTRO) {
-    K.push(coverGroup({ title: i.title, width, height, pad: P.pad, pal, intro: INTRO, center: 0.3 }));
+    K.push(coverGroup({ title: i.title, width, height, pad: P.pad, pal, intro: INTRO, center: 0.3, grain: i.grain }));
     sfx.push({ t: 0.05, k: "hit" });
   }
   // (la llamada a la acción es la última ESCENA del cierre; ver director.ts)
@@ -4296,7 +4489,17 @@ function buildDossierNativePlan(
   // portada de apertura «disruptiva» (kicker + palabra principal enorme + titular por fases); el gancho arranca a 2,4 s, justo debajo
   if (i.title.trim()) {
     K.push(
-      coverGroup({ title: i.title, kicker: i.dossier!.kicker, width, height, pad: P.pad, pal, intro: 3.0, center: 0.3 })
+      coverGroup({
+        title: i.title,
+        kicker: i.dossier!.kicker,
+        width,
+        height,
+        pad: P.pad,
+        pal,
+        intro: 3.0,
+        center: 0.3,
+        grain: i.grain
+      })
     );
     sfx.push({ t: 0.05, k: "hit" });
   }

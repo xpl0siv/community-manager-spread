@@ -124,6 +124,8 @@ export interface RenderInput {
   language: string | null;
   url: string;
   analysis: unknown;
+  /** Texto de la noticia (de ahí sale la unidad de las cifras: €, puntos…). */
+  content: string | null;
   /** Voz elegida en la revisión del guion («elvira»/«alvaro»); null si no se eligió. */
   voice: string | null;
 }
@@ -131,7 +133,7 @@ export interface RenderInput {
 export async function getRenderInput(pool: Pool, articleId: string): Promise<RenderInput | undefined> {
   const r = await pool.query(
     `SELECT COALESCE(e.analysis->>'title', a.title) AS title, s.body AS script, COALESCE(e.analysis->>'language', a.language) AS language,
-            a.url, e.analysis, s.voice
+            a.url, e.analysis, s.voice, a.content
      FROM articles a JOIN scripts s ON s.article_id=a.id
      LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) e ON true
      WHERE a.id=$1`,

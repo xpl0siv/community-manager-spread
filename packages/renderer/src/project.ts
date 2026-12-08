@@ -148,6 +148,10 @@ export interface BuildProjectInput {
   dataPoints?: ChartPoint[];
   sourceLabel?: string;
   images?: VisualInput[];
+  /** Grano fino sobre el fondo y las escenas (por defecto sí; `false` lo quita). */
+  grain?: boolean;
+  /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
+  sourceText?: string;
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */
   scenes?: SceneInput[];
   direction?: DirectionInput;

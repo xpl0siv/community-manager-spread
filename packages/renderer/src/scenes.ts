@@ -30,7 +30,8 @@ export type Layout =
   // internas del director de escenas (cierre del vídeo): la IA no puede pedirlas
   | "summary"
   | "cta"
-  | "databars";
+  | "databars"
+  | "change";
 export interface PlannedItem {
   label: string;
   icon?: string;
@@ -171,6 +172,10 @@ export interface PlannedScene {
   label?: string;
   /** Equivalente absoluto entendible de la cifra (p. ej. «≈ 27 M de personas»). */
   context?: string;
+  /** Valor de partida de un cambio «de X a Y» (el final es `value`). */
+  from?: number;
+  /** Segundo, dentro de la escena, en que arranca la animación del segundo valor. */
+  delay?: number;
   items?: PlannedItem[];
   start: number;
   end: number;

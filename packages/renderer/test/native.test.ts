@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { buildNativePlan, hookPhrase, keyWords, type N } from "../src/native.js";
-import { ZONES, directScenes, percentFigures } from "../src/director.js";
+import {
+  ZONES,
+  cleanLabel,
+  directScenes,
+  parseEsNumber,
+  percentFigures,
+  quantityFigures,
+  unitsFromText
+} from "../src/director.js";
 
 const base = {
   template: "news-vertical" as const,
@@ -225,13 +233,47 @@ describe("director de escenas: zonas y reglas de composición", () => {
     ).toEqual(["compare"]);
     expect(together.scenes.some((s) => s.layout === "stat" && (s.value === 56 || s.value === 30))).toBe(false);
     const apart = run({
-      chunks: [chunk("el paro cayó un 11,9 % este año", 4.5), chunk("y el 56 % sigue sin empleo", 8.5)]
+      chunks: [chunk("el paro cayó un 11,9 % este año", 4.5), chunk("mientras el 56 % sigue sin empleo", 8.5)],
+      dataPoints: [
+        { label: "Paro juvenil", value: 11.9, unit: "%" },
+        { label: "Sin empleo", value: 56, unit: "%" }
+      ]
     });
     const body = apart.scenes.filter(
       (s) => (s.layout === "stat" || s.layout === "compare") && s.start < apart.closing.summary![0]
     );
     expect(body.map((s) => s.layout)).toEqual(["stat", "compare"]);
     expect(body[1]!.items!.map((i) => i.value)).toEqual(["11,9", "56"]);
+  });
+
+  it("cifras que no se relacionan no se comparan: sin enlace («frente a», «mientras»…) o sin etiquetas con contenido, cada una tiene su escena", () => {
+    const r = run({
+      chunks: [chunk("el paro cayó un 11,9 % este año", 4.5), chunk("y el 56 % sigue sin empleo", 8.5)]
+    });
+    const body = r.scenes.filter(
+      (s) => (s.layout === "stat" || s.layout === "compare") && s.start < r.closing.summary![0]
+    );
+    expect(body.map((s) => s.layout)).toEqual(["stat", "stat"]);
+  });
+
+  it("como mucho 2 comparativas seguidas: la tercera pasa a cifra suelta", () => {
+    const r = directScenes({
+      planned: [hero(0.5, 6)],
+      chunks: [chunk("subió un 1 % y un 2 % ya", 4), chunk("frente al 3 % y mientras el 4 % y un 5 % ya", 9.5)],
+      dataPoints: [1, 2, 3, 4, 5].map((v) => ({ label: `Dato ${v}`, value: v, unit: "%" })),
+      duration: 40,
+      introEnd: 3,
+      cta: false,
+      lang: "es",
+      text
+    });
+    let run = 0,
+      maxRun = 0;
+    for (const sc of r.scenes) {
+      run = sc.layout === "compare" ? run + 1 : 0;
+      maxRun = Math.max(maxRun, run);
+    }
+    expect(maxRun).toBeLessThanOrEqual(2);
   });
 
   it("nunca hay dos escenas activas a la vez (salvo el fundido de 0,25 s) y siempre se cubre hasta el final", () => {
@@ -403,7 +445,7 @@ describe("etiquetas largas en la comparativa y en el gráfico de barras", () => 
       .filter(
         (n) =>
           n.k === "text" &&
-          ["Paro juvenil", "Jóvenes con contrato temporal"].includes(String(n.st?.text)) &&
+          ["Jóvenes con contrato temporal", "Adultos con contrato temporal"].includes(String(n.st?.text)) &&
           n.st?.align === "center"
       )
       .map((n) => Number(n.st?.fs));
@@ -491,5 +533,120 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
     expect(xs.at(-1)!.t).toBe(0);
     expect(xs.map((t) => t.at)).toEqual([...xs.map((t) => t.at)].sort((a, b) => a - b));
     expect(Math.max(...xs.map((t) => t.at + t.d))).toBeLessThan(0.3);
+  });
+});
+
+describe("cifras que no son porcentajes: dinero, cantidades y cambios «de X a Y»", () => {
+  const w = (t: string, start: number, per = 0.3) =>
+    t.split(" ").map((x, k) => ({ text: x, start: start + k * per, end: start + (k + 1) * per }));
+  const ck = (t: string, start: number) => {
+    const ws = w(t, start);
+    return { start, duration: ws[ws.length - 1]!.end - start, words: ws };
+  };
+  const text = { summary: "EN RESUMEN", question: "¿?", save: "Guárdalo", datum: "Dato" };
+
+  it("lee números en formato español y limpia etiquetas sin contenido", () => {
+    expect(parseEsNumber("503.000")).toBe(503000);
+    expect(parseEsNumber("1,602")).toBe(1.602);
+    expect(parseEsNumber("11,9")).toBe(11.9);
+    expect(parseEsNumber("19.639,5")).toBe(19639.5);
+    expect(parseEsNumber("hola")).toBeUndefined();
+    expect(cleanLabel("Puntos en")).toBe("Puntos");
+    expect(cleanLabel("en en")).toBe("");
+    expect(cleanLabel("de los jóvenes sigue")).toBe("Jóvenes sigue");
+    expect(cleanLabel("el año")).toBe("");
+  });
+
+  it("«pasó de 503.000 a más de 766.000»: un cambio con su sujeto y la moneda tomada de la noticia (nunca inventada)", () => {
+    const chunks = [ck("El gasto público pasó de 503.000 a más de 766.000 en cinco años", 5)];
+    const withUnit = quantityFigures(chunks, 3, [], unitsFromText("el gasto subió a 766.000 euros en cinco años"));
+    expect(withUnit.changes).toHaveLength(1);
+    expect(withUnit.changes[0]).toMatchObject({ from: 503000, to: 766000, unit: "€", subject: "Gasto público" });
+    expect(withUnit.changes[0]!.tTo).toBeGreaterThan(withUnit.changes[0]!.tFrom);
+    expect(withUnit.figures).toEqual([]); // ni X ni Y se repiten como cifras sueltas
+    // sin moneda en el guion ni en la noticia no se pone ninguna
+    expect(quantityFigures(chunks, 3).changes[0]!.unit).toBe("");
+  });
+
+  it("detecta la unidad del propio guion: euros → €, «millones de euros», puntos…", () => {
+    const f = (t: string) => quantityFigures([ck(t, 5)], 3).figures;
+    expect(f("la deuda es de 1,602 billones de euros hoy")[0]).toMatchObject({ value: 1.602, unit: "billones de €" });
+    expect(f("el Ibex cerró en 19.639 puntos ayer")[0]).toMatchObject({ value: 19639, unit: "puntos" });
+    expect(f("costó 3.000 euros en total")[0]).toMatchObject({ value: 3000, unit: "€" });
+    // años, números pequeños sin unidad y porcentajes no cuentan
+    expect(f("en 2026 hubo 3 casos y un 12 % más")).toEqual([]);
+  });
+
+  it("el director crea la escena «change» con el segundo valor a su instante y la mete en el resumen del cierre", () => {
+    const r = directScenes({
+      planned: [{ layout: "hero", icons: ["chart"], start: 0.5, end: 8 }],
+      chunks: [ck("El gasto público pasó de 503.000 a más de 766.000 en cinco años", 5)],
+      dataPoints: [],
+      duration: 24,
+      introEnd: 3,
+      cta: true,
+      lang: "es",
+      sourceText: "el gasto llegó a 766.000 euros",
+      text
+    });
+    const ch = r.scenes.find((s) => s.layout === "change")!;
+    expect(ch).toMatchObject({ from: 503000, value: 766000, unit: "€", label: "Gasto público" });
+    expect(ch.delay!).toBeGreaterThanOrEqual(0.5);
+    expect(ch.start).toBeGreaterThanOrEqual(4.5);
+    expect(r.scenes.some((s) => s.layout === "stat" && s.value === 766000)).toBe(false);
+  });
+
+  it("en el plan: la escena «change» dibuja 2 barras con la unidad, el contador hasta el valor final y la flecha", () => {
+    const { plan } = buildNativePlan({
+      ...base,
+      audioDurationSec: 20,
+      title: "El gasto público se dispara",
+      script:
+        "El Banco de España avisa. El gasto público pasó de 503.000 a más de 766.000 en cinco años. Y tú, ¿lo notas?",
+      sourceText: "El gasto público pasó de 503.000 a 766.000 euros",
+      scenes: [{ layout: "hero", anchor: "El Banco de España avisa", icons: ["chart"] }]
+    });
+    const nodes = all(plan.root);
+    const counter = nodes.find(
+      (n) => n.k === "counter" && (n.tw ?? []).some((t) => t.p === "val" && t.f === 503000 && t.t === 766000)
+    )!;
+    expect(counter).toBeTruthy();
+    expect(nodes.some((n) => n.k === "text" && String(n.st?.text) === "€")).toBe(true);
+    expect(nodes.some((n) => n.k === "text" && /503\.000 €/.test(String(n.st?.text)))).toBe(true);
+    expect(nodes.some((n) => n.k === "svg" && String(n.st?.svg).includes("<path"))).toBe(true); // la flecha
+  });
+});
+
+describe("fondo más claro y grano", () => {
+  const mk = (extra: object = {}) =>
+    buildNativePlan({ ...base, images: [], title: "El gasto público se dispara", ...extra }).plan;
+  const grains = (pl: { root: N }) => all(pl.root).filter((n) => n.k === "img" && n.st?.blend === "soft-light");
+  it("hay grano en soft-light sobre las escenas y en la portada (con opacidad moderada); `grain:false` lo quita", () => {
+    const on = mk();
+    expect(grains(on).length).toBeGreaterThanOrEqual(2); // escenas + portada
+    for (const g of grains(on)) {
+      expect(Number(g.st?.op)).toBeGreaterThan(0.2);
+      expect(Number(g.st?.op)).toBeLessThanOrEqual(0.6);
+      expect(String(g.st?.path)).toMatch(/grain\.jpg$/);
+      expect([g.w, g.h]).toEqual([1080, 1920]);
+    }
+    expect(grains(mk({ grain: false }))).toHaveLength(0);
+  });
+  it("el grano va por encima del escenario pero por debajo de los subtítulos (que quedan nítidos)", () => {
+    const pl = mk();
+    const kids = pl.root.kids!;
+    const gi = kids.findIndex((n) => n.k === "img" && n.st?.blend === "soft-light");
+    const stage = kids.findIndex((n) => n.k === "group" && n.st?.clip === true);
+    const caption = kids.findIndex((n) => n.k === "words");
+    expect(stage).toBeGreaterThanOrEqual(0);
+    expect(gi).toBeGreaterThan(stage);
+    expect(caption).toBeGreaterThan(gi);
+  });
+  it("el velo sobre las fotos es más suave que antes (el centro ≤ 0,32 y los extremos ≤ 0,72) y sin foto aún más", () => {
+    const veil = (pl: { root: N }) => all(pl.root).find((n) => n.k === "darken")!.st!.stops as [number, number][];
+    const withPhoto = veil(buildNativePlan({ ...base, images: [{ path: "/tmp/x.jpg" }] }).plan);
+    expect(withPhoto.map((x) => x[1])).toEqual([0.5, 0.3, 0.3, 0.72]);
+    const none = veil(mk());
+    expect(Math.max(...none.map((x) => x[1]))).toBeLessThanOrEqual(0.6);
   });
 });
