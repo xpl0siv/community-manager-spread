@@ -571,6 +571,41 @@ describe("cifras que no son porcentajes: dinero, cantidades y cambios «de X a Y
     expect(quantityFigures(chunks, 3).changes[0]!.unit).toBe("");
   });
 
+  it("cifra suelta: la etiqueta es el sujeto que la precede (literal) y, si no lo hay, lo que la sigue", () => {
+    const f = (s: string) => quantityFigures([ck(s, 5)], 3).figures[0]!;
+    expect(f("La deuda pública alcanza ya 1.602.000 millones de euros según el Banco de España")).toMatchObject({
+      label: "Deuda pública",
+      unit: "millones de €"
+    });
+    expect(f("Unos 3.000 euros de ayuda directa").label).toBe("Ayuda directa");
+  });
+
+  it("número y unidad caben en el ancho: una unidad larga va en su propia línea y el cuerpo baja si hace falta", () => {
+    const { plan } = buildNativePlan({
+      ...base,
+      audioDurationSec: 20,
+      title: "La deuda pública bate récord",
+      script:
+        "Hoy hablamos de las cuentas del Estado y de lo que nos cuesta. La deuda pública alcanza ya 1.602.000 millones de euros según el Banco de España.",
+      scenes: [{ layout: "hero", anchor: "Hoy hablamos", icons: ["chart"] }]
+    });
+    const nodes = all(plan.root);
+    const counter = nodes.find((n) => n.k === "counter" && (n.tw ?? []).some((t) => t.p === "val" && t.t === 1602000))!;
+    expect(counter).toBeTruthy();
+    expect("1.602.000".length * 0.6 * Number(counter.st?.fs)).toBeLessThanOrEqual(1080 * 0.92);
+    const unit = nodes.find((n) => n.k === "text" && n.st?.text === "millones de €")!;
+    expect(unit.st?.ha).toBe("center"); // en su propia línea, centrada
+  });
+
+  it("«52 por ciento» (como lo escribe un guion para la voz) es un porcentaje, anclado a la palabra de la cifra; no cuenta como cantidad", () => {
+    const f = percentFigures([ck("Es un incremento del 52 por ciento frente al año pasado", 5)], 3);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ value: 52, unit: "%" });
+    expect(f[0]!.t).toBeCloseTo(5 + 4 * 0.3, 2);
+    expect(quantityFigures([ck("subió un 1.200 por ciento en diez años", 5)], 3).figures).toEqual([]);
+    expect(percentFigures([ck("lo dijo por ciento y pico de motivos", 5)], 3)).toEqual([]);
+  });
+
   it("detecta la unidad del propio guion: euros → €, «millones de euros», puntos…", () => {
     const f = (t: string) => quantityFigures([ck(t, 5)], 3).figures;
     expect(f("la deuda es de 1,602 billones de euros hoy")[0]).toMatchObject({ value: 1.602, unit: "billones de €" });
@@ -617,6 +652,25 @@ describe("cifras que no son porcentajes: dinero, cantidades y cambios «de X a Y
     expect(nodes.some((n) => n.k === "text" && String(n.st?.text) === "€")).toBe(true);
     expect(nodes.some((n) => n.k === "text" && /503\.000 €/.test(String(n.st?.text)))).toBe(true);
     expect(nodes.some((n) => n.k === "svg" && String(n.st?.svg).includes("<path"))).toBe(true); // la flecha
+  });
+
+  it("las columnas son prismas 3D (cara frontal, lateral y tapa) y el valor inicial va bajo su columna, donde la flecha no lo pisa", () => {
+    const { plan } = buildNativePlan({
+      ...base,
+      audioDurationSec: 20,
+      title: "El gasto público se dispara",
+      script:
+        "El Banco de España avisa. El gasto público pasó de 503.000 a más de 766.000 millones de euros en cinco años. Y tú, ¿lo notas?",
+      scenes: [{ layout: "hero", anchor: "El Banco de España avisa", icons: ["chart"] }]
+    });
+    const nodes = all(plan.root);
+    const prisms = nodes.filter((n) => n.k === "svg" && (String(n.st?.svg).match(/<polygon/g) ?? []).length === 2);
+    expect(prisms).toHaveLength(2);
+    for (const p of prisms) expect(p).toMatchObject({ ox: 0.5, oy: 1 }); // crecen desde la base
+    const labA = nodes.find((n) => n.k === "text" && /^503\.000 millones de €$/.test(String(n.st?.text)))!;
+    expect(labA).toBeTruthy();
+    const baseA = Math.max(...prisms.map((p) => (p.y ?? 0) + (p.h ?? 0)));
+    expect(labA.y).toBeGreaterThan(baseA); // bajo la base, no encima de la columna
   });
 });
 

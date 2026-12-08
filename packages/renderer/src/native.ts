@@ -2403,7 +2403,7 @@ export function scenesToNodes(
         const delay = Math.max(0.5, sc.delay ?? 1.2);
         const mx = Math.max(Math.abs(from), Math.abs(to), 1e-9);
         const baseY = H * 0.82,
-          hMax = H * 0.5,
+          hMax = H * (sc.label ? 0.4 : 0.48), // deja sitio al contador (y a la tapa del prisma) bajo el título
           bw = W * 0.24,
           cxA = W * 0.27,
           cxB = W * 0.73;
@@ -2428,33 +2428,52 @@ export function scenesToNodes(
           st: { fill: "rgba(255,255,255,.35)" }
         });
         c.from(base, { opacity: 0 }, { opacity: 1, duration: c.du(0.3), ease: "none" }, 0);
-        const barA = c.add({
-          k: "rect",
-          x: cxA - bw / 2,
-          y: baseY - hA,
-          w: bw,
-          h: hA,
-          ox: 0.5,
-          oy: 1,
-          st: { fill: grad(180, [0, "rgba(255,255,255,.55)"], [1, "rgba(255,255,255,.25)"]), rad: 12 }
-        });
-        c.from(barA, { scaleY: 0 }, { scaleY: 1, duration: c.du(0.7), ease: "power3.out" }, 0.2);
-        // la barra del valor final nace a la altura de la primera y, cuando el guion dice el segundo valor, crece hasta el suyo
-        const r0 = Math.min(1, hA / hB);
-        const barB = c.add({
-          k: "rect",
-          x: cxB - bw / 2,
-          y: baseY - hB,
-          w: bw,
-          h: hB,
+        // columnas «3D» (prisma isométrico: cara frontal, lateral más oscura y tapa más clara) con su sombra en el suelo. Un solo SVG por
+        // columna (se rasteriza una vez); crece desde la base con la escala vertical del grupo
+        const dep = bw * 0.3,
+          rise = dep * 0.55;
+        const prism = (x: number, h: number, front: string, side: string, top: string, glow?: string): N => ({
+          k: "svg",
+          x: x,
+          y: baseY - h - rise,
+          w: bw + dep,
+          h: h + rise,
           ox: 0.5,
           oy: 1,
           st: {
-            fill: grad(180, [0, col], [1, alpha(col, "99")]),
-            rad: 12,
-            sh: [{ dx: 0, dy: 0, b: 30, c: alpha(col, "77") }]
+            svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r3(bw + dep)} ${r3(h + rise)}"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${front}"/><stop offset="1" stop-color="${front}" stop-opacity=".7"/></linearGradient></defs><polygon points="${r3(bw)},${r3(rise)} ${r3(bw + dep)},0 ${r3(bw + dep)},${r3(h)} ${r3(bw)},${r3(h + rise)}" fill="${side}"/><polygon points="0,${r3(rise)} ${r3(dep)},0 ${r3(bw + dep)},0 ${r3(bw)},${r3(rise)}" fill="${top}"/><rect x="0" y="${r3(rise)}" width="${r3(bw)}" height="${r3(h)}" fill="url(#f)"/><rect x="0" y="${r3(rise)}" width="${r3(bw * 0.16)}" height="${r3(h)}" fill="#ffffff" fill-opacity=".14"/></svg>`,
+            ...(glow ? { sh: [{ dx: 0, dy: 0, b: 30, c: glow }] } : {})
           }
         });
+        const floor = (x: number) =>
+          c.add({
+            k: "radial",
+            x: x - bw * 0.15,
+            y: baseY - rise * 0.6,
+            w: bw * 1.6,
+            h: rise * 2.2,
+            st: {
+              fill: {
+                rad: {
+                  s: [
+                    [0, "rgba(0,0,0,.45)"],
+                    [1, "rgba(0,0,0,0)"]
+                  ]
+                }
+              }
+            }
+          });
+        c.from(floor(cxA - bw / 2), { opacity: 0 }, { opacity: 1, duration: c.du(0.4), ease: "none" }, 0.2);
+        c.from(floor(cxB - bw / 2), { opacity: 0 }, { opacity: 1, duration: c.du(0.4), ease: "none" }, 0.3);
+        const barA = c.add(
+          prism(cxA - bw / 2, hA, "rgba(255,255,255,.55)", "rgba(255,255,255,.22)", "rgba(255,255,255,.75)")
+        );
+        c.from(barA, { scaleY: 0 }, { scaleY: 1, duration: c.du(0.7), ease: "power3.out" }, 0.2);
+        // la barra del valor final nace a la altura de la primera y, cuando el guion dice el segundo valor, crece hasta el suyo
+        const r0 = Math.min(1, hA / hB);
+        const barB = c.add(
+          prism(cxB - bw / 2, hB, col, mixHex(col, "#000000", 0.45), mixHex(col, "#ffffff", 0.35), alpha(col, "77"))
+        );
         c.from(
           barB,
           { scaleY: 0, opacity: 0 },
@@ -2463,10 +2482,11 @@ export function scenesToNodes(
         );
         c.to(barB, { scaleY: 1, duration: c.du(1.1), ease: "power3.out" }, delay);
         const vf = c.fs(0.085);
+        // el valor inicial va BAJO su columna (la flecha sale de la tapa y nunca lo pisa)
         const labA = c.add({
           k: "text",
-          x: cxA,
-          y: baseY - hA - vf * 1.35,
+          x: cxA + dep / 2,
+          y: baseY + 18,
           w: 0,
           st: {
             text: `${fmtN(from)}${unit ? ` ${unit}` : ""}`,
@@ -2514,7 +2534,7 @@ export function scenesToNodes(
         const valB = c.add({
           k: "hrow",
           x: valBx,
-          y: baseY - hB - vf * 1.75,
+          y: baseY - hB - rise - vf * 1.6,
           w: 0,
           h: vf,
           st: { gap: 8, align: "baseline" },
@@ -2527,10 +2547,10 @@ export function scenesToNodes(
           Math.min(delay, 0.9)
         );
         // flecha curva de la cima de la primera barra a la de la segunda (se traza al decir el segundo valor)
-        const ax = cxA + bw / 2 + 10,
-          ay = baseY - hA - 10,
+        const ax = cxA + dep / 2,
+          ay = baseY - hA - rise - 14,
           bx = cxB - bw / 2 - 12,
-          by = baseY - hB - 10,
+          by = baseY - hB - rise * 0.5,
           cy2 = Math.min(ay, by) - H * 0.12;
         // punta de la flecha: dos trazos de 30 px a ±28° de la tangente de la curva en su extremo (derivada de la cuadrática = destino − control),
         // para que siga siempre la dirección real de la curva, suba o baje
@@ -2690,12 +2710,22 @@ export function scenesToNodes(
       }
       case "stat": {
         const v = sc.value ?? 0,
-          big = c.fs(wide ? 0.34 : 0.3),
           cy = H * (K ? 0.5 : 0.46);
         const [dsep, gsep] = SEP[lang] ?? SEP.es!;
+        // que el número y su unidad QUEPAN: una unidad larga («millones de €») va en su propia línea bajo el número y el cuerpo baja
+        // si el número sigue sin caber (≈ 0,6 del cuerpo por carácter; el contador pasa por valores con los mismos dígitos)
+        const digits = new Intl.NumberFormat(lang, { maximumFractionDigits: decOf(v) }).format(v).length;
+        const unitInline = !sc.unit || sc.unit.length <= 4;
+        let big = c.fs(wide ? 0.34 : 0.3);
+        const fitW = W * 0.92;
+        const rowW = (b: number) =>
+          digits * 0.6 * b + (sc.unit && unitInline ? 16 + sc.unit.length * 0.62 * R(b * 0.34) : 0);
+        if (rowW(big) > fitW) big = Math.floor(big * (fitW / rowW(big)));
         if (K) c.plate(cx, H * 0.2, S * 0.2, c.plateIcon(K), "", 0.05);
         const top = cy - big * 0.6;
-        const unitFs = R(big * 0.34);
+        const unitFs = unitInline
+          ? R(big * 0.34)
+          : Math.min(R(big * 0.34), Math.floor(fitW / (sc.unit!.length * 0.62)));
         const num: N = {
           k: "counter",
           x: 0,
@@ -2718,7 +2748,7 @@ export function scenesToNodes(
         c.from(num, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.6), ease: mood.ease }, 0.15);
         anim(num, { val: 0 }, { val: v, duration: c.du(1.4), ease: "power2.out" }, c.at(0.3));
         const kids: N[] = [num];
-        if (sc.unit) {
+        if (sc.unit && unitInline) {
           const u: N = {
             k: "text",
             x: 0,
@@ -2732,6 +2762,17 @@ export function scenesToNodes(
         // el hrow centra a sus hijos sobre x (left:true las alinea a la izquierda), así que el par número+unidad queda en el eje
         c.add({ k: "hrow", x: cx, y: top, w: 0, h: big, st: { gap: 16, align: "baseline" }, kids });
         let y = top + big;
+        if (sc.unit && !unitInline) {
+          const u = c.add({
+            k: "text",
+            x: cx,
+            y: y + 6,
+            w: 0,
+            st: { text: sc.unit, fs: unitFs, fw: 800, lh: 1.21, color: pal.a, ha: "center" }
+          });
+          c.from(u, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.5);
+          y += 6 + unitFs * 1.21;
+        }
         if (sc.label) {
           const lf = c.fs(0.07);
           const l = c.add({

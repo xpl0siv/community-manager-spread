@@ -126,11 +126,17 @@ export function percentFigures(
       const txt = ch.words[k]!.text;
       let m = /(-?\d+(?:[.,]\d+)?)\s?%/.exec(txt);
       if (!m && /%/.test(txt) && !/\d/.test(txt)) m = /(-?\d+(?:[.,]\d+)?)\s*$/.exec(ch.words[k - 1]?.text ?? "");
+      // «52 por ciento» / «52 por cien» (como lo escribe un guion pensado para la voz): el mismo porcentaje
+      let kn = k; // palabra de la cifra (el instante en que se dice)
+      if (!m && /^(ciento|cien)[.,;:!?]*$/i.test(txt) && /^por$/i.test(ch.words[k - 1]?.text ?? "")) {
+        m = /^(-?\d+(?:[.,]\d+)?)$/.exec(stripP(ch.words[k - 2]?.text ?? ""));
+        kn = k - 2;
+      }
       if (!m) continue;
       const value = parseFloat(m[1]!.replace(",", "."));
       if (!Number.isFinite(value)) continue;
       const chEnd = ch.start + ch.duration;
-      const t = r3(Math.min(Math.max(ch.words[k]!.start, ch.start, afterSec), chEnd - 0.2));
+      const t = r3(Math.min(Math.max(ch.words[kn]!.start, ch.start, afterSec), chEnd - 0.2));
       // etiqueta: la de un dato verificado con ese valor; si no, hasta 2 palabras literales que siguen al «%» (sin artículos ni
       // preposiciones iniciales y sin pasar de la puntuación): «el 56 % de los jóvenes» → «Jóvenes»
       let label = known.find((p) => Math.abs(p.value - value) < 1e-6)?.label ?? "";
@@ -153,7 +159,7 @@ export function percentFigures(
         unit: "%",
         label: label.slice(0, 40),
         t,
-        pre: ch.words.slice(Math.max(0, k - 4), k).map((w) => stripP(w.text).toLowerCase())
+        pre: ch.words.slice(Math.max(0, kn - 4), kn).map((w) => stripP(w.text).toLowerCase())
       });
     }
   }
@@ -270,7 +276,12 @@ export function quantityFigures(
     const when = (k: number) => r3(Math.min(Math.max(ch.words[k]!.start, ch.start, afterSec), chEnd - 0.2));
     const nums: { k: number; v: number; unit: string; used: number }[] = [];
     for (let k = 0; k < toks.length; k++) {
-      if (/%/.test(toks[k]!) || /%/.test(toks[k + 1] ?? "")) continue;
+      if (
+        /%/.test(toks[k]!) ||
+        /%/.test(toks[k + 1] ?? "") ||
+        (/^por$/i.test(toks[k + 1] ?? "") && /^(ciento|cien)/i.test(toks[k + 2] ?? ""))
+      )
+        continue;
       const v = parseEsNumber(toks[k]!);
       if (v === undefined) continue;
       const u = unitAfter(toks, k);
@@ -314,6 +325,9 @@ export function quantityFigures(
       const strong = /[€$£]|mil|millon|billon|puntos/.test(unit);
       if (!strong && x.v < (unit ? 100 : 1000)) continue;
       let label = known.find((p) => Math.abs(p.value - x.v) < 1e-6)?.label ?? "";
+      // etiqueta: el sujeto que precede a la cifra («La deuda pública alcanza ya 1,6 billones» → «Deuda pública»); si no lo hay, las
+      // palabras que la siguen. Todo literal del guion.
+      if (!label) label = subjectBefore(toks, x.k);
       if (!label) label = cleanLabel(toks.slice(x.k + 1 + x.used, x.k + 4 + x.used).join(" "));
       figures.push({
         value: x.v,
@@ -325,6 +339,25 @@ export function quantityFigures(
     }
   }
   return { figures, changes };
+}
+
+const SKIP_BEFORE = new Set(
+  "ya hoy casi unos unas más menos de en a hasta un una el la los las cerca alrededor sólo solo".split(" ")
+);
+/** Sujeto literal de la frase antes de la cifra en `k`: se saltan adverbios/artículos y UN verbo; hasta 3 palabras sin cruzar puntuación. */
+function subjectBefore(toks: string[], k: number): string {
+  let j = k - 1;
+  while (j >= 0 && SKIP_BEFORE.has(stripP(toks[j]!).toLowerCase()) && !/[.,;:!?]$/.test(toks[j]!)) j--;
+  if (j < 0 || /[.,;:!?]$/.test(toks[j]!)) return "";
+  const w = stripP(toks[j]!);
+  if (!VERB_RE.test(w) || FN_WORDS.has(w.toLowerCase())) return "";
+  j--;
+  const subj: string[] = [];
+  for (; j >= 0 && subj.length < 3; j--) {
+    if (/[.,;:!?]$/.test(toks[j]!)) break;
+    subj.unshift(stripP(toks[j]!));
+  }
+  return cleanLabel(subj.join(" "));
 }
 
 interface Cue {
