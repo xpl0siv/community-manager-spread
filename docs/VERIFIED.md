@@ -1748,3 +1748,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: 6 pruebas de API con PostgreSQL real, 1 e2e del worker (guion aprobado solo, `decided_by` = n8n), 8 pruebas del workflow ejecutando el código real de sus nodos (solo el chat del propietario; sin propietario no atiende a nadie; botones con uuid validado; corrección única ante 422; respuestas OpenAI/Ollama y `<think>`; el cambio pedido viaja como dato)
 - NOT_RUN: n8n real, bot de Telegram real, LLM real en un VPS; los parámetros de los nodos de Telegram/Switch son de n8n 1.x y pueden requerir ajustes menores al importar
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-219 · Telegram real: publicador y botones (sin n8n)
+- execution: bot real con token por variable de entorno (nunca en el repo); `getMe`, `getWebhookInfo`, `getUpdates`, `sendMessage` al chat del propietario; `TelegramPublisher` (`validate`, `connect`, `getAccountInfo`, `publish` con un mp4 de 2 s generado con ffmpeg, `deletePublication`); `npm run telegram:smoke` (`tools/telegram-smoke.mts`): mensaje con botones `acc|reg|dis:<uuid>` → pulsación → validación con el mismo patrón del workflow → `answerCallbackQuery`
+- observed: el bot responde, no tiene webhook, el mensaje llegó al chat, el vídeo se publicó y se borró (`PUBLISHED`, borrado `true`); `telegram:smoke` → `PASS botón recibido y validado (acc)` tras pulsar «Aceptar» en el chat real
+- NOT_RUN: n8n real (el workflow `telegram-video-bot*.json` sigue sin ejecutarse importado); LLM real; publicación a un canal o grupo (solo chat privado)
+- status: PASS (con lo anterior sin ejecutar)

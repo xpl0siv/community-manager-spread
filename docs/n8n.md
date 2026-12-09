@@ -135,6 +135,10 @@ n8n · cada minuto ── GET /v1/auto/pending ──▶ Telegram: el vídeo + [
 
 Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobación automática del guion, pendientes con URL firmada, decisiones y regeneración con guion nuevo), el worker de extremo a extremo y el **código real** de los nodos del workflow con entradas simuladas de Telegram y del LLM (formatos OpenAI y Ollama). **No se ha ejecutado contra un n8n real ni un bot de Telegram real** (V-218): los parámetros de los nodos de Telegram y Switch son los de n8n 1.x y pueden requerir algún ajuste menor al importarlo.
 
+### Comprobar el bot y los botones sin n8n
+
+`BOT_TELEGRAM=<token> npm run telegram:smoke` envía un mensaje con los tres botones al chat que escribió `/start` (o a `TELEGRAM_OWNER_CHAT`) y espera tu pulsación; valida el `callback_data` con el mismo patrón del workflow. El token solo se lee del entorno.
+
 ### Probar en local sin HTTPS (variante `telegram-video-bot-local.json`)
 
 El disparador de Telegram recibe los mensajes por **webhook** y Telegram solo llama a URLs `https`. En un Docker local no hay HTTPS, así que hay una variante que **consulta a Telegram cada 3 s** (`getUpdates`, solo conexiones salientes). Es idéntica al bot normal salvo el disparador. Importa **esta** en local y la normal en el VPS; no actives las dos a la vez con el mismo bot.
