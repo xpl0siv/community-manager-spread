@@ -98,3 +98,39 @@ git pull
 docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
 ```
 Para comprobar qué versión sirve cada servidor, mira la **huella del panel** en la cabecera de `/admin` («panel a1b2c3d»): si no cambia tras reconstruir, estás viendo otro servidor (p. ej. el de `dev.ps1` en el mismo puerto). Con la última versión, la primera pestaña es **Revisión**: una cola inmersiva donde apruebas guiones (→ render) y vídeos (→ publicación en las redes que marques), con atajos de teclado.
+
+## Bot de Telegram: autonomía con aprobación humana (`telegram-video-bot.json`)
+
+```
+Telegram (tú) ── idea o guion ──┐
+n8n · cada día 08:41 ── 3 noticias de tus feeds ─┤─▶ LLM del VPS (guion con las reglas del proyecto) ─▶ POST /v1/auto/videos
+                                                 │      (un guion completo tuyo se usa TAL CUAL, sin LLM)
+                                                 └─▶ Media Factory: análisis literal → voz → cms-render → revisión del montaje
+n8n · cada minuto ── GET /v1/auto/pending ──▶ Telegram: el vídeo + [✅ Aceptar y publicar] [🔁 Cambiar] [🗑 Descartar]
+   ✅ → publica en tus cuentas vinculadas (las activadas) · 🗑 → descartado
+   🔁 → responde al vídeo con el cambio («más corto», «empieza por la cifra») → el LLM lo reescribe → se analiza y monta de nuevo
+```
+
+- **Quién escribe el guion:** el LLM de n8n (más limitado, en un VPS; cualquier API compatible con OpenAI: Ollama, vLLM, OpenRouter…). Las **reglas** del guionista (longitud, gancho, frases cortas, nada de datos inventados, nunca «compra/vende», pregunta final) viven en el proyecto: n8n las pide a `GET /v1/auto/prompt?kind=idea|news|rewrite|fix`, así que mejoran sin tocar el workflow. Si escribes tú el guion completo (≥ 40 palabras con frases), va directo.
+- **Revisión del guion antes del vídeo:** `POST /v1/auto/videos` limpia lo típico de un LLM (etiquetas «Guion:», markdown) y rechaza con 422 lo grave (vacío, demasiado largo, recomendaciones de compra/venta, enlaces); el workflow pide **una** corrección al LLM con los motivos y reenvía. Lo leve (sin pregunta final, frases largas) vuelve como aviso en Telegram.
+- **Aprobación:** el guion se aprueba solo (lo escribió el LLM de n8n o tú); la aprobación humana es la del **vídeo**, en Telegram. En el mensaje van el guion y los avisos de la revisión del montaje (`lintVideo`: escenas que no se leen, tramos sin cambios, subtítulos rápidos…).
+- **Cambiar** con un guion nuevo **rehace el análisis** desde cero (cifras, escenas, lugar): nada del guion anterior puede quedarse en pantalla.
+- **Propuestas diarias:** `GET /v1/auto/ideas?n=3` da noticias recientes (36 h) de tus feeds, una por dominio y sin repetir las ya usadas; el LLM escribe el guion de cada una con sus cifras exactas.
+
+### Puesta en marcha
+
+1. Importa `n8n/workflows/telegram-video-bot.json` (con el «todo en 1», el perfil `import` ya lo importa y enlaza la credencial de la API).
+2. Credenciales en n8n: **Media Factory API key** (Header Auth `x-api-key`), **LLM key** (Header Auth `Authorization` = `Bearer <clave>`; con Ollama sin clave pon cualquier valor) y **Telegram bot** (token de @BotFather).
+3. Nodo **Configuración**: `apiBase` (URL de la API vista desde n8n), `llmUrl` (p. ej. `http://127.0.0.1:11434/v1/chat/completions`), `llmModel`, `dailyCount` y **`ownerChat`**: el id de TU chat con el bot. **Vacío = el bot no atiende a nadie**; cualquier otro chat se ignora.
+4. Activa el workflow. El disparador de Telegram necesita que n8n sea accesible por **HTTPS** (webhook): en un VPS, detrás de un proxy con certificado.
+
+### Seguridad
+
+- Solo el chat del propietario manda: ideas, cambios y botones de otros chats se ignoran. Los botones solo aceptan `acc|reg|dis:<uuid>`.
+- El texto que mandas y las noticias son **datos** para el LLM (los prompts lo dicen); el cambio pedido viaja marcado como dato, no como órdenes.
+- Las claves (API, LLM, bot) viven en credenciales cifradas de n8n, nunca en el JSON. El vídeo se descarga con una URL firmada que caduca a los 10 minutos.
+- Si n8n está en un VPS y la API en tu equipo: no abras el puerto 3100 a Internet; usa un túnel privado (WireGuard/Tailscale) o pon todo en el VPS.
+
+### Estado
+
+Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobación automática del guion, pendientes con URL firmada, decisiones y regeneración con guion nuevo), el worker de extremo a extremo y el **código real** de los nodos del workflow con entradas simuladas de Telegram y del LLM (formatos OpenAI y Ollama). **No se ha ejecutado contra un n8n real ni un bot de Telegram real** (V-218): los parámetros de los nodos de Telegram y Switch son los de n8n 1.x y pueden requerir algún ajuste menor al importarlo.

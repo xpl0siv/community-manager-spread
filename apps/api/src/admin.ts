@@ -11,6 +11,7 @@ import { getChannelContext, listChannelContexts, setAccountEnabled, setChannelCo
 import { resolveInside } from "@cms/storage";
 import { analytics } from "./analytics.js";
 import { registerAdminFeeds } from "./admin-feeds.js";
+import { registerAuto } from "./auto.js";
 import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
 import { registerAdminDossier } from "./admin-dossier.js";
@@ -172,6 +173,8 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   registerAdminTopic(app, config, pool);
   registerAdminOAuth(app, config, pool);
   registerAdminVideos(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));
+  // automatización con n8n + Telegram (ver auto.ts)
+  registerAuto(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));
 
   app.get<{ Querystring: { days?: string } }>("/v1/admin/analytics", async (req) =>
     analytics(pool, Number(req.query.days) || 14)

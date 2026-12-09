@@ -192,6 +192,44 @@ export async function retryEditorial(pool: Pool, id: string, actor: string): Pro
   });
 }
 
+/**
+ * Guion NUEVO para un vídeo ya montado (p. ej. reescrito desde Telegram): se sustituye el texto base y se vuelve a ANALIZAR desde cero
+ * (cifras, escenas y lugar salen del guion nuevo: nada del anterior puede quedarse en pantalla) y después se monta. Mismas condiciones que
+ * regenerar: no si ya se publicó o se está publicando.
+ */
+export async function replaceContentAndReanalyze(
+  pool: Pool,
+  articleId: string,
+  content: string,
+  by: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  return withTx(pool, async (c) => {
+    const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
+      "SELECT status, correlation_id FROM articles WHERE id=$1 FOR UPDATE",
+      [articleId]
+    );
+    const row = a.rows[0];
+    if (!row) return { ok: false as const, reason: "not_found" };
+    if (!["AWAITING_VIDEO_REVIEW", "REJECTED", "FAILED"].includes(row.status))
+      return { ok: false as const, reason: `status_${row.status}` };
+    const busy = await c.query(
+      `SELECT 1 FROM publication_jobs j JOIN media_assets m ON m.id=j.media_asset_id
+       WHERE m.article_id=$1 AND j.status IN ('PUBLISHED','PROCESSING','UNKNOWN') LIMIT 1`,
+      [articleId]
+    );
+    if (busy.rows[0]) return { ok: false as const, reason: "already_published" };
+    await c.query(
+      `UPDATE publication_jobs SET status='PENDING', updated_at=now()
+       WHERE status='CANCELLED' AND media_asset_id IN (SELECT id FROM media_assets WHERE article_id=$1)`,
+      [articleId]
+    );
+    await c.query("UPDATE articles SET content=$2, status='RECEIVED', error=NULL WHERE id=$1", [articleId, content]);
+    await enqueue(c, "editorial", { articleId, correlationId: row.correlation_id });
+    await audit(c, by, "article.script_replaced", articleId, row.correlation_id, { from: row.status });
+    return { ok: true as const };
+  });
+}
+
 export async function listAwaitingReview(pool: Pool) {
   return (
     await pool.query(

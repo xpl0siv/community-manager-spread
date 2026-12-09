@@ -3883,7 +3883,17 @@ function coverGroup(o: {
   const step = t0 ? 0.07 : 0.1; // con miniatura delante, el titular se forma algo más rápido (misma duración total de la portada)
   const ws = o.title.split(/\s+/).filter(Boolean);
   const keys = keyWords(o.title);
-  const g: N = { k: "group", x: 0, y: 0, w: width, h: height, vis: [0, intro + 0.05], st: { layer: true }, kids: [] };
+  // con miniatura delante (t0 > 0), esta portada está TAPADA por completo hasta que la miniatura se contrae (0,45 s): no se dibuja (rendimiento)
+  const g: N = {
+    k: "group",
+    x: 0,
+    y: 0,
+    w: width,
+    h: height,
+    vis: [t0 ? 0.44 : 0, r3(intro + 0.05)],
+    st: { layer: true },
+    kids: []
+  };
   g.kids!.push({
     k: "rect",
     x: 0,

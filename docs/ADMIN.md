@@ -115,3 +115,11 @@ La elección se guarda con el vídeo (`article_visuals:<id>`) y el worker la apl
 - **Requisitos previos:** si un concepto elegido da por sabido otro que no está en la selección (por ejemplo, el MACD da por sabida la media exponencial), sale un aviso con el botón «Añadir». No bloquea: el guionista recibe «SE DA POR SABIDO…» y solo lo menciona.
 - **Ejemplo real:** se puede elegir un valor del catálogo (IBEX y sus valores, acciones de EE. UU. o cripto). Los indicadores que se calculan de los precios (medias, bandas, MACD, RSI, estocástico y volumen) se dibujan entonces con velas diarias reales, con el rótulo «EJEMPLO REAL · NOMBRE» y la fuente y fecha debajo. Las figuras y las velas sueltas siguen siendo ilustración, porque un tramo real no tiene por qué mostrarlas.
 - **Plan de curso:** todos los conceptos en 18 episodios de hasta 3, de menos a más nivel, y cada uno apoyado solo en los anteriores. Los episodios ya creados salen tachados como «hechos». «Usar» rellena la selección con ese episodio.
+
+## Guion completo en «Tema» (ingesta directa)
+
+Si en «Tema» escribes el **guion completo** y pulsas «Usar como guion», ese texto es el que se locuta y se monta, **sin modelo**: ni se reescribe, ni se resume, ni se contrasta. La tarjeta muestra las palabras y los segundos aproximados y permite cambiar el título. Si nombra conceptos de bolsa, ofrece el «Vídeo de clase» (escenas ilustradas de esos conceptos, sin fotos de fondo). Las cifras, los lugares y las escenas salen del propio guion. Funciona aunque Ollama esté apagado. Con un texto de 40 palabras o más con frases, el panel lo sugiere solo.
+
+## Avisos del montaje
+
+Al renderizar, el worker revisa el vídeo con su línea de tiempo real (`lintVideo`): escenas que no da tiempo a leer, tramos de más de 14 s sin cambios, huecos sin escena, subtítulos de más de 21 caracteres por segundo, un cierre sin tiempo y, en las clases, el guion visual de cada concepto. Salen en «Avisos y datos» como «🎬 Montaje» y no bloquean nada. Para probar un guion antes de crearlo: `npm run video:sim -- --file guion.txt` (o `tutorial:sim` para una clase).

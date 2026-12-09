@@ -2148,7 +2148,8 @@ const views = {
               script: u.value,
               tutorial: !!W.lit.tutorial,
               ...(W.lit.titleEdit.trim() ? { title: W.lit.titleEdit.trim() } : {}),
-              ...ctxBody({ tutorial: W.lit.tutorial })
+              ...ctxBody({ tutorial: W.lit.tutorial && W.lit.concepts.length > 0 }),
+              context: "none"
             });
             W.lit = null;
             await startFollow(r.id);
@@ -2194,7 +2195,8 @@ const views = {
                   )
                 )
               : null,
-            ctxPicker({ tutorial: L.tutorial && L.concepts.length > 0 }),
+            // el contexto del canal solo guía al modelo: con un guion literal no aplica (solo quedan los fondos)
+            L.tutorial && L.concepts.length > 0 ? null : visualsPicker(),
             el("button", { class: "on", onclick: createLiteral }, "Crear vídeo con este guion")
           );
         };

@@ -1734,3 +1734,17 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed DESPUÉS: tendencia con velas 3,4 s → escalera 7,9 s → recta 11,2 s → toques 21,2 s → repaso 30,6 s; estrella fugaz rodeada a 40,9 s, confirmación a 52,4 s y resistencia a 55,8 s; doji a 61,9 s y vela siguiente a 73,6 s; en los fotogramas, cada elemento coincide con su frase
 - NOT_RUN: voz real (los tiempos son aproximados, 2,75 palabras/s); un modelo real con la nueva ficha «En pantalla»; el patrón de los avisos en otros conceptos fuera de estos tres
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-217 · Revisión 360: guion literal, revisión genérica del vídeo y correcciones verificadas
+- execution: revisor independiente de fallos (17 hallazgos, leídos uno a uno) + simulación genérica (`video:sim`) de un guion de noticia; pruebas nuevas en renderer, ai, tts, sports, api y worker (e2e)
+- corregido (con prueba): JSON de bloque con comillas tipográficas dentro (la voz habría leído `{"frases":…`); NaN en el plan con un índice sin volumen (^IBEX); el regenerado escribía SOBRE el vídeo ya revisado (ahora temporal + renombrado tras validar); `bg{n}` del panel desalineado de su licencia si una foto fallaba; publicador que no se podía construir quedaba en UNKNOWN (ahora FAILED reintentable); horas y rangos tomados como marcador («a las 21:00», «de 3 a 5»); portadas `score`/`quake` con 403; categoría por subcadenas («votan» = OTAN, «obligado» = liga); voz partida en «EE.UU.»/«3.5»; palabra clave de la portada que se salía del lienzo; límite de Nominatim no atómico; IDs de 36 guiones → 500; nombre «..» en el fondo de portada → 500; valor de comparativa no literal; fase de voz sin «error»; límite de miniaturas superable; intervalos del panel que se solapaban o no se limpiaban
+- encontrado con la simulación: título cortado en el punto de miles («…pasó de 503»); una cifra dicha durante la portada del titular se perdía (ahora su escena entra al despejarse si se dijo en sus últimos 4 s)
+- rendimiento MEDIDO (render real de 20 s, 3 pasadas, 4 núcleos): la apertura con miniatura costaba +1,1 s (+10 %); portada rasterizada una vez en paralelo con la voz + titular sin dibujar mientras está tapado → ≈ +0,35 s (ruido ±0,3 s); mismo resultado visible
+- NOT_RUN: el revisor de rendimiento independiente no terminó (límite de uso) — no se han buscado más ahorros en Rust/x264 en esta pasada; panel del guion literal probado por código y prueba de API, no en navegador
+- status: PASS (con lo anterior sin ejecutar)
+
+## V-218 · n8n autónomo con aprobación por Telegram (núcleo)
+- execution: `apps/api/src/auto.ts` (`/v1/auto/prompt|check|videos|pending|ideas`, decisión y regeneración con guion nuevo que REHACE el análisis), aprobación automática del guion en el worker, `n8n/workflows/telegram-video-bot.json` (40 nodos, generado y probado), importador del «todo en 1» que enlaza solo la credencial de la API en los dos workflows (ejecutado en local con node)
+- observed: 6 pruebas de API con PostgreSQL real, 1 e2e del worker (guion aprobado solo, `decided_by` = n8n), 8 pruebas del workflow ejecutando el código real de sus nodos (solo el chat del propietario; sin propietario no atiende a nadie; botones con uuid validado; corrección única ante 422; respuestas OpenAI/Ollama y `<think>`; el cambio pedido viaja como dato)
+- NOT_RUN: n8n real, bot de Telegram real, LLM real en un VPS; los parámetros de los nodos de Telegram/Switch son de n8n 1.x y pueden requerir ajustes menores al importar
+- status: PASS (con lo anterior sin ejecutar)

@@ -27,6 +27,7 @@ import {
   resolveArticleContext,
   getRenderInput,
   getSetting,
+  decideReview,
   getArticleVisuals,
   setSetting,
   loadPublicationJob,
@@ -42,6 +43,7 @@ import {
   lintVideo,
   loadWatermark,
   buildCoverPlan,
+  renderCover,
   COVER_SIZE,
   type CoverFormat,
   buildNativePlan,
@@ -246,7 +248,13 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
         { id, rounds: rev.rounds, omitted: rev.omitted.length },
         "guion revisado: corregido por el modelo y/o frases omitidas"
       );
-    const next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
+    let next = await saveAnalysis(d.pool, article, d.config.OLLAMA_MODEL, analysis, d.config.EDITORIAL_MODE);
+    // vídeo automático (n8n/Telegram): el guion ya lo aprobó quien lo mandó; la aprobación humana es la del VÍDEO
+    if (
+      next === "AWAITING_REVIEW" &&
+      (await getSetting<boolean>(d.pool, `auto_approve_script:${id}`).catch(() => false))
+    )
+      if (await decideReview(d.pool, id, "approve", "n8n")) next = "APPROVED";
     d.log.info(
       { id, correlationId: article.correlation_id, next, droppedFacts, flagged: analysis.needsHumanReview },
       "editorial: análisis guardado"
@@ -462,6 +470,48 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     })();
 
     let overlay: BuildProjectInput["overlay"];
+    // Apertura épica (motor nativo): la portada ELEGIDA en el panel si la hay (al regenerar); si no, una portada «bold» con el título y la primera
+    // foto, RASTERIZADA UNA VEZ (≈ 0,4 s, en paralelo con la voz) en vez de componerla en cada fotograma (medido: +1,1 s → +0,35 s de render en
+    // un vídeo de 20 s). Si la rasterización falla, se compone en el plan; cualquier otro fallo: apertura de siempre.
+    const openerTask = (async (): Promise<BuildProjectInput["opener"]> => {
+      if (!d.config.RENDER_OPENER || !d.config.VIRAL_HOOK || d.config.RENDER_ENGINE === "hyperframes") return undefined;
+      try {
+        const dir = path.dirname(video);
+        const thumb = path.join(dir, `${id}-thumb.jpg`);
+        if (
+          await access(thumb).then(
+            () => true,
+            () => false
+          )
+        ) {
+          const meta = await readFile(path.join(dir, `${id}-thumb.json`), "utf8")
+            .then((s) => JSON.parse(s) as { format?: CoverFormat })
+            .catch(() => undefined);
+          const sz = COVER_SIZE[meta?.format === "tall" ? "tall" : "wide"];
+          return { image: { path: thumb, width: sz.w, height: sz.h } };
+        }
+        await visualsTask.catch(() => undefined); // la foto de fondo de la portada (si la hay)
+        const cover = {
+          variant: "bold" as const,
+          format: "tall" as const,
+          title: input.title,
+          category: a?.category,
+          language: input.language,
+          bgPath: visuals[0]?.path
+        };
+        if (d.nativeAvailable?.())
+          try {
+            const f = await renderCover(cover, { dir: projectDir, basename: "opener", ffmpeg: d.config.FFMPEG_PATH });
+            return { image: { path: f, width: COVER_SIZE.tall.w, height: COVER_SIZE.tall.h } };
+          } catch (e) {
+            d.log.warn({ id }, `apertura: portada no rasterizada, se compone en el plan (${msg(e)})`);
+          }
+        return { plan: buildCoverPlan(cover).root };
+      } catch (e) {
+        d.log.warn({ id }, `apertura con miniatura omitida (${msg(e)})`);
+        return undefined;
+      }
+    })();
     const overlayTask = (async () => {
       // Imagen propia superpuesta (logotipo/marca): solo el motor nativo la dibuja
       if (a?.overlay) {
@@ -678,37 +728,6 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
      * Apertura épica (motor nativo): la portada ELEGIDA en el panel si la hay (al regenerar); si no, una portada «bold» compuesta al vuelo
      * con el título y la primera foto (mismo plan IR que las portadas, sin rasterizar aparte). Cualquier fallo: apertura de siempre.
      */
-    const openerFor = async (): Promise<BuildProjectInput["opener"]> => {
-      if (!d.config.RENDER_OPENER || !d.config.VIRAL_HOOK) return undefined;
-      try {
-        const dir = path.dirname(video);
-        const thumb = path.join(dir, `${id}-thumb.jpg`);
-        const meta = await readFile(path.join(dir, `${id}-thumb.json`), "utf8")
-          .then((s) => JSON.parse(s) as { format?: CoverFormat })
-          .catch(() => undefined);
-        const has = await access(thumb).then(
-          () => true,
-          () => false
-        );
-        if (has) {
-          const sz = COVER_SIZE[meta?.format === "tall" ? "tall" : "wide"];
-          return { image: { path: thumb, width: sz.w, height: sz.h } };
-        }
-        return {
-          plan: buildCoverPlan({
-            variant: "bold",
-            format: "tall",
-            title: input.title,
-            category: a?.category,
-            language: input.language,
-            bgPath: visuals[0]?.path
-          }).root
-        };
-      } catch (e) {
-        d.log.warn({ id }, `apertura con miniatura omitida (${msg(e)})`);
-        return undefined;
-      }
-    };
     let proj: BuildResult | undefined;
     let engine: "native" | "hyperframes" = "hyperframes";
     let lint: Awaited<ReturnType<typeof lintProject>> | undefined;
@@ -721,7 +740,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       // motor nativo (Rust): mucho más rápido; en «auto» cualquier fallo cae a HyperFrames
       if (d.config.RENDER_ENGINE !== "hyperframes" && d.renderNative && d.nativeAvailable?.()) {
         try {
-          const nb = buildNativePlan({ ...baseInput(true), opener: await openerFor(), projectDir });
+          const nb = buildNativePlan({ ...baseInput(true), opener: await openerTask, projectDir });
           // revisión del vídeo con la línea de tiempo real del plan (cualquier formato): avisos para la persona que lo revisa
           const vlint = lintVideo({ script: input.script, duration: audioInfo.durationSec, result: nb.result });
           await (

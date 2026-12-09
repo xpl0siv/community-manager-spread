@@ -1139,7 +1139,8 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(texts.some((t) => /^33 \$$/.test(t) || t === "33,00 $")).toBe(true);
     expect(texts.some((t) => /Datos: Twelve Data · No es asesoramiento financiero/.test(t))).toBe(true);
     expect(imagesAsked).toBe(0); // no se buscan fotos
-    expect(flat(seen.root).some((n) => n.k === "img")).toBe(false);
+    // ninguna foto: la única imagen permitida es la portada de apertura (la miniatura, generada por nosotros)
+    expect(flat(seen.root).some((n) => n.k === "img" && !/\/opener\.jpg$/.test(String(n.st?.path)))).toBe(false);
   });
   it("tutorial de conceptos (tema libre): sin fotos de fondo, sin sticker, sin contraste ni datos de mercado y con una escena ilustrada por concepto", async () => {
     const id = (
@@ -1209,7 +1210,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
       flat(seen.root)
         .filter((n) => n.k === "img")
         .map((n) => String(n.st?.path))
-        .filter((p) => !/watermark/.test(p))
+        .filter((p) => !/watermark|\/opener\.jpg$/.test(p))
     ).toEqual([]);
     const texts = flat(seen.root)
       .filter((n) => n.k === "text")
@@ -1372,6 +1373,17 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     // las cifras salen del propio guion (es la fuente): el director tendrá con qué hacer escenas de datos
     expect(a.dataPoints.map((p) => p.value)).toEqual(expect.arrayContaining([2.4]));
     expect(seen.root.kids.length).toBeGreaterThan(3);
+  });
+
+  it("vídeo automático (n8n/Telegram): el guion se aprueba solo (la aprobación humana es la del vídeo) aunque el modo sea revisar todo", async () => {
+    const script =
+      "¿Sabías que el carril bici de Valencia ya mide 4,5 kilómetros? El pleno lo aprobó ayer. Las obras empiezan en septiembre. ¿Lo usarías?";
+    const id = (await receiveArticle(pool, { ...ARTICLE, externalId: "auto-e2e", content: literalContent(script) })).id;
+    await setSetting(pool, `auto_approve_script:${id}`, true);
+    await drain("editorial", (_d, p) => editorialHandler(deps, p));
+    expect((await status(id)).status).toBe("APPROVED");
+    const rev = (await pool.query("SELECT decided_by FROM editorial_reviews WHERE article_id=$1", [id])).rows[0];
+    expect(rev.decided_by).toBe("n8n");
   });
 
   it("la voz elegida al aprobar el guion llega a la síntesis (elvira/alvaro); sin elegir se usa la de configuración", async () => {

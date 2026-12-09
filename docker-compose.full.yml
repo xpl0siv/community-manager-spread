@@ -131,7 +131,9 @@ services:
     profiles: ["import"]
     # Crea la credencial «Media Factory API key» (Header Auth x-api-key = tu API_KEY, cifrada por n8n con N8N_ENCRYPTION_KEY) con un id fijo
     # y enlaza con ella los nodos HTTP del workflow; así no hay que asignarla a mano. La clave solo existe en /tmp de este contenedor efímero.
-    entrypoint: ["/bin/sh", "-c", "sed -e 's#http://host.docker.internal:3100#http://api:3100#g' -e 's#\"id\": \"\"#\"id\": \"mfApiKey0000001\"#g' /import/media-factory-feeds.json > /tmp/wf.json && printf '[{\"id\":\"mfApiKey0000001\",\"name\":\"Media Factory API key\",\"type\":\"httpHeaderAuth\",\"data\":{\"name\":\"x-api-key\",\"value\":\"%s\"}}]' \"$$API_KEY\" > /tmp/cred.json && n8n import:credentials --input=/tmp/cred.json && n8n import:workflow --input=/tmp/wf.json && rm -f /tmp/cred.json"]
+    # Enlaza SOLO las credenciales «Media Factory API key» (las del LLM y del bot de Telegram las crea la persona en n8n) en los dos workflows:
+    # feeds RSS → vídeos y el bot de Telegram (ideas, propuestas diarias y aprobación).
+    entrypoint: ["/bin/sh", "-c", "node -e \"const fs=require('fs');for(const f of ['media-factory-feeds','telegram-video-bot']){const w=JSON.parse(fs.readFileSync('/import/'+f+'.json','utf8').split('http://host.docker.internal:3100').join('http://api:3100'));for(const n of w.nodes){const c=n.credentials&&n.credentials.httpHeaderAuth;if(c&&c.name==='Media Factory API key')c.id='mfApiKey0000001';}fs.writeFileSync('/tmp/'+f+'.json',JSON.stringify(w));}\" && printf '[{\"id\":\"mfApiKey0000001\",\"name\":\"Media Factory API key\",\"type\":\"httpHeaderAuth\",\"data\":{\"name\":\"x-api-key\",\"value\":\"%s\"}}]' \"$$API_KEY\" > /tmp/cred.json && n8n import:credentials --input=/tmp/cred.json && n8n import:workflow --input=/tmp/media-factory-feeds.json && n8n import:workflow --input=/tmp/telegram-video-bot.json && rm -f /tmp/cred.json"]
     environment:
       N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?define N8N_ENCRYPTION_KEY en docker.env}"
       API_KEY: "${API_KEY:?define API_KEY en docker.env}"
