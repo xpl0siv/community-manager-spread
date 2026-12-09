@@ -5,7 +5,8 @@ import type { EditorialAnalysis } from "@cms/contracts";
 import { iconCategory, inferScenes, matchIcons, splitSentences, strip } from "@cms/icons";
 import type { AnalysisResult, AnalyzeOptions, ArticleInput, OllamaStats } from "./index.js";
 import { isTutorialText, tutorialNames, tutorialSystem, tutorialWords } from "./tutorial.js";
-import { literalScript } from "./literal.js";
+import { parseBrief } from "./brief.js";
+import { literalBrief, literalScript } from "./literal.js";
 import { writeTutorialScript } from "./tutorial-write.js";
 import {
   AiError,
@@ -184,7 +185,10 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   ],
   world: ["internacional", "onu", "otan", "guerra", "frontera", "embajada", "union europea", "ucrania", "gaza"],
   culture: ["pelicula", "festival", "museo", "libro", "concierto", "teatro", "exposicion", "cine", "premio"],
-  science: ["cientific", "investigacion", "estudio", "universidad", "descubr", "nasa", "vacuna", "clima"],
+  science: [
+    "cientific", "investigacion", "estudio", "universidad", "descubr", "nasa", "vacuna", "clima", "huracan", "tormenta", "tsunami", "volcan",
+    "erupcion", "terremoto", "sismo", "sequia", "inundacion", "atmosfera", "ocean", "nuclear", "reactor", "atomo", "energia solar", "meteorolog", "ciclon"
+  ],
   society: ["sociedad", "educacion", "sanidad", "hospital", "colegio", "familias", "vivienda", "jovenes", "mujeres"]
 };
 // cada palabra cuenta como RAÍZ al principio de una palabra («euro» → euros, «liga» → ligas), nunca dentro de otra («obligado» no es «liga»,
@@ -617,6 +621,8 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     .slice(0, 2)
     .map((k) => k.replace(/-/g, " "));
   const slug = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
+  // dirección propuesta por el LLM de Telegram para este guion (si la hay): manda sobre las heurísticas
+  const brief = literal ? parseBrief(literalBrief(article.content)) : {};
   const analysis: EditorialAnalysis = {
     title: translated ? trimTo(splitSentences(script)[0] ?? script, 100) : trimTo(article.title, 100),
     language: opts.targetLanguage,
@@ -629,11 +635,18 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     dataPoints: points,
     imageQueries: [
       ...new Set(
-        [topicQuery(article.title, lang), ...concepts, GENERIC_QUERY[category] ?? "city skyline"].filter(Boolean)
+        [
+          ...(brief.imageQueries ?? []),
+          topicQuery(article.title, lang),
+          ...concepts,
+          GENERIC_QUERY[category] ?? "city skyline"
+        ].filter(Boolean)
       )
     ].slice(0, 3),
-    scenes: buildScenes(script, source, { language: lang, category, location, points, quotes: !translated }),
-    direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto" },
+    scenes: brief.scenes?.length
+      ? brief.scenes
+      : buildScenes(script, source, { language: lang, category, location, points, quotes: !translated }),
+    direction: { palette: "auto", mood: "auto", background: "auto", transition: "auto", ...brief.direction },
     urgency: URGENT.test(text) ? 0.8 : 0.2,
     facts: pickFacts(literal ? { ...article, content: literal } : article, script, location).map((e) => ({
       statement: e,

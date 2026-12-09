@@ -153,6 +153,18 @@ export function resolveIcon(term: string): string | undefined {
   return undefined;
 }
 
+/** Todas las claves del catálogo con un texto que las describe (clave + nombres en inglés y español): para elegir icono por significado (embeddings). */
+export function iconGlossary(): { key: string; text: string }[] {
+  const seen = new Set<string>();
+  const out: { key: string; text: string }[] = [];
+  for (const i of [...PRO_ICONS, ...EMOJI_ICONS]) {
+    if (seen.has(i.key)) continue;
+    seen.add(i.key);
+    out.push({ key: i.key, text: [i.key.replace(/[-_]/g, " "), ...i.en.slice(0, 2), ...i.es.slice(0, 2)].join(", ") });
+  }
+  return out;
+}
+
 /** Lista corta de claves habituales por categoría, para orientar a la IA (acepta cualquier sustantivo en inglés). */
 export function catalogForPrompt(perCategory = 16): string {
   const groups = new Map<string, string[]>();
