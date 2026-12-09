@@ -201,7 +201,9 @@ export async function replaceContentAndReanalyze(
   pool: Pool,
   articleId: string,
   content: string,
-  by: string
+  by: string,
+  /** Título nuevo (opcional): si la persona lo pidió al pedir el cambio. */
+  title?: string
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   return withTx(pool, async (c) => {
     const a = await c.query<{ status: ArticleStatus; correlation_id: string }>(
@@ -223,7 +225,11 @@ export async function replaceContentAndReanalyze(
        WHERE status='CANCELLED' AND media_asset_id IN (SELECT id FROM media_assets WHERE article_id=$1)`,
       [articleId]
     );
-    await c.query("UPDATE articles SET content=$2, status='RECEIVED', error=NULL WHERE id=$1", [articleId, content]);
+    await c.query("UPDATE articles SET content=$2, title=COALESCE($3, title), status='RECEIVED', error=NULL WHERE id=$1", [
+      articleId,
+      content,
+      title ?? null
+    ]);
     await enqueue(c, "editorial", { articleId, correlationId: row.correlation_id });
     await audit(c, by, "article.script_replaced", articleId, row.correlation_id, { from: row.status });
     return { ok: true as const };

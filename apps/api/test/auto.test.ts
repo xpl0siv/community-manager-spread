@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "@cms/config";
 import { assertTestDatabase, createPool, getSetting, migrate } from "@cms/database";
 import { buildServer } from "../src/server.js";
-import { scriptIssues } from "../src/auto.js";
+import { cleanEngine, scriptIssues } from "../src/auto.js";
 
 /** Automatización con n8n + Telegram: guion → vídeo, pendientes con URL firmada, decisiones. Filas propias, se borran al final. */
 const DB = process.env.TEST_DATABASE_URL;
@@ -76,6 +76,35 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
     expect(r.json().issues[0]).toMatch(/demasiado corto/);
   });
 
+  it("motor por vídeo: solo nativo o hyperframes; se guarda al crear y al regenerar; /engines dice qué hay", async () => {
+    expect(["native", "hyperframes", "chrome", undefined, 3].map(cleanEngine)).toEqual(["native", "hyperframes", undefined, undefined, undefined]);
+    const eng = (await req("GET", "/v1/auto/engines")).json();
+    expect(eng).toMatchObject({ native: true });
+    expect(typeof eng.hyperframes).toBe("boolean");
+    const sc = `${SCRIPT} Motor elegido ${Date.now()}.`;
+    const r = await req("POST", "/v1/auto/videos", { script: sc, engine: "hyperframes" });
+    expect(r.statusCode).toBe(202);
+    const id = r.json().id as string;
+    created.push(id);
+    expect(await getSetting(pool, `engine:${id}`)).toMatchObject({ engine: "hyperframes" });
+    // sin fotos de fondo por defecto (el flujo automático no usa Pixabay); `images: true` las activa
+    expect(await getSetting(pool, `article_visuals:${id}`)).toMatchObject({ images: false });
+    // el mismo guion con OTRO motor es otro vídeo (antes salía «duplicado» y la elección se perdía)
+    const again = await req("POST", "/v1/auto/videos", { script: sc, engine: "native", images: true });
+    expect(again.statusCode).toBe(202);
+    expect(again.json().id).not.toBe(id);
+    created.push(again.json().id);
+    expect(await getSetting(pool, `article_visuals:${again.json().id}`)).toMatchObject({ images: true });
+    const bad = (await req("POST", "/v1/auto/videos", { script: `${sc} otro`, engine: "rm -rf" })).json().id as string;
+    created.push(bad);
+    expect(await getSetting(pool, `engine:${bad}`)).toBeUndefined();
+    // regenerar con otro motor
+    await pool.query("UPDATE articles SET status='AWAITING_VIDEO_REVIEW' WHERE id=$1", [id]);
+    const g = await req("POST", `/v1/auto/videos/${id}/decision`, { decision: "regenerate", engine: "native", script: `${sc} Con otro motor y guion nuevo.` });
+    expect(g.statusCode).toBe(200);
+    expect(await getSetting(pool, `engine:${id}`)).toMatchObject({ engine: "native" });
+  });
+
   it("crea el vídeo con el guion LITERAL, marca la aprobación automática del guion y lo sigue hasta Telegram", async () => {
     const r = await req("POST", "/v1/auto/videos", { script: SCRIPT, origin: "telegram", chat: "12345" });
     expect(r.statusCode).toBe(202);
@@ -142,8 +171,82 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
     ).toBe(409);
   });
 
+  it("/stop: con la parada activa no se crean ni regeneran vídeos (423) y se puede reanudar; exige la clave", async () => {
+    expect((await req("GET", "/v1/auto/halt", undefined, {})).statusCode).toBe(401);
+    expect((await req("GET", "/v1/auto/halt")).json()).toEqual({ halted: false });
+    expect((await req("POST", "/v1/auto/halt", { halted: "si" })).statusCode).toBe(400);
+    try {
+      expect((await req("POST", "/v1/auto/halt", { halted: true })).json()).toEqual({ halted: true });
+      expect((await req("GET", "/v1/auto/halt")).json()).toEqual({ halted: true });
+      const blocked = await req("POST", "/v1/auto/videos", {
+        script: `${SCRIPT} Un detalle distinto para que no sea un duplicado del vídeo anterior de la prueba.`
+      });
+      expect(blocked.statusCode).toBe(423);
+      expect(blocked.json().error).toBe("halted");
+      const rows = await pool.query("SELECT 1 FROM articles WHERE title LIKE '%detalle distinto%'");
+      expect(rows.rows).toHaveLength(0);
+      expect(
+        (await req("POST", `/v1/auto/videos/${created[0] ?? "0f8b4c2e-1d3a-4b5c-8d9e-0a1b2c3d4e5f"}/decision`, { decision: "regenerate" }))
+          .statusCode
+      ).not.toBe(200);
+    } finally {
+      expect((await req("POST", "/v1/auto/halt", { halted: false })).json()).toEqual({ halted: false });
+    }
+    await pool.query("DELETE FROM system_settings WHERE key='n8n_halt'");
+  });
+
+  it("POST /v1/auto/revise: valida el cuerpo, respeta /stop y habla con el LLM que indique n8n", async () => {
+    expect((await req("POST", "/v1/auto/revise", { script: "corto" })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/auto/revise", { script: "x".repeat(30), change: "a", llm: { baseUrl: "ftp://x" } })).statusCode).toBe(400);
+    // LLM inalcanzable: error claro, no un 500
+    const r = await req("POST", "/v1/auto/revise", { script: "x ".repeat(40), change: "más corto", llm: { baseUrl: "http://127.0.0.1:9", model: "m" } });
+    expect(r.statusCode).toBe(502);
+    expect(r.json().error).toBe("llm_unavailable");
+    await req("POST", "/v1/auto/halt", { halted: true });
+    try {
+      expect((await req("POST", "/v1/auto/revise", { script: "x ".repeat(40), change: "a" })).statusCode).toBe(423);
+    } finally {
+      await req("POST", "/v1/auto/halt", { halted: false });
+    }
+    await pool.query("DELETE FROM system_settings WHERE key='n8n_halt'");
+  });
+
+  it("el prompt de la idea obliga a escribir siempre el guion, aunque la idea sea vaga", async () => {
+    const p = (await req("GET", "/v1/auto/prompt?kind=idea")).json();
+    expect(p.system).toMatch(/Escribe SIEMPRE el guion/);
+    expect(p.system).toMatch(/El TEMA es la idea/);
+    const rw = (await req("GET", "/v1/auto/prompt?kind=rewrite")).json();
+    expect(rw.system).toMatch(/IDEA ORIGINAL/);
+    expect(rw.system).toMatch(/UNA sola versión/);
+    expect(rw.system).toMatch(/NO las inventes/);
+    expect(rw.system).toMatch(/entre 60 y 150 palabras/);
+  });
+
   it("el mismo guion no crea dos vídeos", async () => {
     const r = await req("POST", "/v1/auto/videos", { script: SCRIPT });
     expect(r.json().status).toBe("duplicate");
+  });
+  it("borradores por mensaje de Telegram: cada guion se guarda con «chat:mensaje» y se lee de vuelta", async () => {
+    const key = "-100123:987654";
+    const put = (k: string, payload: unknown) => app.inject({ method: "PUT", url: `/v1/auto/drafts/${k}`, headers: h, payload: payload as object });
+    expect((await put("mal", { script: "x" })).statusCode).toBe(400);
+    expect((await put(key, { script: " " })).statusCode).toBe(400);
+    expect((await put(key, { script: "Guion A.", title: "Título A", topic: "tema A" })).statusCode).toBe(200);
+    expect((await put("-100123:987655", { script: "Guion B." })).statusCode).toBe(200);
+    expect((await req("GET", `/v1/auto/drafts/${key}`)).json()).toMatchObject({ found: true, script: "Guion A.", title: "Título A", topic: "tema A" });
+    expect((await req("GET", "/v1/auto/drafts/-100123:987655")).json()).toMatchObject({ found: true, script: "Guion B." });
+    expect((await req("GET", "/v1/auto/drafts/-100123:1")).json()).toEqual({ found: false });
+    expect((await req("GET", `/v1/auto/drafts/${key}`, undefined, {})).statusCode).toBe(401);
+    await pool.query("DELETE FROM system_settings WHERE key LIKE 'draft:-100123:%'");
+  });
+  it("POST /v1/auto/seen es atómico: solo la primera ejecución ve un mensaje como nuevo; sin clave (tareas) siempre pasa", async () => {
+    const k = `m:777:${Date.now()}|3`;
+    const post = (key: unknown) => req("POST", "/v1/auto/seen", { key });
+    const [a, b] = await Promise.all([post(k), post(k)]);
+    expect([a.json().fresh, b.json().fresh].sort()).toEqual([false, true]);
+    expect((await post(k)).json().fresh).toBe(false);
+    expect((await post(null)).json().fresh).toBe(true);
+    expect((await post("clave con espacios ñ")).statusCode).toBe(400);
+    await pool.query("DELETE FROM system_settings WHERE key LIKE 'seen:m:777:%'");
   });
 });

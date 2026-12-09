@@ -116,6 +116,18 @@ export const Direction = z.object({
 });
 export type Direction = z.infer<typeof Direction>;
 
+/**
+ * Dirección que un LLM propone para un guion que ya existe (Telegram/n8n): imágenes a buscar, escenas y arte. Es un plan declarativo:
+ * nuestro código lo valida (anclas literales en el guion, iconos del catálogo) y lo compila; nunca es HTML ni JavaScript.
+ * Cada parte es opcional: lo que falte lo decide el análisis determinista de siempre.
+ */
+export const DirectorBrief = z.object({
+  imageQueries: z.array(z.string().min(2).max(60)).max(3).optional(),
+  scenes: z.array(SceneSpec).max(6).optional(),
+  direction: Direction.partial().optional()
+});
+export type DirectorBrief = z.infer<typeof DirectorBrief>;
+
 /** Fondo elegido a mano en el panel (se descarga con las protecciones SSRF al renderizar; la licencia y el autor se conservan para el crédito). */
 /** Nombre de un archivo subido desde el panel (hash del contenido + extensión): nunca una ruta. */
 export const UploadName = z.string().regex(/^[0-9a-f]{16}\.(jpg|png|webp)$/);
