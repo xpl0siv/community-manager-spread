@@ -1,6 +1,6 @@
 import os from "node:os";
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -22,9 +22,27 @@ function command(cli: string, args: string[]): { file: string; args: string[] } 
   return { file: cli, args }; // ejecutable explícito elegido por el administrador (nunca derivado de datos externos)
 }
 
+/**
+ * Chrome para HyperFrames dentro de la imagen Docker (`HYPERFRAMES=true`): el Dockerfile lo deja en HYPERFRAMES_HOME y guarda su ruta en
+ * `chrome-path`. El sistema de ficheros es de solo lectura: HyperFrames necesita un HOME escribible (carpeta de bloqueos y cachés), así que
+ * se usa uno temporal y el navegador se indica por PUPPETEER_EXECUTABLE_PATH. Fuera de Docker (sin HYPERFRAMES_HOME) no se toca nada.
+ */
+export function chromeFromImage(home = process.env.HYPERFRAMES_HOME): { exe: string; home: string } | undefined {
+  if (!home) return undefined;
+  try {
+    const exe = readFileSync(path.join(home, "chrome-path"), "utf8").trim();
+    return exe && existsSync(exe) ? { exe, home: path.join(os.tmpdir(), "hfh") } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** ¿Puede este equipo renderizar con HyperFrames? (Chrome de la imagen o, fuera de Docker, la CLI local con su propia descarga). */
+export const hyperframesReady = (home = process.env.HYPERFRAMES_HOME): boolean => (home ? !!chromeFromImage(home) : true);
+
 /** `ffmpeg` solo se pasa a HyperFrames si es una ruta explícita: un FFmpeg viejo en el PATH (p. ej. el de ImageMagick) le desactiva la captura rápida. */
 const env = (ffmpeg?: string, fastCapture?: boolean) => ({
   ...process.env,
+  ...(chromeFromImage() ? { HOME: chromeFromImage()!.home, PUPPETEER_EXECUTABLE_PATH: chromeFromImage()!.exe } : {}),
   HYPERFRAMES_NO_TELEMETRY: "1",
   DO_NOT_TRACK: "1",
   ...(fastCapture ? { PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "true" } : {}),

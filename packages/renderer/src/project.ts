@@ -2,6 +2,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { iconAsset, inferScenes, resolveIcon } from "@cms/icons";
+import { sanitizeArt } from "./art.js";
 import { buildBackdrop } from "./backgrounds.js";
 import { pickBackdrop, pickMood, pickPalette, pickTransition } from "./design.js";
 import {
@@ -117,6 +118,8 @@ export interface VisualInput {
 export interface SceneInput {
   anchor?: string | null;
   layout: string;
+  /** SVG dibujado por el LLM para esta escena (solo HyperFrames). Se sanea; si no vale, la escena sigue con su plantilla. */
+  art?: string | null;
   icons?: string[];
   keyword?: string | null;
   text?: string | null;
@@ -459,7 +462,15 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
   }
 
   // ---- escenas (dirigidas por la IA, o inferidas del guion si no hay suficientes válidas) ----
-  const given = (i.scenes ?? []).map(normalizeScene).filter((x): x is SceneBase => !!x);
+  const given = (i.scenes ?? [])
+    .map((x) => {
+      if (x.art) {
+        const r = sanitizeArt(x.art, i.script);
+        if (r.ok) return { layout: "art", icons: [], art: r.art, anchor: x.anchor ?? undefined } as SceneBase;
+      }
+      return normalizeScene(x);
+    })
+    .filter((x): x is SceneBase => !!x);
   const scenesInferred = given.length < 2;
   const specs: SceneBase[] = (
     scenesInferred
@@ -469,6 +480,40 @@ export async function buildProject(i: BuildProjectInput): Promise<BuildResult> {
       : given
   ).slice(0, 8);
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
+  // la animación del arte sigue a la voz: un elemento con data-at="palabra" entra justo cuando se dice (la primera vez que suena dentro de su escena)
+  const spokenAt = (w: string, lo: number, hi: number): number | undefined => {
+    let from = 0;
+    for (let n = 0; n < 14; n++) {
+      const r = timeline.startOf(w, from);
+      if (!r) return undefined;
+      if (r.t >= lo - 0.2 && r.t <= hi) return r.t;
+      from = r.pos + 1;
+    }
+    return undefined;
+  };
+  for (const sc of planned)
+    if (sc.art)
+      sc.art = {
+        ...sc.art,
+        anims: ((list) => {
+          // gancho: la tarjeta nunca está vacía al empezar la escena; si menos de 3 elementos entran en los 2,5 s iniciales (porque sus palabras
+          // se dicen más tarde), los primeros del dibujo (fondo y sujeto) entran escalonados al principio y el resto sigue a la voz
+          const early = list.filter((an) => an.delay <= 2.5).length;
+          let fix = Math.max(0, 3 - early);
+          return list.map((an, k) => {
+            if (fix > 0 && an.delay > 2.5 && k < 6) {
+              fix--;
+              return { ...an, delay: +(0.5 + 0.45 * (3 - fix - 1)).toFixed(2) };
+            }
+            return an;
+          });
+        })(
+          sc.art.anims.map((an) => {
+            const t = an.at ? spokenAt(an.at, sc.start, sc.end) : undefined;
+            return t === undefined ? an : { ...an, delay: Math.max(0, +(t - sc.start - 0.45).toFixed(2)) };
+          })
+        )
+      };
   const stageBox = { w: P.stage.width, h: P.stage.height };
   const built = buildScenes({ scenes: planned, stage: stageBox, pal, mood, transition, lang });
   // sprite de iconos pro (un símbolo por icono) y copia de los emoji usados

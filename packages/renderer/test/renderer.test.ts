@@ -118,3 +118,22 @@ describe.skipIf(!hasFfmpeg || process.env.RUN_RENDER_TESTS !== "1")("HyperFrames
     expect((await hyperframesDoctor()).output.length).toBeGreaterThan(0);
   }, 120_000);
 });
+
+describe("Chrome de la imagen Docker para HyperFrames", () => {
+  it("usa el Chrome indicado en chrome-path con un HOME temporal; sin HYPERFRAMES_HOME no toca nada", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { chromeFromImage, hyperframesReady } = await import("../src/hyperframes.js");
+    const home = mkdtempSync(path.join(os.tmpdir(), "hfimg-"));
+    const exe = path.join(home, "chrome");
+    writeFileSync(exe, "");
+    expect(chromeFromImage("")).toBeUndefined();
+    expect(hyperframesReady("")).toBe(true); // fuera de Docker: la CLI local gestiona su Chrome
+    expect(chromeFromImage(home)).toBeUndefined(); // sin chrome-path: la imagen se construyó sin HYPERFRAMES=true
+    expect(hyperframesReady(home)).toBe(false);
+    writeFileSync(path.join(home, "chrome-path"), `${exe}\n`);
+    expect(chromeFromImage(home)).toEqual({ exe, home: path.join(os.tmpdir(), "hfh") });
+    expect(hyperframesReady(home)).toBe(true);
+    writeFileSync(path.join(home, "chrome-path"), path.join(home, "no-existe"));
+    expect(hyperframesReady(home)).toBe(false); // ruta que ya no existe
+  });
+});

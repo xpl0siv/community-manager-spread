@@ -1,3 +1,5 @@
+export * from "./art.js";
+export * from "./shapes.js";
 export * from "./hyperframes.js";
 export * from "./images.js";
 export * from "./probe.js";
