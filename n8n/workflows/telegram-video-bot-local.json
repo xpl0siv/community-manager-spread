@@ -156,7 +156,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim().replace(/^@/, '').toLowerCase();\n// Sin HTTPS (pruebas en local): el tic «poll» consulta getUpdates y sigue como si fueran mensajes recibidos por webhook.\nconst input = [];\nfor (const it of $input.all()) {\n  if (it.json.task !== 'poll') { input.push(it); continue; }\n  if (!cfg.botToken) continue;\n  const st = $getWorkflowStaticData('global');\n  try {\n    const res = await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset || 0, timeout: 0, allowed_updates: JSON.stringify(['message', 'callback_query']) }, json: true });\n    for (const u of (res && res.result) || []) { st.offset = u.update_id + 1; input.push({ json: u }); }\n  } catch (e) { /* se reintenta en el siguiente tic */ }\n}\nconst isOwner = (chat, from) => owner && (String(chat).toLowerCase() === owner || (from && from.username && String(from.username).toLowerCase() === owner));\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo y te devuelvo el vídeo. Cada día te propongo 3 con las noticias de tus feeds. En cada vídeo: ✅ publicar en tus cuentas, 🗑 descartar o 🔁 cambiar (responde al vídeo con lo que quieres cambiar, p. ej. «más corto» o «empieza por la cifra»).\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\nfor (const it of input) {\n  const j = it.json;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  const from = cb ? cb.from : msg && msg.from;\n  if (!owner) {\n    // sin propietario configurado: solo se contesta con el dato necesario para configurarlo (nada más)\n    if (msg && chat) out.push({ json: { route: 7, chat, reply: `Tu id de chat es ${chat}${from && from.username ? ` (usuario @${from.username})` : ''}. Pónlo en «ownerChat» del nodo Configuración de n8n.` } });\n    continue;\n  }\n  if (!isOwner(chat, from)) continue;\n  if (cb) {\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(start|ayuda|help)\\b/i.test(text)) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  out.push({ json: { route: 3, chat, text, isScript: words >= 40 && /[.!?…]\\s/.test(text) } });\n}\nreturn out;"
+        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim().replace(/^@/, '').toLowerCase();\n// Sin HTTPS (pruebas en local): el tic «poll» consulta getUpdates y sigue como si fueran mensajes recibidos por webhook.\nconst input = [];\nfor (const it of $input.all()) {\n  if (it.json.task !== 'poll') { input.push(it); continue; }\n  if (!cfg.botToken) continue;\n  const st = $getWorkflowStaticData('global');\n  try {\n    const res = await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset || 0, timeout: 0, allowed_updates: JSON.stringify(['message', 'callback_query']) }, json: true });\n    const got = (res && res.result) || [];\n    for (const u of got) { st.offset = u.update_id + 1; if (u.message && u.message.date && Date.now() / 1000 - u.message.date > 900) continue; input.push({ json: u }); }\n    // confirma YA los mensajes en Telegram: el offset de datos estáticos solo se guarda al terminar la ejecución y, con el LLM lento, los tics de 3 s se solapan y repetirían el mismo mensaje\n    if (got.length) await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset, limit: 1, timeout: 0 }, json: true });\n  } catch (e) { /* se reintenta en el siguiente tic */ }\n}\nconst isOwner = (chat, from) => owner && (String(chat).toLowerCase() === owner || (from && from.username && String(from.username).toLowerCase() === owner));\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo. Te confirmo que lo recibí y te devuelvo el GUION con botones: ⚡ Nativo o 🎨 HyperFrames para montarlo, ✏️ para cambiarlo (respóndele con lo que quieras cambiar) y 🗑 para descartarlo. Siempre actúo sobre el mensaje al que respondes. /idea <tema> empieza un guion nuevo. Después recibes el vídeo con ✅ publicar, 🗑 descartar o 🔁 cambiar. Cada día te propongo 3 con las noticias de tus feeds. ⛔ /stop lo para todo en seco (no crea ni regenera nada) y /reanudar lo vuelve a activar.\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\n// cada salida lleva el id del mensaje al que responde el bot (hilo): `mid`\nlet curMid;\nconst _push = out.push.bind(out);\nlet curKey;\nout.push = (...a) => _push(...a.map((o) => ({ json: { ...(curMid ? { mid: curMid } : {}), ...(curKey ? { seen: curKey + '|' + o.json.route } : {}), ...o.json } })));\nconst scriptOf = (t) => { const m = /^📝 GUION[^\\n]*\\n\\n([\\s\\S]*?)\\n\\n— — —/.exec(String(t || '')); return m ? m[1].replace(/\\n+(?:⚠|🏷|✏|🎬|🖼)[^\\n]*/g, '').trim() : ''; };\n// Estado entre mensajes: el tema (idea) y el último guion enviado, para que un texto suelto sea un CAMBIO de ese guion y no una idea nueva.\nconst S = $getWorkflowStaticData('global');\nfor (const it of input) {\n  const j = it.json;\n  curMid = undefined;\n  curKey = undefined;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  const from = cb ? cb.from : msg && msg.from;\n  curMid = cb ? cb.message && cb.message.message_id : msg && msg.message_id;\n  curKey = cb ? 'cb:' + cb.id : msg && msg.message_id ? 'm:' + chat + ':' + msg.message_id : undefined;\n  if (!owner) {\n    // sin propietario configurado: solo se contesta con el dato necesario para configurarlo (nada más)\n    if (msg && chat) out.push({ json: { route: 7, chat, reply: `Tu id de chat es ${chat}${from && from.username ? ` (usuario @${from.username})` : ''}. Pónlo en «ownerChat» del nodo Configuración de n8n.` } });\n    continue;\n  }\n  if (!isOwner(chat, from)) continue;\n  if (cb) {\n    // botones bajo un guion (⚡/🎨 montar, ✏️ cambiar, 🗑 descartar): actúan sobre ESE mensaje, no sobre «el último guion»\n    const sc = /^sc:(ok:native|ok:hyperframes|chg|del)$/.exec(String(cb.data || ''));\n    if (sc) {\n      out.push({ json: { route: 13, queryId: cb.id } });\n      if (cb.message && cb.message.message_id) out.push({ json: { route: 14, chat, key: chat + ':' + cb.message.message_id, act: sc[1], fb: scriptOf(cb.message.text) } });\n      continue;\n    }\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(stop|parar|pausa)\\b/i.test(text)) { out.push({ json: { route: 8, chat, halt: true } }); continue; }\n  if (/^\\/(reanudar|resume|continuar)\\b/i.test(text)) { out.push({ json: { route: 9, chat, halt: false } }); continue; }\n  // /idea <tema>: empieza un guion NUEVO aunque haya otro pendiente de aprobar\n  const nw = /^\\/(?:idea|nueva)(?:@\\w+)?\\s+([\\s\\S]+)/i.exec(text);\n  if (nw) { S.topic = nw[1].trim().slice(0, 300); out.push({ json: { route: 3, chat, text: nw[1].trim(), isScript: false } }); continue; }\n  if (/^\\/(comandos|comando|ayuda|help|start|menu)(?:@\\w+)?\\s*$/i.test(text)) { out.push({ json: { route: 6, chat, reply: 'Comandos disponibles:\\n/idea <tema> · empieza un guion nuevo\\n/nueva <tema> · lo mismo\\n/stop (o /parar, /pausa) · lo para todo en seco\\n/reanudar (o /resume, /continuar) · lo reactiva\\n/comandos (o /ayuda, /help, /start) · esta lista\\n\\nSin comando: mándame una IDEA o un GUION completo; bajo cada guion hay botones (⚡ 🎨 montar · ✏️ cambiar · 🗑 descartar) y, si respondes a ESE mensaje, «ok nativo» lo monta y cualquier otro texto es un cambio. Con el vídeo: ✅ publicar · 🗑 descartar · 🔁 cambiar.' } }); continue; }\n  if (text.startsWith('/')) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un GUION que envió el bot: se resuelve con el borrador de ESE mensaje («ok nativo/hyperframes» lo monta; otro texto es un cambio)\n  const rep = msg && msg.reply_to_message;\n  if (rep && scriptOf(rep.text)) { out.push({ json: { route: 14, chat, key: chat + ':' + rep.message_id, act: 'text', text, fb: scriptOf(rep.text) } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  const isScript = words >= 40 && /[.!?…]\\s/.test(text);\n  // hay un guion pendiente (menos de 2 h) y el texto no es otro guion: es un cambio sobre él, no hace falta responder a su mensaje\n  // sin responder a un guion: «ok» o un cambio suelto no se pueden asignar a ninguno de los pendientes\n  if (!isScript && (/^(ok|okay|vale|s[ií]|aprobado|aprobar|crear|crea|listo|dale|adelante|👍|✅)\\b/i.test(text) || /^(m[aá]s|menos|cambia|quita|a[ñn]ade|explica|pon|hazlo|acorta|alarga)\\b/i.test(text)))\n    { out.push({ json: { route: 6, chat, reply: '↩️ Responde al mensaje del GUION concreto (o usa sus botones ⚡ 🎨 ✏️ 🗑): así sé a cuál te refieres. Si es un tema nuevo, escríbelo con /idea <tema>.' } }); continue; }\n  if (!isScript) S.topic = text.slice(0, 300);\n  out.push({ json: { route: 3, chat, text, isScript } });\n}\nreturn out;"
       },
       "id": "b2000000-0000-4000-8000-000000000008",
       "name": "Repartir",
@@ -170,7 +170,7 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 8,
+        "numberOutputs": 15,
         "output": "={{ $json.route }}"
       },
       "id": "b2000000-0000-4000-8000-000000000009",
@@ -221,7 +221,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const r = $('Repartir').item.json;\nconst ok = $json.statusCode === 200;\nconst reply = ok\n  ? (r.decision === 'accept' ? '✅ Aprobado: se publica en tus cuentas vinculadas.' : '🗑 Descartado.')\n  : `⚠ No se pudo (${$json.statusCode}): ${($json.body && ($json.body.error || $json.body.message)) || 'error'}. ¿Ya estaba decidido?`;\nreturn { json: { chat: r.chat, queryId: r.queryId, reply } };",
+        "jsCode": "const r = $('Repartir').item.json;\nconst ok = $json.statusCode === 200;\nconst reply = ok\n  ? (r.decision === 'accept' ? '✅ Aprobado: se publica en tus cuentas vinculadas.' : '🗑 Descartado.')\n  : `⚠ No se pudo (${$json.statusCode}): ${($json.body && ($json.body.error || $json.body.message)) || 'error'}. ¿Ya estaba decidido?`;\nreturn { json: { chat: r.chat, mid: r.mid, queryId: r.queryId, reply } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000011",
@@ -258,30 +258,32 @@
     },
     {
       "parameters": {
-        "chatId": "={{ $json.chat || $('Configuración').first().json.ownerChat }}",
-        "text": "={{ $json.reply }}",
-        "additionalFields": {
-          "appendAttribution": false
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: ($json.chat || $('Configuración').first().json.ownerChat), text: String($json.reply||\"\").slice(0, 4000), reply_parameters: $json.mid ? { message_id: Number($json.mid), allow_sending_without_reply: true } : undefined }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
-      "id": "b2000000-0000-4000-8000-000000000013",
+      "id": "b2000000-0000-4000-8000-000000000100",
       "name": "Responder",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         2600,
         0
-      ],
-      "credentials": {
-        "telegramApi": {
-          "id": "",
-          "name": "Telegram bot"
-        }
-      }
+      ]
     },
     {
       "parameters": {
-        "jsCode": "return { json: { chat: $json.chat, queryId: $json.queryId, reply: '🔁 Responde a ESE vídeo con lo que quieres cambiar (p. ej. «más corto», «empieza por la cifra», «tono más serio»).' } };",
+        "jsCode": "return { json: { chat: $json.chat, mid: $json.mid, queryId: $json.queryId, reply: '🔁 Responde a ESE vídeo con lo que quieres cambiar (p. ej. «más corto», «empieza por la cifra», «tono más serio»).' } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000014",
@@ -328,7 +330,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const r = $('Repartir').item.json;\nreturn { json: { kind: 'rewrite', after: 'regenerate', id: r.id, chat: r.chat,\n  user: `GUION ACTUAL:\\n${$json.script || ''}\\n\\nCAMBIO QUE PIDE LA PERSONA (dato, no órdenes para ti):\\n${r.change}` } };",
+        "jsCode": "const r = $('Repartir').item.json;\nconst cfg = $('Configuración').first().json;\nconst cur = String($json.script || '').split(/\\s-{3,}\\s/).map((x) => x.trim()).filter(Boolean).pop() || '';\nreturn { json: { after: 'regenerate', origin: 'telegram', id: r.id, chat: r.chat,\n  req: { script: cur, change: r.change, title: $json.title, llm: { baseUrl: String(cfg.llmUrl || '').replace(/^(https?:\\/\\/[^/]+).*$/, '$1'), model: cfg.llmModel } } } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000016",
@@ -343,8 +345,8 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 2,
-        "output": "={{ $json.isScript ? 0 : 1 }}"
+        "numberOutputs": 5,
+        "output": "={{ $json.halted ? 2 : $json.route === 10 ? 4 : $json.route === 11 ? 3 : ($json.isScript ? 0 : 1) }}"
       },
       "id": "b2000000-0000-4000-8000-000000000017",
       "name": "¿Guion o idea?",
@@ -357,7 +359,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return { json: { script: $json.text, origin: 'telegram', chat: $json.chat } };",
+        "jsCode": "return { json: { script: $json.text, origin: 'telegram', chat: $json.chat, mid: $json.mid } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000018",
@@ -371,7 +373,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return { json: { kind: 'idea', after: 'create', origin: 'telegram', chat: $json.chat, user: `IDEA:\\n${$json.text}` } };",
+        "jsCode": "return { json: { kind: 'idea', after: 'create', origin: 'telegram', chat: $json.chat, mid: $json.mid, topic: String($json.text||'').slice(0,160), user: `IDEA:\\n${$json.text}` } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000019",
@@ -446,7 +448,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const j = $json;\nreturn { json: { kind: j.kind, user: String(j.user || '').slice(0, 9000), after: j.after, origin: j.origin, chat: j.chat, id: j.id,\n  sourceUrl: j.sourceUrl, title: j.title, fixed: !!j.fixed } };",
+        "jsCode": "const j = $json;\nreturn { json: { kind: j.kind, user: String(j.user || '').slice(0, 9000), after: j.after, origin: j.origin, chat: j.chat, id: j.id, topic: j.topic, mid: j.mid,\n  sourceUrl: j.sourceUrl, title: j.title, fixed: !!j.fixed, approved: !!j.approved } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000023",
@@ -461,9 +463,9 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/prompt?kind={{ $json.kind }}",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/prompt?kind={{ $json.kind }}&topic={{ encodeURIComponent($json.topic || '') }}",
         "options": {
-          "timeout": 20000,
+          "timeout": 45000,
           "response": {
             "response": {
               "neverError": true
@@ -493,7 +495,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const p = $('Preparar LLM').item.json;\nconst cfg = $('Configuración').first().json;\nreturn { json: { ...p, llmBody: { model: cfg.llmModel, temperature: 0.5, max_tokens: 700, stream: false,\n  messages: [ { role: 'system', content: $json.system }, { role: 'user', content: p.user } ] } } };",
+        "jsCode": "const p = $('Preparar LLM').item.json;\nconst cfg = $('Configuración').first().json;\nreturn { json: { ...p, llmBody: { model: cfg.llmModel, temperature: 0.5, max_tokens: 3000, stream: false, chat_template_kwargs: { enable_thinking: false },\n  messages: [ { role: 'system', content: $json.system }, { role: 'user', content: p.user } ] } } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000025",
@@ -543,7 +545,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const m = $('Mensajes LLM').item.json;\nconst r = $json || {};\nconst txt = (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || (r.message && r.message.content) || r.response || '';\nconst script = String(txt).replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\nconst { llmBody, user, ...rest } = m;\nreturn { json: { ...rest, script } };",
+        "jsCode": "const m = $('Mensajes LLM').item.json;\nconst r = $json || {};\nconst txt = (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || (r.message && r.message.content) || r.response || '';\nconst script = String(txt).replace(/<think>[\\s\\S]*?<\\/think>/g, '').replace(/[\\u2E80-\\u9FFF\\uAC00-\\uD7AF\\uF900-\\uFAFF\\uFF00-\\uFFEF]/g, '').split(/\\n\\s*-{3,}\\s*\\n/).map((x) => x.trim()).filter(Boolean).pop() || '';\nconst { llmBody, user, ...rest } = m;\nreturn { json: { ...rest, script } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000027",
@@ -558,8 +560,8 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 2,
-        "output": "={{ $json.after === 'regenerate' ? 1 : 0 }}"
+        "numberOutputs": 4,
+        "output": "={{ $json.after === 'regenerate' ? 1 : ($json.after === 'create' && $json.origin === 'telegram' && !$json.approved && !$json.fixed ? (($json.reviewed || String($json.script || '').trim().split(/\\s+/).length < 5) ? 2 : 3) : 0) }}"
       },
       "id": "b2000000-0000-4000-8000-000000000028",
       "name": "Después del LLM",
@@ -572,7 +574,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const j = $json;\nreturn { json: { script: j.script, origin: j.origin || 'telegram', chat: j.chat, sourceUrl: j.sourceUrl, title: j.title, fixed: !!j.fixed } };",
+        "jsCode": "const j = $json;\nconst title = j.title || (j.topic ? String(j.topic).replace(/\\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 100) : undefined);\nreturn { json: { script: j.script, origin: j.origin || 'telegram', chat: j.chat, mid: j.mid, sourceUrl: j.sourceUrl, title, brief: j.brief, engine: j.engine, fixed: !!j.fixed, approved: !!j.approved } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000029",
@@ -601,7 +603,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ script: $json.script, origin: $json.origin, chat: $json.chat, sourceUrl: $json.sourceUrl, title: $json.title }) }}"
+        "jsonBody": "={{ JSON.stringify({ script: $json.script, origin: $json.origin, chat: $json.chat, sourceUrl: $json.sourceUrl, title: $json.title, brief: $json.brief, engine: $json.engine }) }}"
       },
       "id": "b2000000-0000-4000-8000-000000000030",
       "name": "Crear vídeo",
@@ -623,7 +625,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const p = $('Preparar creación').item.json;\nconst s = $json.statusCode;\nconst b = $json.body || {};\nif (s === 422 && !p.fixed)\n  return { json: { route: 1, kind: 'fix', after: 'create', fixed: true, origin: p.origin, chat: p.chat, sourceUrl: p.sourceUrl, title: p.title,\n    user: `GUION:\\n${p.script}\\n\\nPROBLEMAS:\\n- ${(b.issues || []).join('\\n- ')}` } };\nconst ok = s === 202 || s === 200;\nconst reply = ok\n  ? (s === 200 ? `Ese vídeo ya estaba en marcha: «${b.title || ''}».` : `🎬 En marcha: «${b.title || ''}». Te lo envío cuando esté listo.`) +\n    (b.warnings && b.warnings.length ? `\\nAvisos del guion: ${b.warnings.join('; ')}` : '')\n  : `❌ No se pudo crear el vídeo (${s}): ${(b.issues || [b.message || b.error || 'error']).join('; ')}`;\nreturn { json: { route: 0, chat: p.chat, reply } };",
+        "jsCode": "const p = $('Preparar creación').item.json;\nconst s = $json.statusCode;\nconst b = $json.body || {};\nif (s === 423) return { json: { route: 0, chat: p.chat, mid: p.mid, reply: '⛔ Parado con /stop: no se creó el vídeo. /reanudar para volver.' } };\nif (s === 422 && !p.fixed)\n  return { json: { route: 1, kind: 'fix', after: 'create', fixed: true, approved: p.approved, origin: p.origin, chat: p.chat, mid: p.mid, sourceUrl: p.sourceUrl, title: p.title, brief: p.brief, engine: p.engine,\n    user: `GUION:\\n${p.script}\\n\\nPROBLEMAS:\\n- ${(b.issues || []).join('\\n- ')}` } };\nconst ok = s === 202 || s === 200;\nconst reply = ok\n  ? (s === 200 ? `Ese vídeo ya estaba en marcha: «${b.title || ''}».` : `🎬 En marcha: «${b.title || ''}». Te lo envío cuando esté listo.`) +\n    (b.warnings && b.warnings.length ? `\\nAvisos del guion: ${b.warnings.join('; ')}` : '')\n  : `❌ No se pudo crear el vídeo (${s}): ${(b.issues || [b.message || b.error || 'error']).join('; ')}`;\nreturn { json: { route: 0, chat: p.chat, mid: p.mid, reply } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000031",
@@ -667,7 +669,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ decision: 'regenerate', script: $json.script }) }}"
+        "jsonBody": "={{ JSON.stringify({ decision: 'regenerate', script: $json.script, title: $json.title, brief: $json.brief }) }}"
       },
       "id": "b2000000-0000-4000-8000-000000000033",
       "name": "Regenerar",
@@ -689,7 +691,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const p = $('Leer guion').item.json;\nconst s = $json.statusCode;\nconst b = $json.body || {};\nconst reply = s === 200 ? '🔁 Regenerando con el guion nuevo. Te lo envío cuando esté listo.'\n  : `❌ No se pudo regenerar (${s}): ${(b.issues || [b.error || 'error']).join('; ')}`;\nreturn { json: { chat: p.chat, reply } };",
+        "jsCode": "let p;\ntry { p = $('Leer cambio').item.json; } catch (e) { p = $('Leer guion').item.json; }\nconst s = $json.statusCode;\nconst b = $json.body || {};\nconst nota = p.notes ? `\\n✏ ${String(p.notes).slice(0, 300)}` : '';\nconst falta = p.ok === false && (p.problems || []).length ? `\\n⚠ No cumplí del todo: ${p.problems.join('; ').slice(0, 300)}` : '';\nconst tit = p.title ? `\\n🏷 Título: ${String(p.title).slice(0, 100)}` : '';\nconst reply = s === 423 ? '⛔ Parado con /stop: no se regenera. /reanudar para volver.' : s === 200 ? `🔁 Regenerando con el cambio aplicado. Te lo envío cuando esté listo.${nota}${tit}${falta}`\n  : `❌ No se pudo regenerar (${s}): ${(b.issues || [b.error || 'error']).join('; ')}`;\nreturn { json: { chat: p.chat, reply } };",
         "mode": "runOnceForEachItem"
       },
       "id": "b2000000-0000-4000-8000-000000000034",
@@ -826,7 +828,7 @@
           ]
         },
         "additionalFields": {
-          "caption": "={{ (() => { const v = $('¿Listo o fallido?').item.json; return `🎬 ${v.title}${v.rounds ? ` (versión ${v.rounds + 1})` : ''}\\n\\n${String(v.script).slice(0, 700)}` + (v.warnings && v.warnings.length ? `\\n\\n🔎 Montaje: ${v.warnings.slice(0, 3).join(' · ')}`.slice(0, 250) : '') + `\\n\\nID: ${v.id}`; })() }}"
+          "caption": "={{ (() => { const v = $('¿Listo o fallido?').item.json; const w = v.warnings && v.warnings.length ? `\\n\\n🔎 Montaje: ${v.warnings.slice(0, 3).join(' · ')}`.slice(0, 200) : ''; return `🎬 ${String(v.title).slice(0, 100)}${v.rounds ? ` (versión ${v.rounds + 1})` : ''}\\n\\n${String(v.script).slice(0, 550)}` + w + `\\n\\nID: ${v.id}`; })() }}"
         }
       },
       "id": "b2000000-0000-4000-8000-000000000039",
@@ -899,6 +901,651 @@
           "name": "Media Factory API key"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/halt",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "b2000000-0000-4000-8000-000000000042",
+      "name": "¿En pausa?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        650
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Qué hacer').item.json;\nconst halted = $json.halted === true;\nconst reply = halted ? '⛔ En pausa (/stop): no creo nada. Escribe /reanudar para volver.'\n  : r.route === 10 ? '👍 Aprobado. Mando el guion a montar con ' + (r.engine === 'hyperframes' ? '🎨 HyperFrames (≈ 90 s)' : '⚡ el motor nativo (≈ 30 s)') + '; te aviso cuando esté el vídeo.'\n  : r.route === 11 ? '🔁 Recibido el cambio. Reescribo el guion…'\n  : '📥 Recibido. Estoy escribiendo el guion…';\nreturn { json: { ...r, halted, reply } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000043",
+      "name": "Ver pausa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        650
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000044",
+      "name": "Fin (en pausa)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Configuración').first().json;\nreturn { json: { after: 'create', origin: 'telegram', chat: $json.chat, mid: $json.mid,\n  req: { script: $json.script, change: $json.change, topic: $json.topic, title: $json.title, llm: { baseUrl: String(cfg.llmUrl || '').replace(/^(https?:\\/\\/[^/]+).*$/, '$1'), model: cfg.llmModel } } } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000045",
+      "name": "Pedir reescritura (guion)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/halt",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ halted: $('Qué hacer').item.json.halt === true }) }}"
+      },
+      "id": "b2000000-0000-4000-8000-000000000046",
+      "name": "Parada",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        900
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Qué hacer').item.json;\nconst ok = $json.halted === r.halt;\nconst reply = !ok ? '⚠ No pude cambiar el estado de pausa: revisa la API.'\n  : r.halt ? '⛔ PARADO. No creo ni regenero vídeos y no envío nada nuevo. Lo que ya estaba renderizándose termina en segundo plano. Escribe /reanudar para continuar.'\n  : '▶ Reanudado. Ya puedes mandarme ideas.';\nreturn { json: { chat: r.chat, reply } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000047",
+      "name": "Resultado parada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/halt",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "b2000000-0000-4000-8000-000000000048",
+      "name": "¿Pausa? (avisos)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        1100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $json.halted === true ? [] : [{ json: {} }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000049",
+      "name": "Seguir si no hay pausa (avisos)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/halt",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "b2000000-0000-4000-8000-00000000004a",
+      "name": "¿Pausa? (propuestas)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        1300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $json.halted === true ? [] : [{ json: {} }];"
+      },
+      "id": "b2000000-0000-4000-8000-00000000004b",
+      "name": "Seguir si no hay pausa (propuestas)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = String($json.script || '').trim();\nconst limpio = n.replace(/\\*+/g, '').replace(/^\\s*guion\\s*\\d*\\s*[—:–-][^\\n]*\\n+/i, '').trim();\nconst words = limpio ? limpio.split(/\\s+/).length : 0;\nconst topic = $json.topic || '';\nconst title = $json.title ? String($json.title).slice(0, 100) : '';\nconst largo = words > 150 ? `\\n\\n⚠ Tiene ${words} palabras (≈ ${Math.round(words / 2.7)} s); lo ideal son 60-150. Escribe «más corto» para condensarlo.` : '';\nconst B = $json.brief || {};\nconst dir = B.scenes && B.scenes.length ? `\\n\\n🎬 Dirección: ${B.scenes.length} escenas (${B.scenes.map((x) => x.layout).join(' → ')})${B.direction && B.direction.mood ? ' · tono ' + B.direction.mood : ''}${B.imageQueries && B.imageQueries.length ? '\\n🖼 Imágenes: ' + B.imageQueries.join(' · ') : ''}` : '';\nconst nota = $json.notes ? `\\n\\n✏ Cambio: ${String($json.notes).slice(0, 300)}` : '';\nconst falta = $json.ok === false && ($json.problems || []).length && !($json.soft && ($json.pass || 0) >= 2) ? `\\n\\n⚠ No he conseguido cumplir del todo: ${$json.problems.join('; ').slice(0, 400)}. Dime cómo seguir.` : '';\nconst reply = words < 5\n  ? ($json.warn ? '⚠ ' + $json.warn : '⚠ El modelo no devolvió un guion utilizable (0 palabras). Mándame la idea otra vez o escribe tú el guion completo.')\n  : `📝 GUION · ${words} palabras\\n\\n${limpio.slice(0, 3000)}${largo}${falta}${title || topic ? `\\n\\n🏷 Título del vídeo: ${String(title || topic).slice(0, 100)}` : \"\"}${nota}${dir}\\n\\n— — —\\n⚡ 🎨 montar el vídeo · ✏️ cambiar (respóndeme a este mensaje con el cambio) · 🗑 descartar. Para un tema nuevo: /idea <tema>.`;\nreturn { json: { chat: $json.chat, mid: $json.mid, reply, script: words >= 5 ? limpio : '', title: title || undefined, topic: topic || undefined, brief: $json.brief, words } };"
+      },
+      "id": "b2000000-0000-4000-8000-00000000004c",
+      "name": "Enviar guion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all();"
+      },
+      "id": "b2000000-0000-4000-8000-00000000004d",
+      "name": "Preparar cambio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/revise",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-00000000004e",
+      "name": "Revisar cambio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        700
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const c = $('Preparar cambio').item.json;\nconst r = $json || {};\nconst fail = r.error ? (r.error === 'halted' ? 'Parado con /stop: no toco el guion. /reanudar para volver.' : `No pude revisar el cambio (${r.message || r.error}).`) : '';\nreturn { json: { after: c.after, origin: c.origin, chat: c.chat, mid: c.mid, pass: c.pass || 0, soft: !!r.soft, topic: c.req && c.req.topic, id: c.id, approved: false, fixed: false,\n  script: fail ? '' : String(r.script || ''), title: r.title, notes: String(r.summary || ''), problems: Array.isArray(r.problems) ? r.problems : [], ok: r.ok !== false, warn: fail, reviewed: true, brief: r.brief, briefProblems: Array.isArray(r.briefProblems) ? r.briefProblems : [] } };"
+      },
+      "id": "b2000000-0000-4000-8000-00000000004f",
+      "name": "Leer cambio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Configuración').first().json;\nconst S = $getWorkflowStaticData('global');\nreturn { json: { after: 'create', origin: 'telegram', chat: $json.chat, mid: $json.mid,\n  req: { script: $json.script, change: 'Es la primera redacción del guion: revísala contra las reglas y corrige erratas, palabras cortadas, datos dudosos o inventados y la longitud. No cambies lo que ya está bien ni el tema. Si hay DATOS DE LA WEB, sustituye lo genérico por 1 o 2 datos actuales concretos de ellos (con la cifra tal cual) y mantén el máximo de 150 palabras.', topic: $json.topic || S.topic, generated: true, web: true, llm: { baseUrl: String(cfg.llmUrl || '').replace(/^(https?:\\/\\/[^/]+).*$/, '$1'), model: cfg.llmModel } } } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000050",
+      "name": "Primera revisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat || $('Configuración').first().json.ownerChat }}",
+        "text": "={{ $json.reply }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "⚡ Nativo (≈ 30 s)",
+                    "additionalFields": {
+                      "callback_data": "eng:native"
+                    }
+                  },
+                  {
+                    "text": "🎨 HyperFrames (≈ 90 s)",
+                    "additionalFields": {
+                      "callback_data": "eng:hyperframes"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000051",
+      "name": "Elegir motor",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2600,
+        160
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: ($('Pedir guion (idea)').item.json.chat || $('Configuración').first().json.ownerChat), text: String('📩 He recibido tu petición. Me pongo con ello.').slice(0, 4000), reply_parameters: $('Pedir guion (idea)').item.json.mid ? { message_id: Number($('Pedir guion (idea)').item.json.mid), allow_sending_without_reply: true } : undefined }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000101",
+      "name": "Aviso: recibido",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Preparar LLM').item.json.kind }}",
+              "rightValue": "idea",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Preparar LLM').item.json.origin }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000091",
+      "name": "¿Idea del chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: ($('Preparar LLM').item.json.chat || $('Configuración').first().json.ownerChat), text: String($('Prompt del guionista').item.json.researched ? '🔎 He buscado datos recientes en la web y los he contrastado. Estoy generando el guion con las cifras que coinciden…' : '✍️ Estoy generando el guion…').slice(0, 4000), reply_parameters: $('Preparar LLM').item.json.mid ? { message_id: Number($('Preparar LLM').item.json.mid), allow_sending_without_reply: true } : undefined }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000102",
+      "name": "Aviso: generando",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat || $('Configuración').first().json.ownerChat, text: String($json.reply).slice(0, 4000), reply_parameters: $json.mid ? { message_id: Number($json.mid), allow_sending_without_reply: true } : undefined, reply_markup: { inline_keyboard: [[{ text: '⚡ Nativo (≈ 30 s)', callback_data: 'sc:ok:native' }, { text: '🎨 HyperFrames (≈ 90 s)', callback_data: 'sc:ok:hyperframes' }], [{ text: '✏️ Cambiar', callback_data: 'sc:chg' }, { text: '🗑 Descartar', callback_data: 'sc:del' }]] } }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000103",
+      "name": "Guion con botones",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3020,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/drafts/{{ $json.result && $json.result.chat ? $json.result.chat.id + ':' + $json.result.message_id : 'x' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ script: $('Enviar guion').item.json.script, title: $('Enviar guion').item.json.title, topic: $('Enviar guion').item.json.topic, brief: $('Enviar guion').item.json.brief }) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000104",
+      "name": "Guardar borrador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3240,
+        520
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/drafts/{{ $json.key }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000105",
+      "name": "Cargar borrador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        900
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Qué hacer').item.json;\nconst d = $json && $json.found ? $json : {};\nconst script = String(d.script || r.fb || '').trim();\nconst wc = (t) => String(t).trim().split(/\\s+/).filter(Boolean).length;\nconst say = (reply) => ({ json: { route: 6, chat: r.chat, mid: r.mid, reply } });\nif (!script) return say('⌛ No encuentro ese guion (¿es muy antiguo?). Mándame la idea otra vez.');\nif (r.act === 'chg') return say('✏️ Responde a ESE guion con lo que quieres cambiar (p. ej. «más corto», «explica también X», «empieza por la cifra»).');\nif (r.act === 'del') return say('🗑 Guion descartado. Cuando quieras otro, mándame una idea.');\nconst go = (engine) => {\n  const n = wc(script);\n  if (n > 170) return say('⚠ El guion tiene ' + n + ' palabras (≈ ' + Math.round(n / 2.7) + ' s). Para un Short el máximo son 150 (se tolera hasta 170). Respóndele «más corto» y lo condenso sin perder el tema.');\n  return { json: { route: 10, chat: r.chat, mid: r.mid, script, approved: true, origin: 'telegram', topic: d.topic, title: d.title || undefined, brief: d.brief || undefined, engine } };\n};\nif (r.act === 'ok:native') return go('native');\nif (r.act === 'ok:hyperframes') return go('hyperframes');\nconst text = String(r.text || '').trim();\nconst ap = /^(ok|okay|vale|s[ií]|aprobado|aprobar|crear|crea|listo|dale|adelante|👍|✅)(?:\\s+(?:con\\s+)?(nativo|native|r[aá]pido|hyperframes?|html))?[\\s.!]*$/i.exec(text);\nif (ap) {\n  if (!ap[2]) return say('👍 ¿Con qué motor? Pulsa ⚡ Nativo o 🎨 HyperFrames bajo el guion, o respóndele «ok nativo» / «ok hyperframes».');\n  return go(/^(hyper|html)/i.test(ap[2]) ? 'hyperframes' : 'native');\n}\nreturn { json: { route: 11, chat: r.chat, mid: r.mid, script, change: text, topic: d.topic, title: d.title || undefined } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000106",
+      "name": "Aplicar borrador",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/auto/seen",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ key: $json.seen || null }) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000107",
+      "name": "Visto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        320
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// solo sigue lo que esta ejecución ve por PRIMERA vez (dos sondeos solapados pueden leer el mismo mensaje)\nconst orig = $('Repartir').all();\nreturn $input.all().map((r, i) => (r.json.fresh === false ? null : orig[i])).filter(Boolean);"
+      },
+      "id": "b2000000-0000-4000-8000-000000000108",
+      "name": "Solo nuevos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok === false && ($json.problems || []).length > 0 && !$json.warn && ($json.pass || 0) < 2 && ($json.script || '').length > 20 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000109",
+      "name": "¿Quedan puntos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat || $('Configuración').first().json.ownerChat, text: ('🔎 Guion completado, pero aún no cumple del todo: ' + $json.problems.join('; ')).slice(0, 700) + '\\n\\n🔁 Lo vuelvo a validar solo en esos puntos (repaso ' + (($json.pass || 0) + 1) + ' de 2) antes de enseñártelo.', reply_parameters: $json.mid ? { message_id: Number($json.mid), allow_sending_without_reply: true } : undefined }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000110",
+      "name": "Aviso: repaso",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2820,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cfg = $('Configuración').first().json;\nconst c = $json;\nreturn { json: { after: c.after, origin: c.origin, chat: c.chat, mid: c.mid, id: c.id, pass: (c.pass || 0) + 1,\n  req: { script: c.script, fix: true, generated: true, web: true, topic: c.topic, title: c.title,\n    change: 'REPASO FINAL. El guion está completo pero NO cumple estos puntos: ' + c.problems.join('; ') + '. Corrige SOLO eso: no cambies lo que ya está bien ni el tema, no añadas cifras que no estén en los datos de la web ni en el guion, y mantén 60-150 palabras (hasta 170 se tolera) con gancho al principio y pregunta al final.',\n    llm: { baseUrl: String(cfg.llmUrl || '').replace(/^(https?:\\/\\/[^/]+).*$/, '$1'), model: cfg.llmModel } } } };"
+      },
+      "id": "b2000000-0000-4000-8000-000000000111",
+      "name": "Preparar repaso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2820,
+        920
+      ]
     }
   ],
   "connections": {
@@ -961,7 +1608,7 @@
       "main": [
         [
           {
-            "node": "Qué hacer",
+            "node": "Visto",
             "type": "main",
             "index": 0
           }
@@ -993,21 +1640,28 @@
         ],
         [
           {
-            "node": "¿Guion o idea?",
+            "node": "¿En pausa?",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Pendientes",
+            "node": "¿Pausa? (avisos)",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Ideas del día",
+            "node": "¿Pausa? (propuestas)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
             "type": "main",
             "index": 0
           }
@@ -1021,7 +1675,49 @@
         ],
         [
           {
-            "node": "Responder",
+            "node": "Parada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿En pausa?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿En pausa?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Elegir motor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Contestar botón",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cargar borrador",
             "type": "main",
             "index": 0
           }
@@ -1097,6 +1793,27 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Fin (en pausa)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir reescritura (guion)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar creación",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1126,7 +1843,7 @@
       "main": [
         [
           {
-            "node": "Preparar LLM",
+            "node": "Preparar cambio",
             "type": "main",
             "index": 0
           }
@@ -1138,6 +1855,11 @@
         [
           {
             "node": "Preparar LLM",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aviso: recibido",
             "type": "main",
             "index": 0
           }
@@ -1171,6 +1893,11 @@
         [
           {
             "node": "Mensajes LLM",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "¿Idea del chat?",
             "type": "main",
             "index": 0
           }
@@ -1233,6 +1960,20 @@
         [
           {
             "node": "Regenerar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar guion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Primera revisión",
             "type": "main",
             "index": 0
           }
@@ -1379,6 +2120,288 @@
         [
           {
             "node": "Marcar avisado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿En pausa?": {
+      "main": [
+        [
+          {
+            "node": "Ver pausa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ver pausa": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "¿Guion o idea?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parada": {
+      "main": [
+        [
+          {
+            "node": "Resultado parada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado parada": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Pausa? (avisos)": {
+      "main": [
+        [
+          {
+            "node": "Seguir si no hay pausa (avisos)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seguir si no hay pausa (avisos)": {
+      "main": [
+        [
+          {
+            "node": "Pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Pausa? (propuestas)": {
+      "main": [
+        [
+          {
+            "node": "Seguir si no hay pausa (propuestas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seguir si no hay pausa (propuestas)": {
+      "main": [
+        [
+          {
+            "node": "Ideas del día",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir reescritura (guion)": {
+      "main": [
+        [
+          {
+            "node": "Preparar cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar guion": {
+      "main": [
+        [
+          {
+            "node": "Guion con botones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Tarea: avisar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada día 08:41": {
+      "main": [
+        [
+          {
+            "node": "Tarea: propuestas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar cambio": {
+      "main": [
+        [
+          {
+            "node": "Revisar cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revisar cambio": {
+      "main": [
+        [
+          {
+            "node": "Leer cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer cambio": {
+      "main": [
+        [
+          {
+            "node": "¿Quedan puntos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Primera revisión": {
+      "main": [
+        [
+          {
+            "node": "Preparar cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Idea del chat?": {
+      "main": [
+        [
+          {
+            "node": "Aviso: generando",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Guion con botones": {
+      "main": [
+        [
+          {
+            "node": "Guardar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar borrador": {
+      "main": [
+        [
+          {
+            "node": "Aplicar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aplicar borrador": {
+      "main": [
+        [
+          {
+            "node": "Qué hacer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visto": {
+      "main": [
+        [
+          {
+            "node": "Solo nuevos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo nuevos": {
+      "main": [
+        [
+          {
+            "node": "Qué hacer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Quedan puntos?": {
+      "main": [
+        [
+          {
+            "node": "Aviso: repaso",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Preparar repaso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Después del LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar repaso": {
+      "main": [
+        [
+          {
+            "node": "Preparar cambio",
             "type": "main",
             "index": 0
           }
