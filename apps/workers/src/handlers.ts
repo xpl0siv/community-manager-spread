@@ -2,7 +2,7 @@ import { access, copyFile, mkdir, readFile, rename, rm } from "node:fs/promises"
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
-import { AiError, ensureDataScenes, literalScript, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
+import { AiError, ensureDataScenes, literalScript, makeEmbedder, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
 import { reviewScript } from "./script-review.js";
 import { INSTRUMENTS, exampleInstruments, fetchOhlc, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
@@ -51,6 +51,7 @@ import {
   depthAvailable,
   depthModelPath,
   estimateDepth,
+  hyperframesReady,
   normalizeImage,
   normalizeOverlay,
   type BuildProjectInput,
@@ -115,6 +116,8 @@ export interface Deps {
   /** Sube el vídeo y devuelve una URL pública temporal (solo si hay S3/R2 configurado). */
   uploadPublic?(file: string, key: string): Promise<{ url: string; remove: () => Promise<void> }>;
 }
+
+import { illustrateScenes } from "./illustrate.js";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -283,8 +286,16 @@ export function sourceLabel(url: string): string {
 /** Semáforo del render (CPU): una sola generación de vídeo a la vez por proceso; la voz y los recursos de las demás se preparan mientras tanto. */
 export const renderGate = new Gate();
 
-export async function renderHandler(d: Deps, data: { articleId: string }): Promise<void> {
+export async function renderHandler(d0: Deps, data: { articleId: string }): Promise<void> {
   const id = assertUuid(data.articleId);
+  // motor elegido para ESTE vídeo (Telegram/API: nativo o HyperFrames); sin elección, el del sistema. HyperFrames sin Chrome en la imagen → nativo.
+  const pick = (await getSetting<{ engine?: string }>(d0.pool, `engine:${id}`).catch(() => undefined))?.engine;
+  let want: "native" | "hyperframes" | undefined = pick === "native" || pick === "hyperframes" ? pick : undefined;
+  if (want === "hyperframes" && !hyperframesReady()) {
+    d0.log.warn({ id }, "motor HyperFrames pedido pero la imagen no trae Chrome (HYPERFRAMES=true): se usa el nativo");
+    want = "native";
+  }
+  const d: Deps = want ? { ...d0, config: { ...d0.config, RENDER_ENGINE: want } } : d0;
   if (!(await claimArticle(d.pool, id, ["APPROVED", "RENDERING"], "RENDERING"))) {
     d.log.info({ id }, "render: omitido (ya procesado)");
     return;
@@ -299,6 +310,29 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const analysis = EditorialAnalysis.safeParse(input.analysis);
     const a = analysis.success ? analysis.data : undefined; // análisis antiguos sin los campos nuevos siguen siendo válidos
     const t0 = Date.now();
+    // HyperFrames con escenas RECREADAS por el LLM: el modelo dibuja cada escena (SVG saneado) mientras se prepara la voz; el nativo no lo usa
+    const sceneList = ensureDataScenes(a?.scenes ?? [], a?.dataPoints ?? [], input.script);
+    let artMs = 0;
+    const artT0 = Date.now();
+    const artTask: Promise<(string | undefined)[]> =
+      d.config.RENDER_ENGINE === "hyperframes" && d.config.HYPERFRAMES_ART && sceneList.length
+        ? illustrateScenes({
+            baseUrl: d.config.OLLAMA_BASE_URL,
+            model: d.config.OLLAMA_MODEL,
+            api: d.config.LLM_API,
+            title: input.title,
+            script: input.script,
+            scenes: sceneList,
+            mood: a?.direction?.mood,
+            max: d.config.HYPERFRAMES_ART_MAX,
+            embed: makeEmbedder({ baseUrl: d.config.EMBED_URL, model: d.config.EMBED_MODEL, api: d.config.EMBED_API, cpu: d.config.EMBED_CPU }),
+            log: (m) => d.log.warn({ id }, m)
+          }).catch((e) => {
+            d.log.warn({ id }, `ilustrador no disponible (${msg(e)}); escenas con plantilla`);
+            return [];
+          })
+        : Promise.resolve([]);
+    void artTask.then(() => (artMs = Date.now() - artT0));
     // las «dos cargas» del panel: la voz y el vídeo, con su estado y su duración
     const track = createTracker(d.pool, id);
     // se renderiza a archivos TEMPORALES y solo se sustituyen los definitivos cuando el vídeo nuevo pasa la validación: si un regenerado
@@ -671,6 +705,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
     const { cues, ttsSource, audioInfo, voice } = tts;
     const realExample = await exampleTask;
     const { market, score, indicator, quake, map, local, person, rank, table, fact } = data;
+    const art = await artTask;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
       title: input.title,
@@ -720,7 +755,7 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
       },
       // plan de escenas y dirección de arte de la IA (ya verificados); en el respaldo se infieren del guion.
       // ensureDataScenes garantiza que cada cifra dicha en el guion tenga su escena (vídeos viejos se arreglan al re-renderizar)
-      scenes: planned ? ensureDataScenes(a?.scenes ?? [], a?.dataPoints ?? [], input.script) : undefined,
+      scenes: planned ? sceneList.map((s, k) => (art[k] ? { ...s, art: art[k] } : s)) : undefined,
       direction: planned ? a?.direction : undefined
     });
     const build = (planned: boolean) => buildProject({ ...baseInput(planned), projectDir });
@@ -870,6 +905,8 @@ export async function renderHandler(d: Deps, data: { articleId: string }): Promi
         wordLevel: pj.wordLevel,
         scenes: pj.scenes,
         sceneLayouts: pj.sceneLayouts,
+        artScenes: art.filter(Boolean).length,
+        artMs,
         scenesInferred: pj.scenesInferred,
         palette: pj.palette,
         mood: pj.mood,
