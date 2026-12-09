@@ -137,7 +137,7 @@ Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobac
 
 ### HTTPS local autofirmado
 
-`docker-compose.full.yml` incluye el servicio `https` (Caddy, CA interna): n8n en `https://localhost:8443` y el panel/API en `https://localhost:8444`, solo en loopback. El navegador avisará hasta que confíes en la CA (`docker compose -f docker-compose.full.yml cp https:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt` y la instalas en tu equipo). Los puertos http 3100 y 5679 siguen funcionando.
+`docker-compose.full.yml` incluye el servicio `https` (Caddy, CA interna): n8n en `https://localhost:18443` y el panel/API en `https://localhost:8444`, solo en loopback. El navegador avisará hasta que confíes en la CA (`docker compose -f docker-compose.full.yml cp https:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt` y la instalas en tu equipo). Los puertos http 3100 y 5679 siguen funcionando.
 
 **Límite:** Telegram solo llama a webhooks cuyo certificado conozca (uno público o uno autofirmado **subido** con `setWebhook`), y el disparador de n8n no lo sube. Un HTTPS autofirmado local protege el acceso a n8n/panel, pero para Telegram en local usa la variante de sondeo (abajo); con webhook, usa un túnel o un VPS con certificado válido.
 
