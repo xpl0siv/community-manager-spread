@@ -5,7 +5,7 @@
 #   docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
 #   docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
 #
-# Solo se publican en 127.0.0.1 el panel/API (3100) y n8n (5679). La red interna no tiene otros puertos abiertos.
+# Solo se publican en 127.0.0.1 el panel/API (3100), n8n (5679) y el HTTPS autofirmado (8443 n8n, 8444 panel/API). La red interna no tiene otros puertos abiertos.
 name: media-engine-full
 x-app: &app
   build:
@@ -115,6 +115,7 @@ services:
       N8N_HOST: 127.0.0.1
       N8N_PROTOCOL: http
       N8N_SECURE_COOKIE: "false"
+      N8N_PROXY_HOPS: "1"                    # n8n detrás de Caddy (HTTPS autofirmado)
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
@@ -125,6 +126,15 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes: ["n8n_data:/home/node/.n8n"]
     depends_on: { api: { condition: service_healthy } }
+  # HTTPS autofirmado (CA interna de Caddy) delante de n8n y del panel/API. Solo loopback.
+  https:
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    ports: ["127.0.0.1:8443:8443", "127.0.0.1:8444:8444"]
+    volumes: ["./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    depends_on: [n8n, api]
   # Importa el workflow apuntando a la API por su nombre interno (http://api:3100). Se ejecuta una vez (perfil «import»).
   n8n-import:
     image: ${N8N_IMAGE:-docker.n8n.io/n8nio/n8n:latest}
@@ -146,4 +156,4 @@ services:
     restart: unless-stopped
     volumes: ["ollama:/root/.ollama"]
     security_opt: ["no-new-privileges:true"]
-volumes: { pg: {}, redis: {}, cms_data: {}, n8n_data: {}, ollama: {} }
+volumes: { pg: {}, redis: {}, cms_data: {}, n8n_data: {}, ollama: {}, caddy_data: {}, caddy_config: {} }

@@ -135,9 +135,11 @@ n8n · cada minuto ── GET /v1/auto/pending ──▶ Telegram: el vídeo + [
 
 Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobación automática del guion, pendientes con URL firmada, decisiones y regeneración con guion nuevo), el worker de extremo a extremo y el **código real** de los nodos del workflow con entradas simuladas de Telegram y del LLM (formatos OpenAI y Ollama). **No se ha ejecutado contra un n8n real ni un bot de Telegram real** (V-218): los parámetros de los nodos de Telegram y Switch son los de n8n 1.x y pueden requerir algún ajuste menor al importarlo.
 
-### Comprobar el bot y los botones sin n8n
+### HTTPS local autofirmado
 
-`BOT_TELEGRAM=<token> npm run telegram:smoke` envía un mensaje con los tres botones al chat que escribió `/start` (o a `TELEGRAM_OWNER_CHAT`) y espera tu pulsación; valida el `callback_data` con el mismo patrón del workflow. El token solo se lee del entorno.
+`docker-compose.full.yml` incluye el servicio `https` (Caddy, CA interna): n8n en `https://localhost:8443` y el panel/API en `https://localhost:8444`, solo en loopback. El navegador avisará hasta que confíes en la CA (`docker compose -f docker-compose.full.yml cp https:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt` y la instalas en tu equipo). Los puertos http 3100 y 5679 siguen funcionando.
+
+**Límite:** Telegram solo llama a webhooks cuyo certificado conozca (uno público o uno autofirmado **subido** con `setWebhook`), y el disparador de n8n no lo sube. Un HTTPS autofirmado local protege el acceso a n8n/panel, pero para Telegram en local usa la variante de sondeo (abajo); con webhook, usa un túnel o un VPS con certificado válido.
 
 ### Probar en local sin HTTPS (variante `telegram-video-bot-local.json`)
 

@@ -1750,7 +1750,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - status: PASS (con lo anterior sin ejecutar)
 
 ## V-219 · Telegram real: publicador y botones (sin n8n)
-- execution: bot real con token por variable de entorno (nunca en el repo); `getMe`, `getWebhookInfo`, `getUpdates`, `sendMessage` al chat del propietario; `TelegramPublisher` (`validate`, `connect`, `getAccountInfo`, `publish` con un mp4 de 2 s generado con ffmpeg, `deletePublication`); `npm run telegram:smoke` (`tools/telegram-smoke.mts`): mensaje con botones `acc|reg|dis:<uuid>` → pulsación → validación con el mismo patrón del workflow → `answerCallbackQuery`
-- observed: el bot responde, no tiene webhook, el mensaje llegó al chat, el vídeo se publicó y se borró (`PUBLISHED`, borrado `true`); `telegram:smoke` → `PASS botón recibido y validado (acc)` tras pulsar «Aceptar» en el chat real
+- execution: bot real con token por variable de entorno (nunca en el repo); `getMe`, `getWebhookInfo`, `getUpdates`, `sendMessage` al chat del propietario; `TelegramPublisher` (`validate`, `connect`, `getAccountInfo`, `publish` con un mp4 de 2 s generado con ffmpeg, `deletePublication`); script temporal (ya eliminado): mensaje con botones `acc|reg|dis:<uuid>` → pulsación → validación con el mismo patrón del workflow → `answerCallbackQuery`
+- observed: el bot responde, no tiene webhook, el mensaje llegó al chat, el vídeo se publicó y se borró (`PUBLISHED`, borrado `true`); script de botones → `PASS botón recibido y validado (acc)` tras pulsar «Aceptar» en el chat real
 - NOT_RUN: n8n real (el workflow `telegram-video-bot*.json` sigue sin ejecutarse importado); LLM real; publicación a un canal o grupo (solo chat privado)
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-220 · HTTPS autofirmado en Docker (Caddy)
+- execution: servicio `https` en `docker-compose.full.yml` + `infra/caddy/Caddyfile` (`tls internal`, 8443 n8n, 8444 panel/API); documentación del límite de Telegram con certificados autofirmados
+- NOT_RUN: Docker (no disponible en el sandbox): ni `docker compose config` ni el arranque real; que n8n acepte `N8N_PROXY_HOPS` en la imagen fijada
+- status: NOT_RUN

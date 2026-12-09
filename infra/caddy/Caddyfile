@@ -1,0 +1,16 @@
+# HTTPS autofirmado para uso local: Caddy crea su propia CA interna (`tls internal`) y emite el certificado de «localhost».
+# Navegador: aviso de certificado hasta que confíes en la CA (docs/n8n.md, «HTTPS local»). Nada de esto sale de tu equipo.
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy n8n:5678
+}
+
+https://localhost:8444 {
+	tls internal
+	reverse_proxy api:3100
+}
