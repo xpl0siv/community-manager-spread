@@ -141,6 +141,8 @@ Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobac
 
 **Límite:** Telegram solo llama a webhooks cuyo certificado conozca (uno público o uno autofirmado **subido** con `setWebhook`), y el disparador de n8n no lo sube. Un HTTPS autofirmado local protege el acceso a n8n/panel, pero para Telegram en local usa la variante de sondeo (abajo); con webhook, usa un túnel o un VPS con certificado válido.
 
+Para continuar desde otro equipo: [NEXT_STEPS.md](NEXT_STEPS.md).
+
 ### Probar en local sin HTTPS (variante `telegram-video-bot-local.json`)
 
 El disparador de Telegram recibe los mensajes por **webhook** y Telegram solo llama a URLs `https`. En un Docker local no hay HTTPS, así que hay una variante que **consulta a Telegram cada 3 s** (`getUpdates`, solo conexiones salientes). Es idéntica al bot normal salvo el disparador. Importa **esta** en local y la normal en el VPS; no actives las dos a la vez con el mismo bot.
