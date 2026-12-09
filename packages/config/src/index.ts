@@ -18,6 +18,15 @@ const Schema = z
     LLM_API: z.enum(["ollama", "openai"]).default("ollama"),
     /** Clave del endpoint openai (p. ej. la API key del servidor de Strata en el puerto 18500). Vacío = sin cabecera de autorización. */
     LLM_API_KEY: z.string().default(""),
+    /** Embeddings (BGE-M3) para relevancia de fuentes, cifras equivalentes y forma/icono por significado. Vacío = desactivado (se usan las heurísticas). */
+    EMBED_URL: z.string().default(""),
+    EMBED_MODEL: z.string().default("bge-m3"),
+    EMBED_API: z.enum(["ollama", "openai"]).default("ollama"),
+    /** Ollama: calcular los embeddings en CPU para no quitar GPU al LLM. */
+    EMBED_CPU: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Modelos con razonamiento («thinking»): off = envía think:false (recomendado para JSON y guiones cortos), on = lo activa, auto = no toca nada. */
     OLLAMA_THINK: z.enum(["auto", "on", "off"]).default("auto"),
     /** "fast" (por defecto): el modelo solo escribe el guion y el código calcula título, cifras, escenas, etc. (≈ 10× más rápido). "full": el modelo propone también escenas, cifras y dirección de arte. */
@@ -88,6 +97,13 @@ const Schema = z
       .transform((v) => v === "true"),
     /** auto = motor nativo (Rust) si el binario está disponible y, si falla, HyperFrames; native = solo nativo; hyperframes = solo HyperFrames. */
     RENDER_ENGINE: z.enum(["auto", "native", "hyperframes"]).default("auto"),
+    /** HyperFrames con escenas recreadas por el LLM (SVG saneado). Apagado = HyperFrames usa las mismas plantillas que el nativo. */
+    HYPERFRAMES_ART: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
+    /** Escenas que dibuja el LLM por vídeo (cada una es una llamada al modelo). */
+    HYPERFRAMES_ART_MAX: z.coerce.number().int().min(1).max(8).default(6),
     /** Codificador de vídeo del motor nativo: x264 (CPU) o nvenc (GPU NVIDIA). */
     RENDER_NATIVE_ENCODER: z.enum(["x264", "nvenc"]).default("x264"),
     /** Aceleración en GPU del motor nativo (hoy: el efecto «parallax»; Vulkan/DirectX 12). Si no hay GPU utilizable se sigue en CPU. Comprueba con `cms-render --gpu-selftest`. */
@@ -103,6 +119,12 @@ const Schema = z
       .toLowerCase()
       .regex(/^[a-z]{2}$/, "CONTENT_LANGUAGE debe ser un código ISO 639-1 de 2 letras (es, en, ca, fr…)")
       .default("es"),
+    /** Búsqueda web del guionista (SearXNG interno). Apagada = el guionista solo usa lo que da la persona. */
+    WEB_SEARCH: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    SEARXNG_URL: z.string().default("http://searxng:8080"),
     PIXABAY_ENABLED: z
       .enum(["true", "false"])
       .default("false")

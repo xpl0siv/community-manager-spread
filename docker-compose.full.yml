@@ -5,13 +5,14 @@
 #   docker compose -f docker-compose.full.yml --env-file docker.env up -d --build
 #   docker compose -f docker-compose.full.yml --env-file docker.env --profile import run --rm n8n-import
 #
-# Solo se publican en 127.0.0.1 el panel/API (3100), n8n (5679) y el HTTPS autofirmado (8443 n8n, 8444 panel/API). La red interna no tiene otros puertos abiertos.
+# Solo se publican en 127.0.0.1 el panel/API (3100), n8n (5679) y el HTTPS autofirmado (18443 n8n, 8444 panel/API). La red interna no tiene otros puertos abiertos.
 name: media-engine-full
 x-app: &app
   build:
     context: .
     args:
       PARALLAX: ${PARALLAX:-false}   # true = instala el efecto «parallax» en la imagen (≈ +320 MB)
+      HYPERFRAMES: ${HYPERFRAMES:-false}   # true = instala Chrome headless para el motor HyperFrames (opcional por vídeo)
   image: community-manager-spread:local
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
@@ -35,6 +36,10 @@ x-app: &app
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
     LLM_API: ${LLM_API:-ollama}
+    EMBED_URL: ${EMBED_URL:-http://host.docker.internal:11434}   # BGE-M3 en Ollama del equipo (ollama pull bge-m3); vacío = sin embeddings
+    EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+    EMBED_API: ${EMBED_API:-ollama}
+    EMBED_CPU: ${EMBED_CPU:-true}
     LLM_API_KEY: ${LLM_API_KEY:-}   # clave del endpoint openai si el servidor la pide (p. ej. Strata en el 18500)
     OLLAMA_THINK: ${OLLAMA_THINK:-auto}
     OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-12288}
@@ -42,6 +47,10 @@ x-app: &app
     CONTENT_LANGUAGE: ${CONTENT_LANGUAGE:-es}
     EDITORIAL_MODE: ${EDITORIAL_MODE:-review_all}
     RENDER_ENGINE: native
+    HYPERFRAMES_ART: ${HYPERFRAMES_ART:-true}     # con HyperFrames, el LLM recrea las escenas (SVG saneado)
+    HYPERFRAMES_ART_MAX: ${HYPERFRAMES_ART_MAX:-6}
+    SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+    WEB_SEARCH: ${WEB_SEARCH:-true}
     RENDER_NATIVE_GPU: ${RENDER_NATIVE_GPU:-false}
     RENDER_NATIVE_ENCODER: ${RENDER_NATIVE_ENCODER:-x264}
     PIXABAY_ENABLED: ${PIXABAY_ENABLED:-false}
@@ -104,6 +113,8 @@ services:
     healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, retries: 10 }
   workers:
     <<: *app
+    shm_size: 1g                            # Chrome (HyperFrames) necesita /dev/shm ≥ 256 MB
+    tmpfs: ["/tmp:size=4g"]                  # HyperFrames se niega a renderizar con menos de ~2 GB libres en /tmp (se usa solo lo que escribe)
     command: ["node", "--import", "tsx", "apps/workers/src/main.ts"]
     depends_on: { api: { condition: service_healthy } }
   n8n:
@@ -121,7 +132,8 @@ services:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
       NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.readWriteFile","n8n-nodes-base.localFileTrigger"]'
       EXECUTIONS_DATA_PRUNE: "true"
-      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_MAX_AGE: "24"            # el sondeo de Telegram de 3 s genera ~28.000 ejecuciones al día: se guardan solo las últimas 24 h
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "20000"
       TZ: Europe/Madrid
     security_opt: ["no-new-privileges:true"]
     volumes: ["n8n_data:/home/node/.n8n"]
@@ -130,7 +142,7 @@ services:
   https:
     image: ${CADDY_IMAGE:-caddy:2}
     restart: unless-stopped
-    ports: ["127.0.0.1:8443:8443", "127.0.0.1:8444:8444"]
+    ports: ["127.0.0.1:18443:8443", "127.0.0.1:8444:8444"]
     volumes: ["./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
@@ -150,6 +162,14 @@ services:
     volumes: ["n8n_data:/home/node/.n8n", "./n8n/workflows:/import:ro"]
     depends_on: [n8n]
   # Opcional: Ollama en Docker (sin GPU salvo que configures el runtime). Si lo usas: OLLAMA_BASE_URL=http://ollama:11434
+  # Búsqueda web para el guionista (datos de hoy). Solo accesible desde la red de Docker: sin puertos publicados.
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    restart: unless-stopped
+    volumes: ["./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+    environment: { SEARXNG_SECRET: "cms-internal-searxng-not-exposed" }
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
   ollama:
     image: ollama/ollama:latest
     profiles: ["ollama"]

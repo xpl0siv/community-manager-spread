@@ -1,0 +1,17 @@
+# SearXNG interno: solo lo consulta la API por la red de Docker (sin puerto publicado). Sin limitador: no está expuesto.
+use_default_settings: true
+general:
+  instance_name: "cms-search"
+  enable_metrics: false
+search:
+  safe_search: 0
+  formats: [html, json]
+  default_lang: "es"
+server:
+  secret_key: "cms-internal-searxng-not-exposed"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 10.0

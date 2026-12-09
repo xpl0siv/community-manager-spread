@@ -77,6 +77,21 @@ RUN if [ "$PARALLAX" = "true" ]; then \
       mv package/models/depth-anything-v2-small-q4f16.onnx /opt/cms/models/; \
       cd /app; rm -rf /tmp/par /root/.npm; \
     fi
+# Opcional «HyperFrames»: motor de render por Chrome headless (composiciones HTML). HYPERFRAMES=true en docker.env y `up -d --build`.
+# Instala las librerías de Chrome y descarga SU chrome-headless-shell fijado por la CLI (`hyperframes browser ensure`), a una ruta de solo lectura.
+# Sin esto el motor nativo funciona igual y la imagen no crece. Medido: 20 s de vídeo en 32 s con 4 procesos (draft, 24 fps).
+ARG HYPERFRAMES=false
+ENV HYPERFRAMES_HOME=/opt/hf-home
+RUN if [ "$HYPERFRAMES" = "true" ]; then \
+      set -e; \
+      apt-get update; \
+      apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 libxshmfence1 unzip; \
+      apt-get clean; rm -rf /var/lib/apt/lists/*; \
+      mkdir -p /opt/hf-home; \
+      HOME=/opt/hf-home node node_modules/hyperframes/dist/cli.js browser ensure; \
+      HOME=/opt/hf-home node node_modules/hyperframes/dist/cli.js browser path > /opt/hf-home/chrome-path; \
+      chmod -R a+rX /opt/hf-home; \
+    fi
 ENV PARALLAX_MODEL=/opt/cms/models/depth-anything-v2-small-q4f16.onnx
 COPY --from=render /cms-render /opt/cms/cms-render
 # usuario sin privilegios; los datos (vídeos, caché) van a un volumen
