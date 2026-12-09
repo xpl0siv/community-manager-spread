@@ -134,3 +134,15 @@ n8n · cada minuto ── GET /v1/auto/pending ──▶ Telegram: el vídeo + [
 ### Estado
 
 Probado con simulaciones: la API con PostgreSQL real (creación literal, aprobación automática del guion, pendientes con URL firmada, decisiones y regeneración con guion nuevo), el worker de extremo a extremo y el **código real** de los nodos del workflow con entradas simuladas de Telegram y del LLM (formatos OpenAI y Ollama). **No se ha ejecutado contra un n8n real ni un bot de Telegram real** (V-218): los parámetros de los nodos de Telegram y Switch son los de n8n 1.x y pueden requerir algún ajuste menor al importarlo.
+
+### Probar en local sin HTTPS (variante `telegram-video-bot-local.json`)
+
+El disparador de Telegram recibe los mensajes por **webhook** y Telegram solo llama a URLs `https`. En un Docker local no hay HTTPS, así que hay una variante que **consulta a Telegram cada 3 s** (`getUpdates`, solo conexiones salientes). Es idéntica al bot normal salvo el disparador. Importa **esta** en local y la normal en el VPS; no actives las dos a la vez con el mismo bot.
+
+- Pon el token del bot en el campo `botToken` del nodo **Configuración** (además de la credencial «Telegram bot», que usan los nodos que envían). Ese campo queda guardado en el workflow dentro de n8n, sin cifrar; en producción usa la variante con webhook.
+- Si el bot ya tuvo un webhook configurado, bórralo una vez: `https://api.telegram.org/bot<TOKEN>/deleteWebhook`.
+- Alternativa: un túnel HTTPS (`cloudflared tunnel --url http://localhost:5679`) y `WEBHOOK_URL=<esa URL>` en n8n.
+
+### `ownerChat`: tu id de chat
+
+Es el **número** de tu chat con el bot (p. ej. `123456789`), no tu nombre. Con `ownerChat` vacío, escríbele cualquier cosa al bot: te responde con tu id y se lo pones. También acepta `@tu_usuario`, pero un usuario puede cambiar de nombre; el id es más seguro.

@@ -121,6 +121,12 @@
             },
             {
               "id": "b2c00000-0000-4000-8000-000000000004",
+              "name": "botToken",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "b2c00000-0000-4000-8000-000000000005",
               "name": "dailyCount",
               "value": "3",
               "type": "string"
@@ -141,7 +147,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim();\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo y te devuelvo el vídeo. Cada día te propongo 3 con las noticias de tus feeds. En cada vídeo: ✅ publicar en tus cuentas, 🗑 descartar o 🔁 cambiar (responde al vídeo con lo que quieres cambiar, p. ej. «más corto» o «empieza por la cifra»).\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\nfor (const it of $input.all()) {\n  const j = it.json;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  if (!owner || chat !== owner) continue;\n  if (cb) {\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(start|ayuda|help)\\b/i.test(text)) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  out.push({ json: { route: 3, chat, text, isScript: words >= 40 && /[.!?…]\\s/.test(text) } });\n}\nreturn out;"
+        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim().replace(/^@/, '').toLowerCase();\n// Sin HTTPS (pruebas en local): el tic «poll» consulta getUpdates y sigue como si fueran mensajes recibidos por webhook.\nconst input = [];\nfor (const it of $input.all()) {\n  if (it.json.task !== 'poll') { input.push(it); continue; }\n  if (!cfg.botToken) continue;\n  const st = $getWorkflowStaticData('global');\n  try {\n    const res = await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset || 0, timeout: 0, allowed_updates: JSON.stringify(['message', 'callback_query']) }, json: true });\n    for (const u of (res && res.result) || []) { st.offset = u.update_id + 1; input.push({ json: u }); }\n  } catch (e) { /* se reintenta en el siguiente tic */ }\n}\nconst isOwner = (chat, from) => owner && (String(chat).toLowerCase() === owner || (from && from.username && String(from.username).toLowerCase() === owner));\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo y te devuelvo el vídeo. Cada día te propongo 3 con las noticias de tus feeds. En cada vídeo: ✅ publicar en tus cuentas, 🗑 descartar o 🔁 cambiar (responde al vídeo con lo que quieres cambiar, p. ej. «más corto» o «empieza por la cifra»).\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\nfor (const it of input) {\n  const j = it.json;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  const from = cb ? cb.from : msg && msg.from;\n  if (!owner) {\n    // sin propietario configurado: solo se contesta con el dato necesario para configurarlo (nada más)\n    if (msg && chat) out.push({ json: { route: 7, chat, reply: `Tu id de chat es ${chat}${from && from.username ? ` (usuario @${from.username})` : ''}. Pónlo en «ownerChat» del nodo Configuración de n8n.` } });\n    continue;\n  }\n  if (!isOwner(chat, from)) continue;\n  if (cb) {\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(start|ayuda|help)\\b/i.test(text)) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  out.push({ json: { route: 3, chat, text, isScript: words >= 40 && /[.!?…]\\s/.test(text) } });\n}\nreturn out;"
       },
       "id": "b2000000-0000-4000-8000-000000000007",
       "name": "Repartir",
@@ -155,7 +161,7 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 7,
+        "numberOutputs": 8,
         "output": "={{ $json.route }}"
       },
       "id": "b2000000-0000-4000-8000-000000000008",
@@ -1004,6 +1010,13 @@
         [
           {
             "node": "Ideas del día",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
             "type": "main",
             "index": 0
           }
