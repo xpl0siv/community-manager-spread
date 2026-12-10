@@ -26,7 +26,7 @@ export const CLUBS: Club[] = [
   c("Atlético Madrid", "atletico de madrid", "atletico", "atleti"),
   c("Sevilla", "sevilla fc"),
   c("Real Sociedad", "la real"),
-  c("Athletic Club", "athletic club", "athletic de bilbao", "athletic bilbao"),
+  c("Athletic Bilbao", "athletic club", "athletic de bilbao"),
   c("Real Betis", "betis"),
   c("Villarreal", "villarreal cf"),
   c("Valencia", "valencia cf"),
@@ -37,7 +37,7 @@ export const CLUBS: Club[] = [
   c("Rayo Vallecano", "rayo"),
   c("Mallorca", "rcd mallorca"),
   c("Espanyol", "rcd espanyol"),
-  c("Alavés", "alaves", "deportivo alaves"),
+  c("Deportivo Alavés", "alaves", "alavés"),
   c("Las Palmas", "ud las palmas"),
   // Inglaterra
   c("Manchester City", "man city"),

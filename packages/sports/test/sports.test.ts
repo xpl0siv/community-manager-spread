@@ -260,3 +260,72 @@ describe("otros deportes", () => {
     expect(calls).toBe(0);
   });
 });
+
+describe("índice local de clubes", () => {
+  it("con el índice no se buscan los equipos en la API (menos llamadas, menos 429)", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "idx-"));
+    const { buildClubIndex, loadClubIndex } = await import("../src/index.js");
+    const team = (n: string, id: string) => ({
+      idTeam: id,
+      idLeague: "4335",
+      strTeam: n,
+      strSport: "Soccer",
+      strBadge: `https://r2.thesportsdb.com/${id}.png`,
+      strColour1: "#004d98"
+    });
+    const build = (async (u: string) =>
+      json({
+        teams: [u.includes("Celta") ? team("Celta Vigo", "2") : team("Barcelona", "1")]
+      })) as unknown as typeof fetch;
+    const r = await buildClubIndex(dir, { fetch: build, pauseMs: 0, retryMs: 1, only: ["Barcelona", "Celta Vigo"] });
+    expect(r).toMatchObject({ total: 2, added: 2, missing: [] });
+    const idx = await loadClubIndex(dir);
+    expect(idx.get("barcelona")).toMatchObject({ idTeam: "1", region: "es" });
+    const urls: string[] = [];
+    const f = (async (u: string) => {
+      urls.push(u);
+      if (u.includes("eventslast") && u.endsWith("id=1"))
+        return json({ results: [{ ...ev, strAwayTeam: "Celta Vigo" }] });
+      return json({ results: [] });
+    }) as unknown as typeof fetch;
+    const m = await fetchMatch(
+      [CLUBS.find((c) => c.name === "Barcelona")!, CLUBS.find((c) => c.name === "Celta Vigo")!],
+      {
+        fetch: f,
+        now: () => NOW,
+        indexDir: dir
+      }
+    );
+    expect(m).toMatchObject({ home: "Barcelona", away: "Celta Vigo" });
+    expect(urls.filter((u) => u.includes("searchteams"))).toHaveLength(0);
+    expect(m?.homeColor).toBe("#004d98");
+  });
+  it("un índice dañado o con datos raros se ignora entrada a entrada", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "idx-"));
+    const { writeFile } = await import("node:fs/promises");
+    const { loadClubIndex } = await import("../src/index.js");
+    await writeFile(
+      path.join(dir, "clubs.json"),
+      JSON.stringify({
+        a: { name: "A", idTeam: "../x", region: "es" },
+        b: { name: "B", idTeam: "7", strBadge: "http://x/y.png", region: "es" }
+      })
+    );
+    const idx = await loadClubIndex(dir);
+    expect([...idx.keys()]).toEqual(["b"]);
+    expect(idx.get("b")?.strBadge).toBeUndefined();
+    await writeFile(path.join(dir, "clubs.json"), "{no es json");
+    expect((await loadClubIndex(dir)).size).toBe(0);
+  });
+});
+
+describe("elección del equipo en la búsqueda", () => {
+  it("prefiere el nombre idéntico y nunca un equipo de otro país o femenino", async () => {
+    const { pickTeam } = await import("../src/index.js");
+    const t = (strTeam: string) => ({ strTeam, strSport: "Soccer" });
+    expect(pickTeam([t("Alavés Gloriosas")], "Deportivo Alavés")).toBeUndefined(); // …pero un equipo femenino jamás
+    expect(pickTeam([t("Celta Vigo B"), t("Celta Vigo")], "Celta Vigo")?.strTeam).toBe("Celta Vigo");
+    expect(pickTeam([{ strTeam: "Barcelona", strSport: "Basketball" }], "Barcelona")).toBeUndefined();
+    expect(CLUBS.find((c) => c.aliases.includes("athletic club"))?.name).toBe("Athletic Bilbao");
+  });
+});

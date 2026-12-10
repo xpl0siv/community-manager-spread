@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { downloadImage } from "@cms/media-search";
 import { CLUBS, type Club } from "./catalog.js";
+import { loadClubIndex, pickTeam } from "./clubindex.js";
 import { retrying } from "./http.js";
 import { LEAGUES, seasonOf } from "./table.js";
 export { CLUBS, type Club } from "./catalog.js";
@@ -34,6 +35,8 @@ export interface SportsOptions {
   maxAgeDays?: number;
   /** Espera base (ms) entre reintentos tras un 429; solo los tests la acortan. */
   retryMs?: number;
+  /** Carpeta del índice local de clubes (`clubs.json`, ver clubindex.ts): ahorra la búsqueda de equipos en la API. */
+  indexDir?: string;
 }
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -180,28 +183,32 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
       /* sin caché */
     }
   }
+  const index = await loadClubIndex(o.indexDir);
   let found: MatchResult | undefined;
   const teamInfo = new Map<string, { idTeam: string; idLeague?: string; strBadge?: string; strColour1?: string }>();
   for (const [a, b] of [
     [clubs[0], clubs[1]],
     [clubs[1], clubs[0]]
   ] as const) {
-    const teams =
-      (
-        (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(a.name)}`)) as {
-          teams?:
-            | {
-                idTeam: string;
-                idLeague?: string;
-                strTeam: string;
-                strSport?: string;
-                strBadge?: string;
-                strColour1?: string;
-              }[]
-            | null;
-        }
-      ).teams ?? [];
-    const team = teams.find((x) => x.strSport === "Soccer" && same(x.strTeam, a.name)); // nunca «el primero que salga»: podría ser otro club
+    const team =
+      index.get(strip(a.name)) ??
+      pickTeam(
+        (
+          (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(a.name)}`)) as {
+            teams?:
+              | {
+                  idTeam: string;
+                  idLeague?: string;
+                  strTeam: string;
+                  strSport?: string;
+                  strBadge?: string;
+                  strColour1?: string;
+                }[]
+              | null;
+          }
+        ).teams ?? [],
+        a.name
+      ); // nunca «el primero que salga»: podría ser otro club
     if (!team) continue;
     teamInfo.set(strip(a.name), team);
     const evs =
@@ -218,7 +225,7 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
   }
   // la clave gratuita solo da el ÚLTIMO partido de cada club (si jugó entre semana, el de liga ya no sale): se mira la jornada de su liga
   if (!found) found = await fetchLeagueRound(clubs, teamInfo, base, f, now, age);
-  if (found) found = await completeTeamInfo(found, teamInfo, base, f);
+  if (found) found = await completeTeamInfo(found, new Map([...index, ...teamInfo]), base, f);
   if (cacheFile) {
     try {
       await mkdir(path.dirname(cacheFile), { recursive: true });
@@ -287,7 +294,7 @@ async function completeTeamInfo(
               { strTeam: string; strSport?: string; idTeam: string; strBadge?: string; strColour1?: string }[] | null;
           }
         ).teams ?? [];
-      return teams.find((x) => x.strSport === "Soccer" && same(x.strTeam, name));
+      return pickTeam(teams, name);
     } catch {
       return undefined;
     }
@@ -390,3 +397,5 @@ export async function resolveMatch(
   }
 }
 export * from "./table.js";
+
+export * from "./clubindex.js";

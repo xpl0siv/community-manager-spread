@@ -137,6 +137,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     const match = await resolveMatch(i.title, i.script, {
       apiKey: config.SPORTSDB_API_KEY,
       cacheDir: cache("sports"),
+      indexDir: cache("badges"), // índice local de clubes (npm run sports:warm): sin él se buscan los equipos en la API
       fetch: i.fetch,
       log: warn
     }).catch(() => undefined);
