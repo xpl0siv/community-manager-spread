@@ -70,6 +70,7 @@ const TEXTY = new Set([
   "crests",
   "venue",
   "recap",
+  "preview",
   "fact",
   "person",
   "quote",

@@ -17,6 +17,7 @@ import {
   hasStandingsIntent,
   resolveGroup,
   resolveRecap,
+  resolvePreview,
   resolveVenue,
   resolveMatch,
   resolveMoves,
@@ -44,6 +45,7 @@ export interface DataScenes {
   crests?: BuildProjectInput["crests"];
   venue?: BuildProjectInput["venue"];
   recap?: BuildProjectInput["recap"];
+  preview?: BuildProjectInput["preview"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -145,6 +147,28 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       const m = h.rows.find((r) => r.main)!;
       out.notes.push(
         `Portada de ${h.source} (${h.asOf}): «${m.title}» en el puesto ${m.rank} con ${m.points} puntos y ${m.comments} comentarios.`
+      );
+      return out;
+    }
+  }
+
+  // 1a) previa con ESTIMACIÓN PROPIA de probabilidades de los próximos partidos (rotulada como tal; no son cuotas ni dato de la fuente)
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const pv = await resolvePreview(i.title, body, { cacheDir: cache("previews"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (pv) {
+      const featured = [...pv.matches].sort((a, b) => Number(b.main) - Number(a.main)).slice(0, 4);
+      const matches = await Promise.all(
+        featured.map(async (m) => ({
+          ...m,
+          homeBadgePath: await fetchBadge(m.homeBadge, m.home, cache("badges"), { fetch: i.fetch, log: warn }),
+          awayBadgePath: await fetchBadge(m.awayBadge, m.away, cache("badges"), { fetch: i.fetch, log: warn })
+        }))
+      );
+      out.preview = { league: pv.league, method: pv.method, source: pv.source, matches };
+      out.notes.push(
+        `Previa de ${pv.league}: ${pv.method} Calculada con datos de ${pv.source}; sin lesiones, alineaciones ni forma reciente.`
       );
       return out;
     }
@@ -494,6 +518,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.crests ??
     out.venue ??
     out.recap ??
+    out.preview ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {

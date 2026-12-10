@@ -33,6 +33,7 @@ export type Layout =
   | "crests"
   | "venue"
   | "recap"
+  | "preview"
   | "fact"
   | "code"
   | "flow"
@@ -203,6 +204,25 @@ export interface RecapScene {
     main: boolean;
   }[];
 }
+/** Estimación PROPIA de probabilidades de los próximos partidos (no son cuotas; el método se muestra en pantalla). Solo motor nativo. */
+export interface PreviewScene {
+  league: string;
+  method: string;
+  source: string;
+  matches: {
+    home: string;
+    away: string;
+    date: string;
+    homeBadgePath?: string;
+    awayBadgePath?: string;
+    pHome: number;
+    pDraw?: number;
+    pAway: number;
+    xgHome?: number;
+    xgAway?: number;
+    main: boolean;
+  }[];
+}
 /** Ascensos y descensos REALES de una liga (de @cms/sports): quién sube y quién baja con sus escudos. Solo motor nativo. */
 export interface MovesScene {
   league: string;
@@ -279,6 +299,7 @@ export interface PlannedScene {
   crests?: CrestsScene;
   venue?: VenueScene;
   recap?: RecapScene;
+  preview?: PreviewScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;
