@@ -2170,3 +2170,25 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   último segundo. Fotogramas: gráfico 2003-2026 con las marcas de mar-2003, nov-2008 y jun-2026 mientras se habla de ellas.
 - **Límites:** casi 24 s del vídeo son tarjetas de texto (el formato de bolsa parte así las escenas largas); retención real NOT_RUN.
   En el gráfico el precio actual aparece como «1185 €» (sin separador de miles) mientras la narración dice «1.185»: detalle visual pendiente.
+
+## V-278 — Apuntes de la revisión del vídeo de ASML: una sola introducción y el gráfico que sigue a la voz
+
+- **«La introducción parece que tiene 2 y se solapan»:** cierto. En el formato de bolsa salían la portada (kicker + «1.185 € / 8,69 €» + título,
+  0-3,3 s) y después el gancho («ASML: DE 8,69 € A 1.185 € ×136»), con el mismo mensaje y fundidos uno sobre otro hacia 3,2 s. Ahora, si el
+  dossier tiene gancho, no hay portada: el gancho abre el vídeo desde 0 s y los subtítulos empiezan con la voz.
+- **Rótulo cortado («REPASO · 2003 – 202ı») — fallo del motor Rust, afecta a TODO texto con `ls` y varias palabras:** `layout()` medía cada
+  palabra sin su espaciado final, pero la línea se dibuja seguida y ese espaciado sí va antes de cada espacio → caja más estrecha que la
+  línea (descentrada y cortada). Reproducido con un plan mínimo, corregido (el hueco entre palabras incluye ese espaciado) y con test
+  (`ls_tests`). Un primer intento (dibujar carácter a carácter) no lo arreglaba y se revirtió.
+- **«Indicar más puntos durante la explicación del gráfico de los años»:** `spokenDates` detecta las fechas que dice la voz («noviembre de
+  2008», «a final de 2015», «principios de», año suelto) que existen en la serie; en el gráfico aparece en ese instante su punto, una guía y la
+  etiqueta con el valor DE LA SERIE (si ya era un hecho marcado, un anillo de énfasis). El director alarga la escena del gráfico hasta la
+  última frase con fechas suyas (lo que viene después se reparte el resto, mínimo 3 s) y no la sustituye por tarjetas mientras se hable de
+  sus años. En el vídeo: gráfico de 11 a 43 s con nov-2008, dic-2015, dic-2020, dic-2025 y jun-2026 apareciendo al decirse.
+- **También encontrado al revisar:** la marca decía «398 €» (397,55 redondeado) y la voz «397» → guion y balance a 398; el balance quedaba bajo
+  los subtítulos (la 4.ª tarjeta acababa en ≈ 1.408 px) → las tarjetas acaban por encima del 66 % de la altura; «1185 €» → «1.185 €» como el
+  titular y la voz.
+- **Ejecutado y observado (10-dic-2026):** render real 59 s, voz dúo Edge TTS regenerada (alternancia medida por tono), `lintVideo` sin
+  avisos, enviado a Telegram y recuperado idéntico, sin negros; tests nuevos (TS 4, Rust 1).
+- **Límites:** entre 12 y 29 s el gráfico solo cambia con el anillo de nov-2008 (la voz no nombra fechas: «¿Quién habría apostado…?»,
+  «ASML fabrica…»); a los 52 s hay ≈ 1 s de fundido sin escena entre el balance y el veredicto. Retención real NOT_RUN.

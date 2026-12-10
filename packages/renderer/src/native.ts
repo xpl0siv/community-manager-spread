@@ -7271,14 +7271,16 @@ function buildDossierNativePlan(
   // el gancho arranca bajo la portada (que se ve hasta ~3 s): el primer fotograma es el titular solo,
   // sin cifras ni subtítulos encima; al despejarse la portada el gancho ya está formado
   const firstScene = scenes[0];
-  const opLead = i.title.trim() && i.opener ? OPENER_LEAD : 0;
-  if (firstScene?.vis) firstScene.vis = [r3(2.4 + opLead * 0.6), firstScene.vis[1]];
+  // con gancho (cifra gigante + titular) NO hay portada: eran dos introducciones que decían lo mismo y se solapaban al cambiar
+  const cover = !!i.title.trim() && !i.dossier!.hook.value;
+  const opLead = cover && i.opener ? OPENER_LEAD : 0;
+  if (cover && firstScene?.vis) firstScene.vis = [r3(2.4 + opLead * 0.6), firstScene.vis[1]];
   K.push(...scenes);
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = times
     .slice(1)
     .map((s) => ({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" }));
   // portada de apertura «disruptiva» (kicker + palabra principal enorme + titular por fases); el gancho arranca a 2,4 s, justo debajo
-  if (i.title.trim()) {
+  if (cover) {
     K.push(
       coverGroup({
         title: i.title,
@@ -7299,10 +7301,11 @@ function buildDossierNativePlan(
       sfx.push({ t: 0.45, k: "hit" }, { t: 0.62, k: "whoosh" }, { t: r3(opLead + 0.05), k: "hit" });
     } else sfx.push({ t: 0.05, k: "hit" });
   }
+  if (!cover) sfx.push({ t: 0.05, k: "hit" }); // el gancho abre el vídeo: golpe de entrada
   // subtítulos por trozos (mismo sistema que el formato de noticias)
   chunks.forEach((ch) => {
     // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
-    const from = Math.max(ch.start, r3(2.9 + opLead * 0.6));
+    const from = cover ? Math.max(ch.start, r3(2.9 + opLead * 0.6)) : ch.start;
     if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",

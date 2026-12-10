@@ -8,6 +8,7 @@ import {
   macdSeries,
   patternCandles,
   spanLabel,
+  spokenDates,
   type DossierIn
 } from "../src/dossier-plan.js";
 import { PALETTES } from "../src/design.js";
@@ -212,6 +213,22 @@ describe("plan completo del formato de bolsa", () => {
     const cap = nodes.find((n) => n.k === "words")!;
     expect(cap.y).toBe(1920 - 440);
   });
+  it("una sola introducción: con gancho no hay portada (el gancho abre el vídeo); sin gancho, portada y la primera escena debajo", () => {
+    const first = (dd: DossierIn) => buildNativePlan({ ...base, dossier: dd }).plan.root.kids![1]!;
+    expect(first(d).vis![0]).toBe(0);
+    expect(first({ ...d, hook: { value: "", text: "", tone: "up" } }).vis![0]).toBeCloseTo(2.4, 1);
+  });
+  it("el balance acaba por encima de los subtítulos", () => {
+    const four = {
+      ...d,
+      balance: [0, 1, 2, 3].map((k) => ({ kind: "ticker" as const, label: `F${k}`, text: "x", tone: "up" as const }))
+    };
+    const { times, scenes } = dossierScenes(four, { W: 1080, H: 1920, duration: 30, pal: PALETTES.gold } as never);
+    const bal = scenes[times.findIndex((t) => t.name === "balance")]!;
+    const cards = (bal.kids ?? []).filter((n) => n.k === "group");
+    expect(cards).toHaveLength(4);
+    for (const c of cards) expect((c.y ?? 0) + (c.h ?? 0)).toBeLessThanOrEqual(1920 * 0.66 + 1);
+  });
   it("sin dossier el formato de siempre; en horizontal no se usa el dossier", () => {
     expect(buildNativePlan({ ...base, dossier: undefined }).result.palette).not.toBe("gold");
     expect(buildNativePlan({ ...base, template: "news-horizontal" }).result.backdrop).not.toBe("dossier");
@@ -317,6 +334,66 @@ describe("director de bolsa: ninguna escena se queda quieta", () => {
     expect(spanLabel(["2020-01-01", "2020-02-01", "2020-03-01"], 3)).toBe("últimos 3 meses");
     expect(spanLabel(["2020-01-01", "2020-01-08", "2020-01-15"], 3)).toBe("últimas 3 semanas");
     expect(spanLabel(["2020-01-01", "2020-01-02", "2020-01-03"], 3)).toBe("últimas 3 sesiones");
+  });
+  it("fechas que dice la voz → punto de la serie: mes y año, «a final de», «principios de» y año suelto; las de fuera no", () => {
+    const t = {
+      dates: ["2008-10-01", "2008-11-01", "2015-01-01", "2015-12-01", "2020-12-01", "2026-06-01"],
+      points: [1, 2, 3, 4, 5, 6]
+    };
+    const got = spokenDates(t, [
+      {
+        start: 10,
+        end: 20,
+        text: "En noviembre de 2008 cayó; a principios de 2015 subió y a final de 2015 más. En 2020 siguió."
+      },
+      { start: 30, end: 32, text: "En 1999 no cotizaba y en junio de 2026 tocó máximo." }
+    ]);
+    expect(got.map((g) => t.dates[g.i])).toEqual([
+      "2008-11-01",
+      "2015-01-01",
+      "2015-12-01",
+      "2020-12-01",
+      "2026-06-01"
+    ]);
+    expect(got[0]!.at).toBeGreaterThanOrEqual(10);
+    expect(got.at(-1)!.at).toBeGreaterThan(30); // momento aproximado dentro de su frase
+  });
+  it("el gráfico se queda (con una marca por fecha dicha) mientras la voz habla de sus años, en vez de tarjetas de texto", () => {
+    const months = Array.from(
+      { length: 120 },
+      (_, k) => `${2016 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}-01`
+    );
+    const dd = {
+      ...d,
+      tickers: [{ ...ticker(60), dates: months, points: months.map((_, k) => 100 + k * 3), events: [] }]
+    };
+    const ph = [
+      { start: 0, end: 6, text: "Arranque sin fechas." },
+      { start: 6, end: 14, text: "Hablemos de lo que pasó." },
+      { start: 14, end: 22, text: "A final de 2018 valía poco." },
+      { start: 22, end: 30, text: "En marzo de 2021 subió y a final de 2023 más." },
+      { start: 30, end: 38, text: "En junio de 2025 tocó su máximo." },
+      { start: 38, end: 46, text: "Conclusión sin fechas." },
+      { start: 46, end: 52, text: "Cierre." }
+    ];
+    const { times, scenes } = dossierScenes(
+      dd as never,
+      { W: 1080, H: 1920, duration: 52, pal: PALETTES.gold, phrases: ph } as never
+    );
+    const chart = times.filter((t) => t.name.startsWith("ticker:IBEX") && !t.name.endsWith(":zoom"));
+    // el gráfico (completo o su continuación) cubre la última fecha narrada (junio de 2025, 30-38 s)
+    expect(chart.some((t) => t.start <= 31 && t.end >= 37.5)).toBe(true);
+    expect(times.filter((t) => t.name.endsWith(":frase")).every((t) => t.end <= 14 || t.start >= 37.5)).toBe(true);
+    // marcas con el valor de la serie (nunca el del texto) para cada fecha dicha
+    const labels = scenes
+      .flatMap((s) => flat(s))
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    for (const l of ["dic 2018", "mar 2021", "dic 2023", "jun 2025"])
+      expect(labels.some((x) => x.startsWith(l))).toBe(true);
+    const v = 100 + months.indexOf("2025-06-01") * 3;
+    expect(labels).toContain(`jun 2025 · ${v} €`);
+    expect(times.at(-1)!.end).toBe(52);
   });
   it("una escena que ya cabe no se toca", () => {
     const { times } = dossierScenes(

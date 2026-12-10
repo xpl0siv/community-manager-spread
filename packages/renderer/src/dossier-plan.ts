@@ -111,13 +111,67 @@ const text = (
   }
 });
 
+// separador de miles también con 4 cifras («1.185 €», como el titular y la narración; es-ES por defecto escribe «1185»)
 const numFmt = (v: number, dec = 2) =>
-  new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(v);
+  new Intl.NumberFormat("es-ES", {
+    minimumFractionDigits: dec,
+    maximumFractionDigits: dec,
+    useGrouping: "always"
+  } as Intl.NumberFormatOptions).format(v);
 const cur = (c: string) => (c === "USD" ? "$" : c === "EUR" ? "€" : c);
 const sgn = (n: number, d = 0) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${numFmt(Math.abs(n), d)}%`;
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const dmy = (iso: string) => `${Number(iso.slice(8, 10))} ${MES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const mdate = (iso: string) => `${MES[Number(iso.slice(5, 7)) - 1]}/${iso.slice(2, 4)}`;
+
+const MESES = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre"
+];
+const DATE_RE = new RegExp(
+  `\\b(?:(${MESES.join("|")})\\s+(?:de\\s+)?((?:19|20)\\d{2})|(?:a\\s+|al\\s+)?(final(?:es)?|cierre|principios?|comienzos?)\\s+de\\s+((?:19|20)\\d{2})|((?:19|20)\\d{2}))\\b`,
+  "gi"
+);
+
+/**
+ * Fechas que la VOZ nombra y que están en la serie del gráfico («noviembre de 2008», «a final de 2015», «2020»), con el punto de la serie y el
+ * instante aproximado en que se dicen. El valor de cada marca sale de la serie, nunca del texto.
+ */
+export function spokenDates(
+  t: Pick<DossierTickerIn, "dates" | "points">,
+  phrases: { start: number; end: number; text: string }[]
+): { i: number; at: number }[] {
+  const out: { i: number; at: number }[] = [];
+  const last = (pre: string) => {
+    let k = -1;
+    t.dates.forEach((d, j) => d.startsWith(pre) && (k = j));
+    return k;
+  };
+  for (const ph of phrases) {
+    const txt = ph.text;
+    for (const m of txt.matchAll(DATE_RE)) {
+      let i = -1;
+      if (m[1] && m[2]) i = last(`${m[2]}-${String(MESES.indexOf(m[1].toLowerCase()) + 1).padStart(2, "0")}`);
+      else if (m[3] && m[4])
+        i = /^(principio|comienzo)/i.test(m[3]) ? t.dates.findIndex((d) => d.startsWith(m[4]!)) : last(m[4]);
+      else if (m[5]) i = last(m[5]);
+      if (i < 0 || out.some((x) => x.i === i)) continue;
+      const frac = (m.index ?? 0) / Math.max(1, txt.length);
+      out.push({ i, at: +(ph.start + frac * (ph.end - ph.start)).toFixed(3) });
+    }
+  }
+  return out;
+}
 
 /** Reparto del tiempo entre escenas: pesos relativos, mínimo 3 s por escena si cabe. */
 export function allocate(weights: number[], total: number): number[] {
@@ -285,6 +339,66 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
     pulse(dot, at + 0.5 + k * 0.15, b - 0.3, 1.45, 1.0);
     g.kids!.push(v, dot, lab);
   });
+  // fechas que la voz va nombrando: su punto, una guía y la etiqueta con el valor de la serie aparecen JUSTO cuando se dicen, para seguir el tramo
+  {
+    const evIdx = new Set(t.events.map((e) => t.dates.indexOf(e.date)));
+    const said = spokenDates(
+      t,
+      (o.phrases ?? []).filter((p) => p.start < b - 0.3 && p.end > a)
+    ).filter((x) => x.at < b - 0.4);
+    const placed: { x: number; y: number }[] = [];
+    said.slice(0, 8).forEach(({ i, at: when }) => {
+      const px = ax + (X(i) / VW) * aw,
+        py = ay + (Y(t.points[i]!) / VH) * ah;
+      const at = Math.max(when, a + 0.4 + (i / (n - 1)) * draw + 0.1); // nunca antes de que la línea llegue a ese punto
+      if (evIdx.has(i)) {
+        // ya marcado como hecho: solo un golpe de énfasis cuando se nombra
+        const ring: N = {
+          k: "rect",
+          x: px - 20,
+          y: py - 20,
+          w: 40,
+          h: 40,
+          st: { fill: "rgba(0,0,0,0)", bw: 4, bc: pal.a, radp: 50 }
+        };
+        tw(ring, "op", 0, 1, at, 0.2);
+        tw(ring, "s", 0.4, 1.6, at, 0.6, "power2.out");
+        tw(ring, "op", 1, 0, at + 0.6, 0.4);
+        g.kids!.push(ring);
+        return;
+      }
+      const guide: N = { k: "rect", x: px - 1.5, y: py, w: 3, h: ay + ah - py, st: { fill: "rgba(255,255,255,.22)" } };
+      const dot: N = {
+        k: "rect",
+        x: px - 10,
+        y: py - 10,
+        w: 20,
+        h: 20,
+        st: { fill: pal.a, bw: 4, bc: "#ffffff", radp: 50 }
+      };
+      // etiqueta encima del punto (debajo si no cabe), sin pisar a las anteriores
+      let lx = Math.min(Math.max(px, ax + 130), ax + aw - 130),
+        ly = py - 58 < ay + 6 ? py + 26 : py - 58;
+      while (placed.some((q) => Math.abs(q.x - lx) < 230 && Math.abs(q.y - ly) < 40)) ly += ly > py ? 40 : -40;
+      placed.push({ x: lx, y: ly });
+      const lab = text(
+        lx,
+        ly,
+        `${MES[Number(t.dates[i]!.slice(5, 7)) - 1]} ${t.dates[i]!.slice(0, 4)} · ${numFmt(t.points[i]!, t.points[i]! >= 100 ? 0 : 2)} ${cur(t.currency)}`,
+        28,
+        800,
+        pal.a,
+        {
+          tsh: { dx: 0, dy: 2, b: 10, c: "rgba(0,0,0,.9)" }
+        }
+      );
+      for (const nn of [guide, dot, lab]) tw(nn, "op", 0, 1, at, 0.25);
+      tw(dot, "s", 0.2, 1, at, 0.45, "back.out(3)");
+      tw(lab, "y", 16, 0, at, 0.35, "power2.out"); // desplazamiento relativo (sube 16 px hasta su sitio)
+      pulse(dot, at + 0.5, Math.min(b - 0.3, at + 3.5), 1.4, 0.9);
+      g.kids!.push(guide, dot, lab);
+    });
+  }
   // punto vivo en el último precio: la serie sigue «en directo» hasta el final de la escena
   {
     const lx = ax + aw,
@@ -482,7 +596,8 @@ function balance(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene
   enter(title, a + 0.1);
   g.kids!.push(title);
   const rows = d.balance.slice(0, 4);
-  const rh = Math.min(230, (H * 0.5) / Math.max(1, rows.length));
+  // las tarjetas acaban por encima de los subtítulos (≈ 66 % de la altura): antes la cuarta quedaba debajo del texto de la voz
+  const rh = Math.min(230, (H * 0.44 - (rows.length - 1) * 22) / Math.max(1, rows.length));
   rows.forEach((r, k) => {
     const y = H * 0.22 + k * (rh + 22);
     const col = r.tone === "up" ? pal.good : r.tone === "down" ? pal.bad : pal.a;
@@ -697,6 +812,30 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
     parts.map((p) => p.weight),
     o.duration
   );
+  // el gráfico de un valor se queda mientras la voz hable de fechas que contiene (hasta su última fecha narrada); lo que viene después
+  // (balance, veredicto…) se reparte el tiempo restante, con su mínimo de 3 s
+  const tickOf = (p: Part) =>
+    p.name.startsWith("ticker:") ? d.tickers.find((t) => `ticker:${t.ticker}` === p.name) : undefined;
+  for (let k = 0; k < parts.length - 1; k++) {
+    const tick = tickOf(parts[k]!);
+    if (!tick) continue;
+    const start = base.slice(0, k).reduce((x, y) => x + y, 0),
+      end = start + base[k]!;
+    const limit = o.duration - 3 * (parts.length - 1 - k);
+    const lastEnd = Math.max(
+      -Infinity,
+      ...(o.phrases ?? [])
+        .filter((p) => p.start >= start - 0.2 && p.end <= limit && spokenDates(tick, [p]).length)
+        .map((p) => p.end)
+    );
+    if (!(lastEnd > end)) continue;
+    const newEnd = Math.min(limit, lastEnd + 0.4);
+    base[k] = r3(newEnd - start);
+    allocate(
+      parts.slice(k + 1).map((p) => p.weight),
+      o.duration - newEnd
+    ).forEach((x, j) => (base[k + 1 + j] = x));
+  }
   const out: { part: Part; span: number }[] = [];
   // frases enteras del tramo (sin cortar a mitad), hasta ≈ 150 caracteres
   // lo que SE ESTÁ DICIENDO en el tramo (también la frase que empezó un poco antes): si solo contaran las que empiezan dentro, la tarjeta
@@ -737,13 +876,16 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
       // la vista ampliada no sirve si la voz habla de un año anterior a su primer punto (p. ej. «en 2008» sobre los últimos 115 meses)
       const zoomFits = (z: DossierTickerIn) =>
         !(txt.match(/\b(?:19|20)\d{2}\b/g) ?? []).some((y) => Number(y) < Number(z.dates[0]!.slice(0, 4)));
-      if (f === 0 && zoom && !zoomFits(zoom)) {
-        ownExtra += fill; // se queda el gráfico completo, que sí incluye ese año
-        continue;
-      }
-      if (f === 0 && zoom)
+      // ¿la voz nombra en este tramo fechas que están en el gráfico? entonces se sigue viendo el gráfico (con sus marcas), no una tarjeta
+      const namesChart = !!tick && spokenDates(tick, [{ start: fa, end: fb, text: txt }]).length > 0;
+      if (f === 0 && zoom && zoomFits(zoom))
         fillers.push({ part: mk(`${p.name}:zoom`, (x, y) => tickerScene(zoom, 0, o, x, y)), span: fill });
-      else if (txt) {
+      else if ((f === 0 && zoom) || namesChart) {
+        if (!fillers.length)
+          ownExtra += fill; // contiguo a la escena: se alarga el gráfico completo, que sí incluye esas fechas
+        else fillers.push({ part: mk(`${p.name}:sigue`, (x, y) => tickerScene(tick!, 0, o, x, y)), span: fill });
+        continue;
+      } else if (txt) {
         const total = nf - (zoom ? 1 : 0),
           idx = f + 1 - (zoom ? 1 : 0);
         fillers.push({

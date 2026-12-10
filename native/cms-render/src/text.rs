@@ -63,7 +63,9 @@ impl Fonts {
     pub fn layout(&self, text: &str, st: &TStyle) -> Layout {
         let t = if st.upper { text.to_uppercase() } else { text.to_string() };
         let words: Vec<&str> = t.split_whitespace().collect();
-        let space = self.advance(' ', st);
+        // cada palabra se mide sin su espaciado final, pero al dibujar la línea entera ese espaciado sí va antes del espacio: el hueco entre
+        // palabras lo incluye (si no, con letter-spacing la caja quedaba más estrecha que la línea y el texto salía descentrado y cortado)
+        let space = self.advance(' ', st) + st.ls * st.fs;
         let ww: Vec<f32> = words.iter().map(|w| self.text_w(w, st) - st.ls * st.fs).collect();
         let wrap = |max: f32| -> Vec<usize> {
             // devuelve el número de línea de cada palabra
@@ -134,3 +136,24 @@ impl Fonts {
 
 fn xml_escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\'', "&apos;") }
 
+
+#[cfg(test)]
+mod ls_tests {
+    use super::*;
+    #[test]
+    fn con_espaciado_la_caja_de_la_linea_mide_lo_que_se_dibuja() {
+        // «REPASO · 2003 – 2026» con letter-spacing salía cortado: la caja se medía sin el espaciado previo a cada espacio
+        let f = Fonts::new();
+        for ls in [0.0f32, 0.14, 0.5] {
+            let st = TStyle { fs: 40.0, fw: 800, ls, align: "center".into(), ..Default::default() };
+            let txt = "REPASO · 2003 – 2026";
+            let lay = f.layout(txt, &st);
+            let run = f.text_w(txt, &st);
+            // la línea dibujada (todo seguido) mide su anchura menos el espaciado tras el último carácter, que no se ve
+            assert!((lay.w - (run - ls * 40.0)).abs() < 0.5, "ls={ls}: caja {} vs línea {}", lay.w, run - ls * 40.0);
+            // y cada palabra empieza donde la pondría el dibujo seguido
+            let w0 = f.text_w("REPASO ", &st);
+            assert!((lay.words[1].x - lay.words[0].x - w0).abs() < 0.5);
+        }
+    }
+}
