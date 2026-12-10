@@ -47,6 +47,7 @@ import { planCamera, planTransitions, settlePoses, shotLabel, type Shot, type Tr
 
 const r3 = (n: number) => +n.toFixed(3);
 const R = Math.round;
+import { anim, enter, enterStagger, pulse, Timeline } from "./motion.js";
 type Rec = Record<string, unknown>;
 export interface Tw {
   p: string;
@@ -83,42 +84,9 @@ export interface NativePlan {
   root: N;
 }
 
-const PMAP: Record<string, string> = {
-  x: "x",
-  y: "y",
-  scale: "s",
-  scaleX: "sx",
-  scaleY: "sy",
-  rotation: "rot",
-  opacity: "op",
-  xPercent: "xp",
-  yPercent: "yp",
-  clipR: "clipR",
-  scx: "scx",
-  scy: "scy",
-  val: "val",
-  draw: "draw",
-  wp: "wp"
-};
 const SQ2 = Math.SQRT2;
 const alpha = (hex: string, a: string) => `${hex}${a}`; // "#rrggbb" + "66" → #rrggbb66
 
-/** Aplica una animación `fromTo`/`to` de GSAP (subconjunto) al nodo. */
-function anim(n: N, from: Rec | undefined, to: Rec, at: number, extra: Partial<Tw> = {}) {
-  const d = Number(to.duration ?? 0),
-    e = String(to.ease ?? "none");
-  const rep = Number(to.repeat ?? 0),
-    yoyo = !!to.yoyo;
-  for (const [k, v] of Object.entries(to)) {
-    if (["duration", "ease", "repeat", "yoyo", "transformOrigin"].includes(k)) continue;
-    const p = PMAP[k];
-    if (!p) continue;
-    const num = (x: unknown) => (typeof x === "string" ? parseFloat(x) : Number(x));
-    const f = from && k in from ? num(from[k]) : undefined;
-    (n.tw ??= []).push({ p, f, t: num(v), at: r3(at), d, e, rep: rep || undefined, yoyo: yoyo || undefined, ...extra });
-  }
-  // propiedades solo presentes en `from` (p. ej. fromTo({opacity:0},{scale:1}) no ocurre) se ignoran
-}
 const css = (c: string, a: number) => {
   // "#rrggbb" → rgba
   const h = c.replace("#", "");
@@ -2680,6 +2648,10 @@ export function scenesToNodes(
         const top = H * 0.15,
           rh = (H * 0.84) / Math.max(rows.length, 1),
           gap = 16;
+        const cards: N[] = [],
+          bars: N[] = [],
+          vals: N[] = [],
+          labs: N[] = [];
         rows.forEach((it, k) => {
           const y = top + k * rh,
             h = rh - gap,
@@ -2727,17 +2699,27 @@ export function scenesToNodes(
             w: W * 0.4,
             st: { text: it.label, fs: c.fs(0.048), fw: 700, lh: 1.15, color: pal.ink, va: "middle", tw: W * 0.4 }
           });
-          const at = 0.25 + k * 0.22;
-          c.from(card, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at);
-          c.from(bar, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at);
-          c.from(
-            val,
-            { opacity: 0, scale: 0.7, y: 30 },
-            { opacity: 1, scale: 1, y: 0, duration: c.du(0.5), ease: "back.out(2)" },
-            at + 0.08
-          );
-          c.from(lab, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: c.du(0.45), ease: mood.ease }, at + 0.14);
+          cards.push(card);
+          bars.push(bar);
+          vals.push(val);
+          labs.push(lab);
         });
+        // una fila tras otra (stagger): tarjeta y barra, luego el valor con rebote y por último el rótulo
+        const sp = mood.speed;
+        enterStagger(cards, "fadeUp", c.at(0.25), { each: 0.22 * sp, d: 30, speed: sp });
+        enterStagger(bars, "fadeUp", c.at(0.25), { each: 0.22 * sp, d: 30, speed: sp });
+        enterStagger(
+          vals,
+          {
+            from: { opacity: 0, scale: 0.7, y: 30 },
+            to: { opacity: 1, scale: 1, y: 0 },
+            duration: 0.5,
+            ease: "back.out(2)"
+          },
+          c.at(0.33),
+          { each: 0.22 * sp, speed: sp }
+        );
+        enterStagger(labs, "fadeUp", c.at(0.39), { each: 0.22 * sp, d: 30, speed: sp });
         break;
       }
       case "databars":
@@ -3416,12 +3398,7 @@ export function scenesToNodes(
           maxw: W - 48
         }
       };
-      anim(
-        chip,
-        { y: -30, opacity: 0, scale: 0.85 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.5, ease: "elastic.out(1,0.6)" },
-        at
-      );
+      enter(chip, "rubber", at);
       if (end > at + 0.8) anim(chip, undefined, { opacity: 0, y: -14, duration: 0.25, ease: "power2.in" }, end);
       c.add(chip);
     });
