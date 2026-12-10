@@ -1,8 +1,11 @@
 /**
- * Animaciones de concepto para noticias de tecnología: en vez de un icono genérico, un esquema que se dibuja y se mueve (petición que viaja
+ * Animaciones de concepto (tecnología aquí; conceptos cotidianos de economía, política, ciencia… en ./dailyflow.ts): en vez de un icono genérico, un esquema que se dibuja y se mueve (petición que viaja
  * del cliente al servidor y a la base de datos, tubería de integración continua…). Catálogo CERRADO de esquemas escritos a mano: la IA no los
  * escribe; el guion solo decide CUÁL se muestra (por palabras literales) y siempre se rotula «ILUSTRACIÓN».
  */
+import { DAILY } from "./dailyflow.js";
+
+export type FlowTone = "bad" | "good" | "neutral";
 export interface FlowNode {
   label: string;
   /** Icono del catálogo (@cms/icons). */
@@ -10,8 +13,10 @@ export interface FlowNode {
 }
 export interface FlowScene {
   id: string;
-  /** Forma del esquema: cadena de nodos, concentrador (un nodo central y otros debajo) o dos barras «antes / después». */
-  shape: "chain" | "hub" | "bars";
+  /** Forma del esquema: cadena de nodos, concentrador (un nodo central y otros debajo), dos barras «antes / después» o ciclo (nodos en círculo). */
+  shape: "chain" | "hub" | "bars" | "cycle";
+  /** Barras: longitud relativa (0-1) y tono de cada una (rojo = malo, verde = bueno, azul = neutro). Por defecto 1 en rojo y 0,34 en verde. */
+  bars?: { len: [number, number]; tone: [FlowTone, FlowTone] };
   /** Concentrador: «in» = los paquetes van de los nodos de abajo al central; «out» = del central hacia abajo. */
   dir?: "in" | "out";
   /** Rótulo de la escena («Cómo viaja una petición»). */
@@ -26,11 +31,15 @@ export interface FlowScene {
   trigger: string;
 }
 
-interface Def extends Omit<FlowScene, "trigger"> {
+export interface FlowDef extends Omit<FlowScene, "trigger"> {
+  /** Palabras (minúscula, sin tildes) con las que el guion nombra el concepto. Han de ser inequívocas: un esquema equivocado confunde más que un icono. */
   words: string[];
+  /** Categorías de noticia donde puede salir (por defecto, solo tecnología). */
+  cats?: string[];
 }
+type Def = FlowDef;
 
-const DEFS: Def[] = [
+const TECH: Def[] = [
   {
     id: "request",
     shape: "chain",
@@ -213,13 +222,16 @@ const DEFS: Def[] = [
   }
 ];
 
+const DEFS: Def[] = [...TECH, ...DAILY];
+
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Esquema que mejor encaja con el guion (el de la mención más temprana entre los que casan) o undefined. */
-export function detectFlow(text: string): FlowScene | undefined {
+export function detectFlow(text: string, cat?: string): FlowScene | undefined {
   const t = " " + norm(text).replace(/[^a-z0-9/-]+/g, " ") + " ";
   let best: { d: Def; at: number; hit: string } | undefined;
   for (const d of DEFS) {
+    if (cat && !(d.cats ?? ["technology"]).includes(cat)) continue;
     for (const w of d.words) {
       const at = t.indexOf(` ${w} `);
       if (at >= 0 && (!best || at < best.at)) best = { d, at, hit: w };

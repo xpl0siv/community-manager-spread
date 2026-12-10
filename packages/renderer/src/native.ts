@@ -3532,12 +3532,23 @@ export function scenesToNodes(
         type Pt = { x: number; y: number };
         const nn = fl.nodes.length;
         const hub = fl.shape === "hub",
-          bars = fl.shape === "bars";
-        const psize = R(Math.min(S * (wide ? 0.22 : 0.19), H * (wide ? 0.4 : hub ? 0.15 : 0.17)));
+          bars = fl.shape === "bars",
+          cyc = fl.shape === "cycle";
+        const psize = R(
+          Math.min(
+            S * (wide ? 0.22 : 0.19),
+            H * (wide ? 0.4 : hub ? 0.15 : cyc ? 0.13 : 0.17),
+            !wide && !hub && !cyc && nn > 3 ? ((H * 0.47) / (nn - 1)) * 0.8 : 1e9
+          )
+        );
         const outer = nn - 1; // concentrador: nodos de abajo
         // posición del centro de cada nodo
         const pos = (k: number): Pt => {
           if (hub) return k === 0 ? { x: W * 0.5, y: H * 0.3 } : { x: W * (k / (outer + 1)), y: H * 0.7 };
+          if (cyc) {
+            const an = -Math.PI / 2 + (k * 2 * Math.PI) / nn;
+            return { x: W * 0.5 + Math.cos(an) * W * 0.3, y: H * 0.47 + Math.sin(an) * H * (wide ? 0.2 : 0.17) };
+          }
           return wide
             ? { x: W * ((k + 1) / (nn + 1)), y: H * 0.46 }
             : { x: W * 0.28, y: H * (0.27 + (k * 0.47) / Math.max(1, nn - 1)) };
@@ -3578,7 +3589,8 @@ export function scenesToNodes(
             bx = W * 0.09;
           [0, 1].forEach((k) => {
             const y = H * (0.3 + k * 0.28);
-            const col = k === 0 ? pal.bad : pal.good;
+            const tone = fl.bars?.tone[k] ?? (k === 0 ? "bad" : "good");
+            const col = tone === "bad" ? pal.bad : tone === "good" ? pal.good : pal.a;
             const lb = c.add({
               k: "text",
               x: bx,
@@ -3597,7 +3609,7 @@ export function scenesToNodes(
               k: "rect",
               x: bx,
               y,
-              w: bw * (k === 0 ? 1 : 0.34),
+              w: bw * (fl.bars?.len[k] ?? (k === 0 ? 1 : 0.34)),
               h: bh,
               ox: 0,
               oy: 0.5,
@@ -3617,8 +3629,8 @@ export function scenesToNodes(
               bx + bw - psize * 0.4,
               y - c.fs(0.062) * 0.9,
               R(psize * 0.7),
-              c.plateIcon(fl.nodes[k]!.icon, k ? "cb" : "cbad"),
-              k ? "b" : "bad",
+              c.plateIcon(fl.nodes[k]!.icon, tone === "bad" ? "cbad" : k ? "cb" : ""),
+              tone === "bad" ? "bad" : k ? "b" : "",
               0.4 + k * 1.2
             );
             c.floaters.splice(c.floaters.indexOf(pl), 1);
@@ -3631,6 +3643,25 @@ export function scenesToNodes(
           rectLine(c0.x - 2, c0.y + psize / 2, 4, busY - c0.y - psize / 2, 0.5, "y");
           rectLine(Math.min(...xs), busY - 2, Math.max(...xs) - Math.min(...xs) || 4, 4, 0.8, "x");
           xs.forEach((x, k) => rectLine(x - 2, busY, 4, pos(k + 1).y - psize / 2 - busY, 1 + k * 0.15, "y"));
+        } else if (cyc) {
+          // puntos tenues a lo largo de cada cuerda del ciclo
+          for (let k = 0; k < nn; k++) {
+            const a = pos(k),
+              b = pos((k + 1) % nn);
+            for (let j = 1; j <= 4; j++) {
+              const q = j / 5,
+                dsz = R(S * 0.014);
+              const dt = c.add({
+                k: "rect",
+                x: a.x + (b.x - a.x) * q - dsz / 2,
+                y: a.y + (b.y - a.y) * q - dsz / 2,
+                w: dsz,
+                h: dsz,
+                st: { fill: "rgba(255,255,255,.35)", radp: 50 }
+              });
+              c.from(dt, { opacity: 0 }, { opacity: 1, duration: c.du(0.2) }, 0.5 + k * 0.45 + j * 0.06);
+            }
+          }
         } else if (!bars) {
           for (let k = 0; k < nn - 1; k++) {
             const a = pos(k),
@@ -3652,8 +3683,8 @@ export function scenesToNodes(
               0.2 + k * 0.45
             );
             c.floaters.splice(c.floaters.indexOf(pl), 1); // los paquetes viajan en línea recta: las placas no flotan
-            const lf = c.fs(hub ? 0.04 : wide ? 0.052 : 0.06);
-            const below = wide || (hub && k > 0);
+            const lf = c.fs(hub || cyc ? 0.04 : wide ? 0.052 : 0.06);
+            const below = wide || cyc || (hub && k > 0);
             const lb = c.add(
               hub && k === 0
                 ? {
@@ -3666,9 +3697,9 @@ export function scenesToNodes(
                 : below
                   ? {
                       k: "text",
-                      x: p.x - W * 0.14,
+                      x: p.x - W * (cyc ? 0.19 : 0.14),
                       y: p.y + psize / 2 + 14,
-                      w: W * 0.28,
+                      w: W * (cyc ? 0.38 : 0.28),
                       st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
                     }
                   : {
@@ -3696,6 +3727,8 @@ export function scenesToNodes(
             const path: Pt[] = [o, { x: o.x, y: busY }, { x: c0.x, y: busY }, c0];
             hops.push({ path: fl.dir === "out" ? [...path].reverse() : path, text: fl.go[k - 1] ?? "", color: pal.a });
           }
+        } else if (cyc) {
+          for (let k = 0; k < nn; k++) hops.push({ path: [pos(k), pos((k + 1) % nn)], text: "", color: pal.a });
         } else if (!bars) {
           fl.nodes
             .slice(0, -1)
@@ -5121,7 +5154,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-    const fl = !lit && cat === "technology" ? detectFlow(i.script) : undefined;
+    const fl = !lit ? detectFlow(i.script, cat) : undefined;
     let eg = !lit && cat === "technology" ? detectCode(i.script) : undefined;
     // el ejemplo de servidor (TypeScript/Fastify) y el esquema de la petición hablan de lo mismo: si hay esquema, no se repite en código
     if (fl && eg?.file === "server.ts") eg = undefined;
@@ -5196,13 +5229,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     planned.length,
     ...densifyScenes(directed.scenes, sentences, timeline, (sentence, span) => {
       // una frase larga que nombra algo del catálogo de tecnología recibe su esquema o su ejemplo en lugar de otro icono (≥ 4,5 s para que se entienda)
-      if (cat === "technology" && !i.tutorial && span >= 4.5 && usedVis.size < 3) {
-        const f = detectFlow(sentence);
+      if (!i.tutorial && span >= 4.5 && usedVis.size < 3) {
+        const f = detectFlow(sentence, cat);
         if (f && !usedVis.has(`f:${f.id}`)) {
           usedVis.add(`f:${f.id}`);
           return { layout: "flow", icons: [], flow: f };
         }
-        const e = detectCode(sentence);
+        const e = cat === "technology" ? detectCode(sentence) : undefined;
         const sameTopic = [...usedVis].some((u) => u.startsWith("f:")) && e?.file === "server.ts";
         if (e && !sameTopic && !usedVis.has(`c:${e.file}`)) {
           usedVis.add(`c:${e.file}`);
@@ -5217,7 +5250,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   );
   // escenas de solo icono (≥ 4 s) cuya frase nombra algo del catálogo de tecnología: se sustituyen por su esquema (o ejemplo de código); tope de 4 por vídeo
   // (si el vídeo ya lleva código literal de la documentación o de la noticia, no se le añaden ilustraciones: manda lo literal)
-  if (cat === "technology" && !i.tutorial && !i.code && !codeFromArticle(i.sourceText ?? "")) {
+  if (!i.tutorial && !i.code && !codeFromArticle(i.sourceText ?? "")) {
     const ICONS = new Set(["hero", "duo", "crowd", "orbit", "travel", "place", "rise", "fall"]);
     const visCount = () => planned.filter((s) => s.layout === "flow" || s.layout === "code").length;
     const used = new Set(planned.flatMap((s) => (s.flow ? [`f:${s.flow.id}`] : s.code ? [`c:${s.code.file}`] : [])));
@@ -5235,13 +5268,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       if (!ICONS.has(s.layout) || s.end - s.start < 4) continue;
       const here = sentStarts.filter((m) => m.t >= s.start - 0.3 && m.t < s.end - 1);
       for (const m of here) {
-        const f = detectFlow(m.text);
+        const f = detectFlow(m.text, cat);
         if (f && !used.has(`f:${f.id}`)) {
           used.add(`f:${f.id}`);
           planned[k] = { ...s, layout: "flow", icons: [], flow: f };
           break;
         }
-        const e = detectCode(m.text);
+        const e = cat === "technology" ? detectCode(m.text) : undefined;
         const same = [...used].some((u) => u.startsWith("f:")) && e?.file === "server.ts";
         if (e && !same && !used.has(`c:${e.file}`)) {
           used.add(`c:${e.file}`);
@@ -5261,8 +5294,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       if (!cs && !fs_) continue;
       const chars = (cs?.lines ?? []).reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
       const need = fs_
-        ? fs_.shape === "chain"
-          ? 6.5
+        ? fs_.shape === "chain" || fs_.shape === "cycle"
+          ? fs_.nodes.length > 3
+            ? 7.5
+            : 6.5
           : 5.5
         : Math.min(10, 1.6 + chars / 34 + cs!.lines.length * 0.12 + (cs!.output?.length ? 1.2 : 0));
       while (

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { detectCode, tokenizeTerm } from "../src/code.js";
 import { buildNativePlan, iconShare, type N } from "../src/native.js";
+import { resolveIcon } from "@cms/icons";
+import { DAILY } from "../src/dailyflow.js";
 import { detectFlow } from "../src/techflow.js";
 
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
@@ -117,5 +119,39 @@ describe("animaciones de concepto de tecnología (esquemas y terminal)", () => {
       .map((n) => String(n.st?.text));
     for (const t of ["Cómo viaja una petición", "Cómo funciona un login con token", "Cómo ayuda una caché"])
       expect(texts.filter((x) => x === t)).toHaveLength(1);
+  });
+  it("conceptos cotidianos: se filtran por categoría y no aparecen en noticias de otro tema", () => {
+    expect(detectFlow("La inflación sube de nuevo", "economy")).toMatchObject({ id: "inflation", shape: "bars" });
+    expect(detectFlow("Los impuestos financian la sanidad", "economy")?.id).toBe("taxes");
+    expect(detectFlow("La sequía vacía los embalses", "science")).toMatchObject({ id: "watercycle", shape: "cycle" });
+    expect(detectFlow("El club cierra el fichaje del delantero", "sports")?.id).toBe("transfer");
+    // fuera de su categoría no salen, ni los de tecnología en una noticia de economía
+    expect(detectFlow("El club cierra el fichaje del delantero", "economy")).toBeUndefined();
+    expect(detectFlow("Una API recibe peticiones", "economy")).toBeUndefined();
+    expect(detectFlow("Una API recibe peticiones", "technology")?.id).toBe("request");
+    // los iconos de todos los esquemas existen en el catálogo
+    for (const d of DAILY) for (const n of d.nodes) expect(resolveIcon(n.icon), n.icon).toBeTruthy();
+  });
+  it("el ciclo y las barras configurables se dibujan y rotulan como ilustración", () => {
+    for (const [script, cat, title] of [
+      [
+        "La sequía preocupa. El ciclo del agua explica por qué llueve menos. Las nubes se forman cuando el agua se evapora. Es un proceso que se repite siempre.",
+        "science",
+        "El ciclo del agua"
+      ],
+      [
+        "La inflación vuelve a ser noticia. Con la subida de precios, la misma cesta de la compra cuesta más que hace un año. Ahorrar se vuelve más difícil. Hay que revisar el presupuesto.",
+        "economy",
+        "Lo mismo cuesta más"
+      ]
+    ] as const) {
+      const { plan, result } = buildNativePlan({ ...base, category: cat, script, audioDurationSec: 22 });
+      expect(result.sceneLayouts).toContain("flow");
+      const texts = flat(plan.root)
+        .filter((n) => n.k === "text" || n.k === "label")
+        .map((n) => String(n.st?.text));
+      expect(texts).toContain(title);
+      expect(texts).toContain("ILUSTRACIÓN · " + title);
+    }
   });
 });
