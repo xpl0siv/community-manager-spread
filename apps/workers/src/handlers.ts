@@ -716,7 +716,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
     );
     const { cues, ttsSource, audioInfo, voice } = tts;
     const realExample = await exampleTask;
-    const { market, score, indicator, quake, map, local, person, rank, table, round, fact, code } = data;
+    const { market, score, indicator, quake, map, local, person, rank, table, round, moves, fact, code } = data;
     const art = await artTask;
     const baseInput = (planned: boolean): Omit<BuildProjectInput, "projectDir"> => ({
       template: "news-vertical",
@@ -759,6 +759,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       rank,
       table,
       round,
+      moves,
       fact,
       code,
       viral: {

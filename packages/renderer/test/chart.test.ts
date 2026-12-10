@@ -486,3 +486,39 @@ describe("jornada de liga (escena round)", () => {
     for (const s of ["JORNADA 15 · LA LIGA", "4 - 1", "6 - 1", "Datos: TheSportsDB"]) expect(texts).toContain(s);
   });
 });
+
+describe("ascensos y descensos (escena moves)", () => {
+  it("dibuja las dos bandas con los equipos y el pie de datos", () => {
+    const moves = {
+      league: "La Liga",
+      season: "2026-2027",
+      prevSeason: "2025-2026",
+      stay: 17,
+      source: "TheSportsDB",
+      promoted: [{ name: "Málaga" }, { name: "Racing de Santander" }],
+      relegated: [{ name: "Girona" }]
+    };
+    const { plan, result } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Quién sube",
+      script:
+        "La liga española ya tiene a todos sus equipos. Suben el Málaga y el Racing. Baja el Girona. Hasta la próxima.",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 20,
+      category: "sports",
+      moves
+    });
+    expect(result.sceneLayouts).toContain("moves");
+    const s = JSON.stringify(plan.root);
+    for (const x of [
+      "LA LIGA 2026-2027",
+      "SUBEN A PRIMERA",
+      "BAJAN DE PRIMERA",
+      "Málaga",
+      "Girona",
+      "Siguen 17 equipos"
+    ])
+      expect(s).toContain(x);
+  });
+});

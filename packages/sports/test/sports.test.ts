@@ -413,3 +413,26 @@ describe("jornada de liga", () => {
     expect(r?.matches[1]?.main).toBe(false);
   });
 });
+
+describe("ascensos y descensos", () => {
+  it("compara las temporadas y solo vale con ligas completas y pocos cambios", async () => {
+    const { diffTeams, teamsOf, hasMovesIntent, resolveMoves } = await import("../src/index.js");
+    const mk = (names: string[]) =>
+      teamsOf([names.map((n, i) => ({ strHomeTeam: n, strAwayTeam: names[(i + 1) % names.length] }))]);
+    const prev = mk(Array.from({ length: 20 }, (_, i) => `T${i}`));
+    const cur = mk([...Array.from({ length: 17 }, (_, i) => `T${i}`), "N1", "N2", "N3"]);
+    const d = diffTeams(prev, cur)!;
+    expect(d.promoted.map((t) => t.name)).toEqual(["N1", "N2", "N3"]);
+    expect(d.relegated.map((t) => t.name)).toEqual(["T17", "T18", "T19"]);
+    expect(d.stay).toBe(17);
+    expect(diffTeams(mk(["a", "b", "c"]), cur)).toBeUndefined(); // liga incompleta
+    expect(hasMovesIntent("Quién subió y quién quedó fuera de Primera")).toBe(true);
+    expect(hasMovesIntent("El Barça gana al Celta")).toBe(false);
+    expect(hasMovesIntent("Quién subió a Primera y los descensos")).toBe(true);
+    let calls = 0;
+    const f = (async () => (++calls, json({}))) as unknown as typeof fetch;
+    expect(await resolveMoves("Los ascensos de la Euroliga de baloncesto", "La Liga", { fetch: f })).toBeUndefined();
+    expect(await resolveMoves("Los ascensos y descensos", "sin liga", { fetch: f })).toBeUndefined();
+    expect(calls).toBe(0);
+  });
+});

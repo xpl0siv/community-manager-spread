@@ -66,6 +66,7 @@ const TEXTY = new Set([
   "rank",
   "table",
   "round",
+  "moves",
   "fact",
   "person",
   "quote",

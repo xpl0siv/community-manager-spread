@@ -15,6 +15,7 @@ import {
   contrastScore,
   fetchBadge,
   resolveMatch,
+  resolveMoves,
   resolveRound,
   resolveStandings,
   withBadges
@@ -35,6 +36,7 @@ export interface DataScenes {
   rank?: BuildProjectInput["rank"];
   table?: BuildProjectInput["table"];
   round?: BuildProjectInput["round"];
+  moves?: BuildProjectInput["moves"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -170,6 +172,30 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         }
         return out;
       }
+    }
+  }
+
+  // 2a0) ascensos y descensos: «quién subió y quién bajó», con los escudos de los equipos que entran y salen
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const mv = await resolveMoves(i.title, body, {
+      apiKey: config.SPORTSDB_API_KEY,
+      cacheDir: cache("moves"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (mv) {
+      const dl = (ts: typeof mv.promoted) =>
+        Promise.all(
+          ts.map(async (t) => ({
+            ...t,
+            badgePath: await fetchBadge(t.badge, t.name, cache("badges"), { fetch: i.fetch, log: warn })
+          }))
+        );
+      out.moves = { ...mv, promoted: await dl(mv.promoted), relegated: await dl(mv.relegated) };
+      out.notes.push(
+        `Ascensos y descensos de ${mv.league} ${mv.season} (frente a ${mv.prevSeason}) según ${mv.source}: suben ${mv.promoted.map((t) => t.name).join(", ") || "ninguno"}; bajan ${mv.relegated.map((t) => t.name).join(", ") || "ninguno"}.`
+      );
+      return out;
     }
   }
 
@@ -380,6 +406,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.rank ??
     out.table ??
     out.round ??
+    out.moves ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {

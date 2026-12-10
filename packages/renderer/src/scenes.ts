@@ -29,6 +29,7 @@ export type Layout =
   | "rank"
   | "table"
   | "round"
+  | "moves"
   | "fact"
   | "code"
   | "flow"
@@ -171,6 +172,16 @@ export interface RoundScene {
     main: boolean;
   }[];
 }
+/** Ascensos y descensos REALES de una liga (de @cms/sports): quién sube y quién baja con sus escudos. Solo motor nativo. */
+export interface MovesScene {
+  league: string;
+  season: string;
+  prevSeason: string;
+  stay: number;
+  source: string;
+  promoted: { name: string; badgePath?: string }[];
+  relegated: { name: string; badgePath?: string }[];
+}
 /** Tarjeta «dato contrastado» con el resumen literal de Wikipedia (de @cms/facts). Solo motor nativo. */
 export interface FactScene {
   title: string;
@@ -218,6 +229,7 @@ export interface PlannedScene {
   rank?: RankScene;
   table?: TableScene;
   round?: RoundScene;
+  moves?: MovesScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;

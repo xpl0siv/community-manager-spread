@@ -400,3 +400,4 @@ export * from "./table.js";
 
 export * from "./clubindex.js";
 export * from "./round.js";
+export * from "./moves.js";
