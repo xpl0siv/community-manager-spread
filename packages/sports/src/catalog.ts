@@ -49,7 +49,7 @@ export const CLUBS: Club[] = [
   c("Newcastle United", "newcastle"),
   c("Aston Villa"),
   c("West Ham United", "west ham"),
-  c("Brighton & Hove Albion", "brighton"),
+  c("Brighton and Hove Albion", "brighton", "brighton & hove albion"),
   // Italia, Alemania, Francia, Portugal
   c("Juventus", "juve"),
   c("AC Milan", "rossoneri"),
@@ -62,12 +62,12 @@ export const CLUBS: Club[] = [
   c("Borussia Dortmund", "dortmund"),
   c("Bayer Leverkusen", "leverkusen"),
   c("RB Leipzig", "leipzig"),
-  c("Paris Saint-Germain", "psg", "paris saint germain"),
+  c("Paris Saint Germain", "psg", "paris saint-germain"),
   c("Marseille", "olympique de marsella", "marsella"),
   c("Monaco", "as monaco"),
   c("Lyon", "olympique de lyon"),
   c("Benfica", "sl benfica"),
-  c("FC Porto", "porto"),
+  c("Porto", "fc porto"),
   c("Sporting CP", "sporting de lisboa"),
   c("Ajax", "ajax de amsterdam")
 ];

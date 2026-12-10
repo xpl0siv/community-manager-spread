@@ -77,7 +77,11 @@ describe("deportes: clasificación real", () => {
     const logs: string[] = [];
     const bad = (async () => new Response("x", { status: 429 })) as unknown as typeof fetch;
     expect(
-      await resolveStandings("Así va la Premier League", "Clasificación.", { fetch: bad, log: (m) => logs.push(m) })
+      await resolveStandings("Así va la Premier League", "Clasificación.", {
+        fetch: bad,
+        retryMs: 1,
+        log: (m) => logs.push(m)
+      })
     ).toBeUndefined();
     expect(logs[0]).toMatch(/HTTP 429/);
   });

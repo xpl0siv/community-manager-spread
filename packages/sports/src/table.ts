@@ -1,6 +1,8 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CLUBS, type Club } from "./catalog.js";
+import { retrying } from "./http.js";
+import { isOtherSport } from "./index.js";
 
 /**
  * Clasificación REAL de una liga (TheSportsDB) para las noticias deportivas que hablan de la tabla, el liderato o los puntos.
@@ -31,6 +33,8 @@ export interface TableOptions {
   cacheDir?: string;
   now?: () => Date;
   log?: (m: string) => void;
+  /** Espera base (ms) entre reintentos tras un 429; solo los tests la acortan. */
+  retryMs?: number;
 }
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -61,9 +65,14 @@ const mentionedLeagues = (text: string) => {
   return LEAGUES.filter((l) => wordRe(l.aliases).test(t));
 };
 
+const flat = (s: string) =>
+  strip(s)
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 const same = (a: string, b: string) => {
-  const x = strip(a),
-    y = strip(b);
+  const x = flat(a),
+    y = flat(b);
   return x === y || x.includes(y) || y.includes(x);
 };
 
@@ -133,7 +142,8 @@ async function fetchLeague(
       signal: AbortSignal.timeout(15_000)
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    found = toStandings(((await res.json()) as { table?: Row[] | null }).table ?? [], season, l.name);
+    const j = await res.json();
+    found = toStandings((j as { table?: Row[] | null }).table ?? [], season, l.name);
     if (found) break; // al empezar la temporada la nueva aún puede estar vacía: se prueba la anterior
   }
   if (cacheFile) {
@@ -167,8 +177,8 @@ export async function resolveStandings(
   o: TableOptions = {}
 ): Promise<Standings | undefined> {
   const text = `${title} ${title} ${body}`;
-  if (!hasStandingsIntent(text)) return undefined;
-  const f = o.fetch ?? fetch,
+  if (!hasStandingsIntent(text) || isOtherSport(text)) return undefined;
+  const f = retrying(o.fetch ?? fetch, o.retryMs),
     key = encodeURIComponent(o.apiKey || "123"),
     now = (o.now ?? (() => new Date()))();
   const clubs = mentionedClubs(text);

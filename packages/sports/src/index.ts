@@ -2,6 +2,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { downloadImage } from "@cms/media-search";
 import { CLUBS, type Club } from "./catalog.js";
+import { retrying } from "./http.js";
+import { LEAGUES, seasonOf } from "./table.js";
 export { CLUBS, type Club } from "./catalog.js";
 
 /** Un partido terminado, tal como lo devuelve la API (nunca lo escribe un modelo). */
@@ -30,10 +32,20 @@ export interface SportsOptions {
   now?: () => Date;
   log?: (m: string) => void;
   maxAgeDays?: number;
+  /** Espera base (ms) entre reintentos tras un 429; solo los tests la acortan. */
+  retryMs?: number;
 }
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Palabras de otros deportes: «Real Madrid – Barça» de baloncesto NO es el partido de fútbol de TheSportsDB (que solo trae fútbol), así que,
+ * si el texto habla claramente de otro deporte, no se pone marcador ni tabla de fútbol.
+ */
+const OTHER_SPORT =
+  /(?<![a-z0-9])(baloncesto|basket|nba|acb|euroliga|euroleague|tenis|balonmano|voleibol|rugby|waterpolo|hockey|ciclismo|formula 1|motogp|atletismo|natacion|padel)(?![a-z0-9])/;
+export const isOtherSport = (text: string) => OTHER_SPORT.test(strip(text));
 
 /** Los dos clubes más mencionados (título ×3). Hacen falta dos distintos: una noticia con un solo club no es un marcador. */
 export function detectClubs(title: string, body: string): [Club, Club] | undefined {
@@ -57,9 +69,14 @@ export function detectClubs(title: string, body: string): [Club, Club] | undefin
   return [top[0]!.c, top[1]!.c];
 }
 
+const flat = (s: string) =>
+  strip(s)
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 const same = (a: string, b: string) => {
-  const x = strip(a),
-    y = strip(b);
+  const x = flat(a),
+    y = flat(b);
   return x === y || x.includes(y) || y.includes(x);
 };
 interface Ev {
@@ -72,12 +89,32 @@ interface Ev {
   strStatus?: string | null;
   strHomeTeamBadge?: string;
   strAwayTeamBadge?: string;
+  intRound?: string | null;
 }
 
 async function getJson(f: typeof fetch, url: string): Promise<unknown> {
   const res = await f(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
+}
+
+/** Nombre de la competición como se dice en español (la API la devuelve en inglés: «Spanish La Liga»). */
+export function leagueName(api: string): string {
+  const s = strip(api);
+  const map: [RegExp, string][] = [
+    [/la liga/, "La Liga"],
+    [/premier league/, "Premier League"],
+    [/serie a/, "Serie A"],
+    [/bundesliga/, "Bundesliga"],
+    [/ligue 1/, "Ligue 1"],
+    [/champions league/, "Champions League"],
+    [/europa league/, "Europa League"],
+    [/copa del rey/, "Copa del Rey"],
+    [/supercopa/, "Supercopa"],
+    [/primeira liga/, "Liga portuguesa"],
+    [/eredivisie/, "Eredivisie"]
+  ];
+  return map.find(([re]) => re.test(s))?.[1] ?? api;
 }
 
 /** Convierte un evento de la API en un resultado válido (terminado, con marcador entero y fecha reciente) o undefined. */
@@ -106,7 +143,7 @@ export function toMatch(e: Ev, now: Date, maxAgeDays: number): MatchResult | und
     return undefined;
   const https = (u?: string) => (u && /^https:\/\//.test(u) ? u : undefined);
   return {
-    league: e.strLeague ?? "",
+    league: leagueName(e.strLeague ?? ""),
     date: e.dateEvent,
     status: e.strStatus ?? "FT",
     home: e.strHomeTeam,
@@ -121,7 +158,7 @@ export function toMatch(e: Ev, now: Date, maxAgeDays: number): MatchResult | und
 
 /** Último partido jugado entre los dos clubes (se mira el último de cada uno). Lanza si la API falla; undefined si no hay partido entre ellos. */
 export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Promise<MatchResult | undefined> {
-  const f = o.fetch ?? fetch,
+  const f = retrying(o.fetch ?? fetch, o.retryMs),
     key = encodeURIComponent(o.apiKey || "123"),
     now = (o.now ?? (() => new Date()))(),
     age = o.maxAgeDays ?? 10;
@@ -144,7 +181,7 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     }
   }
   let found: MatchResult | undefined;
-  const teamInfo = new Map<string, { idTeam: string; strBadge?: string; strColour1?: string }>();
+  const teamInfo = new Map<string, { idTeam: string; idLeague?: string; strBadge?: string; strColour1?: string }>();
   for (const [a, b] of [
     [clubs[0], clubs[1]],
     [clubs[1], clubs[0]]
@@ -153,7 +190,15 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
       (
         (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(a.name)}`)) as {
           teams?:
-            { idTeam: string; strTeam: string; strSport?: string; strBadge?: string; strColour1?: string }[] | null;
+            | {
+                idTeam: string;
+                idLeague?: string;
+                strTeam: string;
+                strSport?: string;
+                strBadge?: string;
+                strColour1?: string;
+              }[]
+            | null;
         }
       ).teams ?? [];
     const team = teams.find((x) => x.strSport === "Soccer" && same(x.strTeam, a.name)); // nunca «el primero que salga»: podría ser otro club
@@ -171,6 +216,8 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     }
     if (found) break;
   }
+  // la clave gratuita solo da el ÚLTIMO partido de cada club (si jugó entre semana, el de liga ya no sale): se mira la jornada de su liga
+  if (!found) found = await fetchLeagueRound(clubs, teamInfo, base, f, now, age);
   if (found) found = await completeTeamInfo(found, teamInfo, base, f);
   if (cacheFile) {
     try {
@@ -181,6 +228,43 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     }
   }
   return found;
+}
+
+/**
+ * Partido de liga entre los dos clubes en la jornada en curso o en las dos anteriores (`eventsround`: la jornada entera, también con la clave
+ * gratuita). Solo en las 5 grandes ligas y solo si ambos clubes son de la misma liga. Los fallos de red se propagan como en el resto.
+ */
+async function fetchLeagueRound(
+  clubs: [Club, Club],
+  info: Map<string, { idTeam: string; idLeague?: string }>,
+  base: string,
+  f: typeof fetch,
+  now: Date,
+  age: number
+): Promise<MatchResult | undefined> {
+  const ids = clubs.map((c) => info.get(strip(c.name))?.idLeague);
+  const lg = LEAGUES.find((l) => l.id === ids[0] && l.id === ids[1]);
+  if (!lg) return undefined;
+  const nxt = (
+    (await getJson(f, `${base}/eventsnextleague.php?id=${lg.id}`)) as { events?: { intRound?: string | null }[] | null }
+  ).events?.[0]?.intRound;
+  const round = nxt && /^\d{1,2}$/.test(nxt) ? Number(nxt) : undefined;
+  if (!round) return undefined;
+  const season = seasonOf(now);
+  for (const r of [round, round - 1, round - 2]) {
+    if (r < 1) break;
+    const evs =
+      ((await getJson(f, `${base}/eventsround.php?id=${lg.id}&r=${r}&s=${season}`)) as { events?: Ev[] | null })
+        .events ?? [];
+    for (const e of evs) {
+      const a = same(e.strHomeTeam ?? "", clubs[0].name) && same(e.strAwayTeam ?? "", clubs[1].name);
+      const b = same(e.strHomeTeam ?? "", clubs[1].name) && same(e.strAwayTeam ?? "", clubs[0].name);
+      if (!a && !b) continue;
+      const m = toMatch({ ...e, strLeague: e.strLeague ?? lg.name }, now, age);
+      if (m) return m;
+    }
+  }
+  return undefined;
 }
 
 /** Rellena escudo y color de cada club con los de la búsqueda de equipos (por si el evento no los trae); busca el otro club solo si falta. */
@@ -297,7 +381,7 @@ export async function resolveMatch(
   o: SportsOptions = {}
 ): Promise<MatchResult | undefined> {
   const clubs = detectClubs(title, body);
-  if (!clubs) return undefined;
+  if (!clubs || isOtherSport(`${title} ${body}`)) return undefined;
   try {
     return await fetchMatch(clubs, o);
   } catch (e) {

@@ -147,3 +147,116 @@ describe("contraste del marcador: horas y rangos no son marcadores", () => {
     expect(contrastScore("Perdió 0-3", m)).toEqual({ ok: false, said: "0-3" });
   });
 });
+
+describe("partido de liga que ya no es el último del club", () => {
+  it("si el último partido es de Champions, busca el duelo en la jornada de su liga", async () => {
+    const urls: string[] = [];
+    const f = (async (u: string) => {
+      urls.push(u);
+      if (u.includes("searchteams"))
+        return json({
+          teams: [
+            {
+              idTeam: u.includes("Celta") ? "2" : "1",
+              idLeague: "4335",
+              strTeam: u.includes("Celta") ? "Celta Vigo" : "Barcelona",
+              strSport: "Soccer"
+            }
+          ]
+        });
+      if (u.includes("eventslast") && u.endsWith("id=2")) return json({ results: [] });
+      if (u.includes("eventslast"))
+        return json({ results: [{ ...ev, strLeague: "UEFA Champions League", strAwayTeam: "Manchester City" }] });
+      if (u.includes("eventsnextleague")) return json({ events: [{ intRound: "16" }] });
+      if (u.includes("r=16")) return json({ events: [] });
+      if (u.includes("r=15"))
+        return json({
+          events: [
+            {
+              ...ev,
+              dateEvent: "2026-12-01",
+              strHomeTeam: "Barcelona",
+              strAwayTeam: "Celta Vigo",
+              intHomeScore: "4",
+              intAwayScore: "1"
+            }
+          ]
+        });
+      return json({});
+    }) as unknown as typeof fetch;
+    const m = await fetchMatch(
+      [CLUBS.find((c) => c.name === "Barcelona")!, CLUBS.find((c) => c.name === "Celta Vigo")!],
+      {
+        fetch: f,
+        now: () => NOW
+      }
+    );
+    expect(m).toMatchObject({ home: "Barcelona", away: "Celta Vigo", homeScore: 4, awayScore: 1 });
+    expect(urls.some((u) => u.includes("eventsround") && u.includes("s=2026-2027"))).toBe(true);
+  });
+  it("clubes de ligas distintas no consultan jornadas", async () => {
+    const urls: string[] = [];
+    const f = (async (u: string) => {
+      urls.push(u);
+      if (u.includes("searchteams"))
+        return json({
+          teams: [
+            {
+              idTeam: "1",
+              idLeague: u.includes("Bayern") ? "4331" : "4335",
+              strTeam: u.includes("Bayern") ? "Bayern Munich" : "Barcelona",
+              strSport: "Soccer"
+            }
+          ]
+        });
+      return json({ results: [] });
+    }) as unknown as typeof fetch;
+    const m = await fetchMatch(
+      [CLUBS.find((c) => c.name === "Barcelona")!, CLUBS.find((c) => c.name === "Bayern Munich")!],
+      { fetch: f, now: () => NOW }
+    );
+    expect(m).toBeUndefined();
+    expect(urls.some((u) => u.includes("eventsround"))).toBe(false);
+  });
+});
+
+describe("límite de ráfagas de la API gratuita", () => {
+  it("reintenta tras un 429 y no pierde la petición", async () => {
+    const { retrying } = await import("../src/http.js");
+    let n = 0;
+    const f = (async () =>
+      ++n < 3 ? new Response("x", { status: 429 }) : json({ ok: true })) as unknown as typeof fetch;
+    const res = await retrying(f, 1)("https://x");
+    expect(res.status).toBe(200);
+    expect(n).toBe(3);
+    let m = 0;
+    const g = (async () => (++m, new Response("x", { status: 429 }))) as unknown as typeof fetch;
+    expect((await retrying(g, 1)("https://x")).status).toBe(429);
+    expect(m).toBe(3); // un intento y dos reintentos, no más
+  });
+});
+
+describe("nombre de la competición", () => {
+  it("se muestra en español y lo desconocido se deja tal cual", async () => {
+    const { leagueName } = await import("../src/index.js");
+    expect(leagueName("Spanish La Liga")).toBe("La Liga");
+    expect(leagueName("UEFA Champions League")).toBe("Champions League");
+    expect(leagueName("Portuguese Primeira Liga")).toBe("Liga portuguesa");
+    expect(leagueName("Liga X")).toBe("Liga X");
+  });
+});
+
+describe("otros deportes", () => {
+  it("un Real Madrid – Barça de baloncesto no recibe marcador ni tabla de fútbol", async () => {
+    let calls = 0;
+    const f = (async () => (++calls, json({}))) as unknown as typeof fetch;
+    const { resolveStandings } = await import("../src/index.js");
+    expect(
+      await resolveMatch("El Real Madrid gana al Barça en la Euroliga de baloncesto", "", { fetch: f })
+    ).toBeUndefined();
+    expect(
+      await resolveStandings("Clasificación de la ACB: el Real Madrid y el Barça", "baloncesto", { fetch: f })
+    ).toBeUndefined();
+    expect(calls).toBe(0);
+  });
+});
