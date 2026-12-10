@@ -80,3 +80,46 @@ export async function lookupInstrument(
     return undefined;
   }
 }
+
+const BOLSA =
+  /(?<![a-z])(?:bolsa|bursatil\w*|acciones|cotiza\w*|ibex|nasdaq|wall street|dow jones|s&p|mercado de valores|\bibex ?35)/;
+const MOVE =
+  "(?:cae|caen|se hunde|se desploma|se dispara|se despeña|sube|suben|baja|pierde|cede|rebota|repunta|cotiza|cierra|arranca|se deja|se anota|se dispara)";
+const NAME = "([A-ZÁÉÍÓÚÑ][\\wÁÉÍÓÚÑáéíóúñ&.'-]*(?:\\s+(?:de\\s+|del\\s+)?[A-ZÁÉÍÓÚÑ][\\wÁÉÍÓÚÑáéíóúñ&.'-]*){0,2})";
+const STOP = new Set(
+  "el la los las un una este esta estos estas ayer hoy lunes martes miércoles jueves viernes sábado domingo ibex bolsa mercado mercados wall street españa europa madrid nueva york".split(
+    " "
+  )
+);
+const cleanName = (s: string) =>
+  s
+    .replace(/[.,;:]+$/, "")
+    .split(/\s+/)
+    .filter((w, k) => !(k === 0 && STOP.has(w.toLowerCase())))
+    .join(" ")
+    .trim();
+
+/**
+ * Empresas cotizadas que la noticia cita como protagonistas de un movimiento en bolsa («Telefónica cae un 5 %», «las acciones de Inditex»), por orden
+ * de aparición. Solo si el texto habla de bolsa; si no, nada (para no buscar nombres de personas o de lugares). Después hay que confirmar cada nombre
+ * con `lookupInstrument`, que es estricto.
+ */
+export function companyMentions(title: string, body: string, max = 3): string[] {
+  const text = `${title}. ${body}`;
+  const flat = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (!BOLSA.test(flat)) return [];
+  const found: string[] = [];
+  const push = (raw: string | undefined) => {
+    const n = cleanName(raw ?? "");
+    if (n.length >= 4 && !STOP.has(n.toLowerCase()) && !found.some((f) => f.toLowerCase() === n.toLowerCase()))
+      found.push(n);
+  };
+  const rx = [
+    new RegExp(`(?:acciones|títulos|cotización|valores?)\\s+de(?:l)?\\s+${NAME}`, "g"),
+    new RegExp(`${NAME}\\s+${MOVE}\\b`, "g")
+  ];
+  const hits: { at: number; n: string }[] = [];
+  for (const r of rx) for (const m of text.matchAll(r)) hits.push({ at: m.index ?? 0, n: m[1]! });
+  hits.sort((a, b) => a.at - b.at).forEach((h) => push(h.n));
+  return found.slice(0, max);
+}

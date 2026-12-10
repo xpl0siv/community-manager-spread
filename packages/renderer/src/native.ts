@@ -887,6 +887,85 @@ export function scenesToNodes(
           2.3
         );
         c.from(pt, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: c.du(0.3), ease: mood.pop }, 1.95);
+        // máximo y mínimo REALES de la serie, fechados, y la caída desde el máximo hasta el último cierre (todo calculado de los puntos, nada inventado)
+        {
+          const iHi = m.points.indexOf(Math.max(...m.points)),
+            iLo = m.points.indexOf(Math.min(...m.points));
+          const mkPt = (idx: number, kind: "hi" | "lo") => {
+            const x = ax + (X(idx) / VW) * aw,
+              y = ay + (Y(m.points[idx]!) / VH) * ah;
+            const col = kind === "hi" ? pal.good : pal.bad,
+              r = S * 0.02;
+            const d = c.add({
+              k: "rect",
+              x: x - r,
+              y: y - r,
+              w: r * 2,
+              h: r * 2,
+              st: { fill: col, bw: 3, bc: "#ffffff", radp: 50 }
+            });
+            const txt = `${kind === "hi" ? "Máx" : "Mín"} ${nf(m.points[idx]!, dec)}${sfx} · ${fd(m.dates[idx]!)}`;
+            const fs = c.fs(0.04),
+              tw = R(txt.length * fs * 0.6);
+            const lx = Math.min(Math.max(x - tw / 2, ax), ax + aw - tw);
+            const ly = kind === "hi" ? y + r * 1.8 : y - r * 1.8 - fs * 1.2; // dentro del área: no pisa la cifra ni el pie
+            const lab = c.add({
+              k: "text",
+              x: lx,
+              y: ly,
+              w: 0,
+              st: {
+                text: txt,
+                fs,
+                fw: 800,
+                lh: 1.1,
+                color: col,
+                ha: "left",
+                tsh: { dx: 0, dy: 0, b: 12, c: "#000000aa" }
+              }
+            });
+            const at = 1.0 + 0.9 * (idx / Math.max(1, n - 1));
+            enter(d, "pop", c.at(at));
+            enter(lab, "fadeUp", c.at(at + 0.1), { d: 14 });
+          };
+          mkPt(iHi, "hi");
+          if (iLo !== iHi) mkPt(iLo, "lo");
+          // caída (o subida) desde el máximo hasta el último cierre: línea discontinua y chip con el porcentaje real
+          if (iHi < n - 1 && m.high > 0) {
+            const dd = ((m.last - m.high) / m.high) * 100;
+            if (dd <= -3) {
+              const fs = c.fs(0.046),
+                txt = `▼ ${nf(Math.abs(dd), 1)} % vs máx`;
+              const w2 = R(txt.length * fs * 0.62 + fs * 1.2),
+                h2 = R(fs * 1.7);
+              const chip2 = c.add({
+                k: "group",
+                x: W * 0.94 - w2,
+                y: chipY > H * 0.07 ? chipY + chipH + H * 0.012 : H * 0.04 + c.fs(0.2) + big * 0.12, // en la fila de la cifra, a su derecha
+                w: w2,
+                h: h2,
+                kids: [
+                  {
+                    k: "rect",
+                    x: 0,
+                    y: 0,
+                    w: w2,
+                    h: h2,
+                    st: { fill: alpha(pal.bad, "33"), bw: 3, bc: pal.bad, radp: 22 }
+                  },
+                  {
+                    k: "text",
+                    x: w2 / 2,
+                    y: h2 / 2,
+                    w: 0,
+                    st: { text: txt, fs, fw: 800, lh: 1, color: pal.bad, ha: "center", va: "middle" }
+                  }
+                ]
+              });
+              enter(chip2, "rubber", c.at(2.1));
+            }
+          }
+        }
         const small = c.fs(0.045);
         const foot = c.add({
           k: "text",

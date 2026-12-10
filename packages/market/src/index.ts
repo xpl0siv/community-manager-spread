@@ -3,7 +3,8 @@ import path from "node:path";
 import { tracked } from "@cms/netwatch";
 import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
-export { lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
+import { companyMentions, lookupInstrument } from "./lookup.js";
+export { companyMentions, lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
 export interface MarketChart {
@@ -27,6 +28,8 @@ export interface MarketChart {
   rangeDays: number;
 }
 export interface MarketOptions {
+  /** Buscar en Yahoo las empresas cotizadas que cite la noticia y no estén en el catálogo (por defecto sí). */
+  lookupCompanies?: boolean;
   fetch?: typeof fetch;
   twelveDataKey?: string;
   cacheDir?: string;
@@ -313,7 +316,14 @@ export async function resolveMarketChart(
   body: string,
   o: MarketOptions = {}
 ): Promise<MarketChart | undefined> {
-  const i = detectInstrument(title, body);
+  // catálogo; si no está, la empresa que cita la noticia SE BUSCA en Yahoo (estricto: el nombre debe coincidir con el inicio del de la acción)
+  let i = detectInstrument(title, body);
+  if (!i && o.lookupCompanies !== false) {
+    for (const name of companyMentions(title, body)) {
+      i = await lookupInstrument(name, { fetch: o.fetch, log: o.log });
+      if (i) break;
+    }
+  }
   if (!i) return undefined;
   try {
     return await fetchChart(i, inferRangeDays(`${title} ${body}`), o);
