@@ -94,4 +94,28 @@ describe("animaciones de concepto de tecnología (esquemas y terminal)", () => {
     const rich = buildNativePlan({ ...base, script: FLOW }).result.iconShare!;
     expect(rich).toBeLessThan(plain);
   });
+  it("autenticación, caché (ya no es «optimizar») y balanceador", () => {
+    expect(detectFlow("El usuario hace login y recibe un token")?.id).toBe("auth");
+    expect(detectFlow("Una caché con Redis guarda la respuesta")?.id).toBe("cache");
+    expect(detectFlow("Un balanceador reparte las peticiones")).toMatchObject({
+      id: "balancer",
+      shape: "hub",
+      dir: "out"
+    });
+  });
+  it("en un vídeo largo, las escenas de solo icono cuya frase nombra algo del catálogo se sustituyen (sin repetir esquema, tope de 4)", () => {
+    const script =
+      "Cuando abres una app, tu cliente envía una petición a la API y el servidor la procesa antes de contestar. Para entrar, el usuario hace login y recibe un token que demuestra quién es y qué puede ver. Si todos piden lo mismo, una caché guarda la respuesta y evita ir cada vez a la base de datos, lo que ahorra mucho tiempo. Y cuando llega mucho tráfico, un balanceador reparte las peticiones entre varios servidores para que ninguno se sature. Entender estas piezas cambia cómo diseñas un backend. Merece la pena dominarlas.";
+    const inp = { ...base, script, audioDurationSec: 52 };
+    const rich = buildNativePlan(inp).result;
+    const flows = rich.sceneLayouts.filter((l) => l === "flow").length;
+    expect(flows).toBeGreaterThanOrEqual(3);
+    expect(flows + rich.sceneLayouts.filter((l) => l === "code").length).toBeLessThanOrEqual(4);
+    expect(rich.iconShare!).toBeLessThan(buildNativePlan({ ...inp, category: "economy" }).result.iconShare! - 0.4);
+    const texts = flat(buildNativePlan(inp).plan.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    for (const t of ["Cómo viaja una petición", "Cómo funciona un login con token", "Cómo ayuda una caché"])
+      expect(texts.filter((x) => x === t)).toHaveLength(1);
+  });
 });

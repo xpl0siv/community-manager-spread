@@ -390,7 +390,7 @@ const SPLIT_MIN = 5;
 export function relayout(
   sc: PlannedScene,
   starts: { t: number; text: string }[],
-  infer?: (sentence: string) => Omit<PlannedScene, "start" | "end"> | undefined
+  infer?: (sentence: string, span: number) => Omit<PlannedScene, "start" | "end"> | undefined
 ): PlannedScene[] {
   if (sc.end - sc.start <= SPLIT_MIN || !SPLIT_OK.has(sc.layout) || !infer) return [sc];
   const cuts: { t: number; text: string }[] = [];
@@ -406,8 +406,13 @@ export function relayout(
     const base = { start: r3(m.t - 0.15), end: next ? r3(next.t - 0.15) : sc.end };
     const prev = out[out.length - 1]!;
     let seg: PlannedScene | undefined;
-    const got = infer(m.text);
-    if (got && SPLIT_OK.has(got.layout) && !(got.layout === prev.layout && got.icons?.join() === prev.icons.join()))
+    const got = infer(m.text, r3((next?.t ?? sc.end) - m.t));
+    // los esquemas y ejemplos de código del catálogo también valen como tramo (el que decide si caben es `infer`, con la duración del tramo)
+    if (
+      got &&
+      (SPLIT_OK.has(got.layout) || got.layout === "flow" || got.layout === "code") &&
+      !(got.layout === prev.layout && got.icons?.join() === prev.icons.join())
+    )
       seg = { ...got, icons: got.icons ?? [], ...base } as PlannedScene;
     if (!seg) {
       // sin idea propia: mismos iconos de la escena madre con otra composición, rotando
@@ -427,8 +432,8 @@ export function densifyScenes(
   scenes: PlannedScene[],
   sentences: string[],
   timeline: { startOf(fragment: string, from?: number): { t: number; pos: number } | undefined },
-  /** Escena que sugiere el texto de UNA frase (icono, cifra…); si falta, el tramo nuevo repite los iconos de la escena madre. */
-  infer?: (sentence: string) => Omit<PlannedScene, "start" | "end"> | undefined
+  /** Escena que sugiere el texto de UNA frase (icono, cifra…; `span` = segundos del tramo); si falta, el tramo nuevo repite los iconos de la escena madre. */
+  infer?: (sentence: string, span: number) => Omit<PlannedScene, "start" | "end"> | undefined
 ): PlannedScene[] {
   const starts: { t: number; text: string }[] = [];
   let from = 0;
@@ -3728,10 +3733,18 @@ export function scenesToNodes(
                   ? [
                       {
                         k: "text",
-                        x: dot + 14,
+                        // en vertical, a la izquierda (a la derecha están los rótulos de los nodos)
+                        x: wide ? dot + 14 : -(W * 0.3) - 14,
                         y: -c.fs(0.034) * 0.1,
-                        w: W * 0.4,
-                        st: { text: h.text, fs: c.fs(0.046), fw: 800, lh: 1.2, color: h.color }
+                        w: wide ? W * 0.4 : W * 0.3,
+                        st: {
+                          text: h.text,
+                          fs: c.fs(0.04),
+                          fw: 800,
+                          lh: 1.2,
+                          color: h.color,
+                          ...(wide ? {} : { align: "right" })
+                        }
                       } as N
                     ]
                   : [])
@@ -5174,16 +5187,70 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       save: ctaTxt.save
     }
   });
+  // esquemas y ejemplos de código que ya lleva el vídeo: un tramo nuevo no los repite y, en total, como mucho 3 escenas de este tipo
+  const usedVis = new Set(
+    directed.scenes.flatMap((s) => (s.flow ? [`f:${s.flow.id}`] : s.code ? [`c:${s.code.file}`] : []))
+  );
   planned.splice(
     0,
     planned.length,
-    ...densifyScenes(directed.scenes, sentences, timeline, (sentence) => {
+    ...densifyScenes(directed.scenes, sentences, timeline, (sentence, span) => {
+      // una frase larga que nombra algo del catálogo de tecnología recibe su esquema o su ejemplo en lugar de otro icono (≥ 4,5 s para que se entienda)
+      if (cat === "technology" && !i.tutorial && span >= 4.5 && usedVis.size < 3) {
+        const f = detectFlow(sentence);
+        if (f && !usedVis.has(`f:${f.id}`)) {
+          usedVis.add(`f:${f.id}`);
+          return { layout: "flow", icons: [], flow: f };
+        }
+        const e = detectCode(sentence);
+        const sameTopic = [...usedVis].some((u) => u.startsWith("f:")) && e?.file === "server.ts";
+        if (e && !sameTopic && !usedVis.has(`c:${e.file}`)) {
+          usedVis.add(`c:${e.file}`);
+          return { layout: "code", icons: [], code: e };
+        }
+      }
       const g = inferScenes(sentence, { language: lang, category: cat, location: i.location })
         .map((x) => normalizeScene(x))
         .find((x): x is SceneBase => !!x);
       return g as Omit<PlannedScene, "start" | "end"> | undefined;
     })
   );
+  // escenas de solo icono (≥ 4 s) cuya frase nombra algo del catálogo de tecnología: se sustituyen por su esquema (o ejemplo de código); tope de 4 por vídeo
+  // (si el vídeo ya lleva código literal de la documentación o de la noticia, no se le añaden ilustraciones: manda lo literal)
+  if (cat === "technology" && !i.tutorial && !i.code && !codeFromArticle(i.sourceText ?? "")) {
+    const ICONS = new Set(["hero", "duo", "crowd", "orbit", "travel", "place", "rise", "fall"]);
+    const visCount = () => planned.filter((s) => s.layout === "flow" || s.layout === "code").length;
+    const used = new Set(planned.flatMap((s) => (s.flow ? [`f:${s.flow.id}`] : s.code ? [`c:${s.code.file}`] : [])));
+    let from = 0;
+    const sentStarts: { t: number; text: string }[] = [];
+    for (const text of sentences.flatMap(clauses)) {
+      const h = timeline.startOf(text, from);
+      if (!h) continue;
+      from = h.pos + 1;
+      sentStarts.push({ t: h.t, text });
+    }
+    // el primer y el último tramo (portada y cierre) no se tocan
+    for (let k = 1; k < planned.length - 1 && visCount() < 4; k++) {
+      const s = planned[k]!;
+      if (!ICONS.has(s.layout) || s.end - s.start < 4) continue;
+      const here = sentStarts.filter((m) => m.t >= s.start - 0.3 && m.t < s.end - 1);
+      for (const m of here) {
+        const f = detectFlow(m.text);
+        if (f && !used.has(`f:${f.id}`)) {
+          used.add(`f:${f.id}`);
+          planned[k] = { ...s, layout: "flow", icons: [], flow: f };
+          break;
+        }
+        const e = detectCode(m.text);
+        const same = [...used].some((u) => u.startsWith("f:")) && e?.file === "server.ts";
+        if (e && !same && !used.has(`c:${e.file}`)) {
+          used.add(`c:${e.file}`);
+          planned[k] = { ...s, layout: "code", icons: [], code: e };
+          break;
+        }
+      }
+    }
+  }
   // la ventana de código necesita tiempo para escribirse (≈ 34 caracteres/s + 1,4 s de entrada y lectura): si su escena es más corta,
   // absorbe las siguientes (nunca el cierre) en vez de escribir a toda prisa
   {

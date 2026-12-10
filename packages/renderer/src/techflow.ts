@@ -135,9 +135,59 @@ const DEFS: Def[] = [
       "lazy",
       "carga inicial",
       "tiempo de carga",
-      "bundle",
-      "cache"
+      "bundle"
     ]
+  },
+  {
+    id: "auth",
+    shape: "chain",
+    title: "Cómo funciona un login con token",
+    nodes: [
+      { label: "Usuario", icon: "users" },
+      { label: "Autenticación", icon: "lock" },
+      { label: "Recurso protegido", icon: "shield" }
+    ],
+    go: ["credenciales", "token"],
+    back: [],
+    words: [
+      "autenticacion",
+      "login",
+      "jwt",
+      "oauth",
+      "token",
+      "tokens",
+      "contrasena",
+      "contrasenas",
+      "inicio de sesion"
+    ]
+  },
+  {
+    id: "cache",
+    shape: "chain",
+    title: "Cómo ayuda una caché",
+    nodes: [
+      { label: "Cliente", icon: "laptop" },
+      { label: "Caché", icon: "bolt" },
+      { label: "Base de datos", icon: "database" }
+    ],
+    go: ["consulta", "si no está"],
+    back: ["dato", "dato"],
+    words: ["cache", "caches", "redis", "memcached", "cdn"]
+  },
+  {
+    id: "balancer",
+    shape: "hub",
+    dir: "out",
+    title: "Un balanceador reparte la carga",
+    nodes: [
+      { label: "Balanceador", icon: "network" },
+      { label: "Servidor 1", icon: "cpu" },
+      { label: "Servidor 2", icon: "cpu" },
+      { label: "Servidor 3", icon: "cpu" }
+    ],
+    go: ["petición", "petición", "petición"],
+    back: [],
+    words: ["balanceador", "balanceo", "load balancer", "escalado horizontal", "escalar horizontalmente"]
   },
   {
     id: "cicd",
