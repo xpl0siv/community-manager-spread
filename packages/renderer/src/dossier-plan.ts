@@ -632,6 +632,17 @@ const candleScene = (o: DossierSceneOpts, a: number, b: number, pat: { kind: str
   end: b
 });
 
+/** «últimas 30 sesiones», «últimas 30 semanas» o «últimos 30 meses» según el espaciado real de las fechas (la mediana entre puntos). */
+export function spanLabel(dates: string[], k: number): string {
+  const gaps = dates
+    .slice(1)
+    .map((d, i) => (Date.parse(d) - Date.parse(dates[i]!)) / 86_400_000)
+    .filter((g) => Number.isFinite(g))
+    .sort((a, b) => a - b);
+  const med = gaps.length ? gaps[Math.floor(gaps.length / 2)]! : 1;
+  return med >= 25 ? `últimos ${k} meses` : med >= 6 ? `últimas ${k} semanas` : `últimas ${k} sesiones`;
+}
+
 /** Vista ampliada de una serie: las últimas sesiones (40 % de los puntos, mínimo 30), con sus cifras recalculadas sobre ese tramo. */
 export function zoomTicker(t: DossierTickerIn): DossierTickerIn | undefined {
   const n = t.points.length;
@@ -646,7 +657,7 @@ export function zoomTicker(t: DossierTickerIn): DossierTickerIn | undefined {
     ...t,
     points,
     dates,
-    proxy: `últimas ${k} sesiones`,
+    proxy: spanLabel(dates, k),
     events: t.events.filter((e) => dates.includes(e.date)),
     sincePct: first ? +((t.last / first - 1) * 100).toFixed(2) : t.sincePct,
     fromPeakPct: peak ? +((t.last / peak - 1) * 100).toFixed(2) : t.fromPeakPct
@@ -688,9 +699,11 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
   );
   const out: { part: Part; span: number }[] = [];
   // frases enteras del tramo (sin cortar a mitad), hasta ≈ 150 caracteres
+  // lo que SE ESTÁ DICIENDO en el tramo (también la frase que empezó un poco antes): si solo contaran las que empiezan dentro, la tarjeta
+  // enseñaría la frase siguiente mientras la voz aún dice la anterior
   const phrasesIn = (a: number, b: number) => {
     let acc = "";
-    for (const c of (o.phrases ?? []).filter((c) => c.start >= a - 0.2 && c.start < b - 0.5)) {
+    for (const c of (o.phrases ?? []).filter((c) => c.start < b - 0.5 && c.end > a + 1)) {
       const next = `${acc} ${c.text}`.replace(/\s+/g, " ").trim();
       if (acc && next.length > 150) break;
       acc = next;
@@ -715,11 +728,19 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
     const mk = (name: string, build: (a2: number, b2: number) => Scene): Part => ({ name, weight: 1, build });
     const fillers: { part: Part; span: number }[] = [];
     let cursor = isLast ? a : a + own;
+    let ownExtra = 0;
     for (let f = 0; f < nf; f++) {
       const fa = cursor,
         fb = cursor + fill;
       cursor = fb;
       const txt = phrasesIn(fa, fb);
+      // la vista ampliada no sirve si la voz habla de un año anterior a su primer punto (p. ej. «en 2008» sobre los últimos 115 meses)
+      const zoomFits = (z: DossierTickerIn) =>
+        !(txt.match(/\b(?:19|20)\d{2}\b/g) ?? []).some((y) => Number(y) < Number(z.dates[0]!.slice(0, 4)));
+      if (f === 0 && zoom && !zoomFits(zoom)) {
+        ownExtra += fill; // se queda el gráfico completo, que sí incluye ese año
+        continue;
+      }
       if (f === 0 && zoom)
         fillers.push({ part: mk(`${p.name}:zoom`, (x, y) => tickerScene(zoom, 0, o, x, y)), span: fill });
       else if (txt) {
@@ -735,8 +756,8 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
       }
     }
     if (!fillers.length) return void out.push({ part: p, span });
-    if (isLast) pieces.push(...fillers, { part: p, span: own });
-    else pieces.push({ part: p, span: own }, ...fillers);
+    if (isLast) pieces.push(...fillers, { part: p, span: own + ownExtra });
+    else pieces.push({ part: p, span: own + ownExtra }, ...fillers);
     out.push(...pieces);
   });
   return { parts: out.map((x) => x.part), spans: out.map((x) => r3(x.span)) };

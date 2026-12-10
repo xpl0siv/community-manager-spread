@@ -2148,3 +2148,25 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **NOT_RUN:** ninguna llamada real a las APIs de métricas (no hay cuentas conectadas ni credenciales en este entorno); por tanto **no hay
   ningún dato real de retención todavía**. Pendiente de la persona propietaria: conectar (o reconectar) las cuentas con los permisos nuevos,
   publicar y esperar 24-48 h.
+
+## V-277 — Vídeo de bolsa de ASML con datos contrastados y dos fallos del director del formato de bolsa
+
+- **Datos (10-dic-2026):** desde este entorno Yahoo responde ahora (antes estaba bloqueado) y la API de Nasdaq también. Serie mensual de
+  ASML en Euronext Ámsterdam (EUR, cierres ajustados por splits; Yahoo) y en Nasdaq (USD). Las velas mensuales de Yahoo llevan la marca del
+  día 1 a medianoche **de la bolsa**: en UTC caen el último día del mes anterior; hay que convertir con `Europe/Amsterdam` o se atribuye cada
+  cierre al mes equivocado (lo cometí y lo corregí antes de usar las cifras). Contraste: cierre de Nasdaq ÷ cambio oficial del BCE frente a
+  Yahoo Ámsterdam → −0,0 % (dic-2020), −1,2 % (dic-2025), +1,4 % (jun-2026), +1,5 % (9/10-dic-2026), dentro de lo esperable por horas de cierre.
+- **Cifras usadas** (todas comprobadas por el script contra la serie, tolerancia 0,5 %): mar-2003 8,69 €; nov-2008 15,52 €; dic-2015 84,09 €;
+  dic-2020 397,55 €; dic-2025 921,40 €; jun-2026 1.721,40 € (máximo de cierre mensual); 10-dic-2026 1.185 € → ×136 y −31 % desde el máximo.
+  El guion no afirma nada que no salga de la serie salvo que ASML fabrica máquinas para hacer chips; la premisa «no daban un duro» se
+  plantea como pregunta, no como hecho.
+- **Fallos del director del formato de bolsa encontrados al revisar fotograma a fotograma (corregidos, con tests):** (1) las tarjetas «EN
+  CORTO» solo tomaban frases que EMPEZABAN dentro de su tramo → enseñaban «desde ahí ha caído un 31 %» mientras la voz decía el máximo de
+  junio; ahora toman lo que se está diciendo (≥ 1 s dentro del tramo). (2) La vista ampliada («últimos 115 meses», desde 2017) salía mientras
+  la voz hablaba de noviembre de 2008; ahora, si la narración del tramo nombra un año anterior al primer punto ampliado, se queda el gráfico
+  completo. (3) La vista ampliada rotulaba «sesiones» aunque los puntos fueran meses → `spanLabel`.
+- **Ejecutado y observado:** render real 59 s con voz dúo Edge TTS (tono medido por ventanas: Álvaro 0-15 s, Elvira 15-36 s, Álvaro 36-48 s,
+  Elvira 48-57 s); `lintVideo` sin avisos; enviado a Telegram y recuperado con getFile **idéntico byte a byte**; sin negros; silencio solo en el
+  último segundo. Fotogramas: gráfico 2003-2026 con las marcas de mar-2003, nov-2008 y jun-2026 mientras se habla de ellas.
+- **Límites:** casi 24 s del vídeo son tarjetas de texto (el formato de bolsa parte así las escenas largas); retención real NOT_RUN.
+  En el gráfico el precio actual aparece como «1185 €» (sin separador de miles) mientras la narración dice «1.185»: detalle visual pendiente.

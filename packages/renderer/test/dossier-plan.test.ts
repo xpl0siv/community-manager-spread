@@ -7,6 +7,7 @@ import {
   ema,
   macdSeries,
   patternCandles,
+  spanLabel,
   type DossierIn
 } from "../src/dossier-plan.js";
 import { PALETTES } from "../src/design.js";
@@ -269,6 +270,53 @@ describe("director de bolsa: ninguna escena se queda quieta", () => {
     const quoted = texts.filter((t) => t.startsWith("Frase número"));
     expect(quoted.length).toBeGreaterThan(0);
     for (const q of quoted) expect(phrases.some((p) => q.includes(p.text.slice(0, 15)))).toBe(true);
+  });
+  it("la tarjeta muestra lo que SE ESTÁ DICIENDO (también la frase que empezó justo antes), no la siguiente", () => {
+    // frases largas que empiezan un poco antes de cada tramo: con el criterio antiguo («empieza dentro») salía la frase siguiente
+    const long = Array.from({ length: 12 }, (_, k) => ({
+      start: k * 8 - 0.6,
+      end: k * 8 + 7.4,
+      text: `Bloque ${k} de la voz.`
+    }));
+    const { scenes, times } = dossierScenes(
+      d as never,
+      { W: 1080, H: 1920, duration: 93, pal: PALETTES.gold, phrases: long } as never
+    );
+    const cards = times.map((t, k) => ({
+      t,
+      txt: (scenes[k]!.kids ?? [])
+        .filter((n) => n.k === "text")
+        .map((n) => String(n.st?.text))
+        .join(" ")
+    }));
+    const withText = cards.filter((c) => c.t.name.endsWith(":frase"));
+    expect(withText.length).toBeGreaterThan(0);
+    for (const c of withText) {
+      // el bloque que suena al empezar la tarjeta (≥ 1 s dentro) aparece en ella
+      const speaking = long.find((p) => p.start <= c.t.start + 0.5 && p.end > c.t.start + 1)!;
+      expect(c.txt).toContain(speaking.text);
+    }
+  });
+  it("la vista ampliada no sustituye al gráfico si la voz nombra un año anterior a su primer punto", () => {
+    const yearly = (y0: number, n: number) =>
+      Array.from({ length: n }, (_, k) => `${y0 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}-01`);
+    const dd = {
+      ...d,
+      tickers: [{ ...ticker(60), dates: yearly(2003, 60), points: Array.from({ length: 60 }, (_, k) => 10 + k) }]
+    };
+    const talk = (txt: string) => Array.from({ length: 30 }, (_, k) => ({ start: k * 3, end: k * 3 + 3, text: txt }));
+    const nameOf = (ph: { start: number; end: number; text: string }[]) =>
+      dossierScenes(
+        dd as never,
+        { W: 1080, H: 1920, duration: 93, pal: PALETTES.gold, phrases: ph } as never
+      ).times.map((t) => t.name);
+    expect(nameOf(talk("Así subió en los últimos meses."))).toContain("ticker:IBEX:zoom");
+    expect(nameOf(talk("En 2003 valía diez veces menos."))).not.toContain("ticker:IBEX:zoom"); // el zoom empieza en 2005
+  });
+  it("la vista ampliada rotula meses, semanas o sesiones según las fechas", () => {
+    expect(spanLabel(["2020-01-01", "2020-02-01", "2020-03-01"], 3)).toBe("últimos 3 meses");
+    expect(spanLabel(["2020-01-01", "2020-01-08", "2020-01-15"], 3)).toBe("últimas 3 semanas");
+    expect(spanLabel(["2020-01-01", "2020-01-02", "2020-01-03"], 3)).toBe("últimas 3 sesiones");
   });
   it("una escena que ya cabe no se toca", () => {
     const { times } = dossierScenes(
