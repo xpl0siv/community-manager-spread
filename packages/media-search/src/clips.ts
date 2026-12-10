@@ -80,7 +80,7 @@ export async function searchPixabayVideos(query: string, o: ClipOptions): Promis
   const j = (await res.json()) as { hits?: any[] };
   const out: ClipCandidate[] = [];
   for (const h of j.hits ?? []) {
-    const v = h?.videos?.tiny?.url ? h.videos.tiny : h?.videos?.small;
+    const v = h?.videos?.tiny; // siempre «tiny» (1280×720 o menos): basta para el recorte cuadrado de 540 px y evita descargas de decenas de MB
     if (!v?.url || typeof v.url !== "string") continue;
     out.push({
       provider: "pixabay",
