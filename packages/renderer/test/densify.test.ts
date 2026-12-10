@@ -116,3 +116,24 @@ describe("diseño: nada se corta ni se trunca", () => {
     expect(lab.text.length * lab.fs * 0.6).toBeLessThanOrEqual(1080 * 0.4 * 0.9 + 1);
   });
 });
+
+describe("plan determinista: escenas largas repartidas por frases", () => {
+  const infer = (s: string) =>
+    s.includes("Segunda") ? ({ layout: "stat", icons: ["trending-up"], value: 5, unit: "%" } as never) : undefined;
+  it("corta en las frases, cada tramo con su escena y sin repetir composición seguida", () => {
+    const out = densifyScenes([sc("hero", 0, 24, { icons: ["home"] })], sentences, timeline, infer);
+    expect(out.length).toBeGreaterThanOrEqual(3);
+    expect(out[0]!.layout).toBe("hero");
+    expect(out[1]!.layout).toBe("stat"); // la frase 2 sugiere una cifra
+    for (let k = 1; k < out.length; k++) {
+      expect(out[k]!.start).toBeCloseTo(out[k - 1]!.end, 1); // sin huecos ni solapes
+      expect(`${out[k]!.layout}|${out[k]!.icons.join()}`).not.toBe(`${out[k - 1]!.layout}|${out[k - 1]!.icons.join()}`);
+    }
+    expect(out.at(-1)!.end).toBe(24);
+  });
+  it("no toca escenas con datos reales (gráfico, resumen…) ni escenas cortas ni sin `infer`", () => {
+    expect(densifyScenes([sc("chart", 0, 24)], sentences, timeline, infer)).toHaveLength(1);
+    expect(densifyScenes([sc("hero", 0, 5)], sentences, timeline, infer)).toHaveLength(1);
+    expect(densifyScenes([sc("hero", 0, 24)], sentences, timeline).every((x) => x.layout === "hero")).toBe(true);
+  });
+});
