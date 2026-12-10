@@ -3256,7 +3256,7 @@ const views = {
           el(
             "div",
             { class: "row", role: "radiogroup", "aria-label": "Voz de la narración" },
-            ["alvaro", "elvira"].map((v) =>
+            ["alvaro", "elvira", "duo"].map((v) =>
               el(
                 "label",
                 { class: "chip" },
@@ -3269,7 +3269,11 @@ const views = {
                     S.draft.voice = v;
                   }
                 }),
-                v === "elvira" ? "Elvira (femenina, secundaria)" : "Álvaro (masculina, predeterminada)"
+                v === "elvira"
+                  ? "Elvira (femenina, secundaria)"
+                  : v === "duo"
+                    ? "Álvaro y Elvira (se intercalan)"
+                    : "Álvaro (masculina, predeterminada)"
               )
             )
           ),

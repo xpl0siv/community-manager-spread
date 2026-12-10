@@ -43,6 +43,29 @@ const fakeFetch = (async (u: URL | string) => {
 }) as typeof fetch;
 
 describe("clips", () => {
+  it("solo usa la versión «tiny» de Pixabay: ignora small/medium/large y descarta los que no la tienen", async () => {
+    const f = (async () =>
+      Response.json({
+        hits: [
+          {
+            id: 1,
+            duration: 10,
+            videos: {
+              tiny: { url: "https://cdn.pixabay.com/t.mp4", width: 640, height: 360, size: 1 },
+              small: { url: "https://cdn.pixabay.com/s.mp4", width: 1920, height: 1080, size: 9 }
+            }
+          },
+          {
+            id: 2,
+            duration: 10,
+            videos: { small: { url: "https://cdn.pixabay.com/s2.mp4", width: 1920, height: 1080, size: 9 } }
+          }
+        ]
+      })) as unknown as typeof fetch;
+    const { searchPixabayVideos } = await import("../src/clips.js");
+    const r = await searchPixabayVideos("city", { fetch: f, pixabayKey: "k" });
+    expect(r.map((c) => c.url)).toEqual(["https://cdn.pixabay.com/t.mp4"]);
+  });
   it("consultas cerradas por categoría, no del texto", () => {
     expect(clipQuery("sports", 0)).toBe("stadium lights");
     expect(clipQuery("categoria-rara", 1)).toBe("city skyline");

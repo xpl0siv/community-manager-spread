@@ -118,4 +118,27 @@ describe("partes de la voz: no se corta en siglas ni en decimales", () => {
     expect(parts.some((p) => p.includes("EE.UU. fue del 3.5 por ciento"))).toBe(true);
     expect(parts.join(" ")).toBe(t);
   });
+  it("con voces intercaladas cada parte usa una voz distinta, por frases completas, y los tiempos siguen sumando", async () => {
+    const used: [string, string][] = [];
+    const r = await synthesizeParallel({
+      text: text(12, 10),
+      outPath: "x.mp3",
+      voice: "es-ES-AlvaroNeural",
+      voices: ["es-ES-AlvaroNeural", "es-ES-ElviraNeural"],
+      deps: {
+        synth: async (o) => {
+          used.push([o.voice, o.text]);
+          return { cues: [{ start: 0, end: 1, text: "w" }], source: "words" as const };
+        },
+        duration: async () => 2,
+        concat: async () => undefined
+      }
+    });
+    expect(r.parts).toBeGreaterThanOrEqual(2);
+    expect(used.map((u) => u[0])).toEqual(
+      used.map((_, i) => (i % 2 === 0 ? "es-ES-AlvaroNeural" : "es-ES-ElviraNeural"))
+    );
+    for (const [, t] of used) expect(t).toMatch(/[.!?…]$/);
+    expect(r.cues.map((c) => c.start)).toEqual(r.cues.map((_, i) => i * 2));
+  });
 });

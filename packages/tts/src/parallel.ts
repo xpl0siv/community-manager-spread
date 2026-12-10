@@ -62,6 +62,8 @@ export interface ParallelOptions extends SynthesizeOptions {
   maxParts?: number;
   /** Palabras mínimas por parte: un guion corto no se parte. */
   minWordsPerPart?: number;
+  /** Voces que se INTERCALAN, una por parte y por frases completas (p. ej. Álvaro y Elvira). Con ≥ 2 el guion se reparte en 2-6 partes. */
+  voices?: string[];
   onProgress?: (done: number, total: number) => void;
   /** Para pruebas. */
   deps?: {
@@ -92,7 +94,11 @@ async function concatAudio(ffmpeg: string, files: string[], out: string, dir: st
 export async function synthesizeParallel(o: ParallelOptions): Promise<SynthesizeResult & { parts: number }> {
   const synth = o.deps?.synth ?? synthesize;
   const words = o.text.split(/\s+/).filter(Boolean).length;
-  const n = Math.max(1, Math.min(o.maxParts ?? 3, Math.floor(words / (o.minWordsPerPart ?? 55))));
+  const duo = (o.voices?.length ?? 0) > 1;
+  // con voces intercaladas cada parte ≈ 30 palabras (2-6 partes): así se alternan varias veces; si no, el reparto por velocidad de siempre
+  const n = duo
+    ? Math.max(2, Math.min(6, Math.round(words / 30)))
+    : Math.max(1, Math.min(o.maxParts ?? 3, Math.floor(words / (o.minWordsPerPart ?? 55))));
   const single = async () => {
     o.onProgress?.(0, 1);
     const r = await synth(o);
@@ -109,7 +115,7 @@ export async function synthesizeParallel(o: ParallelOptions): Promise<Synthesize
     const files = texts.map((_, i) => path.join(dir, `p${i}.mp3`));
     const results = await Promise.all(
       texts.map(async (t, i) => {
-        const r = await synth({ ...o, text: t, outPath: files[i]! });
+        const r = await synth({ ...o, text: t, outPath: files[i]!, ...(duo ? { voice: o.voices![i % o.voices!.length]! } : {}) });
         o.onProgress?.(++done, texts.length);
         return r;
       })
