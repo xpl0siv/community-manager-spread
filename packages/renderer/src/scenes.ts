@@ -29,6 +29,7 @@ export type Layout =
   | "rank"
   | "table"
   | "fact"
+  | "code"
   // arte dibujado por el LLM (solo HyperFrames; se sanea en ./art.ts)
   | "art"
   // internas del director de escenas (cierre del vídeo): la IA no puede pedirlas
@@ -197,6 +198,8 @@ export interface PlannedScene {
   rank?: RankScene;
   table?: TableScene;
   fact?: FactScene;
+  /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
+  code?: import("./code.js").CodeScene;
   icons: string[];
   keyword?: string;
   text?: string;

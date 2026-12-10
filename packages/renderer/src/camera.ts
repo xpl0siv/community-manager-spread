@@ -96,6 +96,13 @@ function base(sc: PlannedScene, first: boolean, last: boolean): Pick<Shot, "size
   if (sc.layout === "fall") return { size: "PM", angle: "picado", move: "pull-out", why: "caída: picado y se aleja" };
   if (sc.layout === "alert")
     return { size: "PP", angle: "holandes", move: "push-in", why: "alerta: plano holandés, inestabilidad" };
+  if (sc.layout === "code")
+    return {
+      size: "PM",
+      angle: "normal",
+      move: "push-in",
+      why: "código: plano medio que se acerca despacio a la ventana"
+    };
   if (sc.layout === "concept")
     return {
       size: "PM",

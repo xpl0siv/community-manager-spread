@@ -9,9 +9,13 @@ const FONTS: [(u32, &[u8]); 6] = [
     (800, include_bytes!("../fonts/Inter-ExtraBold.otf")), (900, include_bytes!("../fonts/Inter-Black.otf")),
 ];
 
+/// Monoespaciada para código (JetBrains Mono, OFL 1.1): solo 400 y 700.
+const MONO: [(u32, &[u8]); 2] = [(400, include_bytes!("../fonts/JetBrainsMono-Regular.ttf")), (700, include_bytes!("../fonts/JetBrainsMono-Bold.ttf"))];
+
 pub struct Fonts {
     pub opt: usvg::Options<'static>,
     faces: Vec<(u32, ttf_parser::Face<'static>)>,
+    mono: Vec<(u32, ttf_parser::Face<'static>)>,
     adv: std::cell::RefCell<HashMap<(u32, char), f32>>,
 }
 // Solo se usa desde un hilo (la preparación); el dibujo por fotograma no mide texto.
@@ -19,8 +23,8 @@ unsafe impl Sync for Fonts {}
 unsafe impl Send for Fonts {}
 
 #[derive(Clone, Debug)]
-pub struct TStyle { pub fs: f32, pub fw: u32, pub color: String, pub ls: f32, pub lh: f32, pub width: f32, pub align: String, pub upper: bool, pub balance: bool, pub shadow: Option<(f32, f32, f32, String)> }
-impl Default for TStyle { fn default() -> Self { Self { fs: 32.0, fw: 700, color: "#ffffff".into(), ls: 0.0, lh: 1.2, width: 0.0, align: "left".into(), upper: false, balance: false, shadow: None } } }
+pub struct TStyle { pub fs: f32, pub fw: u32, pub color: String, pub ls: f32, pub lh: f32, pub width: f32, pub align: String, pub upper: bool, pub balance: bool, pub mono: bool, pub shadow: Option<(f32, f32, f32, String)> }
+impl Default for TStyle { fn default() -> Self { Self { fs: 32.0, fw: 700, color: "#ffffff".into(), ls: 0.0, lh: 1.2, width: 0.0, align: "left".into(), upper: false, balance: false, mono: false, shadow: None } } }
 
 pub struct WordBox { pub text: String, pub x: f32, pub w: f32, pub line: usize }
 pub struct Layout { pub words: Vec<WordBox>, pub w: f32, pub h: f32 }
@@ -28,20 +32,22 @@ pub struct Layout { pub words: Vec<WordBox>, pub w: f32, pub h: f32 }
 impl Fonts {
     pub fn new() -> Self {
         let mut opt = usvg::Options::default();
-        for (_, d) in FONTS { opt.fontdb_mut().load_font_data(d.to_vec()); }
+        for (_, d) in FONTS.iter().chain(MONO.iter()) { opt.fontdb_mut().load_font_data(d.to_vec()); }
         opt.font_family = "Inter".into();
         let faces = FONTS.iter().map(|(w, d)| (*w, ttf_parser::Face::parse(d, 0).expect("fuente"))).collect();
-        Fonts { opt, faces, adv: Default::default() }
+        let mono = MONO.iter().map(|(w, d)| (*w, ttf_parser::Face::parse(d, 0).expect("fuente mono"))).collect();
+        Fonts { opt, faces, mono, adv: Default::default() }
     }
-    fn face(&self, fw: u32) -> &ttf_parser::Face<'static> {
-        let w = self.faces.iter().min_by_key(|(w, _)| (*w as i32 - fw as i32).abs()).unwrap();
+    fn set(&self, mono: bool) -> &Vec<(u32, ttf_parser::Face<'static>)> { if mono { &self.mono } else { &self.faces } }
+    fn face(&self, fw: u32, mono: bool) -> &ttf_parser::Face<'static> {
+        let w = self.set(mono).iter().min_by_key(|(w, _)| (*w as i32 - fw as i32).abs()).unwrap();
         &w.1
     }
-    fn weight(&self, fw: u32) -> u32 { self.faces.iter().min_by_key(|(w, _)| (*w as i32 - fw as i32).abs()).unwrap().0 }
+    fn weight(&self, fw: u32, mono: bool) -> u32 { self.set(mono).iter().min_by_key(|(w, _)| (*w as i32 - fw as i32).abs()).unwrap().0 }
     pub fn advance(&self, ch: char, st: &TStyle) -> f32 {
-        let wt = self.weight(st.fw);
+        let wt = self.weight(st.fw, st.mono) + if st.mono { 10_000 } else { 0 };
         let base = *self.adv.borrow_mut().entry((wt, ch)).or_insert_with(|| {
-            let f = self.face(wt);
+            let f = self.face(wt % 10_000, st.mono);
             f.glyph_index(ch).and_then(|g| f.glyph_hor_advance(g)).map(|a| a as f32 / f.units_per_em() as f32).unwrap_or(0.55)
         });
         base * st.fs + st.ls * st.fs
@@ -49,7 +55,7 @@ impl Fonts {
     pub fn text_w(&self, s: &str, st: &TStyle) -> f32 { s.chars().map(|c| self.advance(c, st)).sum() }
     /// ascendente y descendente (en fracción del cuerpo) de la hhea
     pub fn metrics(&self, st: &TStyle) -> (f32, f32) {
-        let f = self.face(self.weight(st.fw));
+        let f = self.face(self.weight(st.fw, st.mono), st.mono);
         let u = f.units_per_em() as f32;
         (f.ascender() as f32 / u, -(f.descender() as f32) / u)
     }
@@ -110,8 +116,8 @@ impl Fonts {
         let pad = (sig * 3.0 + sdx.abs().max(sdy.abs()) + 4.0).ceil() as u32;
         let base = self.baseline(st);
         let svg = format!(
-            "<svg xmlns='http://www.w3.org/2000/svg' width='{}' height='{}'><text x='0' y='{}' font-family='Inter' font-weight='{}' font-size='{}' letter-spacing='{}' fill='{}'>{}</text></svg>",
-            w as u32 + 2, lh as u32, base, self.weight(st.fw), st.fs, st.ls * st.fs, color, xml_escape(&s));
+            "<svg xmlns='http://www.w3.org/2000/svg' width='{}' height='{}'><text x='0' y='{}' font-family='{}' font-weight='{}' font-size='{}' letter-spacing='{}' fill='{}'>{}</text></svg>",
+            w as u32 + 2, lh as u32, base, if st.mono { "JetBrains Mono" } else { "Inter" }, self.weight(st.fw, st.mono), st.fs, st.ls * st.fs, color, xml_escape(&s));
         let mut pm = Pixmap::new(w as u32 + 2, lh as u32).unwrap();
         if let Ok(tree) = usvg::Tree::from_str(&svg, &self.opt) { resvg::render(&tree, Transform::identity(), &mut pm.as_mut()); }
         match &st.shadow {

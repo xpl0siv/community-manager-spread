@@ -2,3 +2,7 @@ Inter — Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 https://openfontlicense.org
+
+
+---
+JetBrains Mono (JetBrainsMono-Regular.ttf, JetBrainsMono-Bold.ttf): Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono), licensed under the SIL Open Font License 1.1 (same terms as above).

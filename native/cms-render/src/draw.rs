@@ -37,7 +37,7 @@ fn shadows(n: &Node, key: &str) -> Vec<(f32, f32, f32, String)> {
 fn tstyle(n: &Node) -> TStyle {
     let sh = shadows(n, "tsh").into_iter().next();
     TStyle { fs: n.f("fs", 32.0), fw: n.f("fw", 700.0) as u32, color: n.s("color").unwrap_or("#ffffff").to_string(), ls: n.f("ls", 0.0), lh: n.f("lh", 1.2),
-        width: n.f("tw", n.w), align: n.s("align").unwrap_or("left").to_string(), upper: n.b("upper"), balance: n.b("balance"), shadow: sh }
+        width: n.f("tw", n.w), align: n.s("align").unwrap_or("left").to_string(), upper: n.b("upper"), balance: n.b("balance"), mono: n.b("mono"), shadow: sh }
 }
 
 fn rect_sprite(n: &Node, w: f32, h: f32) -> Sprite {
@@ -127,7 +127,7 @@ fn text_sprite(f: &Fonts, n: &Node, text: &str, st: &TStyle) -> (Sprite, f32, f3
 
 fn label_sprite(f: &Fonts, n: &Node) -> (Sprite, f32, f32) {
     let fs = n.f("fs", 32.0);
-    let st = TStyle { fs, fw: n.f("fw", 700.0) as u32, ls: n.f("ls", 0.0), lh: 1.21, color: n.s("color").unwrap_or("#ffffff").to_string(), upper: n.b("upper"),
+    let st = TStyle { fs, fw: n.f("fw", 700.0) as u32, ls: n.f("ls", 0.0), lh: 1.21, color: n.s("color").unwrap_or("#ffffff").to_string(), upper: n.b("upper"), mono: n.b("mono"),
         align: n.s("align").unwrap_or("left").to_string(), ..Default::default() };
     let (py, px, lead, gap) = (n.f("py", 0.0), n.f("px", 0.0), n.f("lead", 0.0), n.f("gap", 0.0));
     let icon = n.s("icon");
