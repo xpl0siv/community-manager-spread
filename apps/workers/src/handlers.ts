@@ -114,6 +114,12 @@ export interface Deps {
     seed: string;
     dir: string;
   }) => Promise<{ path: string; width: number; height: number; record: VisualRecord } | undefined>;
+  /** Busca, descarga y convierte a GIF un clip ilustrativo (opcional). */
+  fetchClip?: (o: {
+    category: string;
+    seed: string;
+    dir: string;
+  }) => Promise<{ path: string; width: number; height: number; credit: string; record: VisualRecord } | undefined>;
   publisherFor(
     platform: Platform,
     config: Record<string, unknown>,
@@ -614,6 +620,28 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       }
     })();
 
+    let clip: BuildProjectInput["clip"];
+    let clipRecord: VisualRecord | undefined;
+    const clipTask = (async () => {
+      // clips de stock: opcional, solo motor nativo; cualquier fallo se ignora (el vídeo sale con el icono de siempre)
+      if (
+        !tutorial &&
+        d.config.CLIPS_ENABLED &&
+        d.fetchClip &&
+        d.config.RENDER_ENGINE !== "hyperframes" &&
+        d.nativeAvailable?.()
+      ) {
+        const g = await d.fetchClip({ category: a?.category ?? "other", seed: id, dir: imageDir }).catch((e) => {
+          d.log.warn({ id }, `clips: omitido (${msg(e)})`);
+          return undefined;
+        });
+        if (g) {
+          clip = { path: g.path, width: g.width, height: g.height, credit: g.credit };
+          clipRecord = g.record;
+        }
+      }
+    })();
+
     // Tutorial con «ejemplo real»: velas diarias de verdad del valor elegido (solo motor nativo). Si no llegan, se ilustra como siempre y se avisa.
     const exampleTask = (async (): Promise<BuildProjectInput["realExample"]> => {
       const ins = tutorial?.example ? exampleInstruments().find((x) => x.id === tutorial.example) : undefined;
@@ -711,9 +739,15 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       if (bad) throw (bad as PromiseRejectedResult).reason;
       return r.map((x) => (x as PromiseFulfilledResult<unknown>).value) as T;
     };
-    const [tts, , , , data] = await settle(ttsTask, visualsTask, overlayTask, stickerTask, dataTask, dossierTask).then(
-      (r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, Awaited<typeof dataTask>]
-    );
+    const [tts, , , , , data] = await settle(
+      ttsTask,
+      visualsTask,
+      overlayTask,
+      stickerTask,
+      clipTask,
+      dataTask,
+      dossierTask
+    ).then((r) => r as unknown as [Awaited<typeof ttsTask>, void, void, void, void, Awaited<typeof dataTask>]);
     const { cues, ttsSource, audioInfo, voice } = tts;
     const realExample = await exampleTask;
     const {
@@ -756,6 +790,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       tutorial: tutorial ? true : undefined,
       realExample,
       sticker,
+      clip,
       overlay,
       progressBar: d.config.PROGRESS_BAR,
       grain: d.config.RENDER_GRAIN,
@@ -834,6 +869,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
           proj = nb.result;
           engine = "native";
           if (stickerRecord) records.push(stickerRecord);
+          if (clipRecord && clip) records.push(clipRecord);
         } catch (e) {
           if (d.config.RENDER_ENGINE === "native") throw e;
           d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);

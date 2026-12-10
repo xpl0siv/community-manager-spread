@@ -299,6 +299,8 @@ export interface PlannedScene {
   crests?: CrestsScene;
   venue?: VenueScene;
   recap?: RecapScene;
+  /** Clip ilustrativo (GIF corto en bucle) que sustituye al icono de una escena «hero». */
+  clip?: { path: string; width: number; height: number };
   preview?: PreviewScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */

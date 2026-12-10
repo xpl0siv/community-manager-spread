@@ -248,6 +248,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Clips de vídeo ilustrativos (Pixabay con clave; NASA sin clave para ciencia/espacio) en lugar del icono de una escena «hero». */
+    CLIPS_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     GIPHY_ENABLED: z
       .enum(["true", "false"])
       .default("false")

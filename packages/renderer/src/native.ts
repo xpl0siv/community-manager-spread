@@ -569,6 +569,30 @@ export function scenesToNodes(
           c.to(ring, { rotation: k ? -50 : 40, duration: c.d, ease: "none" }, 0);
         }
         particles(c, 8, 11 + n);
+        if (sc.clip) {
+          // clip ilustrativo en un marco redondeado en lugar del icono
+          const side = Math.round(ico * 1.25);
+          const frame: N = {
+            k: "group",
+            x: cx - side / 2,
+            y: cy - side / 2,
+            w: side,
+            h: side,
+            st: { clip: true, bw: 3, bc: pal.a, rad: 28 },
+            kids: [
+              { k: "gif", x: 0, y: 0, w: side, h: side, vis: [r3(t0), r3(t0 + c.d + 0.5)], st: { path: sc.clip.path } }
+            ]
+          };
+          c.add(frame);
+          c.from(
+            frame,
+            { scale: 0.7, opacity: 0 },
+            { scale: 1, opacity: 1, duration: c.du(0.7), ease: mood.ease },
+            0.1
+          );
+          c.idle(frame, 0.9, 8, 1.1);
+          break;
+        }
         const p = c.plate(cx, cy, ico, c.plateIcon(K));
         c.idle(p, 0.9, 14, 1.1);
         break;
@@ -6373,6 +6397,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     if (n > 0) sfx.push({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" });
   });
   // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
+  // clip ilustrativo: sustituye al icono de la escena «hero» más larga (≥ 3,5 s; ni la primera ni la última)
+  if (i.clip && !i.tutorial) {
+    let best = -1;
+    planned.forEach((s, n) => {
+      if (s.layout !== "hero" || n === 0 || n === planned.length - 1 || s.end - s.start < 3.5) return;
+      if (best < 0 || s.end - s.start > planned[best]!.end - planned[best]!.start) best = n;
+    });
+    if (best >= 0) planned[best]!.clip = { path: i.clip.path, width: i.clip.width, height: i.clip.height };
+  }
   const shots = i.camera === false ? undefined : planCamera(planned);
   // en una clase (tutorial) no hay transiciones especiales: solo fundidos lentos entre conceptos
   const fxs = shots && i.transitions !== false && !i.tutorial ? planTransitions(planned, shots) : undefined;
@@ -6711,7 +6744,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   const footer = [
     i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "",
     imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : "",
-    i.sticker?.credit ?? ""
+    i.sticker?.credit ?? "",
+    i.clip && planned.some((x) => x.clip) ? (i.clip.credit ?? "") : ""
   ]
     .filter(Boolean)
     .join("      ");

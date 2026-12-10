@@ -1,7 +1,14 @@
 import { Worker, type Job } from "bullmq";
 import pino from "pino";
 import { analyzeArticle, fixScriptWithOllama } from "@cms/ai";
-import { downloadGif, downloadImage, fetchIllustrations, reactionQuery, searchGiphy } from "@cms/media-search";
+import {
+  downloadGif,
+  downloadImage,
+  fetchClip,
+  fetchIllustrations,
+  reactionQuery,
+  searchGiphy
+} from "@cms/media-search";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { loadConfig, loadDotEnv } from "@cms/config";
@@ -79,6 +86,14 @@ const deps: Deps = {
           };
         }
       : undefined,
+  fetchClip: config.CLIPS_ENABLED
+    ? (o) =>
+        fetchClip({
+          ...o,
+          pixabayKey: config.PIXABAY_ENABLED ? config.PIXABAY_API_KEY : "",
+          ffmpeg: config.FFMPEG_PATH
+        })
+    : undefined,
   publisherFor: (platform, cfg, creds, onRotate) => createPublisher(platform, cfg, creds, onRotate),
   uploadPublic:
     config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY

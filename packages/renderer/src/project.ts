@@ -230,6 +230,8 @@ export interface BuildProjectInput {
   dataLine?: string;
   /** Sticker/GIF animado opcional (solo lo dibuja el motor nativo). `credit` aparece en el pie del vídeo. */
   sticker?: { path: string; width: number; height: number; credit?: string };
+  /** Clip de vídeo ilustrativo ya convertido a GIF (solo motor nativo): sustituye al icono de la escena «hero» más larga. */
+  clip?: { path: string; width: number; height: number; credit?: string };
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
   overlay?: {
     path: string;
