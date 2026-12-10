@@ -7,7 +7,9 @@ import {
   ema,
   macdSeries,
   patternCandles,
+  hookLines,
   spanLabel,
+  splitHookValue,
   spokenDates,
   type DossierIn
 } from "../src/dossier-plan.js";
@@ -80,8 +82,12 @@ describe("escenas del formato de bolsa", () => {
     const nodes = dossierScenes(d, opts).scenes.flatMap(flat);
     const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
     expect(texts).toEqual(
-      expect.arrayContaining(["14 jul +51 %", "+37%", "NVIDIA (NVDA)", "EL BALANCE", "EL VEREDICTO", "+51 %"])
+      expect.arrayContaining(["14 jul +51 %", "+37%", "NVIDIA (NVDA)", "EL BALANCE", "EL VEREDICTO"])
     );
+    // la cifra del gancho es un contador: «+0 %» → «+51 %»
+    const ctr = nodes.find((n) => n.k === "counter")!;
+    expect(ctr.st).toMatchObject({ pre: "+", suf: " %" });
+    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 0, t: 51 });
     const chg = nodes.find((n) => n.k === "text" && n.st?.text === "+37%")!;
     expect(chg.st?.color).toBe(PALETTES.gold.good);
     const veredicto = nodes.find((n) => n.k === "label" && n.st?.text === "COMENTA");
@@ -212,6 +218,52 @@ describe("plan completo del formato de bolsa", () => {
     // los subtítulos quedan por encima de la zona que tapan las redes (bottom ≈ 1480 de 1920)
     const cap = nodes.find((n) => n.k === "words")!;
     expect(cap.y).toBe(1920 - 440);
+  });
+  it("portada (gancho): bloque sin solapes, cifra que cuenta desde ×1 centrada y sin subtítulo encima mientras dura", () => {
+    const dd = {
+      ...d,
+      headline: "ASML: DE 8,69 € A 1.185 €",
+      hook: { value: "×136", text: "desde marzo de 2003. ¿Cómo?", tone: "up" as const }
+    };
+    const { plan } = buildNativePlan({ ...base, dossier: dd });
+    const hookScene = plan.root.kids![1]!;
+    const nodes = flat(hookScene);
+    const texts = nodes
+      .filter((n) => n.k === "text")
+      .map((n) => ({ t: String(n.st?.text), y: n.y ?? 0, fs: Number(n.st?.fs) }));
+    // titular en dos líneas sin dejar la «A» colgando ni separar el €
+    expect(texts.filter((t) => t.t.startsWith("ASML") || t.t.startsWith("A 1")).map((t) => t.t)).toEqual([
+      "ASML: DE 8,69 €",
+      "A 1.185 €"
+    ]);
+    const ctr = nodes.find((n) => n.k === "counter")!;
+    expect(ctr.st).toMatchObject({ pre: "×", grow: "center", ha: "center" });
+    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 1, t: 136 });
+    // de arriba abajo, cada bloque empieza después de acabar el anterior: kicker → titular → cifra → frase
+    const kick = texts.find((t) => t.t.startsWith("REPASO"))!;
+    const l1 = texts.find((t) => t.t === "ASML: DE 8,69 €")!,
+      l2 = texts.find((t) => t.t === "A 1.185 €")!;
+    const box = nodes.find((n) => n.k === "group" && n.kids?.[0]?.k === "counter")!;
+    const sub = nodes.find((n) => n.k === "hrow")!;
+    expect(kick.y + kick.fs).toBeLessThan(l1.y);
+    expect(l1.y + l1.fs).toBeLessThanOrEqual(l2.y + 1);
+    expect(l2.y + l2.fs).toBeLessThan(box.y!);
+    expect(box.y! + box.h!).toBeLessThan(sub.y!);
+    expect(sub.y! + 60).toBeLessThan(1920 * 0.74);
+    // ningún subtítulo visible durante el gancho
+    const hookEnd = hookScene.vis![1];
+    const caps = flat(plan.root).filter((n) => n.k === "words");
+    expect(caps.length).toBeGreaterThan(0);
+    expect(caps.every((c) => c.vis![0] >= hookEnd - 0.15)).toBe(true);
+  });
+  it("hookLines y splitHookValue", () => {
+    expect(hookLines("ASML: DE 8,69 € A 1.185 €", 16)).toEqual(["ASML: DE 8,69 €", "A 1.185 €"]);
+    expect(hookLines("IBERDROLA", 16)).toEqual(["IBERDROLA"]);
+    for (const l of hookLines("EL IBEX SUBE UN 12 % EN UN AÑO RARO", 14)) expect(l).not.toMatch(/(^%|\d$)/); // «12 %» nunca se separa
+    expect(splitHookValue("×136")).toEqual({ pre: "×", num: 136, dec: 0, suf: "" });
+    expect(splitHookValue("−8,5 %")).toEqual({ pre: "−", num: 8.5, dec: 1, suf: " %" });
+    expect(splitHookValue("1.234 €")).toMatchObject({ num: 1234, suf: " €" });
+    expect(splitHookValue("¡Ojo!").num).toBeUndefined();
   });
   it("una sola introducción: con gancho no hay portada (el gancho abre el vídeo); sin gancho, portada y la primera escena debajo", () => {
     const first = (dd: DossierIn) => buildNativePlan({ ...base, dossier: dd }).plan.root.kids![1]!;

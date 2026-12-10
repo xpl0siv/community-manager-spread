@@ -7305,7 +7305,9 @@ function buildDossierNativePlan(
   // subtítulos por trozos (mismo sistema que el formato de noticias)
   chunks.forEach((ch) => {
     // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
-    const from = cover ? Math.max(ch.start, r3(2.9 + opLead * 0.6)) : ch.start;
+    // sin portada, el gancho ES la introducción: durante él no hay subtítulo (repetiría por tercera vez lo que ya dicen el titular y la cifra)
+    const hookEnd = times[0]?.name === "hook" ? times[0].end : 0;
+    const from = cover ? Math.max(ch.start, r3(2.9 + opLead * 0.6)) : Math.max(ch.start, r3(hookEnd - 0.1));
     if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",

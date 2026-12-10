@@ -1133,9 +1133,11 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const texts = flat(seen.root)
       .filter((n) => n.k === "text")
       .map((n) => String(n.st?.text));
-    expect(texts).toEqual(
-      expect.arrayContaining(["NVIDIA Y EL PENTÁGONO", "+51 %", "EL VEREDICTO", "Voz sintética generada por IA"])
-    );
+    expect(texts).toEqual(expect.arrayContaining(["EL VEREDICTO", "Voz sintética generada por IA"]));
+    // el titular del gancho va en líneas equilibradas y la cifra es un contador («+0 %» → «+51 %»)
+    expect(texts.filter((t) => /NVIDIA|PENTÁGONO/.test(t)).join(" ")).toContain("NVIDIA Y EL PENTÁGONO");
+    const ctr = flat(seen.root).find((n) => n.k === "counter" && n.st?.suf === " %");
+    expect(ctr?.tw?.find((t: { p: string }) => t.p === "val")?.t).toBe(51);
     // el precio de HOY (33), no el guardado (45,3)
     expect(texts.some((t) => /^33 \$$/.test(t) || t === "33,00 $")).toBe(true);
     expect(texts.some((t) => /Datos: Twelve Data · No es asesoramiento financiero/.test(t))).toBe(true);

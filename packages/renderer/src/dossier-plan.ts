@@ -198,46 +198,177 @@ const sceneGroup = (W: number, H: number, start: number, end: number): N => ({
   kids: []
 });
 
+/** «×136», «+51 %», «−8,5 %» → prefijo, número (para el contador) y sufijo. Sin número, todo es prefijo. */
+export function splitHookValue(v: string): { pre: string; num?: number; dec: number; suf: string } {
+  const m = /^(\D*?)(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:,\d+)?)(.*)$/.exec(v.trim());
+  if (!m) return { pre: v, dec: 0, suf: "" };
+  const raw = m[2]!;
+  const dec = raw.includes(",") ? raw.split(",")[1]!.length : 0;
+  return { pre: m[1]!, num: Number(raw.replace(/\./g, "").replace(",", ".")), dec, suf: m[3]! };
+}
+
+/**
+ * Corta el titular del gancho en líneas equilibradas SIN separar lo que va junto: número + unidad («8,69 €», «51 %») y las palabras de una o
+ * dos letras con la siguiente («A 1.185 €», «DE 8,69 €»). Elige el corte con la línea más larga más corta (1, 2 o 3 líneas).
+ */
+export function hookLines(h: string, maxChars: number): string[] {
+  const units: string[] = [];
+  for (const t of h.split(/\s+/).filter(Boolean)) {
+    if (units.length && /^(?:€|\$|%|pb)$/i.test(t)) units[units.length - 1] += ` ${t}`;
+    else units.push(t);
+  }
+  const u: string[] = [];
+  for (let i = 0; i < units.length; i++) {
+    if (/^\p{L}{1,2}$/u.test(units[i]!) && i + 1 < units.length) {
+      u.push(`${units[i]} ${units[i + 1]}`);
+      i++;
+    } else u.push(units[i]!);
+  }
+  const join = (xs: string[]) => xs.join(" ");
+  if (join(u).length <= maxChars || u.length < 2) return [join(u)];
+  let best: string[] = [join(u)];
+  let score = Infinity;
+  const tryCut = (cuts: number[]) => {
+    const ls: string[] = [];
+    let s0 = 0;
+    for (const c of [...cuts, u.length]) {
+      ls.push(join(u.slice(s0, c)));
+      s0 = c;
+    }
+    const mx = Math.max(...ls.map((l) => l.length));
+    const sc = (mx > maxChars ? 10_000 : 0) + ls.length * 100 + mx; // primero que quepa, luego menos líneas, luego la más equilibrada
+    if (sc < score) [score, best] = [sc, ls];
+  };
+  for (let i = 1; i < u.length; i++) {
+    tryCut([i]);
+    for (let j = i + 1; j < u.length; j++) tryCut([i, j]);
+  }
+  return best;
+}
+
+/**
+ * Gancho (primer fotograma del vídeo = miniatura): UN foco, la cifra. Bloque medido de arriba abajo (la `y` de un texto es su borde
+ * SUPERIOR) con huecos fijos y centrado en la zona segura, por encima de los subtítulos: kicker → titular (líneas equilibradas, sin
+ * palabras colgando) → cifra que cuenta (×1 → ×136) y remata con un golpe → frase final con la pregunta en el color de acento.
+ */
 function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
   const { W, H, pal } = o;
   const g = sceneGroup(W, H, a, b);
   const up = d.hook.tone === "up";
   const col = up ? pal.good : pal.bad;
-  // el titular largo baja hasta casi media pantalla: el kicker y la cifra se colocan por debajo/encima
-  // del bloque del titular para que nada se superponga (antes la cifra gigante caía sobre el titular)
-  const fsHead = d.headline.length > 22 ? 96 : 116;
-  const cpl = Math.max(8, Math.floor((W - 140) / (fsHead * 0.56)));
-  const lines = Math.max(1, Math.ceil(d.headline.length / cpl));
-  const headH = lines * fsHead * 1.02;
-  const headBottom = H * 0.29 + headH;
-  const kicker = text(W / 2, H * 0.29 - headH - 30, d.kicker, 36, 800, pal.a, {
-    ls: 0.14,
-    tsh: { dx: 0, dy: 0, b: 24, c: `${pal.a}55` }
+  const fsKick = 34,
+    lhHead = 1.06,
+    fsSub = 52;
+  const twHead = W - 180;
+  // el titular baja de tamaño hasta caber en ≤ 3 líneas sin cortar unidades
+  const fit = (fs: number) => {
+    const cpl = Math.max(8, Math.floor(twHead / (fs * 0.58)));
+    const ls = hookLines(d.headline, cpl);
+    return { fs, ls, ok: ls.length <= 3 && ls.every((l) => l.length <= cpl) };
+  };
+  const pick = [92, 84, 76, 68, 60].map(fit).find((x) => x.ok) ?? fit(60);
+  const fsHead = pick.fs,
+    headLines = pick.ls;
+  const lines = headLines.length;
+  const v = d.hook.value ? splitHookValue(d.hook.value) : undefined;
+  const valFs = v ? (d.hook.value.length <= 4 ? 330 : d.hook.value.length <= 6 ? 290 : 230) : 0;
+  const GAP_K = 26,
+    GAP_V = 64,
+    GAP_S = 30;
+  const hKick = fsKick * 1.12,
+    hHead = lines * fsHead * lhHead,
+    hVal = valFs,
+    hSub = d.hook.text ? fsSub * 1.15 : 0;
+  const block = hKick + GAP_K + hHead + (v ? GAP_V + hVal + (hSub ? GAP_S + hSub : 0) : 0);
+  // zona segura: debajo de la barra de progreso y por encima de la interfaz de las redes (≈ 74 %; durante el gancho no hay subtítulo)
+  const top = Math.max(H * 0.12, H * 0.46 - block / 2);
+  const yKick = top,
+    yHead = yKick + hKick + GAP_K,
+    yVal = yHead + hHead + GAP_V,
+    ySub = yVal + hVal + GAP_S;
+
+  const kicker = text(W / 2, yKick, d.kicker, fsKick, 800, pal.a, {
+    ls: 0.16,
+    tsh: { dx: 0, dy: 0, b: 20, c: `${pal.a}44` }
   });
-  enter(kicker, a + 0.1);
-  const head = text(W / 2, H * 0.29, d.headline, fsHead, 900, "#ffffff", {
-    tw: W - 140,
-    lh: 1.02,
-    ls: -0.01,
-    tsh: { dx: 0, dy: 4, b: 18, c: "rgba(0,0,0,.6)" }
+  enter(kicker, a, 0.3, -18); // baja desde arriba; todo entra en < 0,4 s: el primer fotograma ya cuenta la historia
+  g.kids!.push(kicker);
+  // una línea por nodo («ASML: DE 8,69 €» / «A 1.185 €»): entran escalonadas, con un pequeño «punch» de escala
+  headLines.forEach((ln, k) => {
+    const node = text(W / 2, yHead + k * fsHead * lhHead, ln, fsHead, 900, "#ffffff", {
+      tw: twHead,
+      lh: lhHead,
+      ls: -0.015,
+      tsh: { dx: 0, dy: 4, b: 18, c: "rgba(0,0,0,.6)" }
+    });
+    tw(node, "op", 0.25, 1, a + k * 0.08, 0.25, "power2.out");
+    tw(node, "y", 24, 0, a + k * 0.08, 0.4, "power3.out");
+    g.kids!.push(node);
   });
-  enter(head, a + 0.25, 0.5);
-  g.kids!.push(kicker, head);
-  if (d.hook.value) {
-    const valFs = d.hook.value.length > 6 ? 200 : 240;
-    const valY = Math.max(H * 0.43, headBottom + valFs * 0.62 + 24);
-    const val = text(W / 2, valY, d.hook.value, valFs, 900, col, {
-      ls: -0.03,
-      tsh: { dx: 0, dy: 0, b: 60, c: `${col}88` }
-    });
-    tw(val, "op", 0, 1, a + 0.6, 0.3);
-    tw(val, "s", 0.6, 1, a + 0.6, 0.55, "back.out(2.2)");
-    const sub = text(W / 2, Math.min(valY + valFs * 0.62 + 70, H - 520), d.hook.text, 44, 700, "#ffffff", {
-      tw: W - 160
-    });
-    enter(sub, a + 1.0);
-    pulse(val, a + 1.3, b - 0.3, 1.045, 1.1); // la cifra «respira» mientras se lee
-    g.kids!.push(val, sub);
+  if (v) {
+    // halo detrás de la cifra: se enciende con el golpe y queda como luz de fondo
+    const R0 = valFs * 1.7;
+    const halo: N = {
+      k: "radial",
+      x: W / 2 - R0,
+      y: yVal + hVal / 2 - R0,
+      w: R0 * 2,
+      h: R0 * 2,
+      st: {
+        fill: {
+          rad: {
+            s: [
+              [0, `${col}5c`],
+              [0.45, `${col}1f`],
+              [1, "rgba(0,0,0,0)"]
+            ]
+          }
+        }
+      }
+    };
+    tw(halo, "op", 0, 1, a + 0.2, 0.5, "power2.out");
+    tw(halo, "s", 0.4, 1, a + 0.2, 1.3, "power3.out");
+    g.kids!.push(halo);
+    const st = { fs: valFs, fw: 900, lh: 1, ls: -0.03, color: col, tsh: { dx: 0, dy: 0, b: 36, c: `${col}77` } };
+    let countEnd = a + 0.25;
+    let valNode: N;
+    if (v.num !== undefined) {
+      // un solo contador con su prefijo y sufijo («×1 → ×136»): crece desde el centro (grow), sin saltar de lado mientras cuenta
+      valNode = {
+        k: "counter",
+        x: 560,
+        y: 0,
+        w: 0,
+        h: valFs,
+        st: { ...st, ha: "center", grow: "center", dec: v.dec, dsep: ",", gsep: ".", pre: v.pre.trim(), suf: v.suf }
+      };
+      const from = v.pre.includes("×") ? 1 : 0;
+      countEnd = a + 0.2 + 1.05;
+      tw(valNode, "val", from, v.num, a + 0.2, 1.05, "power3.out"); // cuenta rápido al principio y frena al llegar
+    } else valNode = { k: "text", x: 560, y: 0, w: 0, st: { ...st, text: d.hook.value, ha: "center" } };
+    const box: N = { k: "group", x: W / 2 - 560, y: yVal, w: 1120, h: valFs, ox: 0.5, oy: 0.5, kids: [valNode] };
+    tw(box, "op", 0.35, 1, a + 0.05, 0.2, "power2.out");
+    tw(box, "s", 0.8, 1, a + 0.05, 0.5, "back.out(2)");
+    // golpe al llegar a la cifra final
+    tw(box, "s", 1, 1.12, countEnd, 0.12, "power2.out");
+    tw(box, "s", 1.12, 1, countEnd + 0.12, 0.35, "back.out(3)");
+    pulse(box, countEnd + 0.6, b - 0.3, 1.035, 1.2); // respira mientras se lee
+    g.kids!.push(box);
+    if (d.hook.text) {
+      // la pregunta final («¿Cómo?») en el color de acento, el resto en blanco
+      const q = d.hook.text.lastIndexOf("¿");
+      const parts = q > 0 ? [d.hook.text.slice(0, q).trim(), d.hook.text.slice(q)] : [d.hook.text];
+      const subKids: N[] = parts.map((t, k) => ({
+        k: "text",
+        x: 0,
+        y: 0,
+        w: 0,
+        st: { text: t, fs: fsSub, fw: k ? 800 : 600, lh: 1.15, color: k ? pal.a : "#ffffff", ha: "left" }
+      }));
+      const sub: N = { k: "hrow", x: W / 2, y: ySub, w: 0, h: fsSub, st: { gap: 14 }, kids: subKids };
+      enter(sub, countEnd - 0.2, 0.4, 20);
+      g.kids!.push(sub);
+    }
   }
   return { group: g, start: a, end: b };
 }

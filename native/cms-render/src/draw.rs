@@ -440,9 +440,11 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             let (dsep, gsep) = (n.s("dsep").unwrap_or(".").to_string(), n.s("gsep").unwrap_or("").to_string());
             let mut cache = HashMap::new();
             let frames = (dur * fps as f32).ceil() as u32 + 1;
+            // prefijo/sufijo fijos («×136», «+51 %»): van dentro del contador para que todo el valor se centre junto
+            let (pre, suf) = (n.s("pre").unwrap_or("").to_string(), n.s("suf").unwrap_or("").to_string());
             for fr in 0..frames {
                 let pr = eval(&n.tw, fr as f32 / fps as f32);
-                let s = fmt_number(pr.val, dec, &dsep, &gsep);
+                let s = format!("{}{}{}", pre, fmt_number(pr.val, dec, &dsep, &gsep), suf);
                 cache.entry(s.clone()).or_insert_with(|| {
                     // cifras tabulares: cada dígito ocupa el ancho del «0»
                     let cell = f.advance('0', &st);
@@ -459,7 +461,7 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
                 });
             }
             // la caja se ajusta al valor final (centrado por el emisor mediante ha/x)
-            let last = fmt_number(eval(&n.tw, dur).val, dec, &dsep, &gsep);
+            let last = format!("{}{}{}", pre, fmt_number(eval(&n.tw, dur).val, dec, &dsep, &gsep), suf);
             let sp = cache.get(&last);
             let (cw, ch) = sp.map(|s| (s.pm.width() as f32 + 2.0 * s.ox, s.pm.height() as f32 + 2.0 * s.oy)).unwrap_or((n.w, n.h));
             bw = cw; bh = ch; base_off = f.baseline(&st);
@@ -623,8 +625,13 @@ fn draw_self(p: &Prep, cv: &mut Pixmap, tf: Transform, a: f32, mask: Option<&Mas
         }
         Extra::Counter(map) => {
             let dec = n.f("dec", 0.0) as usize;
-            let s = fmt_number(pr.val, dec, n.s("dsep").unwrap_or("."), n.s("gsep").unwrap_or(""));
-            if let Some(sp) = map.get(&s) { draw_sprite(cv, sp, tf, p.bx, p.by, a, mask); }
+            let s = format!("{}{}{}", n.s("pre").unwrap_or(""), fmt_number(pr.val, dec, n.s("dsep").unwrap_or("."), n.s("gsep").unwrap_or("")), n.s("suf").unwrap_or(""));
+            if let Some(sp) = map.get(&s) {
+                // la caja mide el valor final; con grow=center/right los valores intermedios (más cortos) se centran o se alinean a la derecha
+                let cw = sp.pm.width() as f32 + 2.0 * sp.ox;
+                let off = match n.s("grow") { Some("center") => (p.bw - cw) / 2.0, Some("right") => p.bw - cw, _ => 0.0 };
+                draw_sprite(cv, sp, tf, p.bx + off, p.by, a, mask);
+            }
             return;
         }
         Extra::Pattern { pm, tile, mask: pmask } if pmask.is_some() && (n.s("kind") == Some("grid") || n.s("kind") == Some("dots")) && (tf.is_identity() || tf.is_translate()) && mask.is_none() => {

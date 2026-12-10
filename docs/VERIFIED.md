@@ -2192,3 +2192,21 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   avisos, enviado a Telegram y recuperado idéntico, sin negros; tests nuevos (TS 4, Rust 1).
 - **Límites:** entre 12 y 29 s el gráfico solo cambia con el anillo de nov-2008 (la voz no nombra fechas: «¿Quién habría apostado…?»,
   «ASML fabrica…»); a los 52 s hay ≈ 1 s de fundido sin escena entre el balance y el veredicto. Retención real NOT_RUN.
+
+## V-279 — Portada (gancho) del formato de bolsa rediseñada tras la revisión del fotograma inicial
+
+- **Errores de diseño encontrados en el fotograma que mandó la persona propietaria:** (1) «desde marzo de 2003. ¿Cómo?» pegado a la base de
+  «×136»: la escena calculaba las posiciones como si la `y` de un texto fuera su centro, pero el motor la toma como borde SUPERIOR; (2) corte
+  de línea «ASML: DE 8,69 € A / 1.185 €» (la «A» colgando); (3) el mismo dato tres veces a la vez (titular, gancho y subtítulo); (4) ritmo
+  vertical irregular; (5) dos focos de igual peso (titular gigante y cifra gigante); (6) animación plana.
+- **Rediseño:** bloque medido de arriba abajo con huecos fijos (26/64/30 px) y centrado en la zona segura; titular más pequeño (92 px,
+  baja hasta 60 si no cabe en 3 líneas) cortado por `hookLines` sin separar «número + unidad» ni las palabras de 1-2 letras de la siguiente,
+  una línea por nodo con entrada escalonada; la cifra manda (330 px) y CUENTA (×1 → ×136, power3.out, 1,05 s) desde el centro y remata con
+  un golpe de escala; halo radial difuso detrás; la frase final con «¿Cómo?» en el color de acento; todo visible en < 0,4 s (el primer
+  fotograma ya cuenta la historia); sin subtítulo durante el gancho.
+- **Motor Rust:** el contador admite `pre`/`suf` (prefijo y sufijo dentro del propio contador) y `grow: "center" | "right"` para que los
+  valores intermedios, más cortos, no se dibujen pegados al borde izquierdo de la caja del valor final.
+- **Ejecutado y observado (10-dic-2026):** fotogramas a 0,04/0,2/0,35/0,6/0,9/1,3/1,6/3,0 s (×1, ×5, ×58, ×114, ×135, ×136 centrados);
+  render completo enviado a Telegram y recuperado idéntico; tests nuevos (bloque sin solapes, contador, sin subtítulos en el gancho,
+  `hookLines`, `splitHookValue`); 33 tests de Rust en verde.
+- **Límites:** con cifras tabulares el «1» deja algo de aire tras el «×»; retención real NOT_RUN.
