@@ -134,6 +134,42 @@ describe("workflow de Telegram: código real de los nodos", () => {
       expect(to("Primera revisión")).toEqual(["Preparar cambio"]);
     }
   });
+  it("un vídeo enviado al bot: solo con leyenda «origen | licencia», solo del propietario y hasta 20 MB; llega a la API con credencial", async () => {
+    const vmsg = (caption: string | undefined, extra: object = {}) => ({
+      message: { chat: { id: 777 }, caption, video: { file_id: "F1", file_size: 1000, ...extra } }
+    });
+    const [ok] = await repartir([vmsg("Mi canal | propio | sports")]);
+    expect(ok).toMatchObject({
+      route: 15,
+      chat: "777",
+      fileId: "F1",
+      origin: "Mi canal",
+      license: "propio",
+      category: "sports"
+    });
+    expect((await repartir([vmsg("Mi canal | robado")]))[0]).toMatchObject({ route: 6 });
+    expect((await repartir([vmsg(undefined)]))[0].reply).toMatch(/origen \| licencia/);
+    expect((await repartir([vmsg("Mi canal | propio", { file_size: 30_000_000 })]))[0].reply).toMatch(/20 MB/);
+    expect(
+      await repartir([{ message: { chat: { id: 123 }, caption: "Mi canal | propio", video: { file_id: "F" } } }])
+    ).toEqual([]);
+    for (const w of [wf, JSON.parse(localText) as typeof wf]) {
+      const to = (n: string) => w.connections[n]?.main[0]?.map((x) => x.node);
+      expect(w.connections["Qué hacer"]!.main[15]!.map((x) => x.node)).toEqual(["Archivo del clip"]);
+      expect(to("Archivo del clip")).toEqual(["Descargar clip"]);
+      expect(to("Descargar clip")).toEqual(["Subir clip"]);
+      expect(to("Subir clip")).toEqual(["Resultado clip"]);
+      expect(to("Resultado clip")).toEqual(["Responder"]);
+      const up = w.nodes.find((n) => n.name === "Subir clip")!;
+      expect(up.parameters.authentication).toBe("genericCredentialType");
+    }
+  });
+  it("«Resultado clip» confirma o explica el error de la API", () => {
+    const run = (statusCode: number, body: object) =>
+      each("Resultado clip", { statusCode, body }, { "Qué hacer": { chat: "777", mid: 5 } });
+    expect(run(201, { license: "propio", origin: "Mi canal", category: "sports" }).reply).toMatch(/Clip guardado/);
+    expect(run(400, { message: "Indica la licencia" }).reply).toMatch(/No se guardó[\s\S]*licencia/);
+  });
   it("«Leer guion» quita caracteres de otros alfabetos y se queda con UNA versión", () => {
     const run = (content: string) =>
       new Function("$json", "$", byName("Leer guion").parameters.jsCode)(
@@ -485,7 +521,7 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
       expect(w.connections["Guion con botones"].main[0][0].node).toBe("Guardar borrador");
     });
     it(`${label}: botones del guion → «Cargar borrador» de ESE mensaje; el texto suelto no se adivina`, async () => {
-      expect(N("Qué hacer").parameters.numberOutputs).toBe(15);
+      expect(N("Qué hacer").parameters.numberOutputs).toBe(16);
       expect(w.connections["Qué hacer"].main[14][0].node).toBe("Cargar borrador");
       expect(w.connections["Aplicar borrador"].main[0][0].node).toBe("Qué hacer");
       const cb = (data: string) => ({

@@ -66,6 +66,8 @@ fn main() -> Result<()> {
     let plan_path = args.first().filter(|a| !a.starts_with("--")).context("uso: cms-render plan.json -o salida.mp4 [--ffmpeg ruta] [--encoder x264|nvenc] [--preset veryfast] [--snap 1.5,3 --snap-dir dir]")?;
     let out = get("-o");
     let ffmpeg = get("--ffmpeg").unwrap_or_else(|| "ffmpeg".into());
+    // el decodificador de clips de vídeo (nodo `gif` con MP4/WebM) usa el mismo ffmpeg
+    unsafe { std::env::set_var("CMS_FFMPEG", &ffmpeg); }
     let encoder = get("--encoder").unwrap_or_else(|| "x264".into());
     let preset = get("--preset").unwrap_or_else(|| "veryfast".into());
     let crf = get("--crf").unwrap_or_else(|| "20".into());

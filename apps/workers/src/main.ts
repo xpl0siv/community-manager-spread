@@ -5,6 +5,7 @@ import {
   downloadGif,
   downloadImage,
   fetchClip,
+  pickLibraryClip,
   fetchIllustrations,
   reactionQuery,
   searchGiphy
@@ -87,7 +88,9 @@ const deps: Deps = {
         }
       : undefined,
   fetchClip: config.CLIPS_ENABLED
-    ? (o) =>
+    ? async (o) =>
+        // primero lo que la persona usuaria ha subido con su licencia; si no hay, stock (Pixabay/NASA)
+        (await pickLibraryClip(config.DATA_ROOT, o.category, o.seed)) ??
         fetchClip({
           ...o,
           pixabayKey: config.PIXABAY_ENABLED ? config.PIXABAY_API_KEY : "",

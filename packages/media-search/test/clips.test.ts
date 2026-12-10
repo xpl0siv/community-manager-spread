@@ -50,13 +50,13 @@ describe("clips", () => {
   it("sin clave de Pixabay ni categoría de ciencia no hay candidatos", async () => {
     expect(await searchClips("sports", 0, { fetch: fakeFetch, lookup })).toEqual([]);
   });
-  it("busca, descarga y convierte a GIF en bucle", async () => {
+  it("busca, descarga y convierte a MP4 cuadrado sin audio", async () => {
     const r = await fetchClip({ category: "sports", seed: "abc", dir, pixabayKey: "k", fetch: fakeFetch, lookup });
     expect(r?.credit).toContain("Pixabay");
     expect(r?.record.provider).toBe("pixabay");
-    const head = readFileSync(r!.path).subarray(0, 6).toString("latin1");
-    expect(head).toBe("GIF89a");
-    expect(statSync(r!.path).size).toBeLessThan(12 * 1024 * 1024);
+    expect(r!.path).toMatch(/\.mp4$/);
+    expect(readFileSync(r!.path).subarray(4, 8).toString("latin1")).toBe("ftyp");
+    expect(statSync(r!.path).size).toBeLessThan(20 * 1024 * 1024);
   });
   it("rechaza hosts ajenos, archivos que no son MP4 y tamaños excesivos", async () => {
     const base: ClipCandidate = {
@@ -92,5 +92,42 @@ describe("clips", () => {
       g
     ]).toString();
     expect(out).toContain("200,200");
+  });
+});
+
+describe("biblioteca de clips autorizados", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "cliplib-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  it("prefiere la categoría exacta, cae en «any», cita el origen y no admite basura", async () => {
+    const { addLibraryClip, pickLibraryClip, listLibrary, ClipLibraryError } = await import("../src/cliplib.js");
+    const data = readFileSync(mp4);
+    await expect(addLibraryClip(root, data, { origin: "x", license: "propio", via: "panel" })).rejects.toBeInstanceOf(
+      ClipLibraryError
+    );
+    await expect(
+      addLibraryClip(root, data, { origin: "Mi canal", license: "otra", via: "panel" })
+    ).rejects.toMatchObject({ code: "license_required" });
+    await expect(
+      addLibraryClip(root, Buffer.from("no soy un vídeo".repeat(5)), {
+        origin: "Mi canal",
+        license: "propio",
+        via: "panel"
+      })
+    ).rejects.toMatchObject({ code: "unsupported" });
+    const any = await addLibraryClip(root, data, { origin: "Mi canal", license: "propio", via: "panel" });
+    expect(any.category).toBe("any");
+    expect((await pickLibraryClip(root, "science", "s"))?.credit).toBe("Vídeo: Mi canal");
+    const other = Buffer.concat([data, Buffer.alloc(8)]);
+    const sp = await addLibraryClip(root, other, {
+      origin: "Ana (CC BY)",
+      license: "cc-by",
+      category: "sports",
+      via: "telegram"
+    });
+    expect((await pickLibraryClip(root, "sports", "s"))?.record).toMatchObject({
+      provider: "biblioteca",
+      license: "cc-by"
+    });
+    expect((await listLibrary(root)).map((c) => c.id).sort()).toEqual([any.id, sp.id].sort());
   });
 });

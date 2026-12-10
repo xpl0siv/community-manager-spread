@@ -1,3 +1,4 @@
+use std::process::{Command, Stdio};
 use crate::anim::*;
 use crate::gfx::*;
 use crate::ir::*;
@@ -343,7 +344,27 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             // GIF animado: se decodifican todos los fotogramas (con sus retardos) y se reproducen en bucle desde el inicio de la ventana de visibilidad
             use image::AnimationDecoder;
             let mut frames = vec![]; let mut total = 0.0f32;
-            if let Some(path) = n.s("path")
+            let is_video = n.s("path").map(|p| { let l = p.to_ascii_lowercase(); l.ends_with(".mp4") || l.ends_with(".webm") || l.ends_with(".mov") }).unwrap_or(false);
+            if is_video {
+                // clip de vídeo: ffmpeg lo decodifica a RGBA crudo (≤ 8 s, 15 fps, lado ≤ 720 px, sin audio) y se reproduce en bucle como un GIF
+                if let Some(path) = n.s("path") {
+                    let side = (n.w.max(n.h).round() as u32).clamp(64, 720) & !1;
+                    let (w, h) = ((n.w / n.w.max(n.h).max(1.0) * side as f32).round().max(2.0) as u32 & !1, (n.h / n.w.max(n.h).max(1.0) * side as f32).round().max(2.0) as u32 & !1);
+                    let ff = std::env::var("CMS_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+                    let vf = format!("fps=15,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}");
+                    if let Ok(o) = Command::new(ff).args(["-v", "error", "-t", "8", "-i", path, "-an", "-vf", &vf, "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+                        let fsz = (w * h * 4) as usize;
+                        if o.status.success() && fsz > 0 {
+                            for ch in o.stdout.chunks_exact(fsz).take((192usize * 1024 * 1024 / fsz).min(120)) {
+                                if let Some(mut pmx) = Pixmap::new(w, h) {
+                                    for (s, d) in ch.chunks_exact(4).zip(pmx.data_mut().chunks_exact_mut(4)) { let a = s[3] as u32; d[0] = (s[0] as u32 * a / 255) as u8; d[1] = (s[1] as u32 * a / 255) as u8; d[2] = (s[2] as u32 * a / 255) as u8; d[3] = s[3]; }
+                                    total += 1.0 / 15.0; frames.push((pmx, 1.0 / 15.0));
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if let Some(path) = n.s("path")
                 && let Ok(file) = std::fs::File::open(path)
                     && let Ok(dec) = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file)) {
                         // GIF: lado ≤ 2048 px y ≤ 192 MiB de fotogramas decodificados en total

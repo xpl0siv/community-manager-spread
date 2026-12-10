@@ -147,7 +147,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim().replace(/^@/, '').toLowerCase();\n// Sin HTTPS (pruebas en local): el tic «poll» consulta getUpdates y sigue como si fueran mensajes recibidos por webhook.\nconst input = [];\nfor (const it of $input.all()) {\n  if (it.json.task !== 'poll') { input.push(it); continue; }\n  if (!cfg.botToken) continue;\n  const st = $getWorkflowStaticData('global');\n  try {\n    const res = await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset || 0, timeout: 0, allowed_updates: JSON.stringify(['message', 'callback_query']) }, json: true });\n    const got = (res && res.result) || [];\n    for (const u of got) { st.offset = u.update_id + 1; if (u.message && u.message.date && Date.now() / 1000 - u.message.date > 900) continue; input.push({ json: u }); }\n    // confirma YA los mensajes en Telegram: el offset de datos estáticos solo se guarda al terminar la ejecución y, con el LLM lento, los tics de 3 s se solapan y repetirían el mismo mensaje\n    if (got.length) await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset, limit: 1, timeout: 0 }, json: true });\n  } catch (e) { /* se reintenta en el siguiente tic */ }\n}\nconst isOwner = (chat, from) => owner && (String(chat).toLowerCase() === owner || (from && from.username && String(from.username).toLowerCase() === owner));\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo. Te confirmo que lo recibí y te devuelvo el GUION con botones: ⚡ Nativo o 🎨 HyperFrames para montarlo, ✏️ para cambiarlo (respóndele con lo que quieras cambiar) y 🗑 para descartarlo. Siempre actúo sobre el mensaje al que respondes. /idea <tema> empieza un guion nuevo. Después recibes el vídeo con ✅ publicar, 🗑 descartar o 🔁 cambiar. Cada día te propongo 3 con las noticias de tus feeds. ⛔ /stop lo para todo en seco (no crea ni regenera nada) y /reanudar lo vuelve a activar.\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\n// cada salida lleva el id del mensaje al que responde el bot (hilo): `mid`\nlet curMid;\nconst _push = out.push.bind(out);\nlet curKey;\nout.push = (...a) => _push(...a.map((o) => ({ json: { ...(curMid ? { mid: curMid } : {}), ...(curKey ? { seen: curKey + '|' + o.json.route } : {}), ...o.json } })));\nconst scriptOf = (t) => { const m = /^📝 GUION[^\\n]*\\n\\n([\\s\\S]*?)\\n\\n— — —/.exec(String(t || '')); return m ? m[1].replace(/\\n+(?:⚠|🏷|✏|🎬|🖼)[^\\n]*/g, '').trim() : ''; };\n// Estado entre mensajes: el tema (idea) y el último guion enviado, para que un texto suelto sea un CAMBIO de ese guion y no una idea nueva.\nconst S = $getWorkflowStaticData('global');\nfor (const it of input) {\n  const j = it.json;\n  curMid = undefined;\n  curKey = undefined;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  const from = cb ? cb.from : msg && msg.from;\n  curMid = cb ? cb.message && cb.message.message_id : msg && msg.message_id;\n  curKey = cb ? 'cb:' + cb.id : msg && msg.message_id ? 'm:' + chat + ':' + msg.message_id : undefined;\n  if (!owner) {\n    // sin propietario configurado: solo se contesta con el dato necesario para configurarlo (nada más)\n    if (msg && chat) out.push({ json: { route: 7, chat, reply: `Tu id de chat es ${chat}${from && from.username ? ` (usuario @${from.username})` : ''}. Pónlo en «ownerChat» del nodo Configuración de n8n.` } });\n    continue;\n  }\n  if (!isOwner(chat, from)) continue;\n  if (cb) {\n    // botones bajo un guion (⚡/🎨 montar, ✏️ cambiar, 🗑 descartar): actúan sobre ESE mensaje, no sobre «el último guion»\n    const sc = /^sc:(ok:native|ok:hyperframes|chg|del)$/.exec(String(cb.data || ''));\n    if (sc) {\n      out.push({ json: { route: 13, queryId: cb.id } });\n      if (cb.message && cb.message.message_id) out.push({ json: { route: 14, chat, key: chat + ':' + cb.message.message_id, act: sc[1], fb: scriptOf(cb.message.text) } });\n      continue;\n    }\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(stop|parar|pausa)\\b/i.test(text)) { out.push({ json: { route: 8, chat, halt: true } }); continue; }\n  if (/^\\/(reanudar|resume|continuar)\\b/i.test(text)) { out.push({ json: { route: 9, chat, halt: false } }); continue; }\n  // /idea <tema>: empieza un guion NUEVO aunque haya otro pendiente de aprobar\n  const nw = /^\\/(?:idea|nueva)(?:@\\w+)?\\s+([\\s\\S]+)/i.exec(text);\n  if (nw) { S.topic = nw[1].trim().slice(0, 300); out.push({ json: { route: 3, chat, text: nw[1].trim(), isScript: false } }); continue; }\n  if (/^\\/(comandos|comando|ayuda|help|start|menu)(?:@\\w+)?\\s*$/i.test(text)) { out.push({ json: { route: 6, chat, reply: 'Comandos disponibles:\\n/idea <tema> · empieza un guion nuevo\\n/nueva <tema> · lo mismo\\n/stop (o /parar, /pausa) · lo para todo en seco\\n/reanudar (o /resume, /continuar) · lo reactiva\\n/comandos (o /ayuda, /help, /start) · esta lista\\n\\nSin comando: mándame una IDEA o un GUION completo; bajo cada guion hay botones (⚡ 🎨 montar · ✏️ cambiar · 🗑 descartar) y, si respondes a ESE mensaje, «ok nativo» lo monta y cualquier otro texto es un cambio. Con el vídeo: ✅ publicar · 🗑 descartar · 🔁 cambiar.' } }); continue; }\n  if (text.startsWith('/')) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un GUION que envió el bot: se resuelve con el borrador de ESE mensaje («ok nativo/hyperframes» lo monta; otro texto es un cambio)\n  const rep = msg && msg.reply_to_message;\n  if (rep && scriptOf(rep.text)) { out.push({ json: { route: 14, chat, key: chat + ':' + rep.message_id, act: 'text', text, fb: scriptOf(rep.text) } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  const isScript = words >= 40 && /[.!?…]\\s/.test(text);\n  // hay un guion pendiente (menos de 2 h) y el texto no es otro guion: es un cambio sobre él, no hace falta responder a su mensaje\n  // sin responder a un guion: «ok» o un cambio suelto no se pueden asignar a ninguno de los pendientes\n  if (!isScript && (/^(ok|okay|vale|s[ií]|aprobado|aprobar|crear|crea|listo|dale|adelante|👍|✅)\\b/i.test(text) || /^(m[aá]s|menos|cambia|quita|a[ñn]ade|explica|pon|hazlo|acorta|alarga)\\b/i.test(text)))\n    { out.push({ json: { route: 6, chat, reply: '↩️ Responde al mensaje del GUION concreto (o usa sus botones ⚡ 🎨 ✏️ 🗑): así sé a cuál te refieres. Si es un tema nuevo, escríbelo con /idea <tema>.' } }); continue; }\n  if (!isScript) S.topic = text.slice(0, 300);\n  out.push({ json: { route: 3, chat, text, isScript } });\n}\nreturn out;"
+        "jsCode": "// Decide qué hacer con cada evento. SOLO se atiende al chat del propietario (ownerChat): cualquier otro se ignora.\nconst cfg = $('Configuración').first().json;\nconst owner = String(cfg.ownerChat || '').trim().replace(/^@/, '').toLowerCase();\n// Sin HTTPS (pruebas en local): el tic «poll» consulta getUpdates y sigue como si fueran mensajes recibidos por webhook.\nconst input = [];\nfor (const it of $input.all()) {\n  if (it.json.task !== 'poll') { input.push(it); continue; }\n  if (!cfg.botToken) continue;\n  const st = $getWorkflowStaticData('global');\n  try {\n    const res = await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset || 0, timeout: 0, allowed_updates: JSON.stringify(['message', 'callback_query']) }, json: true });\n    const got = (res && res.result) || [];\n    for (const u of got) { st.offset = u.update_id + 1; if (u.message && u.message.date && Date.now() / 1000 - u.message.date > 900) continue; input.push({ json: u }); }\n    // confirma YA los mensajes en Telegram: el offset de datos estáticos solo se guarda al terminar la ejecución y, con el LLM lento, los tics de 3 s se solapan y repetirían el mismo mensaje\n    if (got.length) await this.helpers.httpRequest({ method: 'GET', url: `https://api.telegram.org/bot${cfg.botToken}/getUpdates`, qs: { offset: st.offset, limit: 1, timeout: 0 }, json: true });\n  } catch (e) { /* se reintenta en el siguiente tic */ }\n}\nconst isOwner = (chat, from) => owner && (String(chat).toLowerCase() === owner || (from && from.username && String(from.username).toLowerCase() === owner));\nconst HELP = \"Hola. Mándame una IDEA («el precio del alquiler en Madrid») o un GUION completo. Te confirmo que lo recibí y te devuelvo el GUION con botones: ⚡ Nativo o 🎨 HyperFrames para montarlo, ✏️ para cambiarlo (respóndele con lo que quieras cambiar) y 🗑 para descartarlo. Siempre actúo sobre el mensaje al que respondes. /idea <tema> empieza un guion nuevo. Después recibes el vídeo con ✅ publicar, 🗑 descartar o 🔁 cambiar. Cada día te propongo 3 con las noticias de tus feeds. ⛔ /stop lo para todo en seco (no crea ni regenera nada) y /reanudar lo vuelve a activar.\";\nconst UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';\nconst out = [];\n// cada salida lleva el id del mensaje al que responde el bot (hilo): `mid`\nlet curMid;\nconst _push = out.push.bind(out);\nlet curKey;\nout.push = (...a) => _push(...a.map((o) => ({ json: { ...(curMid ? { mid: curMid } : {}), ...(curKey ? { seen: curKey + '|' + o.json.route } : {}), ...o.json } })));\nconst scriptOf = (t) => { const m = /^📝 GUION[^\\n]*\\n\\n([\\s\\S]*?)\\n\\n— — —/.exec(String(t || '')); return m ? m[1].replace(/\\n+(?:⚠|🏷|✏|🎬|🖼)[^\\n]*/g, '').trim() : ''; };\n// Estado entre mensajes: el tema (idea) y el último guion enviado, para que un texto suelto sea un CAMBIO de ese guion y no una idea nueva.\nconst S = $getWorkflowStaticData('global');\nfor (const it of input) {\n  const j = it.json;\n  curMid = undefined;\n  curKey = undefined;\n  if (j.task === 'notify') { out.push({ json: { route: 4 } }); continue; }\n  if (j.task === 'daily') { out.push({ json: { route: 5 } }); continue; }\n  const cb = j.callback_query;\n  const msg = j.message;\n  const chat = String((cb ? cb.message && cb.message.chat && cb.message.chat.id : msg && msg.chat && msg.chat.id) ?? '');\n  const from = cb ? cb.from : msg && msg.from;\n  curMid = cb ? cb.message && cb.message.message_id : msg && msg.message_id;\n  curKey = cb ? 'cb:' + cb.id : msg && msg.message_id ? 'm:' + chat + ':' + msg.message_id : undefined;\n  if (!owner) {\n    // sin propietario configurado: solo se contesta con el dato necesario para configurarlo (nada más)\n    if (msg && chat) out.push({ json: { route: 7, chat, reply: `Tu id de chat es ${chat}${from && from.username ? ` (usuario @${from.username})` : ''}. Pónlo en «ownerChat» del nodo Configuración de n8n.` } });\n    continue;\n  }\n  if (!isOwner(chat, from)) continue;\n  if (cb) {\n    // botones bajo un guion (⚡/🎨 montar, ✏️ cambiar, 🗑 descartar): actúan sobre ESE mensaje, no sobre «el último guion»\n    const sc = /^sc:(ok:native|ok:hyperframes|chg|del)$/.exec(String(cb.data || ''));\n    if (sc) {\n      out.push({ json: { route: 13, queryId: cb.id } });\n      if (cb.message && cb.message.message_id) out.push({ json: { route: 14, chat, key: chat + ':' + cb.message.message_id, act: sc[1], fb: scriptOf(cb.message.text) } });\n      continue;\n    }\n    const m = new RegExp('^(acc|reg|dis):(' + UUID + ')$', 'i').exec(String(cb.data || ''));\n    if (!m) continue;\n    out.push({ json: { route: m[1] === 'reg' ? 1 : 0, id: m[2], decision: m[1] === 'acc' ? 'accept' : 'discard', queryId: cb.id, chat } });\n    continue;\n  }\n  // Vídeo enviado al bot = clip AUTORIZADO para la biblioteca. Leyenda obligatoria: «origen | licencia | categoría (opcional)».\n  const vid = msg && (msg.video || (msg.document && /^video\\//i.test(String(msg.document.mime_type || '')) ? msg.document : null));\n  if (vid) {\n    const [o, l, c] = String(msg.caption || '').split('|').map((s) => s.trim());\n    const LIC = ['propio', 'autorizado', 'cc0', 'cc-by', 'dominio-publico'];\n    const lic = String(l || '').toLowerCase().replace(/\\s+/g, '-');\n    if (!o || o.length < 3 || !LIC.includes(lic)) { out.push({ json: { route: 6, chat, reply: 'Para guardar un clip en la biblioteca, envíalo con esta leyenda:\\norigen | licencia | categoría (opcional)\\nEjemplo: Mi canal | propio | sports\\nLicencias: ' + LIC.join(', ') + '. Solo clips con permiso: no subas vídeos de otras personas sin autorización.' } }); continue; }\n    if (vid.file_size && vid.file_size > 20 * 1024 * 1024) { out.push({ json: { route: 6, chat, reply: 'Telegram solo deja descargar 20 MB a los bots. Recórtalo o súbelo desde el panel (hasta 40 MB).' } }); continue; }\n    out.push({ json: { route: 15, chat, fileId: String(vid.file_id), origin: o.slice(0, 80), license: lic, category: String(c || 'any').toLowerCase().slice(0, 20) } });\n    continue;\n  }\n  const text = String((msg && msg.text) || '').trim().slice(0, 6000);\n  if (!text) continue;\n  if (/^\\/(stop|parar|pausa)\\b/i.test(text)) { out.push({ json: { route: 8, chat, halt: true } }); continue; }\n  if (/^\\/(reanudar|resume|continuar)\\b/i.test(text)) { out.push({ json: { route: 9, chat, halt: false } }); continue; }\n  // /idea <tema>: empieza un guion NUEVO aunque haya otro pendiente de aprobar\n  const nw = /^\\/(?:idea|nueva)(?:@\\w+)?\\s+([\\s\\S]+)/i.exec(text);\n  if (nw) { S.topic = nw[1].trim().slice(0, 300); out.push({ json: { route: 3, chat, text: nw[1].trim(), isScript: false } }); continue; }\n  if (/^\\/(comandos|comando|ayuda|help|start|menu)(?:@\\w+)?\\s*$/i.test(text)) { out.push({ json: { route: 6, chat, reply: 'Comandos disponibles:\\n/idea <tema> · empieza un guion nuevo\\n/nueva <tema> · lo mismo\\n/stop (o /parar, /pausa) · lo para todo en seco\\n/reanudar (o /resume, /continuar) · lo reactiva\\n/comandos (o /ayuda, /help, /start) · esta lista\\n\\nSin comando: mándame una IDEA o un GUION completo; bajo cada guion hay botones (⚡ 🎨 montar · ✏️ cambiar · 🗑 descartar) y, si respondes a ESE mensaje, «ok nativo» lo monta y cualquier otro texto es un cambio. Con el vídeo: ✅ publicar · 🗑 descartar · 🔁 cambiar.' } }); continue; }\n  if (text.startsWith('/')) { out.push({ json: { route: 6, chat, reply: HELP } }); continue; }\n  // una respuesta a un GUION que envió el bot: se resuelve con el borrador de ESE mensaje («ok nativo/hyperframes» lo monta; otro texto es un cambio)\n  const rep = msg && msg.reply_to_message;\n  if (rep && scriptOf(rep.text)) { out.push({ json: { route: 14, chat, key: chat + ':' + rep.message_id, act: 'text', text, fb: scriptOf(rep.text) } }); continue; }\n  // una respuesta a un vídeo («ID: …» en su texto) es un cambio para ESE vídeo\n  const replied = String((msg.reply_to_message && (msg.reply_to_message.caption || msg.reply_to_message.text)) || '');\n  const ref = new RegExp('ID: (' + UUID + ')', 'i').exec(replied);\n  if (ref) { out.push({ json: { route: 2, id: ref[1], change: text, chat } }); continue; }\n  // un texto largo con frases es un GUION completo (se usa tal cual); si no, una idea para el LLM\n  const words = text.split(/\\s+/).length;\n  const isScript = words >= 40 && /[.!?…]\\s/.test(text);\n  // hay un guion pendiente (menos de 2 h) y el texto no es otro guion: es un cambio sobre él, no hace falta responder a su mensaje\n  // sin responder a un guion: «ok» o un cambio suelto no se pueden asignar a ninguno de los pendientes\n  if (!isScript && (/^(ok|okay|vale|s[ií]|aprobado|aprobar|crear|crea|listo|dale|adelante|👍|✅)\\b/i.test(text) || /^(m[aá]s|menos|cambia|quita|a[ñn]ade|explica|pon|hazlo|acorta|alarga)\\b/i.test(text)))\n    { out.push({ json: { route: 6, chat, reply: '↩️ Responde al mensaje del GUION concreto (o usa sus botones ⚡ 🎨 ✏️ 🗑): así sé a cuál te refieres. Si es un tema nuevo, escríbelo con /idea <tema>.' } }); continue; }\n  if (!isScript) S.topic = text.slice(0, 300);\n  out.push({ json: { route: 3, chat, text, isScript } });\n}\nreturn out;"
       },
       "id": "b2000000-0000-4000-8000-000000000007",
       "name": "Repartir",
@@ -161,7 +161,7 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 15,
+        "numberOutputs": 16,
         "output": "={{ $json.route }}"
       },
       "id": "b2000000-0000-4000-8000-000000000008",
@@ -1537,6 +1537,143 @@
         2820,
         920
       ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.telegram.org/bot' + $('Configuración').first().json.botToken + '/getFile' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "file_id",
+              "value": "={{ $json.fileId }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "none"
+      },
+      "id": "b2000000-0000-4000-8000-000000000201",
+      "name": "Archivo del clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        1400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.telegram.org/file/bot' + $('Configuración').first().json.botToken + '/' + $json.result.file_path }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        },
+        "authentication": "none"
+      },
+      "id": "b2000000-0000-4000-8000-000000000202",
+      "name": "Descargar clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        1400
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuración').first().json.apiBase }}/v1/admin/clips",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "origin",
+              "value": "={{ $('Qué hacer').item.json.origin }}"
+            },
+            {
+              "name": "license",
+              "value": "={{ $('Qué hacer').item.json.license }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $('Qué hacer').item.json.category }}"
+            },
+            {
+              "name": "via",
+              "value": "telegram"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "video/mp4"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000203",
+      "name": "Subir clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        1400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Media Factory API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Respuesta al guardar un clip en la biblioteca (la API devuelve 201 con la ficha o un error con mensaje).\nconst r = $json;\nconst code = Number(r.statusCode || 0);\nconst b = (r.body && typeof r.body === 'object') ? r.body : {};\nconst src = $('Qué hacer').item.json;\nconst reply = code === 201\n  ? `✅ Clip guardado (${b.license}, origen «${b.origin}»${b.category && b.category !== 'any' ? ', ' + b.category : ''}). Se usará en las escenas de solo icono cuando CLIPS_ENABLED esté activo.`\n  : `⚠️ No se guardó el clip: ${b.message || b.error || ('HTTP ' + code)}`;\nreturn { json: { chat: src.chat, mid: src.mid, reply } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "b2000000-0000-4000-8000-000000000204",
+      "name": "Resultado clip",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        1400
+      ]
     }
   ],
   "connections": {
@@ -1720,6 +1857,13 @@
         [
           {
             "node": "Cargar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Archivo del clip",
             "type": "main",
             "index": 0
           }
@@ -2382,6 +2526,50 @@
         [
           {
             "node": "Preparar cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archivo del clip": {
+      "main": [
+        [
+          {
+            "node": "Descargar clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar clip": {
+      "main": [
+        [
+          {
+            "node": "Subir clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir clip": {
+      "main": [
+        [
+          {
+            "node": "Resultado clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado clip": {
+      "main": [
+        [
+          {
+            "node": "Responder",
             "type": "main",
             "index": 0
           }

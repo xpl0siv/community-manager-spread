@@ -188,12 +188,58 @@ export async function clipToGif(
   if (magic !== "GIF87a" && magic !== "GIF89a") throw new Error("La conversión no produjo un GIF");
 }
 
+/** MP4 → MP4 pequeño y cuadrado sin audio (recorte centrado, ≤ `seconds`, 15 fps, `size` px) que el render decodifica con ffmpeg. */
+export async function clipToMp4(
+  src: string,
+  dst: string,
+  o: { ffmpeg?: string; seconds?: number; size?: number } = {}
+): Promise<void> {
+  const size = (o.size ?? 540) & ~1;
+  const vf = `fps=15,crop='min(iw,ih)':'min(iw,ih)',scale=${size}:${size}:flags=lanczos,format=yuv420p`;
+  await run(
+    o.ffmpeg ?? "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-y",
+      "-t",
+      String(o.seconds ?? 6),
+      "-i",
+      src,
+      "-an",
+      "-vf",
+      vf,
+      "-c:v",
+      "libx264",
+      "-crf",
+      "23",
+      "-preset",
+      "veryfast",
+      "-movflags",
+      "+faststart",
+      dst
+    ],
+    { timeout: 90_000 }
+  );
+  const s = await stat(dst);
+  if (s.size < 500 || s.size > 20 * 1024 * 1024) throw new Error("Clip convertido fuera de límites");
+  if ((await readFile(dst)).subarray(4, 8).toString("latin1") !== "ftyp")
+    throw new Error("La conversión no produjo un MP4");
+}
+
 export interface FetchedClip {
   path: string;
   width: number;
   height: number;
   credit: string;
-  record: { query: string; provider: string; sourceUrl: string; landingUrl: string; license: string; creator?: string };
+  record: {
+    query: string;
+    provider: string;
+    sourceUrl: string;
+    landingUrl?: string;
+    license: string;
+    creator?: string;
+  };
 }
 
 /** Busca, descarga y convierte un clip para la categoría; devuelve undefined si no hay ninguno utilizable. */
@@ -206,18 +252,18 @@ export async function fetchClip(
   const c = hits[pick % hits.length]!;
   await mkdir(o.dir, { recursive: true });
   const tag = createHash("sha256").update(`${c.provider}:${c.id}`).digest("hex").slice(0, 12);
-  const mp4 = path.join(o.dir, `clip-${tag}.mp4`),
-    gif = path.join(o.dir, `clip-${tag}.gif`);
+  const raw = path.join(o.dir, `clip-${tag}-src.mp4`),
+    mp4 = path.join(o.dir, `clip-${tag}.mp4`);
   try {
-    await downloadClip(c, mp4, o);
-    await clipToGif(mp4, gif, { ffmpeg: o.ffmpeg });
+    await downloadClip(c, raw, o);
+    await clipToMp4(raw, mp4, { ffmpeg: o.ffmpeg });
   } finally {
-    await rm(mp4, { force: true });
+    await rm(raw, { force: true });
   }
   return {
-    path: gif,
-    width: 360,
-    height: 360,
+    path: mp4,
+    width: 540,
+    height: 540,
     credit: c.provider === "nasa" ? CLIP_CREDIT_NASA : CLIP_CREDIT_PIXABAY,
     record: {
       query: clipQuery(o.category, pick),
