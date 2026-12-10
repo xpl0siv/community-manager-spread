@@ -29,7 +29,14 @@ describe("tts", () => {
     await chmod(fake, 0o755);
     const out = path.join(d, "o.mp3");
     const evil = '$(touch /tmp/pwned); `id` "quote"';
-    const r = await synthesize({ text: evil, outPath: out, voice: "es-ES-ElviraNeural", command: fake });
+    // wordTimings:false: la prueba usa la CLI falsa aunque la máquina tenga edge_tts instalado (si no, hablaría con el servicio real)
+    const r = await synthesize({
+      text: evil,
+      outPath: out,
+      voice: "es-ES-ElviraNeural",
+      command: fake,
+      wordTimings: false
+    });
     expect(await readFile(out, "utf8")).toBe(evil);
     expect(r.cues).toEqual([
       { start: 0, end: 1.5, text: "Hola mundo" },

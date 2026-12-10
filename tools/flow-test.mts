@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chat, makeEmbedder } from "../packages/ai/src/index.js";
+import { synthesizeParallel } from "../packages/tts/src/index.js";
 import { AUTO_PROMPTS } from "../apps/api/src/auto.js";
 import { research } from "../apps/api/src/search.js";
 import { directBrief, hardProblems, reviseScript, type Ask } from "../apps/api/src/revise.js";
@@ -32,6 +33,8 @@ const TOPICS = [
   "el precio de la gasolina en España",
   "el paro registrado en España el último mes"
 ].slice(0, N);
+// ONLY="2,3,7": repite solo esos casos (numeración de la lista)
+const ONLY = (process.env.ONLY ?? "").split(",").map(Number).filter(Boolean);
 
 const embed = makeEmbedder({ baseUrl: OLL, api: "ollama", cpu: true, timeoutMs: 120_000 });
 const ask: Ask = async (messages, o) =>
@@ -98,6 +101,7 @@ const SCENE_Q = {
 mkdirSync(out, { recursive: true });
 const report: any[] = [];
 for (const [i, topic] of TOPICS.entries()) {
+  if (ONLY.length && !ONLY.includes(i + 1)) continue;
   const dir = path.join(out, String(i + 1).padStart(2, "0"));
   mkdirSync(dir, { recursive: true });
   const ms: Record<string, number> = {};
@@ -173,22 +177,21 @@ for (const [i, topic] of TOPICS.entries()) {
     const txt = path.join(dir, "script.txt"),
       audio = path.join(dir, "voice.mp3");
     writeFileSync(txt, script, "utf8");
-    await T(ms, "7_tts", async () =>
-      execFileSync(
-        "edge-tts",
-        [
-          "--voice",
-          "es-ES-AlvaroNeural",
-          "--rate=+17%",
-          "--file",
-          txt,
-          "--write-media",
-          audio,
-          ...(process.env.TTS_PROXY ? ["--proxy", process.env.TTS_PROXY] : [])
-        ],
-        { stdio: "ignore" }
-      )
+    // voz con tiempos REALES por palabra (los mismos que usa producción): sin ellos los subtítulos se reparten por longitud y se desajustan
+    const tts = await T(ms, "7_tts", () =>
+      synthesizeParallel({
+        text: script,
+        outPath: audio,
+        voice: "es-ES-AlvaroNeural",
+        rate: process.env.TTS_RATE ?? "+17%",
+        pitch: "+0Hz",
+        ffmpeg: "ffmpeg",
+        ffprobe: "ffprobe",
+        maxParts: 3,
+        minWordsPerPart: 40
+      })
     );
+    r.tts_source = tts.source;
     const dur = parseFloat(
       execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", audio], {
         encoding: "utf8"

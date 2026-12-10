@@ -342,6 +342,85 @@ function transition(
   }
 }
 
+/** Escena sin cambios más de este tiempo → se parte (cita) o recibe «cambios de la voz» (resto). */
+const HOLD_MAX = 9;
+const DENSIFY_SKIP = new Set([
+  "concept",
+  "cta",
+  "summary",
+  "databars",
+  "chart",
+  "score",
+  "indic",
+  "quake",
+  "map",
+  "local",
+  "person",
+  "fact",
+  "table",
+  "rank",
+  "compare"
+]);
+/**
+ * Escenas largas con dinamismo: una cita se parte en una cita por frase (cada una entra cuando la voz llega a ella) y las demás reciben «cambios»
+ * (la frase corta, literal, que aparece cuando la voz llega a ella). Solo mira tiempos y texto del guion: no cuesta nada al render.
+ */
+export function densifyScenes(
+  scenes: PlannedScene[],
+  sentences: string[],
+  timeline: { startOf(fragment: string, from?: number): { t: number; pos: number } | undefined }
+): PlannedScene[] {
+  const starts: { t: number; text: string }[] = [];
+  let from = 0;
+  for (const text of sentences) {
+    const h = timeline.startOf(text, from);
+    if (!h) continue;
+    from = h.pos + 1;
+    starts.push({ t: h.t, text });
+  }
+  const out: PlannedScene[] = [];
+  for (const sc of scenes) {
+    if (sc.end - sc.start <= HOLD_MAX || DENSIFY_SKIP.has(sc.layout)) {
+      out.push(sc);
+      continue;
+    }
+    const marks: { t: number; text: string }[] = [];
+    for (const m of starts) {
+      const last = marks.at(-1)?.t ?? sc.start;
+      if (m.t > sc.start + 2.5 && m.t < sc.end - 2 && m.t - last >= 3.5) marks.push(m);
+    }
+    if (!marks.length) {
+      out.push(sc);
+      continue;
+    }
+    if (sc.layout === "quote") {
+      const cut = [sc.start, ...marks.map((m) => r3(m.t - 0.2))];
+      cut.forEach((a, k) => {
+        const b = cut[k + 1];
+        const part: PlannedScene = { ...sc, start: a, end: b !== undefined ? r3(b + 0.25) : sc.end };
+        if (k > 0) {
+          part.text = marks[k - 1]!.text.slice(0, 150);
+          delete part.by;
+        }
+        out.push(part);
+      });
+    } else {
+      out.push({
+        ...sc,
+        beats: marks.slice(0, 3).map((m) => ({
+          t: r3(m.t),
+          text: m.text
+            .replace(/[.!?…¿¡]+/g, "")
+            .split(/\s+/)
+            .slice(0, 7)
+            .join(" ")
+        }))
+      });
+    }
+  }
+  return out;
+}
+
 const numOf = (s?: string) => {
   const m = s?.match(/-?\d+(?:[.,]\d+)?/);
   return m ? Number(m[0].replace(",", ".")) : undefined;
@@ -2619,14 +2698,20 @@ export function scenesToNodes(
             }
           });
           const bar = c.add({ k: "rect", x: W * 0.03, y, w: 10, h, st: { fill: k % 2 ? pal.b : pal.a, rad: 5 } });
-          const vf = c.fs(Math.min(0.12, 0.34 / Math.max(rows.length, 1)));
+          // el valor ocupa la columna izquierda (hasta el rótulo, en x = 0,52 W): una cifra larga («1.234.567.890 €») se achica para no pisarlo
+          const valText = `${it.value ?? ""}${it.unit ?? ""}`;
+          const baseFs = c.fs(Math.min(0.12, 0.34 / Math.max(rows.length, 1)));
+          const vf = Math.max(
+            R(baseFs * 0.45),
+            Math.min(baseFs, Math.floor((W * 0.42) / Math.max(1, valText.length * 0.62)))
+          );
           const val = c.add({
             k: "text",
             x: W * 0.08,
             y: cy,
             w: 0,
             st: {
-              text: `${it.value ?? ""}${it.unit ?? ""}`,
+              text: valText,
               fs: vf,
               fw: 900,
               lh: 1,
@@ -3305,6 +3390,41 @@ export function scenesToNodes(
         break;
       }
     }
+    // cambios de la voz en una escena larga: una frase corta que entra con un rebote cuando la voz llega a ella y sale antes de la siguiente
+    (sc.beats ?? []).forEach((b, k) => {
+      if (!b.text) return;
+      const at = r3(b.t);
+      const end = r3((sc.beats?.[k + 1]?.t ?? t0 + d) - 0.35);
+      const chip: N = {
+        k: "label",
+        x: cx,
+        y: H * 0.05,
+        w: W - 48,
+        st: {
+          text: b.text,
+          fs: R(captionFs * 0.72),
+          fw: 800,
+          color: "#ffffff",
+          py: 9,
+          px: 26,
+          radp: 50,
+          bw: 3,
+          bc: pal.a,
+          fill: "rgba(6,12,24,.8)",
+          ha: "center",
+          va: "top",
+          maxw: W - 48
+        }
+      };
+      anim(
+        chip,
+        { y: -30, opacity: 0, scale: 0.85 },
+        { y: 0, opacity: 1, scale: 1, duration: 0.5, ease: "elastic.out(1,0.6)" },
+        at
+      );
+      if (end > at + 0.8) anim(chip, undefined, { opacity: 0, y: -14, duration: 0.25, ease: "power2.in" }, end);
+      c.add(chip);
+    });
     if (sc.keyword && !["quote", "headline", "stat", "compare", "steps"].includes(sc.layout)) {
       const big = sc.layout === "place";
       const chipN: N = {
@@ -4316,7 +4436,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       save: ctaTxt.save
     }
   });
-  planned.splice(0, planned.length, ...directed.scenes);
+  planned.splice(0, planned.length, ...densifyScenes(directed.scenes, sentences, timeline));
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
     // «zoom punch»: un pequeño golpe de cámara en cada cambio de escena y, si pasan > 3,2 s, uno extra cada ~2,6 s

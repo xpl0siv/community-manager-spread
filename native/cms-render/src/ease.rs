@@ -1,10 +1,13 @@
 //! Curvas de GSAP (las que usa el diseño): power1-4, sine, back, expo, bounce, none.
 pub fn ease(name: &str, p: f32) -> f32 {
     let p = p.clamp(0.0, 1.0);
-    let (base, arg) = match name.find('(') {
-        Some(i) => (&name[..i], name[i + 1..].trim_end_matches(')').parse::<f32>().ok()),
-        None => (name, None),
+    // «elastic.out(1,0.4)» y «back.out(1.7)»: hasta dos argumentos numéricos
+    let (base, args): (&str, Vec<f32>) = match name.find('(') {
+        Some(i) => (&name[..i], name[i + 1..].trim_end_matches(')').split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect()),
+        None => (name, vec![]),
     };
+    let arg = args.first().copied();
+    let arg2 = args.get(1).copied();
     let pw = |n: i32, kind: &str| -> f32 {
         let e = n + 1;
         match kind {
@@ -26,6 +29,29 @@ pub fn ease(name: &str, p: f32) -> f32 {
         "expo.in" => if p <= 0.0 { 0.0 } else { 2f32.powf(10.0 * (p - 1.0)) },
         "back.out" => { let s = arg.unwrap_or(1.70158); let q = p - 1.0; q * q * ((s + 1.0) * q + s) + 1.0 }
         "back.in" => { let s = arg.unwrap_or(1.70158); p * p * ((s + 1.0) * p - s) }
+        "back.inOut" => {
+            let s = arg.unwrap_or(1.70158) * 1.525;
+            if p < 0.5 { ((2.0 * p).powi(2) * ((s + 1.0) * 2.0 * p - s)) / 2.0 } else { ((2.0 * p - 2.0).powi(2) * ((s + 1.0) * (2.0 * p - 2.0) + s) + 2.0) / 2.0 }
+        }
+        "expo.inOut" => if p <= 0.0 { 0.0 } else if p >= 1.0 { 1.0 } else if p < 0.5 { 2f32.powf(20.0 * p - 10.0) / 2.0 } else { (2.0 - 2f32.powf(-20.0 * p + 10.0)) / 2.0 },
+        "circ.out" => (1.0 - (p - 1.0).powi(2)).sqrt(),
+        "circ.in" => 1.0 - (1.0 - p * p).sqrt(),
+        "circ.inOut" => if p < 0.5 { (1.0 - (1.0 - (2.0 * p).powi(2)).sqrt()) / 2.0 } else { ((1.0 - (-2.0 * p + 2.0).powi(2)).sqrt() + 1.0) / 2.0 },
+        // elástica de GSAP: amplitud (≥ 1) y periodo (por defecto 0,3)
+        "elastic.out" | "elastic.in" | "elastic.inOut" => {
+            let a = arg.unwrap_or(1.0).max(1.0);
+            let per = arg2.unwrap_or(0.3).max(0.05);
+            let s = per / (2.0 * std::f32::consts::PI) * (1.0 / a).asin();
+            let tau = 2.0 * std::f32::consts::PI / per;
+            let out = |q: f32| -> f32 { if q <= 0.0 { 0.0 } else if q >= 1.0 { 1.0 } else { a * 2f32.powf(-10.0 * q) * ((q - s) * tau).sin() + 1.0 } };
+            match base {
+                "elastic.out" => out(p),
+                "elastic.in" => 1.0 - out(1.0 - p),
+                _ => if p < 0.5 { (1.0 - out(1.0 - 2.0 * p)) / 2.0 } else { (1.0 + out(2.0 * p - 1.0)) / 2.0 },
+            }
+        }
+        // escalones: «steps(8)» avanza a saltos (útil para contadores y efectos de máquina de escribir)
+        "steps" => { let n = arg.unwrap_or(12.0).max(1.0); (p * n).ceil().min(n) / n }
         "bounce.out" => {
             let n1 = 7.5625; let d1 = 2.75;
             if p < 1.0 / d1 { n1 * p * p }
@@ -42,12 +68,15 @@ mod tests {
     use super::*;
     #[test]
     fn extremos_y_curvas_conocidas() {
-        for e in ["none", "power1.out", "power3.out", "power2.inOut", "sine.inOut", "expo.out", "back.out(1.4)", "bounce.out"] {
+        for e in ["none", "power1.out", "power3.out", "power2.inOut", "sine.inOut", "expo.out", "back.out(1.4)", "bounce.out", "back.inOut", "expo.inOut", "circ.out", "circ.in", "circ.inOut", "elastic.out(1,0.6)", "elastic.in", "elastic.inOut(1.2,0.4)", "steps(6)"] {
             assert!(ease(e, 0.0).abs() < 1e-5, "{e} en 0");
             assert!((ease(e, 1.0) - 1.0).abs() < 1e-4, "{e} en 1");
         }
         assert!((ease("power2.out", 0.5) - 0.875).abs() < 1e-5); // 1-(0.5)^3
         assert!((ease("power1.in", 0.5) - 0.25).abs() < 1e-5);
         assert!(ease("back.out(2.5)", 0.6) > 1.0); // sobrepasa el valor final
+        assert!(ease("elastic.out(1,0.4)", 0.2) > 1.0); // la elástica rebasa y oscila
+        assert!((ease("steps(4)", 0.3) - 0.5).abs() < 1e-5);
+        assert!((ease("circ.out", 0.5) - 0.8660254).abs() < 1e-5);
     }
 }

@@ -207,6 +207,8 @@ export interface PlannedScene {
   /** Segundo, dentro de la escena, en que arranca la animación del segundo valor. */
   delay?: number;
   items?: PlannedItem[];
+  /** Cambios de la voz dentro de una escena larga: frase corta literal que aparece cuando la voz llega a ella (evita escenas quietas). */
+  beats?: { t: number; text: string }[];
   start: number;
   end: number;
 }
