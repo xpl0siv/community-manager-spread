@@ -413,6 +413,34 @@ function detectWithPos(text: string, max: number): { kind: ConceptId; label: str
     .slice(0, max)
     .map(({ kind, label, at }) => ({ kind, label, at }));
 }
+/**
+ * Movimientos macro (euríbor, IPC, Ibex, petróleo…) nombrados con un verbo de subida o bajada: reutilizan la ilustración de tendencia alcista/bajista de
+ * los tutoriales de bolsa (la dirección sale del texto, el literal es la propia frase). NO forman parte de `detectConcepts`: solo se usan en vídeos de
+ * economía, para que «el mercado sube» no convierta cualquier noticia en un tutorial.
+ */
+const MACRO = {
+  uptrend: W(
+    "(?:euribor|ipc|inflacion|ibex(?:\\s*35)?|bolsa|bolsas|mercados?|tipos(?:\\s+de\\s+interes)?|bonos?|petroleo|brent|oro|dolar|euro|bitcoin|acciones|cotizacion|prima\\s+de\\s+riesgo)\\s+(?:\\S+\\s+){0,2}(?:sube|suben|subio|subida|repunta|repuntan|escala|escalan|se\\s+dispara|se\\s+disparan|rebota|rebotan|avanza|avanzan|al\\s+alza)"
+  ),
+  downtrend: W(
+    "(?:euribor|ipc|inflacion|ibex(?:\\s*35)?|bolsa|bolsas|mercados?|tipos(?:\\s+de\\s+interes)?|bonos?|petroleo|brent|oro|dolar|euro|bitcoin|acciones|cotizacion|prima\\s+de\\s+riesgo)\\s+(?:\\S+\\s+){0,2}(?:baja|bajan|bajo|bajada|cae|caen|cayo|caida|se\\s+desploma|se\\s+desploman|desplome|retrocede|retroceden|cede|ceden|pierde|pierden|a\\s+la\\s+baja)"
+  )
+} as const;
+export function detectMacroMoves(text: string, max = 2): { kind: ConceptId; label: string }[] {
+  const t = text.normalize("NFC");
+  const flat = strip(t);
+  if (flat.length !== t.length) return [];
+  const hits: { kind: ConceptId; label: string; at: number }[] = [];
+  for (const kind of ["uptrend", "downtrend"] as const) {
+    const m = MACRO[kind].exec(flat);
+    if (m) hits.push({ kind, label: t.slice(m.index, m.index + m[0].length), at: m.index });
+  }
+  return hits
+    .sort((a, b) => a.at - b.at)
+    .slice(0, max)
+    .map(({ kind, label }) => ({ kind, label }));
+}
+
 export function detectConcepts(text: string, max = 3): { kind: ConceptId; label: string }[] {
   return detectWithPos(text, max).map(({ kind, label }) => ({ kind, label }));
 }

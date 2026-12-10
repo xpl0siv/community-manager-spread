@@ -30,6 +30,7 @@ export {
   tutorialTitle,
   TUTORIAL_MARK,
   detectConcepts,
+  detectMacroMoves,
   selectConcepts,
   type ConceptDef,
   type ConceptFamily

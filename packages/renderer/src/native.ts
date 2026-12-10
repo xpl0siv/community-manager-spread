@@ -40,6 +40,7 @@ import {
   lessonConcept,
   lessonMatchesScript,
   selectConcepts,
+  detectMacroMoves,
   sentenceAnchor,
   splitSentences
 } from "./concepts.js";
@@ -4294,8 +4295,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       : given
   ).slice(0, 8);
   // conceptos de bolsa explicados (elegidos a mano o nombrados en el guion; solo en economía o en un tutorial, para no confundir «soporte» o «resistencia» de otras noticias)
-  const conceptList =
+  let conceptList =
     i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.script} ${i.title}`, i.concepts) : [];
+  // noticia de economía sin conceptos técnicos: «el euríbor sube», «el Ibex cae» → ilustración de tendencia (la dirección la marca el verbo)
+  if (!conceptList.length && cat === "economy" && !i.tutorial) conceptList = detectMacroMoves(i.script, 2);
   // la escena entra cuando la voz EMPIEZA a explicar el concepto: ancla = primeras palabras de esa frase («El MACD resta…»), no la primera mención (el gancho
   // los nombra a todos de pasada); además se calculan los tiempos de aparición de cada elemento según la narración de su bloque
   const sentences = splitSentences(i.script);
