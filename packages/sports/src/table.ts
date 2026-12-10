@@ -1,6 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CLUBS, type Club } from "./catalog.js";
+import { clubsOf, type Club, type Sport } from "./catalog.js";
 import { retrying } from "./http.js";
 import { isOtherSport } from "./index.js";
 
@@ -56,9 +56,9 @@ export const hasStandingsIntent = (text: string) => INTENT.test(strip(text));
 const wordRe = (aliases: readonly string[]) =>
   new RegExp(`(?<![a-z0-9])(?:${aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`);
 /** Todos los clubes del catálogo que aparecen en el texto. */
-export const mentionedClubs = (text: string): Club[] => {
+export const mentionedClubs = (text: string, sport: Sport = "Soccer"): Club[] => {
   const t = strip(text);
-  return CLUBS.filter((c) => wordRe(c.aliases).test(t));
+  return clubsOf(sport).filter((c) => wordRe(c.aliases).test(t));
 };
 const mentionedLeagues = (text: string) => {
   const t = strip(text);

@@ -2,7 +2,16 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { contrastScore, detectClubs, fetchMatch, resolveMatch, toMatch, withBadges, CLUBS } from "../src/index.js";
+import {
+  BASKET_CLUBS,
+  contrastScore,
+  detectClubs,
+  fetchMatch,
+  resolveMatch,
+  toMatch,
+  withBadges,
+  CLUBS
+} from "../src/index.js";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { "content-type": "application/json" } });
@@ -247,15 +256,13 @@ describe("nombre de la competición", () => {
 });
 
 describe("otros deportes", () => {
-  it("un Real Madrid – Barça de baloncesto no recibe marcador ni tabla de fútbol", async () => {
+  it("un deporte sin datos (tenis) no recibe marcador ni tabla de fútbol", async () => {
     let calls = 0;
     const f = (async () => (++calls, json({}))) as unknown as typeof fetch;
     const { resolveStandings } = await import("../src/index.js");
+    expect(await resolveMatch("El Real Madrid gana al Barça en la final de tenis", "", { fetch: f })).toBeUndefined();
     expect(
-      await resolveMatch("El Real Madrid gana al Barça en la Euroliga de baloncesto", "", { fetch: f })
-    ).toBeUndefined();
-    expect(
-      await resolveStandings("Clasificación de la ACB: el Real Madrid y el Barça", "baloncesto", { fetch: f })
+      await resolveStandings("Clasificación de la ATP: el Real Madrid y el Barça", "tenis", { fetch: f })
     ).toBeUndefined();
     expect(calls).toBe(0);
   });
@@ -342,9 +349,7 @@ describe("jornada de liga", () => {
         fetch: f
       })
     ).toBeUndefined();
-    expect(
-      await resolveRound("Resultados de la jornada de la ACB de baloncesto", "La Liga", { fetch: f })
-    ).toBeUndefined();
+    expect(await resolveRound("Resultados de la jornada del torneo de tenis", "La Liga", { fetch: f })).toBeUndefined();
     expect(await resolveRound("Resultados de la jornada", "sin liga", { fetch: f })).toBeUndefined();
     expect(calls).toBe(0);
     const evs = [
@@ -434,5 +439,128 @@ describe("ascensos y descensos", () => {
     expect(await resolveMoves("Los ascensos de la Euroliga de baloncesto", "La Liga", { fetch: f })).toBeUndefined();
     expect(await resolveMoves("Los ascensos y descensos", "sin liga", { fetch: f })).toBeUndefined();
     expect(calls).toBe(0);
+  });
+});
+
+describe("baloncesto (ACB y NBA)", () => {
+  it("con palabras de baloncesto se usan los clubes de baloncesto, sin mezclarlos con los de fútbol", () => {
+    expect(detectClubs("El Real Madrid gana al Barça en la ACB", "baloncesto")?.map((c) => c.name)).toEqual([
+      "Real Madrid Baloncesto",
+      "FC Barcelona Basquet"
+    ]);
+    expect(detectClubs("El Real Madrid gana al Barça", "fútbol")?.map((c) => c.name)).toEqual([
+      "Real Madrid",
+      "Barcelona"
+    ]);
+    expect(detectClubs("Lakers y Celtics en la NBA", "")?.map((c) => c.sport)).toEqual(["Basketball", "Basketball"]);
+    for (const list of [CLUBS, BASKET_CLUBS]) {
+      const all = list.flatMap((c) => c.aliases);
+      expect(new Set(all).size).toBe(all.length);
+    }
+  });
+  it("marcador de baloncesto: solo equipos de baloncesto, y la jornada de la ACB si no es el último partido", async () => {
+    const urls: string[] = [];
+    const f = (async (u: string) => {
+      urls.push(u);
+      const name = decodeURIComponent(u.split("t=")[1] ?? "");
+      if (u.includes("searchteams"))
+        return json({
+          teams: [
+            { idTeam: "9", idLeague: "99", strTeam: name, strSport: "Soccer" },
+            {
+              idTeam: name.startsWith("Real") ? "1" : "2",
+              idLeague: "4408",
+              strTeam: name,
+              strSport: "Basketball",
+              strBadge: "https://r2.thesportsdb.com/b.png"
+            }
+          ]
+        });
+      if (u.includes("eventslast")) return json({ results: [] });
+      if (u.includes("eventsnextleague")) return json({ events: [{ intRound: "11" }] });
+      if (u.includes("r=10"))
+        return json({
+          events: [
+            {
+              dateEvent: "2026-12-03",
+              strLeague: "Spanish Liga ACB",
+              strHomeTeam: "Real Madrid Baloncesto",
+              strAwayTeam: "FC Barcelona Basquet",
+              intHomeScore: "116",
+              intAwayScore: "78",
+              strStatus: "FT"
+            }
+          ]
+        });
+      return json({ events: [] });
+    }) as unknown as typeof fetch;
+    const m = await resolveMatch("El Real Madrid gana al Barça en la ACB", "baloncesto", {
+      fetch: f,
+      now: () => NOW,
+      maxAgeDays: 20,
+      retryMs: 1
+    });
+    expect(m).toMatchObject({ home: "Real Madrid Baloncesto", homeScore: 116, awayScore: 78, league: "Liga ACB" });
+    expect(urls.some((u) => u.includes("id=4408"))).toBe(true);
+  });
+  it("jornada de la ACB", async () => {
+    const { resolveRound } = await import("../src/index.js");
+    const mk = (h: string, a: string) => ({
+      strHomeTeam: h,
+      strAwayTeam: a,
+      intHomeScore: "90",
+      intAwayScore: "80",
+      strStatus: "FT",
+      dateEvent: "2026-12-06"
+    });
+    const f = (async (u: string) => {
+      if (u.includes("eventsnextleague")) return json({ events: [{ intRound: "11" }] });
+      if (u.includes("r=10"))
+        return json({ events: [mk("Baskonia", "CB Murcia"), mk("a", "b"), mk("c", "d"), mk("e", "f")] });
+      return json({ events: [] });
+    }) as unknown as typeof fetch;
+    const r = await resolveRound("Resultados de la jornada de la ACB", "baloncesto", { fetch: f, now: () => NOW });
+    expect(r).toMatchObject({ league: "Liga ACB", round: 10 });
+  });
+});
+
+describe("grupo de equipos", () => {
+  it("con tres o más clubes devuelve todos, por orden de aparición, con su escudo; con menos o con otro deporte, nada", async () => {
+    const { resolveGroup, groupClubs } = await import("../src/index.js");
+    expect(groupClubs("El Betis, el Barça y el Sevilla", "Soccer").map((c) => c.name)).toEqual([
+      "Real Betis",
+      "Barcelona",
+      "Sevilla"
+    ]);
+    const f = (async (u: string) => {
+      const name = decodeURIComponent(u.split("t=")[1] ?? "");
+      return json({
+        teams: [{ strTeam: name, strSport: "Soccer", strBadge: `https://r2.thesportsdb.com/${name.length}.png` }]
+      });
+    }) as unknown as typeof fetch;
+    const g = await resolveGroup("Candidatos", "El Betis, el Barça y el Sevilla pelean en La Liga", {
+      fetch: f,
+      retryMs: 1
+    });
+    expect(g?.teams.map((t) => t.name)).toEqual(["Real Betis", "Barcelona", "Sevilla"]);
+    expect(g?.teams.every((t) => t.badge?.startsWith("https://"))).toBe(true);
+    expect(g?.title).toBe("La Liga");
+    expect(await resolveGroup("x", "El Betis y el Barça", { fetch: f })).toBeUndefined();
+    expect(await resolveGroup("x", "El Betis, el Barça y el Sevilla juegan al tenis", { fetch: f })).toBeUndefined();
+    const nba = await resolveGroup("NBA", "Lakers, Celtics y Warriors lideran la NBA", {
+      fetch: (async (u: string) =>
+        json({
+          teams: [
+            {
+              strTeam: decodeURIComponent(u.split("t=")[1] ?? ""),
+              strSport: "Basketball",
+              strBadge: "https://r2.thesportsdb.com/x.png"
+            }
+          ]
+        })) as unknown as typeof fetch,
+      retryMs: 1
+    });
+    expect(nba?.sport).toBe("Basketball");
+    expect(nba?.title).toBe("NBA");
   });
 });

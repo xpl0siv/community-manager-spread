@@ -525,3 +525,64 @@ describe("ascensos y descensos (escena moves)", () => {
       expect(s).toContain(x);
   });
 });
+
+describe("grupo de equipos (escena crests) y marcadores de baloncesto", () => {
+  it("dibuja un escudo (o iniciales) y un nombre por equipo", () => {
+    const crests = {
+      title: "Fútbol",
+      source: "TheSportsDB",
+      teams: [{ name: "Barcelona", badgePath: "/tmp/b.png" }, { name: "Real Madrid" }, { name: "Sevilla" }]
+    };
+    const { plan, result } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Candidatos",
+      script: "El Barcelona, el Real Madrid y el Sevilla son candidatos. Tres escudos. Hasta pronto amigos.",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 20,
+      category: "sports",
+      crests
+    });
+    expect(result.sceneLayouts).toContain("crests");
+    const nodes = flat(plan.root);
+    const texts = nodes.filter((n) => n.k === "text").map((n) => String(n.st?.text));
+    expect(texts).toEqual(
+      expect.arrayContaining(["FÚTBOL", "Barcelona", "Real Madrid", "Sevilla", "RM", "Escudos: TheSportsDB"])
+    );
+    expect(nodes.some((n) => n.k === "img" && n.st?.path === "/tmp/b.png")).toBe(true);
+  });
+  it("un marcador de tres cifras (116-78) se dibuja con cifras más pequeñas y separadas", () => {
+    const mk = (hs: number, as: number) =>
+      buildNativePlan({
+        template: "news-vertical",
+        projectDir: "/tmp/x",
+        title: "t",
+        script: "El Madrid ganó con claridad. Un partido espectacular. Hasta pronto.",
+        audioPath: "/tmp/a.mp3",
+        audioDurationSec: 18,
+        category: "sports",
+        score: {
+          league: "Liga ACB",
+          date: "2026-12-06",
+          status: "FT",
+          home: "A",
+          away: "B",
+          homeScore: hs,
+          awayScore: as,
+          source: "TheSportsDB"
+        }
+      });
+    const fs = (p: ReturnType<typeof mk>) =>
+      flat(p.plan.root)
+        .filter((n) => n.k === "counter")
+        .map((n) => n.st?.fs);
+    const x = (p: ReturnType<typeof mk>) =>
+      flat(p.plan.root)
+        .filter((n) => n.k === "counter")
+        .map((n) => n.x);
+    expect(Number(fs(mk(116, 78))[0])).toBeLessThan(Number(fs(mk(2, 1))[0]));
+    const [a, b] = x(mk(116, 78)) as number[];
+    const [c, d] = x(mk(2, 1)) as number[];
+    expect(b! - a!).toBeGreaterThan(d! - c!);
+  });
+});

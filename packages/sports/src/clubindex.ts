@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CLUBS } from "./catalog.js";
+import { BASKET_CLUBS, CLUBS, type Sport } from "./catalog.js";
 import { retrying } from "./http.js";
 
 /**
@@ -31,8 +31,12 @@ const flat = (s: string) =>
  * Elige el equipo de fútbol de una búsqueda: primero el de nombre IDÉNTICO y solo si no hay, el que lo contiene. Nunca el primero que
  * salga ni uno de otro país o categoría («Athletic Club» → «Athletic Club-MG» brasileño; «Alavés» → «Alavés Gloriosas» femenino).
  */
-export function pickTeam<T extends { strTeam: string; strSport?: string }>(teams: T[], name: string): T | undefined {
-  const soccer = teams.filter((x) => x.strSport === "Soccer"),
+export function pickTeam<T extends { strTeam: string; strSport?: string }>(
+  teams: T[],
+  name: string,
+  sport: Sport = "Soccer"
+): T | undefined {
+  const soccer = teams.filter((x) => x.strSport === sport),
     n = flat(name);
   const bad = /(women|femen|gloriosas|\bu ?\d{2}\b|\bb$|\bii$|\bsub ?\d{2}\b)/;
   return (
@@ -99,7 +103,7 @@ export async function buildClubIndex(
   const idx = await loadClubIndex(dir);
   const missing: string[] = [];
   let added = 0;
-  for (const c of CLUBS) {
+  for (const c of [...CLUBS, ...BASKET_CLUBS]) {
     if (o.only && !o.only.includes(c.name)) continue;
     if (idx.has(strip(c.name))) continue;
     try {
@@ -113,7 +117,7 @@ export async function buildClubIndex(
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const teams =
         ((await res.json()) as { teams?: (ClubEntry & { strTeam: string; strSport?: string })[] | null }).teams ?? [];
-      const t = pickTeam(teams, c.name);
+      const t = pickTeam(teams, c.name, c.sport ?? "Soccer");
       if (!t) {
         missing.push(c.name);
         continue;

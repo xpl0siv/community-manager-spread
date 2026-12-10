@@ -1,11 +1,11 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { downloadImage } from "@cms/media-search";
-import { CLUBS, type Club } from "./catalog.js";
+import { BASKET_LEAGUES, CLUBS, clubsOf, type Club, type Sport } from "./catalog.js";
 import { loadClubIndex, pickTeam } from "./clubindex.js";
 import { retrying } from "./http.js";
 import { LEAGUES, seasonOf } from "./table.js";
-export { CLUBS, type Club } from "./catalog.js";
+export { BASKET_CLUBS, BASKET_LEAGUES, CLUBS, clubsOf, type Club, type Sport } from "./catalog.js";
 
 /** Un partido terminado, tal como lo devuelve la API (nunca lo escribe un modelo). */
 export interface MatchResult {
@@ -46,17 +46,21 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Palabras de otros deportes: «Real Madrid – Barça» de baloncesto NO es el partido de fútbol de TheSportsDB (que solo trae fútbol), así que,
  * si el texto habla claramente de otro deporte, no se pone marcador ni tabla de fútbol.
  */
+const BASKET = /(?<![a-z0-9])(baloncesto|basket|nba|acb|euroliga|euroleague|liga endesa)(?![a-z0-9])/;
+/** ¿El texto habla de baloncesto (ACB, NBA, Euroliga)? Entonces los clubes son los de baloncesto, no los de fútbol. */
+export const isBasketball = (text: string) => BASKET.test(strip(text));
 const OTHER_SPORT =
-  /(?<![a-z0-9])(baloncesto|basket|nba|acb|euroliga|euroleague|tenis|balonmano|voleibol|rugby|waterpolo|hockey|ciclismo|formula 1|motogp|atletismo|natacion|padel)(?![a-z0-9])/;
+  /(?<![a-z0-9])(baloncesto|basket|nba|acb|euroliga|euroleague|liga endesa|tenis|balonmano|voleibol|rugby|waterpolo|hockey|ciclismo|formula 1|motogp|atletismo|natacion|padel)(?![a-z0-9])/;
 export const isOtherSport = (text: string) => OTHER_SPORT.test(strip(text));
 
 /** Los dos clubes más mencionados (título ×3). Hacen falta dos distintos: una noticia con un solo club no es un marcador. */
-export function detectClubs(title: string, body: string): [Club, Club] | undefined {
+export function detectClubs(title: string, body: string, sport?: Sport): [Club, Club] | undefined {
+  sport ??= isBasketball(`${title} ${body}`) ? "Basketball" : "Soccer";
   const t = strip(title),
     b = strip(body),
     found: { c: Club; score: number; first: number }[] = [];
   const text = `${t} ${b}`;
-  for (const c of CLUBS) {
+  for (const c of clubsOf(sport)) {
     const re = new RegExp(`(?<![a-z0-9])(?:${c.aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`, "g");
     const inT = (t.match(re) ?? []).length,
       inB = (b.match(re) ?? []).length;
@@ -106,6 +110,9 @@ export function leagueName(api: string): string {
   const s = strip(api);
   const map: [RegExp, string][] = [
     [/la liga/, "La Liga"],
+    [/liga acb/, "Liga ACB"],
+    [/\bnba\b/, "NBA"],
+    [/euroleague/, "Euroliga"],
     [/premier league/, "Premier League"],
     [/serie a/, "Serie A"],
     [/bundesliga/, "Bundesliga"],
@@ -135,7 +142,7 @@ export function toMatch(e: Ev, now: Date, maxAgeDays: number): MatchResult | und
     !/^\d{1,3}$/.test(as)
   )
     return undefined;
-  if (!/^(FT|AET|PEN|Match Finished|Finished)/i.test(e.strStatus ?? "FT")) return undefined; // solo partidos terminados
+  if (!/^(FT|AET|AOT|PEN|Match Finished|Finished)/i.test(e.strStatus ?? "FT")) return undefined; // solo partidos terminados
   const d = new Date(`${e.dateEvent}T12:00:00Z`);
   if (
     !e.dateEvent ||
@@ -183,6 +190,7 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
       /* sin caché */
     }
   }
+  const sport: Sport = clubs[0].sport ?? "Soccer";
   const index = await loadClubIndex(o.indexDir);
   let found: MatchResult | undefined;
   const teamInfo = new Map<string, { idTeam: string; idLeague?: string; strBadge?: string; strColour1?: string }>();
@@ -207,7 +215,8 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
               | null;
           }
         ).teams ?? [],
-        a.name
+        a.name,
+        sport
       ); // nunca «el primero que salga»: podría ser otro club
     if (!team) continue;
     teamInfo.set(strip(a.name), team);
@@ -224,8 +233,8 @@ export async function fetchMatch(clubs: [Club, Club], o: SportsOptions = {}): Pr
     if (found) break;
   }
   // la clave gratuita solo da el ÚLTIMO partido de cada club (si jugó entre semana, el de liga ya no sale): se mira la jornada de su liga
-  if (!found) found = await fetchLeagueRound(clubs, teamInfo, base, f, now, age);
-  if (found) found = await completeTeamInfo(found, new Map([...index, ...teamInfo]), base, f);
+  if (!found) found = await fetchLeagueRound(clubs, teamInfo, base, f, now, age, sport);
+  if (found) found = await completeTeamInfo(found, new Map([...index, ...teamInfo]), base, f, sport);
   if (cacheFile) {
     try {
       await mkdir(path.dirname(cacheFile), { recursive: true });
@@ -247,10 +256,11 @@ async function fetchLeagueRound(
   base: string,
   f: typeof fetch,
   now: Date,
-  age: number
+  age: number,
+  sport: Sport = "Soccer"
 ): Promise<MatchResult | undefined> {
   const ids = clubs.map((c) => info.get(strip(c.name))?.idLeague);
-  const lg = LEAGUES.find((l) => l.id === ids[0] && l.id === ids[1]);
+  const lg = (sport === "Basketball" ? BASKET_LEAGUES : LEAGUES).find((l) => l.id === ids[0] && l.id === ids[1]);
   if (!lg) return undefined;
   const nxt = (
     (await getJson(f, `${base}/eventsnextleague.php?id=${lg.id}`)) as { events?: { intRound?: string | null }[] | null }
@@ -279,7 +289,8 @@ async function completeTeamInfo(
   m: MatchResult,
   info: Map<string, { idTeam: string; strBadge?: string; strColour1?: string }>,
   base: string,
-  f: typeof fetch
+  f: typeof fetch,
+  sport: Sport = "Soccer"
 ): Promise<MatchResult> {
   const look = async (name: string) => {
     const known = [...info.entries()].find(
@@ -294,7 +305,7 @@ async function completeTeamInfo(
               { strTeam: string; strSport?: string; idTeam: string; strBadge?: string; strColour1?: string }[] | null;
           }
         ).teams ?? [];
-      return pickTeam(teams, name);
+      return pickTeam(teams, name, sport);
     } catch {
       return undefined;
     }
@@ -388,7 +399,7 @@ export async function resolveMatch(
   o: SportsOptions = {}
 ): Promise<MatchResult | undefined> {
   const clubs = detectClubs(title, body);
-  if (!clubs || isOtherSport(`${title} ${body}`)) return undefined;
+  if (!clubs || (clubs[0].sport !== "Basketball" && isOtherSport(`${title} ${body}`))) return undefined;
   try {
     return await fetchMatch(clubs, o);
   } catch (e) {
@@ -401,3 +412,4 @@ export * from "./table.js";
 export * from "./clubindex.js";
 export * from "./round.js";
 export * from "./moves.js";
+export * from "./group.js";

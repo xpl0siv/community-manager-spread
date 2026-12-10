@@ -15,6 +15,7 @@ import {
   type TableScene,
   type RoundScene,
   type MovesScene,
+  type CrestsScene,
   type FactScene,
   type QuakeScene,
   type MapScene,
@@ -206,6 +207,7 @@ export interface BuildProjectInput {
   table?: TableScene;
   round?: RoundScene;
   moves?: MovesScene;
+  crests?: CrestsScene;
   /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
   fact?: FactScene;
   /** Código literal de la documentación oficial de una herramienta (ver @cms/docs), con su atribución. Solo motor nativo. */
@@ -256,6 +258,7 @@ export interface BuildResult {
     | "table"
     | "round"
     | "moves"
+    | "crests"
     | "fact"
     | null;
   breaking: boolean;

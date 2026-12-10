@@ -357,6 +357,7 @@ const DENSIFY_SKIP = new Set([
   "table",
   "round",
   "moves",
+  "crests",
   "rank",
   "compare"
 ]);
@@ -1239,7 +1240,9 @@ export function scenesToNodes(
         team("home", cx - dx, m.home, m.homeBadgePath, 0.2, m.homeColor);
         team("away", cx + dx, m.away, m.awayBadgePath, 0.35, m.awayColor);
         // marcador: los goles cuentan de 0 al resultado; «–» central
-        const big = c.fs(wide ? 0.24 : 0.19),
+        // baloncesto: marcadores de tres cifras (116-78) → cifras más pequeñas y más separadas para que no pisen el guion
+        const trio = Math.max(m.homeScore, m.awayScore) >= 100;
+        const big = c.fs(wide ? 0.24 : 0.19) * (trio ? 0.8 : 1),
           sy = H * 0.575;
         const mkNum = (v: number, x: number): N => {
           const n: N = {
@@ -1264,8 +1267,8 @@ export function scenesToNodes(
           anim(n, { val: 0 }, { val: v, duration: c.du(0.9), ease: "power2.out" }, c.at(1.1));
           return c.add(n);
         };
-        mkNum(m.homeScore, cx - W * 0.17);
-        mkNum(m.awayScore, cx + W * 0.17);
+        mkNum(m.homeScore, cx - W * (trio ? 0.215 : 0.17));
+        mkNum(m.awayScore, cx + W * (trio ? 0.215 : 0.17));
         const dash = c.add({
           k: "text",
           x: cx,
@@ -2539,6 +2542,117 @@ export function scenesToNodes(
           st: { text: `Datos: ${m.source}`, fs: c.fs(0.036), fw: 500, lh: 1.2, color: pal.dim, tw: fw }
         });
         c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.6);
+        break;
+      }
+      case "crests": {
+        // escudos de los equipos que nombra la noticia, en rejilla y por orden de aparición; cada uno «salta» a su sitio
+        const m = sc.crests;
+        if (!m) break;
+        const px = W * 0.05,
+          fw = W * 0.9;
+        const t1 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.04,
+          w: fw,
+          st: {
+            text: m.title.toUpperCase(),
+            fs: c.fs(0.06),
+            fw: 900,
+            lh: 1.1,
+            color: "#ffffff",
+            tw: fw,
+            tsh: { dx: 0, dy: 0, b: 30, c: alpha(pal.a, "66") }
+          }
+        });
+        c.from(t1, { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.5), ease: mood.ease }, 0.05);
+        const t2 = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.04 + c.fs(0.082),
+          w: 0,
+          st: { text: "Los equipos de esta noticia", fs: c.fs(0.038), fw: 600, lh: 1.2, color: pal.a }
+        });
+        c.from(t2, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.25);
+        const list = m.teams.slice(0, 8);
+        const cols = list.length <= 4 ? 2 : 3,
+          rows = Math.ceil(list.length / cols);
+        const cw = fw / cols,
+          ch = Math.min(H * 0.24, (H * 0.68) / rows);
+        const plate = R(Math.min(cw * 0.86, ch * 0.62));
+        const y0 = H * 0.18;
+        list.forEach((tm, k) => {
+          const row = Math.floor(k / cols),
+            inRow = Math.min(cols, list.length - row * cols);
+          const cx = px + (cols - inRow) * cw * 0.5 + cw * ((k % cols) + 0.5), // la última fila, si no está completa, va centrada
+            cy = y0 + ch * (row + 0.5) - ch * 0.08;
+          const at = 0.45 + k * 0.16;
+          const base = c.add({
+            k: "rect",
+            x: cx - plate / 2,
+            y: cy - plate / 2,
+            w: plate,
+            h: plate,
+            ox: 0.5,
+            oy: 0.5,
+            st: { fill: "rgba(255,255,255,.13)", bw: 2, bc: "rgba(255,255,255,.2)", radp: 50 }
+          });
+          c.from(
+            base,
+            { scale: 0, opacity: 0 },
+            { scale: 1, opacity: 1, duration: c.du(0.5), ease: "back.out(2.6)" },
+            at
+          );
+          const mark: N = tm.badgePath
+            ? {
+                k: "img",
+                x: cx - plate * 0.36,
+                y: cy - plate * 0.36,
+                w: plate * 0.72,
+                h: plate * 0.72,
+                ox: 0.5,
+                oy: 0.5,
+                st: { path: tm.badgePath }
+              }
+            : {
+                k: "text",
+                x: cx,
+                y: cy,
+                w: 0,
+                st: {
+                  text: initials(tm.name),
+                  fs: R(plate * 0.3),
+                  fw: 900,
+                  lh: 1,
+                  color: "#ffffff",
+                  ha: "center",
+                  va: "middle"
+                }
+              };
+          c.add(mark);
+          c.from(
+            mark,
+            { scale: 0, opacity: 0 },
+            { scale: 1, opacity: 1, duration: c.du(0.5), ease: "back.out(2.6)" },
+            at + 0.08
+          );
+          const nm = c.add({
+            k: "text",
+            x: cx - cw * 0.48,
+            y: cy + plate / 2 + ch * 0.04,
+            w: cw * 0.96,
+            st: { text: tm.name, fs: c.fs(0.03), fw: 800, lh: 1.1, color: "#ffffff", align: "center", tw: cw * 0.96 }
+          });
+          c.from(nm, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: c.du(0.4), ease: mood.ease }, at + 0.2);
+        });
+        const src = c.add({
+          k: "text",
+          x: px,
+          y: H * 0.88,
+          w: fw,
+          st: { text: `Escudos: ${m.source}`, fs: c.fs(0.034), fw: 500, lh: 1.2, color: pal.dim, tw: fw }
+        });
+        c.from(src, { opacity: 0 }, { opacity: 0.85, duration: c.du(0.5), ease: "none" }, 1.8);
         break;
       }
       case "moves": {
@@ -4907,6 +5021,7 @@ const DATA_SCENES = [
   "table",
   "round",
   "moves",
+  "crests",
   "fact"
 ] as const;
 const DATA_SCENE_RESULT = {
@@ -4922,6 +5037,7 @@ const DATA_SCENE_RESULT = {
   table: "table",
   round: "round",
   moves: "moves",
+  crests: "crests",
   fact: "fact"
 } as const;
 
@@ -5518,6 +5634,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.person) specs = withScene(specs, { layout: "person", icons: [], person: i.person });
   else if (i.rank) specs = withScene(specs, { layout: "rank", icons: [], rank: i.rank });
   else if (i.table) specs = withScene(specs, { layout: "table", icons: [], table: i.table });
+  else if (i.crests) specs = withScene(specs, { layout: "crests", icons: [], crests: i.crests });
   else if (i.moves) specs = withScene(specs, { layout: "moves", icons: [], moves: i.moves });
   else if (i.round) specs = withScene(specs, { layout: "round", icons: [], round: i.round });
   else if (i.fact) specs = withScene(specs, { layout: "fact", icons: [], fact: i.fact });

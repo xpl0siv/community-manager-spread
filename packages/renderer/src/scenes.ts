@@ -30,6 +30,7 @@ export type Layout =
   | "table"
   | "round"
   | "moves"
+  | "crests"
   | "fact"
   | "code"
   | "flow"
@@ -182,6 +183,12 @@ export interface MovesScene {
   promoted: { name: string; badgePath?: string }[];
   relegated: { name: string; badgePath?: string }[];
 }
+/** Escudos de los equipos de los que habla la noticia (≥ 3), con su nombre. Solo motor nativo. */
+export interface CrestsScene {
+  title: string;
+  source: string;
+  teams: { name: string; badgePath?: string }[];
+}
 /** Tarjeta «dato contrastado» con el resumen literal de Wikipedia (de @cms/facts). Solo motor nativo. */
 export interface FactScene {
   title: string;
@@ -230,6 +237,7 @@ export interface PlannedScene {
   table?: TableScene;
   round?: RoundScene;
   moves?: MovesScene;
+  crests?: CrestsScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;

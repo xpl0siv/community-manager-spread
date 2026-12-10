@@ -14,6 +14,7 @@ import {
   contrastLeader,
   contrastScore,
   fetchBadge,
+  resolveGroup,
   resolveMatch,
   resolveMoves,
   resolveRound,
@@ -37,6 +38,7 @@ export interface DataScenes {
   table?: BuildProjectInput["table"];
   round?: BuildProjectInput["round"];
   moves?: BuildProjectInput["moves"];
+  crests?: BuildProjectInput["crests"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -259,6 +261,29 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     }
   }
 
+  // 2c) grupo de equipos: la noticia habla de tres o más clubes y no hay marcador, jornada ni tabla: se enseñan sus escudos
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const g = await resolveGroup(i.title, body, {
+      apiKey: config.SPORTSDB_API_KEY,
+      indexDir: cache("badges"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (g) {
+      const teams = await Promise.all(
+        g.teams.map(async (t) => ({
+          ...t,
+          badgePath: await fetchBadge(t.badge, t.name, cache("badges"), { fetch: i.fetch, log: warn })
+        }))
+      );
+      out.crests = { ...g, teams };
+      out.notes.push(`Equipos de la noticia (${g.title}): ${teams.map((t) => t.name).join(", ")}.`);
+      if (teams.some((t) => !t.badgePath))
+        out.notes.push("Algún escudo no se pudo descargar; se dibuja con iniciales.");
+      return out;
+    }
+  }
+
   // 3) indicador económico / social
   if (config.INDICATORS_DATA && (i.category === "economy" || i.category === "society")) {
     const r = await resolveIndicator(i.title, body, { cacheDir: cache("indicators"), fetch: i.fetch, log: warn }).catch(
@@ -407,6 +432,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.table ??
     out.round ??
     out.moves ??
+    out.crests ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {

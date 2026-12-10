@@ -2,7 +2,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hasStandingsIntent, mentionedClubs, LEAGUES, seasonOf } from "./table.js";
 import { retrying } from "./http.js";
-import { isOtherSport, leagueName } from "./index.js";
+import { BASKET_LEAGUES } from "./catalog.js";
+import { isBasketball, isOtherSport, leagueName } from "./index.js";
 
 /**
  * Jornada REAL de una liga (resultados de la última jornada jugada y, si la hay, la siguiente) con TheSportsDB (`eventsround`, que con la
@@ -94,13 +95,14 @@ async function getJson(f: typeof fetch, url: string): Promise<unknown> {
  */
 export async function resolveRound(title: string, body: string, o: RoundOptions = {}): Promise<RoundData | undefined> {
   const text = `${title} ${title} ${body}`;
-  if (!hasRoundIntent(text) || isOtherSport(text)) return undefined;
+  const bk = isBasketball(text);
+  if (!hasRoundIntent(text) || (!bk && isOtherSport(text))) return undefined;
   const t = strip(text);
   // «tras la jornada 15, el Barça lidera con 45 puntos» habla de la tabla, no de los resultados: manda la clasificación
-  if (hasStandingsIntent(text) && !/(?<![a-z])(resultados|asi queda|asi han quedado|asi quedo)(?![a-z])/.test(t))
+  if (!bk && hasStandingsIntent(text) && !/(?<![a-z])(resultados|asi queda|asi han quedado|asi quedo)(?![a-z])/.test(t))
     return undefined;
-  const clubs = mentionedClubs(text);
-  const named = LEAGUES.filter((l) =>
+  const clubs = mentionedClubs(text, bk ? "Basketball" : "Soccer");
+  const named = (bk ? BASKET_LEAGUES : LEAGUES).filter((l) =>
     l.aliases.some((a) => new RegExp(`(?<![a-z0-9])${strip(a)}(?![a-z0-9])`).test(t))
   );
   const lg = named[0];
@@ -149,7 +151,8 @@ export async function resolveRound(title: string, body: string, o: RoundOptions 
         ((await getJson(f, `${base}/eventsround.php?id=${lg.id}&r=${r}&s=${season}`)) as { events?: Ev[] | null })
           .events ?? [];
       const matches = toRound(evs, kind, mentioned);
-      if (matches.length >= 4) {
+      // una jornada a medias (solo se han jugado unos partidos) no es «los resultados de la jornada»
+      if (matches.length >= 4 && matches.length >= evs.length * 0.7) {
         out = { league: leagueName(lg.name), season, round: r, kind, matches, source: "TheSportsDB" };
         break;
       }
