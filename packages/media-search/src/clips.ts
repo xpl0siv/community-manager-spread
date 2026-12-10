@@ -141,8 +141,14 @@ export async function searchNasaVideos(query: string, o: ClipOptions): Promise<C
   return out;
 }
 
-export async function searchClips(category: string, pick: number, o: ClipOptions): Promise<ClipCandidate[]> {
-  const q = clipQuery(category, pick);
+export async function searchClips(
+  category: string,
+  pick: number,
+  o: ClipOptions,
+  /** Consulta de un concepto del catálogo cerrado (p. ej. «solar panel»); sin ella, la del catálogo por categoría. */
+  query?: string
+): Promise<ClipCandidate[]> {
+  const q = query ?? clipQuery(category, pick);
   const found: ClipCandidate[] = [];
   if (o.pixabayKey) found.push(...(await searchPixabayVideos(q, o).catch(() => [])));
   if (!found.length && NASA_CATEGORIES.has(category)) found.push(...(await searchNasaVideos(q, o).catch(() => [])));
@@ -248,10 +254,10 @@ export interface FetchedClip {
 
 /** Busca, descarga y convierte un clip para la categoría; devuelve undefined si no hay ninguno utilizable. */
 export async function fetchClip(
-  o: ClipOptions & { category: string; seed: string; dir: string }
+  o: ClipOptions & { category: string; seed: string; dir: string; query?: string }
 ): Promise<FetchedClip | undefined> {
   const pick = [...o.seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 11);
-  const hits = await searchClips(o.category, pick, o);
+  const hits = await searchClips(o.category, pick, o, o.query);
   if (!hits.length) return undefined;
   const c = hits[pick % hits.length]!;
   await mkdir(o.dir, { recursive: true });
@@ -270,7 +276,7 @@ export async function fetchClip(
     height: CLIP_H,
     credit: c.provider === "nasa" ? CLIP_CREDIT_NASA : CLIP_CREDIT_PIXABAY,
     record: {
-      query: clipQuery(o.category, pick),
+      query: o.query ?? clipQuery(o.category, pick),
       provider: c.provider === "nasa" ? "nasa" : "pixabay",
       sourceUrl: c.url,
       landingUrl: c.pageUrl,

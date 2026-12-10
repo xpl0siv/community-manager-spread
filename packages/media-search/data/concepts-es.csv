@@ -1,0 +1,201 @@
+ID;Categoría;Subcategoría;Concepto;Definición;Sinónimos_y_variantes;Relación_jerárquica
+C001;Seres vivos;Mamíferos;Perro;Mamífero doméstico de la familia de los cánidos;Can;Animal
+C002;Seres vivos;Mamíferos;Gato;Mamífero doméstico de la familia de los félidos;Felino doméstico;Animal
+C003;Seres vivos;Mamíferos;Caballo;Mamífero équido utilizado como animal de monta y trabajo;Equino;Animal
+C004;Seres vivos;Mamíferos;Vaca;Hembra adulta del ganado bovino;Res bovina;Animal
+C005;Seres vivos;Mamíferos;Elefante;Mamífero terrestre de gran tamaño con trompa;Paquidermo (uso tradicional);Animal
+C006;Seres vivos;Aves;Águila;Ave rapaz diurna;—;Ave
+C007;Seres vivos;Aves;Gorrión;Ave paseriforme pequeña;—;Ave
+C008;Seres vivos;Aves;Pingüino;Ave marina no voladora;Pájaro bobo;Ave
+C009;Seres vivos;Plantas;Roble;Árbol del género Quercus;—;Planta
+C010;Seres vivos;Plantas;Pino;Árbol conífero del género Pinus;—;Planta
+C011;Seres vivos;Plantas;Rosa;Planta ornamental del género Rosa;Rosal (planta);Planta
+C012;Seres vivos;Plantas;Girasol;Planta de flor grande que sigue la luz solar en determinadas fases;Mirasol;Planta
+C013;Naturaleza;Relieve;Montaña;Elevación natural considerable del terreno;Monte;Accidente geográfico
+C014;Naturaleza;Relieve;Valle;Depresión alargada entre elevaciones;—;Accidente geográfico
+C015;Naturaleza;Relieve;Meseta;Superficie extensa de terreno relativamente llano y elevada;Altiplanicie (según contexto);Accidente geográfico
+C016;Naturaleza;Hidrografía;Río;Corriente natural de agua;Curso fluvial;Masa de agua
+C017;Naturaleza;Hidrografía;Lago;Masa de agua interior;—;Masa de agua
+C018;Naturaleza;Hidrografía;Océano;Gran extensión de agua salada;—;Masa de agua
+C019;Naturaleza;Geografía;Isla;Porción de tierra rodeada de agua;—;Territorio
+C020;Naturaleza;Ecosistemas;Desierto;Bioma caracterizado por precipitaciones muy escasas;—;Ecosistema
+C021;Naturaleza;Meteorología;Lluvia;Precipitación de agua en forma de gotas;Precipitación líquida;Fenómeno atmosférico
+C022;Naturaleza;Meteorología;Nieve;Precipitación de cristales de hielo;—;Fenómeno atmosférico
+C023;Naturaleza;Meteorología;Viento;Movimiento del aire;Corriente de aire;Fenómeno atmosférico
+C024;Naturaleza;Meteorología;Tormenta;Perturbación atmosférica con fenómenos intensos;Tempestad;Fenómeno atmosférico
+C025;Materia;Sustancias;Agua;Compuesto químico H₂O;—;Sustancia
+C026;Materia;Elementos;Oxígeno;Elemento químico de número atómico 8;O;Elemento químico
+C027;Materia;Elementos;Hierro;Elemento metálico de número atómico 26;Fe;Metal
+C028;Materia;Elementos;Oro;Elemento metálico de número atómico 79;Au;Metal
+C029;Materia;Elementos;Carbono;Elemento químico de número atómico 6;C;Elemento químico
+C030;Materia;Compuestos;Sal común;Cloruro de sodio;NaCl;Compuesto químico
+C031;Materia;Estados físicos;Sólido;Estado de la materia con forma y volumen definidos;—;Estado físico
+C032;Materia;Estados físicos;Líquido;Estado de la materia con volumen definido y forma variable;—;Estado físico
+C033;Materia;Estados físicos;Gas;Estado de la materia sin forma ni volumen definidos;—;Estado físico
+C034;Materia;Propiedades;Densidad;Relación entre masa y volumen;—;Propiedad física
+C035;Sociedad;Economía;Banco financiero;Institución que realiza operaciones financieras;Entidad bancaria;Institución financiera
+C036;Sociedad;Economía;Empresa;Organización que desarrolla una actividad económica;Compañía (según contexto);Organización
+C037;Sociedad;Economía;Mercado;Sistema de intercambio entre oferta y demanda;—;Sistema económico
+C038;Sociedad;Economía;Moneda;Medio de intercambio y unidad de cuenta;Divisa (según contexto);Instrumento económico
+C039;Sociedad;Fiscalidad;Impuesto;Tributo exigido por una administración pública;Tributo;Obligación fiscal
+C040;Sociedad;Instituciones;Gobierno;Instituciones que dirigen y administran un Estado;Ejecutivo (en sentido institucional);Institución política
+C041;Sociedad;Instituciones;Estado;Organización política y jurídica de una sociedad;—;Organización política
+C042;Sociedad;Instituciones;Municipio;Entidad territorial local;Ayuntamiento (institución municipal);Entidad administrativa
+C043;Sociedad;Derecho;Contrato;Acuerdo con efectos jurídicos;Convenio (según contexto);Acto jurídico
+C044;Sociedad;Derecho;Propiedad;Derecho de uso y disposición sobre un bien;Dominio;Derecho real
+C045;Tecnología;Hardware;Ordenador;Máquina electrónica programable;Computadora;Dispositivo electrónico
+C046;Tecnología;Hardware;Procesador;Unidad que ejecuta instrucciones de computación;CPU (en contexto informático);Componente
+C047;Tecnología;Hardware;Memoria RAM;Memoria volátil de acceso aleatorio;Memoria principal;Componente
+C048;Tecnología;Hardware;Disco duro;Dispositivo de almacenamiento magnético;HDD;Almacenamiento
+C049;Tecnología;Redes;Router;Dispositivo que enruta paquetes entre redes;Enrutador;Dispositivo de red
+C050;Tecnología;Redes;Servidor;Sistema que ofrece servicios a otros sistemas;Server;Sistema informático
+C051;Tecnología;Software;Sistema operativo;Software que administra recursos del equipo;SO;Software
+C052;Tecnología;Software;Base de datos;Colección organizada de datos;BD;Sistema de información
+C053;Tecnología;Software;Algoritmo;Secuencia finita de instrucciones para resolver un problema;Procedimiento;Método computacional
+C054;Tecnología;Software;Compilador;Programa que traduce código fuente;—;Herramienta de desarrollo
+C055;Salud;Anatomía;Corazón;Órgano muscular que impulsa la sangre;—;Órgano
+C056;Salud;Anatomía;Pulmón;Órgano respiratorio;—;Órgano
+C057;Salud;Anatomía;Cerebro;Parte principal del encéfalo;—;Estructura nerviosa
+C058;Salud;Anatomía;Hueso;Estructura rígida del esqueleto;—;Tejido óseo
+C059;Salud;Anatomía;Sangre;Tejido conectivo líquido circulante;—;Tejido biológico
+C060;Salud;Anatomía;Hígado;Órgano con funciones metabólicas y digestivas;—;Órgano
+C061;Salud;Fisiología;Respiración;Proceso de intercambio gaseoso;—;Proceso biológico
+C062;Salud;Fisiología;Digestión;Transformación de alimentos en sustancias absorbibles;—;Proceso biológico
+C063;Salud;Fisiología;Circulación sanguínea;Movimiento de sangre por el sistema circulatorio;Hemodinámica (estudio);Proceso fisiológico
+C064;Salud;Fisiología;Inmunidad;Capacidad de defensa frente a agentes extraños;—;Función biológica
+C065;Arte;Artes visuales;Pintura;Arte de representar mediante pigmentos;—;Disciplina artística
+C066;Arte;Artes visuales;Escultura;Arte de crear formas tridimensionales;—;Disciplina artística
+C067;Arte;Música;Música;Arte de organizar sonidos y silencios;—;Disciplina artística
+C068;Arte;Literatura;Novela;Narración literaria extensa en prosa;—;Género narrativo
+C069;Arte;Literatura;Poesía;Expresión literaria mediante lenguaje rítmico y figurado;Lírica (género relacionado);Género literario
+C070;Arte;Artes escénicas;Teatro;Arte de representar acciones ante espectadores;—;Disciplina escénica
+C071;Arte;Audiovisual;Cine;Arte y técnica de crear imágenes en movimiento;Séptimo arte;Disciplina audiovisual
+C072;Arte;Arquitectura;Arquitectura;Arte y técnica de proyectar edificios y espacios;—;Disciplina artística y técnica
+C073;Arte;Danza;Danza;Arte del movimiento corporal;Baile (según contexto);Disciplina escénica
+C074;Arte;Fotografía;Fotografía;Técnica y arte de obtener imágenes mediante luz;—;Disciplina visual
+C075;Matemáticas;Objetos;Número;Entidad abstracta usada para contar y medir;—;Objeto matemático
+C076;Matemáticas;Conjuntos;Conjunto;Colección bien definida de elementos;Colección (uso general);Estructura matemática
+C077;Matemáticas;Funciones;Función;Correspondencia entre elementos de conjuntos;Aplicación;Relación matemática
+C078;Matemáticas;Estadística;Probabilidad;Medida de posibilidad de un suceso;—;Medida matemática
+C079;Matemáticas;Geometría;Triángulo;Polígono de tres lados;—;Figura geométrica
+C080;Matemáticas;Geometría;Círculo;Región del plano delimitada por una circunferencia;—;Figura geométrica
+C081;Matemáticas;Álgebra;Variable;Símbolo que representa un valor;Incógnita (en ciertos problemas);Objeto algebraico
+C082;Matemáticas;Aritmética;Fracción;Expresión de una parte de una unidad o cociente;Quebrado;Número racional
+C083;Matemáticas;Cálculo;Derivada;Medida de la tasa de variación instantánea;—;Objeto matemático
+C084;Matemáticas;Lógica;Proposición;Enunciado susceptible de verdad o falsedad;Enunciado declarativo;Objeto lógico
+C085;Física;Mecánica;Fuerza;Interacción capaz de modificar el movimiento;—;Magnitud física
+C086;Física;Mecánica;Energía;Capacidad de un sistema para realizar trabajo o transferir calor;—;Magnitud física
+C087;Física;Mecánica;Velocidad;Variación de posición respecto al tiempo;—;Magnitud cinemática
+C088;Física;Mecánica;Aceleración;Variación de velocidad respecto al tiempo;—;Magnitud cinemática
+C089;Física;Termodinámica;Temperatura;Magnitud relacionada con el estado térmico;—;Magnitud física
+C090;Física;Termodinámica;Calor;Transferencia de energía por diferencia de temperatura;—;Proceso energético
+C091;Física;Óptica;Luz;Radiación electromagnética visible;—;Radiación
+C092;Física;Electricidad;Corriente eléctrica;Flujo de carga eléctrica;—;Fenómeno eléctrico
+C093;Física;Ondas;Frecuencia;Número de ciclos por unidad de tiempo;—;Magnitud física
+C094;Física;Mecánica;Masa;Medida de la inercia de un cuerpo;—;Magnitud física
+C095;Química;Estructura;Átomo;Unidad de un elemento químico que conserva sus propiedades;—;Unidad de materia
+C096;Química;Estructura;Molécula;Conjunto definido de átomos enlazados;—;Entidad química
+C097;Química;Reacciones;Oxidación;Proceso de pérdida de electrones;—;Reacción química
+C098;Química;Reacciones;Reducción;Proceso de ganancia de electrones;—;Reacción química
+C099;Química;Soluciones;Disolución;Mezcla homogénea de sustancias;Solución;Mezcla
+C100;Química;Propiedades;Acidez;Propiedad relacionada con la actividad de iones hidrógeno;—;Propiedad química
+C101;Lenguaje;Lingüística;Palabra;Unidad léxica de una lengua;Vocablo;Unidad lingüística
+C102;Lenguaje;Lingüística;Lema;Forma convencional que representa una unidad léxica;Entrada léxica;Unidad lexicográfica
+C103;Lenguaje;Lingüística;Morfema;Unidad mínima con significado o función gramatical;—;Unidad morfológica
+C104;Lenguaje;Lingüística;Fonema;Unidad sonora distintiva;—;Unidad fonológica
+C105;Lenguaje;Lingüística;Sintagma;Grupo de palabras organizado sintácticamente;Grupo sintáctico;Unidad sintáctica
+C106;Lenguaje;Lingüística;Oración;Unidad sintáctica con estructura predicativa;Enunciado oracional;Unidad gramatical
+C107;Lenguaje;Semántica;Sinónimo;Unidad léxica de significado igual o próximo a otra;—;Relación léxica
+C108;Lenguaje;Semántica;Antónimo;Unidad léxica de significado opuesto a otra;—;Relación léxica
+C109;Lenguaje;Semántica;Hiperónimo;Término de significado más general que otro;—;Relación jerárquica
+C110;Lenguaje;Semántica;Hipónimo;Término incluido en la extensión de otro más general;—;Relación jerárquica
+C111;Educación;Instituciones;Escuela;Institución dedicada a la enseñanza;Centro educativo;Institución educativa
+C112;Educación;Instituciones;Universidad;Institución de educación superior;—;Institución educativa
+C113;Educación;Procesos;Aprendizaje;Proceso de adquisición de conocimientos o habilidades;—;Proceso cognitivo
+C114;Educación;Procesos;Enseñanza;Actividad de facilitar el aprendizaje;Docencia;Proceso educativo
+C115;Educación;Evaluación;Examen;Prueba para evaluar conocimientos o capacidades;Prueba;Instrumento de evaluación
+C116;Educación;Documentación;Biblioteca;Colección organizada de recursos documentales o institución que los conserva;—;Institución cultural
+C117;Educación;Documentación;Libro;Obra escrita o impresa publicada en forma unitaria;Volumen;Documento
+C118;Educación;Investigación;Hipótesis;Proposición provisional sometida a comprobación;Suposición científica;Proposición
+C119;Educación;Investigación;Experimento;Procedimiento controlado para estudiar un fenómeno;Ensayo experimental;Método científico
+C120;Educación;Investigación;Teoría;Sistema de explicaciones fundamentadas;—;Modelo explicativo
+C121;Transporte;Vehículos terrestres;Automóvil;Vehículo motorizado de carretera;Coche;Vehículo
+C122;Transporte;Vehículos terrestres;Bicicleta;Vehículo de dos ruedas impulsado por pedales;Bici;Vehículo
+C123;Transporte;Vehículos terrestres;Tren;Vehículo ferroviario;Convoy (conjunto);Vehículo ferroviario
+C124;Transporte;Vehículos aéreos;Avión;Aeronave de alas fijas;Aeroplano;Aeronave
+C125;Transporte;Vehículos marítimos;Barco;Vehículo que navega por el agua;Embarcación (categoría amplia);Vehículo acuático
+C126;Transporte;Infraestructura;Carretera;Vía pública destinada a la circulación;Vía;Infraestructura
+C127;Transporte;Infraestructura;Ferrocarril;Sistema de transporte guiado por raíles;Red ferroviaria;Sistema de transporte
+C128;Transporte;Infraestructura;Puerto;Instalación para operaciones marítimas o fluviales;Dársena (parte);Infraestructura
+C129;Transporte;Infraestructura;Aeropuerto;Instalación para operaciones de aeronaves;Aeródromo (categoría más amplia);Infraestructura
+C130;Transporte;Servicios;Transporte público;Servicio colectivo de desplazamiento de pasajeros;Transporte colectivo;Servicio
+C131;Alimentación;Frutas;Manzana;Fruto del manzano;—;Fruta
+C132;Alimentación;Frutas;Naranja;Fruto del naranjo;—;Fruta
+C133;Alimentación;Verduras;Zanahoria;Raíz comestible de la planta Daucus carota;—;Hortaliza
+C134;Alimentación;Cereales;Arroz;Cereal de la especie Oryza sativa;—;Cereal
+C135;Alimentación;Cereales;Trigo;Cereal del género Triticum;—;Cereal
+C136;Alimentación;Lácteos;Leche;Secreción nutritiva de glándulas mamarias;—;Alimento
+C137;Alimentación;Lácteos;Queso;Alimento obtenido por coagulación de leche;—;Producto lácteo
+C138;Alimentación;Proteínas;Huevo;Producto reproductivo de aves usado como alimento;—;Alimento
+C139;Alimentación;Preparaciones;Pan;Alimento elaborado habitualmente con harina y agua;—;Producto de cereal
+C140;Alimentación;Bebidas;Café;Bebida obtenida por infusión de semillas tostadas;—;Bebida
+C141;Tiempo;Unidades;Segundo;Unidad básica de tiempo del SI;s;Unidad temporal
+C142;Tiempo;Unidades;Minuto;Unidad de tiempo equivalente a 60 segundos;min;Unidad temporal
+C143;Tiempo;Unidades;Hora;Unidad de tiempo equivalente a 60 minutos;h;Unidad temporal
+C144;Tiempo;Calendario;Día;Periodo de 24 horas en el uso civil;Jornada (según contexto);Periodo temporal
+C145;Tiempo;Calendario;Semana;Periodo convencional de siete días;—;Periodo temporal
+C146;Tiempo;Calendario;Mes;Unidad de calendario de duración variable;—;Periodo temporal
+C147;Tiempo;Calendario;Año;Periodo de aproximadamente 365 días;—;Periodo temporal
+C148;Tiempo;Conceptos;Pasado;Conjunto de acontecimientos anteriores al presente;—;Dimensión temporal
+C149;Tiempo;Conceptos;Presente;Momento o periodo actual;Ahora;Dimensión temporal
+C150;Tiempo;Conceptos;Futuro;Tiempo posterior al presente;Porvenir;Dimensión temporal
+C151;Emociones;Estados afectivos;Alegría;Emoción agradable asociada a bienestar;Felicidad (relación próxima);Emoción
+C152;Emociones;Estados afectivos;Tristeza;Emoción asociada a pérdida o malestar;—;Emoción
+C153;Emociones;Estados afectivos;Miedo;Emoción ante una amenaza percibida;Temor;Emoción
+C154;Emociones;Estados afectivos;Ira;Emoción intensa de enfado;Enojo;Emoción
+C155;Emociones;Estados afectivos;Sorpresa;Reacción ante un acontecimiento inesperado;Asombro (relación próxima);Emoción
+C156;Emociones;Estados afectivos;Amor;Afecto intenso hacia alguien o algo;—;Sentimiento
+C157;Emociones;Estados afectivos;Vergüenza;Emoción ante una exposición o evaluación social;Pudor (sentido relacionado);Emoción
+C158;Emociones;Estados afectivos;Envidia;Sentimiento de pesar por el bien ajeno;—;Sentimiento
+C159;Emociones;Estados afectivos;Orgullo;Sentimiento de satisfacción por uno mismo o lo propio;—;Sentimiento
+C160;Emociones;Estados afectivos;Esperanza;Expectativa favorable sobre un acontecimiento;—;Estado afectivo
+C161;Filosofía;Metafísica;Existencia;Hecho de ser o estar en la realidad;Ser (concepto relacionado);Concepto filosófico
+C162;Filosofía;Metafísica;Identidad;Condición de ser uno mismo y distinto de otros;—;Concepto filosófico
+C163;Filosofía;Ética;Justicia;Principio de dar a cada cual lo que corresponde;—;Valor normativo
+C164;Filosofía;Ética;Libertad;Capacidad o condición de actuar sin coacción;—;Concepto normativo
+C165;Filosofía;Ética;Responsabilidad;Obligación de responder por actos o consecuencias;—;Concepto normativo
+C166;Filosofía;Epistemología;Conocimiento;Información o comprensión adquirida;Saber;Estado cognitivo
+C167;Filosofía;Epistemología;Verdad;Propiedad de una proposición conforme con los hechos o la realidad;—;Concepto lógico
+C168;Filosofía;Epistemología;Creencia;Aceptación de una proposición como verdadera;Convicción (según contexto);Estado cognitivo
+C169;Filosofía;Lógica;Causalidad;Relación por la que un fenómeno produce o condiciona otro;Relación causa-efecto;Relación
+C170;Filosofía;Metafísica;Realidad;Conjunto de lo que existe;—;Concepto ontológico
+C171;Construcción;Materiales;Hormigón;Material compuesto de conglomerante, agua y áridos;Concreto (uso americano);Material
+C172;Construcción;Materiales;Ladrillo;Pieza cerámica para construcción;—;Material constructivo
+C173;Construcción;Elementos;Viga;Elemento estructural que soporta cargas;—;Elemento estructural
+C174;Construcción;Elementos;Columna;Elemento vertical de soporte;Pilar;Elemento estructural
+C175;Construcción;Elementos;Cimiento;Base que transmite cargas al terreno;Fundación (uso técnico);Elemento estructural
+C176;Construcción;Edificios;Vivienda;Edificio o espacio destinado a habitar;Casa (según contexto);Inmueble
+C177;Construcción;Edificios;Tejado;Parte superior que cubre un edificio;Cubierta inclinada;Elemento constructivo
+C178;Construcción;Edificios;Ventana;Abertura para iluminación y ventilación;—;Elemento arquitectónico
+C179;Construcción;Edificios;Puerta;Elemento móvil que permite cerrar un paso;—;Elemento arquitectónico
+C180;Construcción;Infraestructura;Puente;Construcción que salva un obstáculo;—;Obra de ingeniería
+C181;Comunicación;Medios;Teléfono;Dispositivo para comunicación a distancia;Terminal telefónico;Dispositivo
+C182;Comunicación;Medios;Radio;Sistema de comunicación mediante ondas electromagnéticas;Radiodifusión (servicio);Medio de comunicación
+C183;Comunicación;Medios;Televisión;Sistema de transmisión audiovisual;TV;Medio de comunicación
+C184;Comunicación;Digital;Internet;Red mundial de redes informáticas interconectadas;Red global;Infraestructura digital
+C185;Comunicación;Digital;Correo electrónico;Servicio de intercambio de mensajes digitales;Email;Servicio digital
+C186;Comunicación;Digital;Mensaje;Contenido transmitido entre emisor y receptor;Comunicación;Unidad comunicativa
+C187;Comunicación;Lingüística;Idioma;Sistema lingüístico usado por una comunidad;Lengua;Sistema de comunicación
+C188;Comunicación;Lingüística;Traducción;Transferencia de significado entre lenguas;—;Actividad lingüística
+C189;Comunicación;Lingüística;Interpretación;Comprensión o traducción oral contextual;—;Actividad comunicativa
+C190;Comunicación;Lingüística;Discurso;Producción lingüística organizada en contexto;—;Unidad comunicativa
+C191;Energía;Fuentes;Energía solar;Energía procedente de la radiación del Sol;—;Fuente energética
+C192;Energía;Fuentes;Energía eólica;Energía obtenida del viento;—;Fuente energética
+C193;Energía;Fuentes;Energía hidráulica;Energía obtenida del movimiento o caída del agua;—;Fuente energética
+C194;Energía;Fuentes;Petróleo;Mezcla natural de hidrocarburos líquidos;Crudo;Combustible fósil
+C195;Energía;Fuentes;Gas natural;Mezcla gaseosa de hidrocarburos de origen geológico;—;Combustible fósil
+C196;Energía;Tecnología;Batería;Dispositivo que almacena energía electroquímica;Acumulador (según tipo);Dispositivo energético
+C197;Energía;Tecnología;Panel fotovoltaico;Dispositivo que convierte luz en electricidad;Panel solar fotovoltaico;Dispositivo energético
+C198;Energía;Tecnología;Generador eléctrico;Máquina que convierte energía mecánica en eléctrica;Alternador (tipo específico);Máquina eléctrica
+C199;Energía;Tecnología;Turbina;Máquina que extrae energía de un fluido en movimiento;—;Máquina
+C200;Energía;Tecnología;Red eléctrica;Sistema interconectado de generación, transporte y distribución eléctrica;Sistema eléctrico;Infraestructura energética

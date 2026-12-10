@@ -22,7 +22,8 @@ import {
   type Dossier,
   type Check
 } from "@cms/dossier";
-import { creditLine, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
+import { splitSentences } from "@cms/icons";
+import { creditLine, detectConcepts, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
 import { DossierData, EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
@@ -116,6 +117,8 @@ export interface Deps {
   }) => Promise<{ path: string; width: number; height: number; record: VisualRecord } | undefined>;
   /** Busca, descarga y convierte a GIF un clip ilustrativo (opcional). */
   fetchClip?: (o: {
+    /** Consulta de un concepto del catálogo cerrado (en inglés); sin ella, la de la categoría. */
+    query?: string;
     category: string;
     seed: string;
     dir: string;
@@ -638,15 +641,32 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
         d.nativeAvailable?.()
       ) {
         const got: NonNullable<BuildProjectInput["clips"]> = [];
+        // conceptos visuales del catálogo cerrado que el guion dice, de categorías distintas y en orden: cada clip se ancla a su frase
+        const cand: { query: string; terms: string[]; name: string; cat: string }[] = [];
+        for (const s of splitSentences(input.script)) {
+          for (const h of detectConcepts(s)) {
+            if (cand.some((w) => w.cat === h.concept.category || w.name === h.concept.name)) continue;
+            cand.push({ query: h.concept.en, terms: h.concept.terms, name: h.concept.name, cat: h.concept.category });
+          }
+        }
+        // 3 repartidos a lo largo del guion (no los 3 primeros), para que el vídeo ilustre toda la historia
+        const wanted = cand.length <= 3 ? cand : [0, 1, 2].map((q) => cand[Math.round((q * (cand.length - 1)) / 2)]!);
         for (let k = 0; k < 3; k++) {
+          const w = wanted[k];
           const g = await d
-            .fetchClip({ category: a?.category ?? "other", seed: `${id}:${k}`, dir: imageDir })
+            .fetchClip({ category: a?.category ?? "other", seed: `${id}:${k}`, dir: imageDir, query: w?.query })
             .catch((e) => {
               d.log.warn({ id }, `clips: omitido (${msg(e)})`);
               return undefined;
             });
           if (!g || got.some((x) => x.path === g.path)) continue;
-          got.push({ path: g.path, width: g.width, height: g.height, credit: g.credit });
+          got.push({
+            path: g.path,
+            width: g.width,
+            height: g.height,
+            credit: g.credit,
+            ...(w ? { concept: w.name, terms: w.terms } : {})
+          });
           clipRecords.push(g.record);
         }
         if (got.length) clips = got;

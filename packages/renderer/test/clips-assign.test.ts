@@ -35,3 +35,22 @@ describe("assignClips: más vídeo, menos iconos", () => {
     expect(assignClips([sc("hero", 0, 2), sc("hero", 2, 4), sc("cta", 4, 6)], [clip("a")], 6)).toBe(0);
   });
 });
+
+describe("assignClips: clips anclados a un concepto", () => {
+  const mk = () => [sc("hero", 0, 2), sc("flow", 2, 16), sc("duo", 16, 20), sc("cta", 20, 22)];
+  it("se superponen solo en el tramo de la frase, sobre una escena de esquema", () => {
+    const s = mk();
+    assignClips(s, [{ ...clip("a"), at: 3 }], 22);
+    expect(s[1]!.clip?.win).toEqual([2.9, 7.4]);
+    expect(s[2]!.clip).toBeUndefined();
+  });
+  it("sin escena que hable de él, no se fuerza en otra", () => {
+    const s = mk();
+    expect(assignClips(s, [{ ...clip("a"), at: 21 }], 22)).toBe(0); // la última escena nunca lleva clip
+    expect(s.some((x) => x.clip)).toBe(false);
+  });
+  it("no pisa escenas de datos", () => {
+    const s = [sc("hero", 0, 2), sc("stat", 2, 8), sc("cta", 8, 10)];
+    expect(assignClips(s, [{ ...clip("a"), at: 3 }], 10)).toBe(0);
+  });
+});

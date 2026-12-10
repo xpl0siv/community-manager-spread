@@ -300,7 +300,8 @@ export interface PlannedScene {
   venue?: VenueScene;
   recap?: RecapScene;
   /** Clip ilustrativo (GIF corto en bucle) que sustituye al icono de una escena «hero». */
-  clip?: { path: string; width: number; height: number };
+  /** Clip de vídeo. Con `win` (segundos absolutos) se superpone solo ese tramo —el de la frase que habla del concepto— sobre cualquier escena no numérica. */
+  clip?: { path: string; width: number; height: number; win?: [number, number] };
   preview?: PreviewScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */

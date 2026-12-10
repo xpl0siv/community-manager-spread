@@ -1,0 +1,201 @@
+id;categoria;subcategoria;concepto;en;visual;ambiguo;vecino_bge;sim;jerarquia
+C001;Seres vivos;Mamíferos;Perro;dog;1;;Gato;0.769;Animal
+C002;Seres vivos;Mamíferos;Gato;cat;1;;Perro;0.769;Animal
+C003;Seres vivos;Mamíferos;Caballo;horse;1;;Elefante;0.641;Animal
+C004;Seres vivos;Mamíferos;Vaca;cow;1;;Huevo;0.577;Animal
+C005;Seres vivos;Mamíferos;Elefante;elephant;1;;Caballo;0.641;Animal
+C006;Seres vivos;Aves;Águila;eagle;1;;Pingüino;0.595;Ave
+C007;Seres vivos;Aves;Gorrión;sparrow;1;;Avión;0.562;Ave
+C008;Seres vivos;Aves;Pingüino;penguin;1;;Águila;0.595;Ave
+C009;Seres vivos;Plantas;Roble;oak tree;1;;Rosa;0.62;Planta
+C010;Seres vivos;Plantas;Pino;pine tree;1;;Roble;0.596;Planta
+C011;Seres vivos;Plantas;Rosa;rose flower;1;flor/color;Roble;0.62;Planta
+C012;Seres vivos;Plantas;Girasol;sunflower;1;;Energía solar;0.544;Planta
+C013;Naturaleza;Relieve;Montaña;mountain;1;;Meseta;0.677;Accidente geográfico
+C014;Naturaleza;Relieve;Valle;valley;1;;Montaña;0.62;Accidente geográfico
+C015;Naturaleza;Relieve;Meseta;plateau;1;;Montaña;0.677;Accidente geográfico
+C016;Naturaleza;Hidrografía;Río;river;1;;Corriente eléctrica;0.682;Masa de agua
+C017;Naturaleza;Hidrografía;Lago;lake;1;;Río;0.639;Masa de agua
+C018;Naturaleza;Hidrografía;Océano;ocean;1;;Isla;0.673;Masa de agua
+C019;Naturaleza;Geografía;Isla;island;1;;Lluvia;0.7;Territorio
+C020;Naturaleza;Ecosistemas;Desierto;desert;1;;Gas;0.541;Ecosistema
+C021;Naturaleza;Meteorología;Lluvia;rain;1;;Nieve;0.753;Fenómeno atmosférico
+C022;Naturaleza;Meteorología;Nieve;snow;1;;Lluvia;0.753;Fenómeno atmosférico
+C023;Naturaleza;Meteorología;Viento;wind;1;;Velocidad;0.69;Fenómeno atmosférico
+C024;Naturaleza;Meteorología;Tormenta;storm;1;;Aceleración;0.658;Fenómeno atmosférico
+C025;Materia;Sustancias;Agua;water;1;;Oxígeno;0.624;Sustancia
+C026;Materia;Elementos;Oxígeno;oxygen;1;;Carbono;0.716;Elemento químico
+C027;Materia;Elementos;Hierro;iron;1;;Oro;0.724;Metal
+C028;Materia;Elementos;Oro;gold;1;;Hierro;0.724;Metal
+C029;Materia;Elementos;Carbono;carbon;1;;Oxígeno;0.716;Elemento químico
+C030;Materia;Compuestos;Sal común;salt;1;;Océano;0.598;Compuesto químico
+C031;Materia;Estados físicos;Sólido;solid;1;;Líquido;0.849;Estado físico
+C032;Materia;Estados físicos;Líquido;liquid;1;;Sólido;0.849;Estado físico
+C033;Materia;Estados físicos;Gas;gas;1;físico/combustible;Líquido;0.767;Estado físico
+C034;Materia;Propiedades;Densidad;density;1;;Masa;0.723;Propiedad física
+C035;Sociedad;Economía;Banco financiero;bank;1;banco de asiento;Empresa;0.654;Institución financiera
+C036;Sociedad;Economía;Empresa;company office;1;;Estado;0.692;Organización
+C037;Sociedad;Economía;Mercado;market;1;economía/lugar;Servidor;0.645;Sistema económico
+C038;Sociedad;Economía;Moneda;coins money;1;;Mes;0.649;Instrumento económico
+C039;Sociedad;Fiscalidad;Impuesto;tax;1;;Gobierno;0.672;Obligación fiscal
+C040;Sociedad;Instituciones;Gobierno;government;1;;Estado;0.756;Institución política
+C041;Sociedad;Instituciones;Estado;state parliament;1;política/físico;Gobierno;0.756;Organización política
+C042;Sociedad;Instituciones;Municipio;city hall;1;;Transporte público;0.605;Entidad administrativa
+C043;Sociedad;Derecho;Contrato;contract signing;1;;Fuerza;0.596;Acto jurídico
+C044;Sociedad;Derecho;Propiedad;property;1;;Verdad;0.643;Derecho real
+C045;Tecnología;Hardware;Ordenador;computer;1;;Procesador;0.694;Dispositivo electrónico
+C046;Tecnología;Hardware;Procesador;processor chip;1;;Ordenador;0.694;Componente
+C047;Tecnología;Hardware;Memoria RAM;ram memory;1;;Velocidad;0.584;Componente
+C048;Tecnología;Hardware;Disco duro;hard drive;1;;Ordenador;0.651;Almacenamiento
+C049;Tecnología;Redes;Router;router;1;;Servidor;0.663;Dispositivo de red
+C050;Tecnología;Redes;Servidor;server room;1;;Sistema operativo;0.674;Sistema informático
+C051;Tecnología;Software;Sistema operativo;operating system;1;;Servidor;0.674;Software
+C052;Tecnología;Software;Base de datos;database;1;;Biblioteca;0.74;Sistema de información
+C053;Tecnología;Software;Algoritmo;algorithm code;1;;Experimento;0.642;Método computacional
+C054;Tecnología;Software;Compilador;compiler code;1;;Ordenador;0.621;Herramienta de desarrollo
+C055;Salud;Anatomía;Corazón;heart;1;;Circulación sanguínea;0.719;Órgano
+C056;Salud;Anatomía;Pulmón;lungs;1;;Respiración;0.657;Órgano
+C057;Salud;Anatomía;Cerebro;brain;1;;Pulmón;0.591;Estructura nerviosa
+C058;Salud;Anatomía;Hueso;bone;1;;Viga;0.584;Tejido óseo
+C059;Salud;Anatomía;Sangre;blood;1;;Circulación sanguínea;0.635;Tejido biológico
+C060;Salud;Anatomía;Hígado;liver;1;;Corazón;0.656;Órgano
+C061;Salud;Fisiología;Respiración;breathing;1;;Oxidación;0.697;Proceso biológico
+C062;Salud;Fisiología;Digestión;digestion;1;;Disolución;0.666;Proceso biológico
+C063;Salud;Fisiología;Circulación sanguínea;blood circulation;1;;Corazón;0.719;Proceso fisiológico
+C064;Salud;Fisiología;Inmunidad;immune system;1;;Identidad;0.673;Función biológica
+C065;Arte;Artes visuales;Pintura;painting;1;;Teatro;0.706;Disciplina artística
+C066;Arte;Artes visuales;Escultura;sculpture;1;;Cine;0.7;Disciplina artística
+C067;Arte;Música;Música;music;1;;Cine;0.645;Disciplina artística
+C068;Arte;Literatura;Novela;novel book;1;;Poesía;0.63;Género narrativo
+C069;Arte;Literatura;Poesía;poetry;1;;Novela;0.63;Género literario
+C070;Arte;Artes escénicas;Teatro;theater;1;;Pintura;0.706;Disciplina escénica
+C071;Arte;Audiovisual;Cine;cinema;1;arte/sala;Fotografía;0.775;Disciplina audiovisual
+C072;Arte;Arquitectura;Arquitectura;architecture;1;;Cine;0.702;Disciplina artística y técnica
+C073;Arte;Danza;Danza;dance;1;;Cine;0.751;Disciplina escénica
+C074;Arte;Fotografía;Fotografía;photography;1;;Cine;0.775;Disciplina visual
+C075;Matemáticas;Objetos;Número;number;0;;Variable;0.636;Objeto matemático
+C076;Matemáticas;Conjuntos;Conjunto;set;0;;Realidad;0.744;Estructura matemática
+C077;Matemáticas;Funciones;Función;function graph;0;matemática/evento;Conjunto;0.665;Relación matemática
+C078;Matemáticas;Estadística;Probabilidad;probability dice;0;;Esperanza;0.711;Medida matemática
+C079;Matemáticas;Geometría;Triángulo;triangle;1;;Escultura;0.646;Figura geométrica
+C080;Matemáticas;Geometría;Círculo;circle;1;;Isla;0.642;Figura geométrica
+C081;Matemáticas;Álgebra;Variable;variable;0;;Lema;0.648;Objeto algebraico
+C082;Matemáticas;Aritmética;Fracción;fraction;0;;Palabra;0.638;Número racional
+C083;Matemáticas;Cálculo;Derivada;derivative;0;;Aceleración;0.642;Objeto matemático
+C084;Matemáticas;Lógica;Proposición;proposition;0;;Hipótesis;0.742;Objeto lógico
+C085;Física;Mecánica;Fuerza;force;1;;Cine;0.68;Magnitud física
+C086;Física;Mecánica;Energía;energy;1;;Calor;0.76;Magnitud física
+C087;Física;Mecánica;Velocidad;speed;1;;Aceleración;0.901;Magnitud cinemática
+C088;Física;Mecánica;Aceleración;acceleration;1;;Velocidad;0.901;Magnitud cinemática
+C089;Física;Termodinámica;Temperatura;temperature;1;;Calor;0.682;Magnitud física
+C090;Física;Termodinámica;Calor;heat;1;física/clima;Energía;0.76;Proceso energético
+C091;Física;Óptica;Luz;light;1;;Radio;0.61;Radiación
+C092;Física;Electricidad;Corriente eléctrica;electric current;1;—;Río;0.682;Fenómeno eléctrico
+C093;Física;Ondas;Frecuencia;frequency wave;1;;Velocidad;0.69;Magnitud física
+C094;Física;Mecánica;Masa;mass;1;física/pasta;Densidad;0.723;Magnitud física
+C095;Química;Estructura;Átomo;atom;1;;Molécula;0.672;Unidad de materia
+C096;Química;Estructura;Molécula;molecule;1;;Conjunto;0.7;Entidad química
+C097;Química;Reacciones;Oxidación;oxidation rust;1;;Reducción;0.756;Reacción química
+C098;Química;Reacciones;Reducción;reduction;1;;Oxidación;0.756;Reacción química
+C099;Química;Soluciones;Disolución;solution chemistry;1;;Petróleo;0.706;Mezcla
+C100;Química;Propiedades;Acidez;acid;1;;Propiedad;0.603;Propiedad química
+C101;Lenguaje;Lingüística;Palabra;word;0;;Lema;0.729;Unidad lingüística
+C102;Lenguaje;Lingüística;Lema;lemma dictionary;0;;Palabra;0.729;Unidad lexicográfica
+C103;Lenguaje;Lingüística;Morfema;morpheme;0;;Lema;0.673;Unidad morfológica
+C104;Lenguaje;Lingüística;Fonema;phoneme;0;;Oración;0.62;Unidad fonológica
+C105;Lenguaje;Lingüística;Sintagma;phrase;0;;Idioma;0.669;Unidad sintáctica
+C106;Lenguaje;Lingüística;Oración;sentence;0;;Discurso;0.656;Unidad gramatical
+C107;Lenguaje;Semántica;Sinónimo;synonym;0;;Antónimo;0.679;Relación léxica
+C108;Lenguaje;Semántica;Antónimo;antonym;0;;Sinónimo;0.679;Relación léxica
+C109;Lenguaje;Semántica;Hiperónimo;hypernym;0;;Hipónimo;0.776;Relación jerárquica
+C110;Lenguaje;Semántica;Hipónimo;hyponym;0;;Hiperónimo;0.776;Relación jerárquica
+C111;Educación;Instituciones;Escuela;school;1;;Empresa;0.684;Institución educativa
+C112;Educación;Instituciones;Universidad;university;1;;Escuela;0.665;Institución educativa
+C113;Educación;Procesos;Aprendizaje;learning;1;;Conocimiento;0.794;Proceso cognitivo
+C114;Educación;Procesos;Enseñanza;teaching;1;;Fuerza;0.647;Proceso educativo
+C115;Educación;Evaluación;Examen;exam;1;;Experimento;0.727;Instrumento de evaluación
+C116;Educación;Documentación;Biblioteca;library;1;;Base de datos;0.74;Institución cultural
+C117;Educación;Documentación;Libro;book;1;;Biblioteca;0.613;Documento
+C118;Educación;Investigación;Hipótesis;hypothesis;1;;Proposición;0.742;Proposición
+C119;Educación;Investigación;Experimento;experiment;1;;Examen;0.727;Método científico
+C120;Educación;Investigación;Teoría;theory;1;—;Base de datos;0.619;Modelo explicativo
+C121;Transporte;Vehículos terrestres;Automóvil;car;1;;Tren;0.723;Vehículo
+C122;Transporte;Vehículos terrestres;Bicicleta;bicycle;1;;Automóvil;0.692;Vehículo
+C123;Transporte;Vehículos terrestres;Tren;train;1;;Automóvil;0.723;Vehículo ferroviario
+C124;Transporte;Vehículos aéreos;Avión;airplane;1;;Viento;0.663;Aeronave
+C125;Transporte;Vehículos marítimos;Barco;ship;1;;Bicicleta;0.651;Vehículo acuático
+C126;Transporte;Infraestructura;Carretera;road;1;;Automóvil;0.717;Infraestructura
+C127;Transporte;Infraestructura;Ferrocarril;railway;1;;Tren;0.722;Sistema de transporte
+C128;Transporte;Infraestructura;Puerto;port harbor;1;;Aeropuerto;0.752;Infraestructura
+C129;Transporte;Infraestructura;Aeropuerto;airport;1;;Puerto;0.752;Infraestructura
+C130;Transporte;Servicios;Transporte público;public transport;1;;Ferrocarril;0.613;Servicio
+C131;Alimentación;Frutas;Manzana;apple;1;;Naranja;0.832;Fruta
+C132;Alimentación;Frutas;Naranja;orange fruit;1;;Manzana;0.832;Fruta
+C133;Alimentación;Verduras;Zanahoria;carrot;1;;Arroz;0.582;Hortaliza
+C134;Alimentación;Cereales;Arroz;rice;1;;Trigo;0.742;Cereal
+C135;Alimentación;Cereales;Trigo;wheat;1;;Arroz;0.742;Cereal
+C136;Alimentación;Lácteos;Leche;milk;1;;Queso;0.546;Alimento
+C137;Alimentación;Lácteos;Queso;cheese;1;;Pan;0.673;Producto lácteo
+C138;Alimentación;Proteínas;Huevo;egg;1;;Caballo;0.604;Alimento
+C139;Alimentación;Preparaciones;Pan;bread;1;;Queso;0.673;Producto de cereal
+C140;Alimentación;Bebidas;Café;coffee;1;;Queso;0.593;Bebida
+C141;Tiempo;Unidades;Segundo;second;1;;Hora;0.663;Unidad temporal
+C142;Tiempo;Unidades;Minuto;minute;1;;Hora;0.861;Unidad temporal
+C143;Tiempo;Unidades;Hora;hour clock;1;unidad/momento;Minuto;0.861;Unidad temporal
+C144;Tiempo;Calendario;Día;day;1;;Hora;0.623;Periodo temporal
+C145;Tiempo;Calendario;Semana;week calendar;1;;Año;0.629;Periodo temporal
+C146;Tiempo;Calendario;Mes;month calendar;1;;Moneda;0.649;Periodo temporal
+C147;Tiempo;Calendario;Año;year;1;;Semana;0.629;Periodo temporal
+C148;Tiempo;Conceptos;Pasado;past;0;;Futuro;0.717;Dimensión temporal
+C149;Tiempo;Conceptos;Presente;present;0;;Futuro;0.693;Dimensión temporal
+C150;Tiempo;Conceptos;Futuro;future;0;;Pasado;0.717;Dimensión temporal
+C151;Emociones;Estados afectivos;Alegría;joy;1;;Orgullo;0.712;Emoción
+C152;Emociones;Estados afectivos;Tristeza;sadness;1;;Alegría;0.656;Emoción
+C153;Emociones;Estados afectivos;Miedo;fear;1;;Vergüenza;0.743;Emoción
+C154;Emociones;Estados afectivos;Ira;anger;1;—;Miedo;0.683;Emoción
+C155;Emociones;Estados afectivos;Sorpresa;surprise;1;;Miedo;0.678;Emoción
+C156;Emociones;Estados afectivos;Amor;love;1;;Orgullo;0.643;Sentimiento
+C157;Emociones;Estados afectivos;Vergüenza;shame;1;;Miedo;0.743;Emoción
+C158;Emociones;Estados afectivos;Envidia;envy;1;;Vergüenza;0.677;Sentimiento
+C159;Emociones;Estados afectivos;Orgullo;pride;1;;Alegría;0.712;Sentimiento
+C160;Emociones;Estados afectivos;Esperanza;hope;1;;Probabilidad;0.711;Estado afectivo
+C161;Filosofía;Metafísica;Existencia;existence;0;;Realidad;0.747;Concepto filosófico
+C162;Filosofía;Metafísica;Identidad;identity;0;;Existencia;0.687;Concepto filosófico
+C163;Filosofía;Ética;Justicia;justice;0;;Propiedad;0.58;Valor normativo
+C164;Filosofía;Ética;Libertad;freedom;0;;Inmunidad;0.637;Concepto normativo
+C165;Filosofía;Ética;Responsabilidad;responsibility;0;;Causalidad;0.666;Concepto normativo
+C166;Filosofía;Epistemología;Conocimiento;knowledge;0;;Aprendizaje;0.794;Estado cognitivo
+C167;Filosofía;Epistemología;Verdad;truth;0;;Creencia;0.763;Concepto lógico
+C168;Filosofía;Epistemología;Creencia;belief;0;;Verdad;0.763;Estado cognitivo
+C169;Filosofía;Lógica;Causalidad;causality;0;;Probabilidad;0.677;Relación
+C170;Filosofía;Metafísica;Realidad;reality;0;;Existencia;0.747;Concepto ontológico
+C171;Construcción;Materiales;Hormigón;concrete;1;;Agua;0.592;Material
+C172;Construcción;Materiales;Ladrillo;brick;1;;Puente;0.582;Material constructivo
+C173;Construcción;Elementos;Viga;beam;1;;Columna;0.618;Elemento estructural
+C174;Construcción;Elementos;Columna;column;1;;Viga;0.618;Elemento estructural
+C175;Construcción;Elementos;Cimiento;foundation;1;;Viga;0.596;Elemento estructural
+C176;Construcción;Edificios;Vivienda;house;1;;Escuela;0.644;Inmueble
+C177;Construcción;Edificios;Tejado;roof;1;;Vivienda;0.629;Elemento constructivo
+C178;Construcción;Edificios;Ventana;window;1;;Carretera;0.615;Elemento arquitectónico
+C179;Construcción;Edificios;Puerta;door;1;;Puente;0.651;Elemento arquitectónico
+C180;Construcción;Infraestructura;Puente;bridge;1;;Puerta;0.651;Obra de ingeniería
+C181;Comunicación;Medios;Teléfono;telephone;1;;Televisión;0.667;Dispositivo
+C182;Comunicación;Medios;Radio;radio;1;medio/geometría/elemento;Televisión;0.685;Medio de comunicación
+C183;Comunicación;Medios;Televisión;television;1;;Radio;0.685;Medio de comunicación
+C184;Comunicación;Digital;Internet;internet;1;;Red eléctrica;0.741;Infraestructura digital
+C185;Comunicación;Digital;Correo electrónico;email;1;;Mensaje;0.707;Servicio digital
+C186;Comunicación;Digital;Mensaje;message;1;;Correo electrónico;0.707;Unidad comunicativa
+C187;Comunicación;Lingüística;Idioma;language;1;;Palabra;0.722;Sistema de comunicación
+C188;Comunicación;Lingüística;Traducción;translation;1;;Interpretación;0.719;Actividad lingüística
+C189;Comunicación;Lingüística;Interpretación;interpretation;1;música/traducción;Traducción;0.719;Actividad comunicativa
+C190;Comunicación;Lingüística;Discurso;speech;1;;Interpretación;0.659;Unidad comunicativa
+C191;Energía;Fuentes;Energía solar;solar energy;1;;Energía eólica;0.815;Fuente energética
+C192;Energía;Fuentes;Energía eólica;wind energy;1;;Energía solar;0.815;Fuente energética
+C193;Energía;Fuentes;Energía hidráulica;hydroelectric;1;;Energía eólica;0.775;Fuente energética
+C194;Energía;Fuentes;Petróleo;oil;1;;Gas natural;0.797;Combustible fósil
+C195;Energía;Fuentes;Gas natural;natural gas;1;;Petróleo;0.797;Combustible fósil
+C196;Energía;Tecnología;Batería;battery;1;;Energía;0.704;Dispositivo energético
+C197;Energía;Tecnología;Panel fotovoltaico;solar panel;1;;Generador eléctrico;0.672;Dispositivo energético
+C198;Energía;Tecnología;Generador eléctrico;generator;1;;Panel fotovoltaico;0.672;Máquina eléctrica
+C199;Energía;Tecnología;Turbina;turbine;1;;Energía hidráulica;0.677;Máquina
+C200;Energía;Tecnología;Red eléctrica;power grid;1;—;Internet;0.741;Infraestructura energética

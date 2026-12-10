@@ -90,7 +90,8 @@ const deps: Deps = {
   fetchClip: config.CLIPS_ENABLED
     ? async (o) =>
         // primero lo que la persona usuaria ha subido con su licencia; si no hay, stock (Pixabay/NASA)
-        (await pickLibraryClip(config.DATA_ROOT, o.category, o.seed)) ??
+        // un clip pedido por concepto (query) no se sustituye por uno de la biblioteca que solo coincide en categoría
+        (o.query ? undefined : await pickLibraryClip(config.DATA_ROOT, o.category, o.seed)) ??
         fetchClip({
           ...o,
           pixabayKey: config.PIXABAY_ENABLED ? config.PIXABAY_API_KEY : "",

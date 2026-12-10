@@ -531,6 +531,8 @@ export const CLIP_RECT = (w: number, h: number) => ({
 
 /** Escenas de solo icono que un clip de vídeo puede sustituir (las demás llevan datos o significado propio). */
 export const CLIPABLE = new Set(["hero", "duo", "crowd", "orbit"]);
+/** Escenas sobre las que un clip anclado a un concepto puede superponerse un tramo (ninguna lleva cifras ni datos). */
+export const CLIP_OVERLAY = new Set(["hero", "duo", "crowd", "orbit", "flow", "travel", "steps", "place"]);
 
 /**
  * Reparte los clips entre las escenas de solo icono (≥ 3 s; ni la primera ni la última): primero las más largas, hasta cubrir `share` de la
@@ -538,29 +540,51 @@ export const CLIPABLE = new Set(["hero", "duo", "crowd", "orbit"]);
  */
 export function assignClips(
   planned: PlannedScene[],
-  clips: { path: string; width: number; height: number }[],
+  clips: { path: string; width: number; height: number; at?: number }[],
   duration: number,
   share = 0.6
 ): number {
   if (!clips.length || duration <= 0) return 0;
+  const overlay = planned
+    .map((s, n) => ({ n, d: s.end - s.start }))
+    .filter(({ n }) => n > 0 && n < planned.length - 1 && CLIP_OVERLAY.has(planned[n]!.layout));
   const eligible = planned
     .map((s, n) => ({ n, d: s.end - s.start }))
     .filter(({ n, d }) => n > 0 && n < planned.length - 1 && d >= 3 && CLIPABLE.has(planned[n]!.layout))
     .sort((a, b) => b.d - a.d);
   const chosen: number[] = [];
   let covered = 0;
-  for (const e of eligible) {
-    if (covered / duration >= share || chosen.length >= 6) break;
+  const used = new Set<number>();
+  // 1) clips con concepto: van a la escena que está sonando cuando se dice (si es elegible); nunca a una escena que no habla de él
+  for (const c of clips) {
+    if (c.at === undefined) continue;
+    const e = overlay.find((x) => !used.has(x.n) && planned[x.n]!.start - 0.3 <= c.at! && c.at! < planned[x.n]!.end);
+    if (!e) continue;
+    // solo el tramo en que la voz habla del concepto (≈ una frase), sin salirse de la escena
+    const w0 = Math.max(planned[e.n]!.start, c.at! - 0.1),
+      w1 = Math.min(planned[e.n]!.end, w0 + 4.5);
+    if (w1 - w0 < 1.8) continue;
+    used.add(e.n);
     chosen.push(e.n);
+    covered += w1 - w0;
+    planned[e.n]!.clip = { path: c.path, width: c.width, height: c.height, win: [r3(w0), r3(w1)] };
+  }
+  // 2) el resto de clips (genéricos) completan hasta `share`, alternados
+  const generic = clips.filter((c) => c.at === undefined);
+  const rest: number[] = [];
+  for (const e of eligible) {
+    if (used.has(e.n)) continue;
+    if (!generic.length || covered / duration >= share || chosen.length + rest.length >= 6) break;
+    rest.push(e.n);
     covered += e.d;
   }
-  chosen
+  rest
     .sort((a, b) => a - b)
     .forEach((n, k) => {
-      const c = clips[k % clips.length]!;
+      const c = generic[k % generic.length]!;
       planned[n]!.clip = { path: c.path, width: c.width, height: c.height };
     });
-  return chosen.length;
+  return chosen.length + rest.length;
 }
 
 export function scenesToNodes(
@@ -589,11 +613,29 @@ export function scenesToNodes(
     const K = sc.icons[0],
       K2 = sc.icons[1];
     const cx = W / 2;
-    switch (sc.clip && CLIPABLE.has(sc.layout) ? "hero" : sc.layout) {
+    if (sc.clip?.win && clipLayer) {
+      // clip anclado a un concepto: se superpone solo mientras suena la frase que lo dice
+      const [w0, w1] = sc.clip.win;
+      const { x, y, w, h } = clipLayer.rect;
+      const frame: N = {
+        k: "group",
+        x,
+        y,
+        w,
+        h,
+        vis: [r3(w0), r3(w1 + 0.1)],
+        st: { clip: true, bw: 3, bc: pal.a, rad: 30 },
+        kids: [{ k: "gif", x: 0, y: 0, w, h, vis: [r3(w0), r3(w1 + 0.1)], st: { path: sc.clip.path } }]
+      };
+      clipLayer.nodes.push(frame);
+      anim(frame, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.35, ease: mood.ease }, r3(w0));
+      anim(frame, undefined, { opacity: 0, duration: 0.18, ease: "none" }, r3(w1 - 0.18));
+    }
+    switch (sc.clip && !sc.clip.win && CLIPABLE.has(sc.layout) ? "hero" : sc.layout) {
       case "hero": {
         const ico = S * 0.5,
           cy = H * (wide ? 0.5 : 0.44);
-        if (sc.clip && clipLayer) {
+        if (sc.clip && !sc.clip.win && clipLayer) {
           // clip de vídeo en la zona reservada del vídeo (capa superior: la zona sobresale del escenario), en lugar del icono y los anillos
           const { x, y, w, h } = clipLayer.rect;
           const frame: N = {
@@ -6443,7 +6485,23 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   });
   // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
   // clips de vídeo: sustituyen a los iconos de las escenas de solo icono (ver assignClips); así se cubre más tiempo con menos iconos
-  if (!i.tutorial && height > width) assignClips(planned, i.clips ?? (i.clip ? [i.clip] : []), duration);
+  if (!i.tutorial && height > width) {
+    // un clip con `terms` (concepto del catálogo cerrado) se ancla al instante en que la voz lo dice; sin coincidencia, no se fuerza en ninguna escena
+    const norm = (t: string) =>
+      ` ${t
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zñ0-9]+/g, " ")
+        .replace(/\b([a-zñ0-9]{3,}?)(es|s)\b/g, "$1")} `;
+    const resolved = (i.clips ?? (i.clip ? [i.clip] : [])).flatMap((c) => {
+      const terms = (c as { terms?: string[] }).terms;
+      if (!terms?.length) return [c];
+      const ch = chunks.find((k) => terms.some((t) => norm(k.text).includes(norm(t))));
+      return ch ? [{ ...c, at: ch.start + 0.05 }] : [];
+    });
+    assignClips(planned, resolved, duration);
+  }
   const shots = i.camera === false ? undefined : planCamera(planned);
   const clipLayer = planned.some((x) => x.clip) ? { rect: CLIP_RECT(width, height), nodes: [] as N[] } : undefined;
   // en una clase (tutorial) no hay transiciones especiales: solo fundidos lentos entre conceptos

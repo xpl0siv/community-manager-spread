@@ -233,7 +233,15 @@ export interface BuildProjectInput {
   /** Clip de vídeo ilustrativo ya convertido a GIF (solo motor nativo): sustituye al icono de la escena «hero» más larga. */
   clip?: { path: string; width: number; height: number; credit?: string };
   /** Varios clips (se alternan entre las escenas de solo icono). Sustituye a `clip` si ambos vienen. */
-  clips?: { path: string; width: number; height: number; credit?: string }[];
+  clips?: {
+    path: string;
+    width: number;
+    height: number;
+    credit?: string;
+    at?: number;
+    concept?: string;
+    terms?: string[];
+  }[];
   /** Imagen propia superpuesta (logotipo/marca). Solo la dibuja el motor nativo; `path` es un PNG ya normalizado. */
   overlay?: {
     path: string;
