@@ -281,9 +281,9 @@ export interface BuildResult {
   /** Fracción (0-1) del tiempo de escenas que es solo un icono (sin esquema, código ni datos). Solo motor nativo. */
   iconShare?: number;
   /** Línea de tiempo de todas las escenas (motor nativo, formato de noticias). */
-  timeline?: { layout: string; start: number; end: number }[];
+  timeline?: { layout: string; start: number; end: number; clip?: boolean }[];
   /** Subtítulos: inicio, duración y caracteres (para medir la velocidad de lectura). */
-  captionTimes?: { start: number; duration: number; chars: number }[];
+  captionTimes?: { start: number; duration: number; chars: number; text?: string }[];
   /** Fin de la portada del titular (s). */
   introEnd?: number;
   /** Guion visual de las escenas de concepto (tutoriales): ventana de cada escena e instante en que la voz pide cada elemento. */

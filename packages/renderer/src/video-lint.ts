@@ -10,6 +10,97 @@ import type { BuildResult } from "./project.js";
 /** Lectura cómoda de subtítulos (normas de subtitulado para público adulto: ≈ 17 caracteres por segundo; 21 ya cuesta). */
 const MAX_CPS = 21;
 
+const STOP = new Set(
+  "para pero como esto esta este estos estas esos esas sobre entre desde hasta cuando donde porque aunque también tambien muy más mas menos todo toda todos todas cada otro otra otros otras ser son era fue han has hay sin con por una unos unas del los las que qué cual cuál quien quién ahora luego así asi mismo solo sólo puede pueden tiene tienen hace hacen va van sido está están".split(
+    " "
+  )
+);
+const stems = (t: string) =>
+  new Set(
+    t
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w))
+      .map((w) => w.slice(0, 5))
+  );
+const SHOWS =
+  /\b(como (ves|veis|veras)|mira(d)? (aqu[ií]|esto|la)|en (esta|la) (imagen|foto|pantalla)|en el (gr[aá]fico|mapa|v[ií]deo)|en la tabla)\b/i;
+const DATA_LAYOUTS = new Set([
+  "stat",
+  "compare",
+  "databars",
+  "chart",
+  "score",
+  "table",
+  "round",
+  "recap",
+  "preview",
+  "map",
+  "rank"
+]);
+
+/**
+ * COHESIÓN del guion con lo que se ve (revisión final, sin modelo): el guion debe leerse como UNA historia y las imágenes deben acompañar lo
+ * que se dice. Avisa de frases sin relación con el resto, de remisiones a imágenes que no hay, de clips genéricos sobre afirmaciones concretas
+ * y de escenas de datos sin ningún dato en lo que se dice. Es una heurística de palabras (raíces de 5 letras): señala dónde mirar, no juzga.
+ */
+export function lintCoherence(o: { script: string; result: BuildResult }): string[] {
+  const w: string[] = [];
+  const r = o.result;
+  const sentences = o.script.split(/(?<=[.!?…])\s+/).filter((x) => x.trim().length > 20);
+  // hilo: cada frase (salvo la primera y la última, que cierran) debe compartir alguna raíz con la anterior, la siguiente o el comienzo
+  if (sentences.length >= 5) {
+    const sets = sentences.map(stems);
+    const head = sets[0] ?? new Set<string>();
+    const lonely: number[] = [];
+    for (let k = 1; k < sentences.length - 1; k++) {
+      const near = [sets[k - 1]!, sets[k + 1]!, head];
+      if (sets[k]!.size >= 2 && !near.some((n) => [...sets[k]!].some((x) => n.has(x)))) lonely.push(k);
+    }
+    const share = lonely.length / Math.max(1, sentences.length - 2);
+    if (lonely.length >= 3 && share >= 0.6)
+      w.push(
+        `${lonely.length} frases no conectan con las de al lado ni con el principio (p. ej. «${sentences[lonely[0]!]!.slice(0, 60)}…»): el guion parece un montón de frases sueltas; dales un hilo`
+      );
+    const last = sets[sets.length - 1]!;
+    const body = new Set(sets.slice(0, -1).flatMap((x) => [...x]));
+    if (lonely.length >= 3 && share >= 0.6 && last.size >= 3 && ![...last].some((x) => body.has(x)))
+      w.push("el cierre no retoma nada de lo que se ha contado: debería volver al hilo del principio");
+  }
+  const tl = r.timeline ?? [];
+  const caps = r.captionTimes ?? [];
+  const spoken = (a: number, b: number) =>
+    caps
+      .filter((c) => c.start < b && c.start + c.duration > a)
+      .map((c) => c.text ?? "")
+      .join(" ");
+  // remisiones a imágenes que no hay
+  if (SHOWS.test(o.script) && !tl.some((s) => DATA_LAYOUTS.has(s.layout) || s.clip) && !(r.images > 0))
+    w.push("el guion manda mirar una imagen, gráfico o mapa («como ves…») pero el vídeo no enseña ninguno");
+  if (caps.some((c) => c.text)) {
+    for (const s of tl) {
+      const t = spoken(s.start, s.end);
+      if (!t) continue;
+      // clip de stock (genérico) sobre una frase con cifras o nombres propios: el espectador lo tomará por la prueba de lo que se dice
+      if (
+        s.clip &&
+        (/\d/.test(t) || /(?<![.!?¿¡]\s)(?<!^)\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{3,}\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{3,}/.test(t))
+      )
+        w.push(
+          `el clip de ${s.start.toFixed(0)} s es material genérico y acompaña a «${t.slice(0, 60)}…», que habla de algo concreto (cifra o nombre propio): puede parecer la prueba de lo dicho`
+        );
+      // escena de datos sin dato en la voz
+      if (["stat", "compare"].includes(s.layout) && !/\d/.test(t))
+        w.push(
+          `la escena de cifras de ${s.start.toFixed(0)} s no coincide con lo que se dice (sin ningún número en esa frase)`
+        );
+    }
+  }
+  return w;
+}
+
 export function lintVideo(o: { script: string; duration: number; result: BuildResult }): string[] {
   const r = o.result;
   const w: string[] = [];
@@ -53,5 +144,6 @@ export function lintVideo(o: { script: string; duration: number; result: BuildRe
   if (r.visual?.length)
     for (const x of lintVisualScript({ script: o.script, duration: o.duration, visual: r.visual }))
       if (!/^dura /.test(x) && !w.includes(x)) w.push(x);
+  for (const x of lintCoherence({ script: o.script, result: r })) if (!w.includes(x)) w.push(x);
   return w;
 }

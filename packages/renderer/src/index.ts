@@ -39,4 +39,4 @@ export * from "./watermark.js";
 export * from "./code.js";
 export * from "./depth.js";
 export { PALETTES, pickPalette, type Pal } from "./design.js";
-export { lintVideo } from "./video-lint.js";
+export { lintVideo, lintCoherence } from "./video-lint.js";

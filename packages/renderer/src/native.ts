@@ -6872,8 +6872,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       shots: shots?.map(shotLabel),
       transitions: fxs,
       // línea de tiempo de TODAS las escenas y de los subtítulos (para la revisión genérica del vídeo: lintVideo)
-      timeline: planned.map((x) => ({ layout: x.layout, start: x.start, end: x.end })),
-      captionTimes: chunks.map((c) => ({ start: c.start, duration: c.duration, chars: c.text.length })),
+      timeline: planned.map((x) => ({
+        layout: x.layout,
+        start: x.start,
+        end: x.end,
+        ...(x.clip ? { clip: true } : {})
+      })),
+      captionTimes: chunks.map((c) => ({ start: c.start, duration: c.duration, chars: c.text.length, text: c.text })),
       introEnd: INTRO,
       wordLevel: timeline.wordLevel,
       scenesInferred,
