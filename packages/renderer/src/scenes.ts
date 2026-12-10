@@ -55,6 +55,8 @@ export interface ChartSeries {
   /** Decimales y sufijo del valor (p. ej. 1 decimal y «M» para millones). */
   decimals?: number;
   unitLabel?: string;
+  /** Texto del chip de variación (p. ej. «▲ +0,88 pp» para un tipo de interés); si falta, el cambio porcentual. */
+  changeLabel?: string;
   source: string;
   points: number[];
   dates: string[];

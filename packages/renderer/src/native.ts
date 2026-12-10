@@ -786,7 +786,7 @@ export function scenesToNodes(
         }
         // variación del periodo (chip)
         const chipFs = c.fs(0.052),
-          label = `${up ? "▲" : "▼"} ${up ? "+" : "−"}${nf(Math.abs(m.changePct), 2)} %`;
+          label = m.changeLabel ?? `${up ? "▲" : "▼"} ${up ? "+" : "−"}${nf(Math.abs(m.changePct), 2)} %`;
         const chipW = R(label.length * chipFs * 0.66 + chipFs * 1.2),
           chipH = R(chipFs * 1.7);
         // si el ticker es largo y la variación se montaría sobre él, baja a la fila del precio (a la derecha)
@@ -962,7 +962,7 @@ export function scenesToNodes(
           mkPt(iHi, "hi");
           if (iLo !== iHi) mkPt(iLo, "lo");
           // caída (o subida) desde el máximo hasta el último cierre: línea discontinua y chip con el porcentaje real
-          if (iHi < n - 1 && m.high > 0) {
+          if (iHi < n - 1 && m.high > 0 && !m.changeLabel) {
             const dd = ((m.last - m.high) / m.high) * 100;
             if (dd <= -3) {
               const fs = c.fs(0.046),
@@ -4408,7 +4408,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   let conceptList =
     i.concepts?.length || i.tutorial || cat === "economy" ? selectConcepts(`${i.script} ${i.title}`, i.concepts) : [];
   // noticia de economía sin conceptos técnicos: «el euríbor sube», «el Ibex cae» → ilustración de tendencia (la dirección la marca el verbo)
-  if (!conceptList.length && cat === "economy" && !i.tutorial) conceptList = detectMacroMoves(i.script, 2);
+  if (!conceptList.length && cat === "economy" && !i.tutorial && !i.market) conceptList = detectMacroMoves(i.script, 2);
   // la escena entra cuando la voz EMPIEZA a explicar el concepto: ancla = primeras palabras de esa frase («El MACD resta…»), no la primera mención (el gancho
   // los nombra a todos de pasada); además se calculan los tiempos de aparición de cada elemento según la narración de su bloque
   const sentences = splitSentences(i.script);

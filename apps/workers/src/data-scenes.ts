@@ -5,7 +5,7 @@ import { resolveFact } from "@cms/facts";
 import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
 import { resolveHackerNews, resolveTech } from "@cms/tech";
-import { resolveMarketChart } from "@cms/market";
+import { resolveEuribor, resolveMarketChart } from "@cms/market";
 import { geocodeMapPlace, LAND_PATH, OSM_ATTRIBUTION, pickMapScene, placesMentioned, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
@@ -62,6 +62,20 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
   const warn = (m: string) => log.warn({ id }, m);
   const body = `${i.script} ${i.description ?? ""}`;
   const cache = (name: string) => resolveInside(i.root, name);
+
+  // 0) euríbor: serie oficial del BCE (antes que la bolsa: es el dato primario, no un agregador)
+  if (config.MARKET_DATA) {
+    const e = await resolveEuribor(i.title, body, { cacheDir: cache("euribor"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (e) {
+      out.market = e;
+      out.notes.push(
+        `Gráfico del euríbor (${e.name}) con datos del Banco Central Europeo: ${es(Math.round(e.last * 1000) / 1000)} % en ${e.asOf.slice(0, 7)}.`
+      );
+      return out;
+    }
+  }
 
   // 1) bolsa / cripto
   if (config.MARKET_DATA) {

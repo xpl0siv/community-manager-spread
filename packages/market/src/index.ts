@@ -4,6 +4,7 @@ import { tracked } from "@cms/netwatch";
 import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 import { companyMentions, lookupInstrument } from "./lookup.js";
+export * from "./euribor.js";
 export { companyMentions, lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
