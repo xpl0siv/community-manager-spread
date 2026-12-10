@@ -228,6 +228,11 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Ventana de código con un bloque REAL de la documentación oficial (llms.txt) de la herramienta que el guion nombra (Vue, React, Vite, Node.js, Bun). */
+    CODE_DOCS: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     /** Ficha de artista (MusicBrainz, sin clave) en noticias de cultura con un artista reconocido. */
     CULTURE_DATA: z
       .enum(["true", "false"])

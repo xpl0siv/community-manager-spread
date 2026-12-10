@@ -209,6 +209,15 @@ En noticias de categoría **otras** que nombran una entidad conocida (una organi
 - **No hay contraste automático** (lo que dice Wikipedia no contradice a nadie): la nota de revisión recuerda **comprobar que es de lo que habla la noticia**, porque un homónimo puede colarse.
 - Caché de 7 días. Ajuste: `FACTS_DATA=true|false`.
 
+## Código de la documentación oficial (llms.txt)
+
+Muchos proyectos publican un `llms.txt` (índice de páginas en Markdown pensado para modelos). En noticias de **tecnología**, si el guion nombra **Vue, React, Vite, Node.js o Bun** (`packages/docs`), el vídeo puede llevar una **ventana de editor con un bloque de código REAL** de su documentación, que se escribe solo (máquina de escritura), con el **nombre y la dirección de la página a la vista**.
+
+- Se elige la página por las palabras del guion (con un pequeño glosario español→inglés) y el bloque que comparte más palabras con él; si nada encaja, una página de arranque (instalación, primeros pasos). Solo bloques que **caben enteros** (≤ 12 líneas, ≤ 40 columnas, ≥ 3 líneas): no se recorta ni se reescribe el código.
+- La documentación **no es de confianza**: solo se leen vallas de código (texto), solo se piden direcciones https del mismo dominio, se descartan bloques con caracteres de control o invisibles y con marcas propias de la web. El código nunca se ejecuta y ningún modelo lo escribe.
+- **Licencias: sin verificar** (no se pudieron consultar desde el entorno); por eso va siempre atribuido y en bloques cortos. Si no quieres usarlo: `CODE_DOCS=false`.
+- Caché de 7 días. Ajuste: `CODE_DOCS=true|false`.
+
 ## Marca de propiedad (logotipo en pequeño)
 
 El logotipo del proyecto aparece en pequeño **abajo a la derecha** en los **vídeos** y en las **portadas** (los títulos dejan ese sitio libre). Se desactiva con `WATERMARK=false`

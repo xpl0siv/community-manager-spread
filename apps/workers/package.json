@@ -12,6 +12,7 @@
     "@cms/dossier": "*",
     "@cms/indicators": "*",
     "@cms/culture": "*",
+    "@cms/docs": "*",
     "@cms/facts": "*",
     "@cms/local": "*",
     "@cms/politics": "*",

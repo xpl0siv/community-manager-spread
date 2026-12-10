@@ -6,7 +6,7 @@
  * según el guion es QUÉ ejemplo se muestra (por palabras literales del guion), no su contenido.
  */
 
-export type TokKind = "kw" | "str" | "num" | "com" | "fn" | "ty" | "pl";
+export type TokKind = "kw" | "str" | "num" | "com" | "fn" | "ty" | "pl" | "add" | "del";
 export interface Tok {
   t: string;
   k: TokKind;
@@ -18,10 +18,151 @@ export interface CodeScene {
   file: string;
   /** Líneas ya partidas en fragmentos coloreados (la concatenación de cada línea es el texto literal). */
   lines: Tok[][];
-  /** Siempre true: es un ejemplo del catálogo, no código de la noticia. */
-  example: true;
+  /** true: ejemplo del catálogo cerrado (se rotula «EJEMPLO ILUSTRATIVO»). false: código LITERAL de una fuente (documentación o noticia). */
+  example: boolean;
+  /** De dónde sale: catálogo propio, documentación oficial (llms.txt) o un bloque de código de la propia noticia. */
+  kind: "example" | "docs" | "article";
+  /** Atribución visible cuando el código es de una documentación (nombre y dirección de la página). */
+  source?: { name: string; url: string };
+  /** Salida de terminal que aparece al terminar de escribir (solo si es determinista). */
+  output?: string[];
   /** Palabra del guion que lo motivó (para la traza). */
   trigger: string;
+}
+
+export const MAX_COLS = 40;
+export const MAX_LINES = 12;
+
+export interface Fence {
+  lang: string;
+  code: string;
+  /** Nombre de fichero si el bloque lo declara (`/// file: x.js`, `// file: x.js`, `<!-- file: x -->`). */
+  file?: string;
+}
+
+/** Bloques de código con valla (``` o ~~~) de un texto Markdown. No interpreta nada: solo copia lo que hay entre vallas. */
+export function parseFences(md: string): Fence[] {
+  const out: Fence[] = [];
+  const lines = md.replace(/\r\n?/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)[^\n]*$/.exec(lines[i]!);
+    if (!m) continue;
+    const fence = m[1]!;
+    const body: string[] = [];
+    let j = i + 1;
+    while (
+      j < lines.length &&
+      !new RegExp(`^\\s{0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`).test(lines[j]!)
+    )
+      body.push(lines[j++]!);
+    if (j >= lines.length) break; // sin cierre: no se fía
+    i = j;
+    let file: string | undefined;
+    const clean = body.filter((l) => {
+      const f = /^\s*(?:\/\/\/?|#|<!--+|\/\*)\s*file:\s*([^\s>*-]+)/.exec(l);
+      if (f) {
+        file = f[1];
+        return false;
+      }
+      return !/^\s*\/\/\/ /.test(l) && !/^\s*\/\/ @(?:errors|filename|noErrors|log|include)/.test(l);
+    });
+    out.push({ lang: (m[2] ?? "").toLowerCase(), code: clean.join("\n"), file });
+  }
+  return out;
+}
+
+/** Ajusta un bloque a la ventana SIN cambiarlo: solo quita líneas vacías de los bordes y expande tabuladores. undefined si no cabe entero. */
+export function fitBlock(code: string, maxLines = MAX_LINES, maxCols = MAX_COLS): string[] | undefined {
+  const lines = code
+    .replace(/\t/g, "  ")
+    .split("\n")
+    .map((l) => l.replace(/\s+$/, ""));
+  while (lines.length && !lines[0]!.trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+  if (lines.length < 2 || lines.length > maxLines) return undefined;
+  const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
+  const out = lines.map((l) => l.slice(indent));
+  // texto imprimible y sin caracteres de control o invisibles (la fuente de la documentación no es de confianza)
+  if (
+    out.some(
+      (l) => l.length > maxCols || /[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(l)
+    )
+  )
+    return undefined;
+  return out;
+}
+
+const EXT: Record<string, string> = {
+  js: "js",
+  javascript: "js",
+  ts: "ts",
+  typescript: "ts",
+  jsx: "jsx",
+  tsx: "tsx",
+  svelte: "svelte",
+  vue: "vue",
+  html: "html",
+  css: "css",
+  json: "json",
+  py: "py",
+  python: "py",
+  rust: "rs",
+  rs: "rs",
+  go: "go",
+  sql: "sql",
+  bash: "sh",
+  sh: "sh",
+  shell: "sh",
+  dockerfile: "Dockerfile",
+  yaml: "yml",
+  yml: "yml",
+  diff: "diff",
+  astro: "astro",
+  php: "php",
+  java: "java",
+  toml: "toml"
+};
+const LANG_NAME: Record<string, string> = {
+  js: "JavaScript",
+  ts: "TypeScript",
+  sh: "Shell",
+  py: "Python",
+  rs: "Rust",
+  yml: "YAML"
+};
+
+/** Escena a partir de un bloque con valla: el texto es el literal del bloque (resaltado por reglas), con su atribución. */
+export function sceneFromFence(
+  f: Fence,
+  kind: "docs" | "article",
+  trigger: string,
+  source?: { name: string; url: string }
+): CodeScene | undefined {
+  const lines = fitBlock(f.code);
+  if (!lines) return undefined;
+  const ext = EXT[f.lang] ?? (f.lang || "txt");
+  const lang = LANG_NAME[ext] ?? (f.lang ? f.lang.charAt(0).toUpperCase() + f.lang.slice(1) : "Código");
+  const diff = ext === "diff";
+  return {
+    lang,
+    file: f.file ?? (ext === "Dockerfile" ? "Dockerfile" : `ejemplo.${ext}`),
+    lines: lines.map((l) =>
+      diff && /^[+-](?![+-])/.test(l) ? [{ t: l, k: l.startsWith("+") ? "add" : "del" } as Tok] : tokenizeLine(l)
+    ),
+    example: false,
+    kind,
+    source,
+    trigger
+  };
+}
+
+/** Código que la propia noticia trae entre vallas: se muestra tal cual (es texto de la fuente). Elige el primero que cabe. */
+export function codeFromArticle(text: string): CodeScene | undefined {
+  for (const f of parseFences(text)) {
+    const sc = sceneFromFence(f, "article", f.lang || "código");
+    if (sc) return sc;
+  }
+  return undefined;
 }
 
 interface Snippet {
@@ -31,6 +172,8 @@ interface Snippet {
   /** Palabras (en minúscula, sin tildes) que lo activan en el guion. */
   words: string[];
   code: string;
+  /** Salida de terminal (solo si es determinista a partir del propio código). */
+  output?: string[];
 }
 
 const KW = new Set(
@@ -117,7 +260,8 @@ const SNIPPETS: Snippet[] = [
       "    let s: i32 = v.iter().sum();",
       '    println!("suma = {s}");',
       "}"
-    ].join("\n")
+    ].join("\n"),
+    output: ["suma = 6"]
   },
   {
     id: "python",
@@ -130,7 +274,8 @@ const SNIPPETS: Snippet[] = [
       "",
       "precios = [10, 12, 11, 15]",
       'print("media:", media(precios))'
-    ].join("\n")
+    ].join("\n"),
+    output: ["media: 12.0"]
   },
   {
     id: "sql",
@@ -191,6 +336,8 @@ export function detectCode(text: string): CodeScene | undefined {
     file: best.s.file,
     lines: best.s.code.split("\n").map(tokenizeLine),
     example: true,
+    kind: "example",
+    output: best.s.output,
     trigger: best.hit
   };
 }

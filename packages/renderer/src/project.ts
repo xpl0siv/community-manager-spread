@@ -204,6 +204,8 @@ export interface BuildProjectInput {
   table?: TableScene;
   /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
   fact?: FactScene;
+  /** Código literal de la documentación oficial de una herramienta (ver @cms/docs), con su atribución. Solo motor nativo. */
+  code?: import("./code.js").CodeScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Barra de progreso arriba (color principal): por defecto sí. */

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { resolveIndicator } from "@cms/indicators";
 import { resolveArtist } from "@cms/culture";
+import { resolveDocsCode } from "@cms/docs";
 import { resolveFact } from "@cms/facts";
 import { resolveLocal } from "@cms/local";
 import { resolvePerson } from "@cms/politics";
@@ -26,6 +27,8 @@ export interface DataScenes {
   rank?: BuildProjectInput["rank"];
   table?: BuildProjectInput["table"];
   fact?: BuildProjectInput["fact"];
+  /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
+  code?: BuildProjectInput["code"];
   /** Contradicciones entre el texto y los datos reales: obligan a revisión humana del vídeo. */
   reasons: string[];
   /** Información útil para la revisión (de dónde salen los datos mostrados). */
@@ -341,7 +344,21 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.rank ??
     out.table ??
     out.fact;
-  if (config.MAP_DATA && !taken) {
+  // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
+  if (config.CODE_DOCS && i.category === "technology" && !taken) {
+    const code = await resolveDocsCode(`${i.title} ${body}`, {
+      cacheDir: cache("docs"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (code) {
+      out.code = code;
+      out.notes.push(
+        `Código literal de la documentación de ${code.source?.name ?? "la herramienta"} (${code.source?.url ?? ""}); comprueba que ilustra lo que dice el guion.`
+      );
+    }
+  }
+  if (config.MAP_DATA && !taken && !out.code) {
     let found = pickMapScene(i.title, body);
     let osm = false;
     // fuera del catálogo: OpenStreetMap (opcional; ver MAP_GEOCODE). Solo para el lugar principal; sin chinchetas extra

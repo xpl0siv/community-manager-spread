@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
-import { detectCode } from "./code.js";
+import { codeFromArticle, detectCode } from "./code.js";
 import {
   PALETTES,
   pickBackdrop,
@@ -3532,7 +3532,8 @@ export function scenesToNodes(
         const cfs = R(cell / MONO_W),
           lh = R(cfs * 1.55);
         const barH = R(S * 0.075);
-        const winH = R(barH + pad * 1.6 + lh * cs.lines.length);
+        const outN = cs.output?.length ?? 0;
+        const winH = R(barH + pad * 1.6 + lh * (cs.lines.length + (outN ? outN + 0.7 : 0)));
         const wx = (W - winW) / 2,
           wy = R(Math.max(H * 0.06, (H - winH) / 2 - H * 0.04));
         const COL: Record<string, string> = {
@@ -3542,7 +3543,9 @@ export function scenesToNodes(
           com: "#8b949e",
           fn: "#d2a8ff",
           ty: "#ffa657",
-          pl: "#e6edf3"
+          pl: "#e6edf3",
+          add: "#7ee787",
+          del: "#ff9492"
         };
         const win = c.add({
           k: "group",
@@ -3579,12 +3582,11 @@ export function scenesToNodes(
         );
         // tiempos de escritura: caracteres por segundo según lo que dure la escena (entre 14 y 48), repartidos por longitud de línea
         const lens = cs.lines.map((ln) => ln.reduce((a, t) => a + t.t.length, 0));
-        const total = Math.max(
-          1,
-          lens.reduce((a, b) => a + b, 0)
-        );
-        const budget = Math.max(1.2, (d - 0.7) * 0.7);
-        const cps = Math.min(48, Math.max(14, total / budget));
+        // velocidad: la más lenta (≥ 14 car/s) con la que, contando la pausa entre líneas, todo queda escrito con ~1 s de lectura al final
+        const avail = Math.max(1.2, d - 0.7 - (outN ? 1.9 : 0.9));
+        const timeAt = (v: number) => lens.reduce((a, l) => a + (l ? Math.max(0.25, l / v) : 0) + 0.12, 0);
+        let cps = 14;
+        while (cps < 70 && timeAt(cps) > avail) cps += 2;
         const x0 = wx + pad + cell * gutterCols,
           y0 = wy + barH + pad * 0.8;
         let t = 0.7;
@@ -3612,6 +3614,25 @@ export function scenesToNodes(
             t += 0.12;
             return;
           }
+          // diff: franja verde/roja detrás de la línea; línea activa: franja suave que acompaña a la escritura y se apaga al terminar
+          const dk = ln[0]?.k === "add" || ln[0]?.k === "del" ? ln[0].k : undefined;
+          if (dk)
+            c.from(
+              c.add({
+                k: "rect",
+                x: wx,
+                y: ly,
+                w: winW,
+                h: lh,
+                st: { fill: dk === "add" ? "rgba(46,160,67,.20)" : "rgba(248,81,73,.20)" }
+              }),
+              { opacity: 0 },
+              { opacity: 1, duration: c.du(0.25) },
+              t
+            );
+          const band = c.add({ k: "rect", x: wx, y: ly, w: winW, h: lh, st: { fill: "rgba(255,255,255,.07)" } });
+          c.from(band, { opacity: 0 }, { opacity: 1, duration: 0.12 }, t);
+          c.to(band, { opacity: 0, duration: 0.2 }, t + lens[k]! / cps + 0.15);
           let col = 0;
           const kids: N[] = [];
           for (const tk of ln) {
@@ -3644,13 +3665,64 @@ export function scenesToNodes(
         const left = d - t - 0.3;
         if (left > 0.6)
           c.to(cur, { opacity: 0.1, duration: 0.45, ease: "none", yoyo: true, repeat: Math.floor(left / 0.45) - 1 }, t);
+        // salida del programa (solo la que se deduce del propio código): aparece al terminar de escribir
+        if (outN) {
+          const oy = y0 + cs.lines.length * lh + lh * 0.7;
+          const sep = c.add({
+            k: "rect",
+            x: wx + pad,
+            y: oy - lh * 0.35,
+            w: winW - pad * 2,
+            h: 2,
+            st: { fill: "rgba(255,255,255,.14)" }
+          });
+          c.from(sep, { opacity: 0 }, { opacity: 1, duration: c.du(0.3) }, t + 0.2);
+          cs.output!.forEach((o, k) => {
+            const ot = c.add({
+              k: "text",
+              x: x0,
+              y: oy + k * lh,
+              w: (o.length + 4) * cell,
+              st: { text: "› " + o, fs: cfs, fw: 400, lh: 1.55, color: "#7ee787", mono: true }
+            });
+            c.from(
+              ot,
+              { opacity: 0, x: -20 },
+              { opacity: 1, x: 0, duration: c.du(0.35), ease: "power2.out" },
+              t + 0.35 + k * 0.2
+            );
+          });
+        }
+        const tagText =
+          cs.kind === "docs"
+            ? `Código de ${cs.source?.name ?? "la documentación"}`
+            : cs.kind === "article"
+              ? `Código de la noticia · ${cs.lang}`
+              : "EJEMPLO ILUSTRATIVO · " + cs.lang;
+        if (cs.kind === "docs" && cs.source?.url) {
+          const un = c.add({
+            k: "text",
+            x: W * 0.05,
+            y: wy + winH + S * 0.045 + c.fs(0.036) * 2.6,
+            w: W * 0.9,
+            st: {
+              text: cs.source.url.replace(/^https?:\/\//, ""),
+              fs: c.fs(0.028),
+              fw: 500,
+              lh: 1.2,
+              color: pal.dim,
+              align: "center"
+            }
+          });
+          c.from(un, { opacity: 0 }, { opacity: 1, duration: c.du(0.4) }, 1.1);
+        }
         const tag = c.add({
           k: "label",
           x: W * 0.05,
           y: wy + winH + S * 0.045,
           w: W * 0.9,
           st: {
-            text: "EJEMPLO ILUSTRATIVO · " + cs.lang,
+            text: tagText,
             fixedw: W * 0.9,
             fs: c.fs(0.036),
             fw: 800,
@@ -4739,9 +4811,11 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (i.rank) specs = withScene(specs, { layout: "rank", icons: [], rank: i.rank });
   else if (i.table) specs = withScene(specs, { layout: "table", icons: [], table: i.table });
   else if (i.fact) specs = withScene(specs, { layout: "fact", icons: [], fact: i.fact });
-  else if (cat === "technology" && !i.tutorial && !conceptSpecs.length) {
-    // noticia técnica que habla de un lenguaje o herramienta: ventana de editor con un ejemplo del catálogo cerrado (ver code.ts)
-    const code = detectCode(i.script);
+  else if (!i.tutorial && !conceptSpecs.length) {
+    // ventana de editor: 1) código de la documentación oficial (llms.txt, con atribución), 2) código que trae la propia noticia entre vallas,
+    // 3) solo en tecnología, un ejemplo del catálogo cerrado rotulado como ilustrativo (ver code.ts). Nunca lo escribe un modelo.
+    const code =
+      i.code ?? codeFromArticle(i.sourceText ?? "") ?? (cat === "technology" ? detectCode(i.script) : undefined);
     if (code) {
       const tr = code.trigger;
       const at = sentences.find((s) =>
@@ -4804,6 +4878,25 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       return g as Omit<PlannedScene, "start" | "end"> | undefined;
     })
   );
+  // la ventana de código necesita tiempo para escribirse (≈ 34 caracteres/s + 1,4 s de entrada y lectura): si su escena es más corta,
+  // absorbe las siguientes (nunca el cierre) en vez de escribir a toda prisa
+  {
+    const ci = planned.findIndex((s) => s.layout === "code");
+    const cs = ci >= 0 ? planned[ci]!.code : undefined;
+    if (cs) {
+      const chars = cs.lines.reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
+      const need = Math.min(10, 1.6 + chars / 34 + cs.lines.length * 0.12 + (cs.output?.length ? 1.2 : 0));
+      const CLOSING_LAYOUTS = new Set(["cta", "summary", "databars", "compare"]);
+      while (
+        planned[ci]!.end - planned[ci]!.start < need &&
+        ci + 1 < planned.length &&
+        !CLOSING_LAYOUTS.has(planned[ci + 1]!.layout)
+      ) {
+        planned[ci]!.end = planned[ci + 1]!.end;
+        planned.splice(ci + 1, 1);
+      }
+    }
+  }
   const sfx: { t: number; k: "whoosh" | "pop" | "hit" }[] = [];
   if (viral.punch) {
     // «zoom punch»: un pequeño golpe de cámara en cada cambio de escena y, si pasan > 3,2 s, uno extra cada ~2,6 s

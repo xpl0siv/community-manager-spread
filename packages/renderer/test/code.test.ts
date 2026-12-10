@@ -70,3 +70,60 @@ describe("escena de código en el plan nativo", () => {
     ).not.toContain("code");
   });
 });
+
+import { codeFromArticle, fitBlock, parseFences, sceneFromFence } from "../src/code.js";
+describe("código literal de una fuente (documentación o noticia)", () => {
+  it("extrae las vallas y el nombre de fichero declarado, sin tocar el código", () => {
+    const md =
+      "texto\n```js\n// file: app.js\nconst a = 1;\nconst b = 2;\n```\notro\n~~~sh\nnpm i\n~~~\n```\nsin cierre";
+    const f = parseFences(md);
+    expect(f).toHaveLength(2);
+    expect(f[0]).toMatchObject({ lang: "js", file: "app.js", code: "const a = 1;\nconst b = 2;" });
+    expect(f[1]).toMatchObject({ lang: "sh", code: "npm i" });
+  });
+  it("solo acepta bloques que caben enteros y limpios", () => {
+    expect(fitBlock("a\nb")).toEqual(["a", "b"]);
+    expect(fitBlock("    x\n      y")).toEqual(["x", "  y"]);
+    expect(fitBlock("solo una línea")).toBeUndefined();
+    expect(fitBlock(Array.from({ length: 13 }, (_, k) => `l${k}`).join("\n"))).toBeUndefined();
+    expect(fitBlock("a\n" + "x".repeat(41))).toBeUndefined();
+    expect(fitBlock("a\nb‮c")).toBeUndefined();
+  });
+  it("un bloque diff marca las líneas añadidas y quitadas", () => {
+    const sc = sceneFromFence({ lang: "diff", code: " a\n-b\n+c" }, "docs", "x")!;
+    expect(sc.lines.map((l) => l[0]!.k)).toEqual(["pl", "del", "add"]);
+  });
+  it("el código que trae la noticia se muestra tal cual y se rotula como de la noticia", () => {
+    const sc = codeFromArticle("Mira:\n```python\nx = 1\nprint(x)\n```")!;
+    expect(sc).toMatchObject({ kind: "article", example: false, lang: "Python" });
+    expect(sc.lines.map((l) => l.map((t) => t.t).join(""))).toEqual(["x = 1", "print(x)"]);
+    expect(codeFromArticle("sin código")).toBeUndefined();
+  });
+  it("el ejemplo de Python lleva la salida que de verdad produce", () => {
+    expect(detectCode("Python y sus datos")!.output).toEqual(["media: 12.0"]);
+  });
+  it("el plan nativo usa el código de la documentación con su atribución y la salida de terminal", () => {
+    const docs = sceneFromFence(
+      { lang: "js", code: "const a = 1;\nconst b = 2;\nconsole.log(a + b);" },
+      "docs",
+      "vite",
+      {
+        name: "Vite · Config",
+        url: "https://vite.dev/config.md"
+      }
+    )!;
+    const { plan, result } = buildNativePlan({ ...tech, category: "other", code: docs });
+    expect(result.sceneLayouts).toContain("code");
+    const texts = flat(plan.root)
+      .filter((n) => n.k === "text" || n.k === "label")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Código de Vite · Config", "vite.dev/config.md"]));
+    const py = buildNativePlan({
+      ...tech,
+      category: "technology",
+      script:
+        "Python se usa mucho para analizar datos. Un script corto calcula la media de los precios. Merece la pena probarlo."
+    });
+    expect(flat(py.plan.root).some((n) => String(n.st?.text) === "› media: 12.0")).toBe(true);
+  });
+});

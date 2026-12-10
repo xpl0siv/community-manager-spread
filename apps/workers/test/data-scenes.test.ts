@@ -404,4 +404,25 @@ describe("escenas de datos reales del worker", () => {
     expect(on.map!.pins ?? []).toEqual([]);
     expect(urls.filter((u) => u.includes("nominatim"))).toHaveLength(1);
   });
+  it("tecnología: código literal de la documentación oficial (llms.txt) con nota de revisión; CODE_DOCS=false o otra categoría no piden nada", async () => {
+    const urls: string[] = [];
+    const fetch = (async (u: string) => {
+      urls.push(String(u));
+      if (String(u).endsWith("/llms.txt")) return new Response("- [Configuring Vite](/config.md)");
+      return new Response(
+        "```js\nimport { defineConfig } from 'vite'\nexport default defineConfig({\n  server: {}\n})\n```"
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const title = "Vite y su configuración del servidor";
+    const t = await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-docs", category: "technology", title }));
+    expect(t.code).toMatchObject({ kind: "docs", source: { url: "https://vite.dev/config.md" } });
+    expect(t.notes.join(" ")).toMatch(/documentación de Vite/);
+    const docsCalls = () => urls.filter((u) => u.startsWith("https://vite.dev/")).length;
+    const before = docsCalls();
+    await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-docs2", category: "culture", title }));
+    await resolveDataScenes(
+      base({ fetch, root: "/tmp/cms-ds-docs3", category: "technology", title, config: config({ CODE_DOCS: "false" }) })
+    );
+    expect(docsCalls()).toBe(before);
+  });
 });
