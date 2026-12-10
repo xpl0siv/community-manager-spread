@@ -2370,6 +2370,55 @@ export function scenesToNodes(
         head("PTS", cols.pts);
         m.rows.forEach((r, k) => {
           const y = y0 + k * rowH;
+          const crest: N = {
+            k: "img",
+            x: fw * 0.1 + plate * 0.14,
+            y: (bh - plate) / 2 + plate * 0.14,
+            w: plate * 0.72,
+            h: plate * 0.72,
+            ox: 0.5,
+            oy: 0.5,
+            st: { path: r.badgePath ?? "" }
+          };
+          if (r.badgePath)
+            c.from(
+              crest,
+              { scale: 0, opacity: 0 },
+              { scale: 1, opacity: 1, duration: c.du(0.45), ease: "back.out(3)" },
+              0.75 + k * 0.14
+            );
+          // puntos que suben contando y barra proporcional a los del líder (la longitud la pone la API, no se inventa nada)
+          const ptsN: N = {
+            k: "counter",
+            x: cols.pts - fw * 0.07,
+            y: bh / 2 - c.fs(0.025),
+            w: fw * 0.14,
+            h: c.fs(0.05),
+            st: {
+              fs: c.fs(0.05),
+              fw: 900,
+              lh: 1,
+              color: r.main ? pal.a : "#ffffff",
+              dec: 0,
+              dsep: ",",
+              gsep: "",
+              ha: "center"
+            }
+          };
+          c.from(ptsN, { val: 0 }, { val: r.pts, duration: c.du(1.2), ease: "power2.out" }, 0.8 + k * 0.14);
+          const top = Math.max(...m.rows.map((x) => x.pts), 1);
+          const barW = (fw - fw * 0.1 - plate - fw * 0.04) * (r.pts / top);
+          const bar: N = {
+            k: "rect",
+            x: fw * 0.1 + plate + fw * 0.03,
+            y: bh - bh * 0.12,
+            w: Math.max(4, barW * 0.5),
+            h: Math.max(3, bh * 0.045),
+            ox: 0,
+            oy: 0.5,
+            st: { fill: r.main ? pal.a : "rgba(255,255,255,.35)", radp: 50 }
+          };
+          c.from(bar, { scaleX: 0 }, { scaleX: 1, duration: c.du(0.9), ease: "power3.out" }, 0.9 + k * 0.14);
           const kids: N[] = [
             {
               k: "rect",
@@ -2405,14 +2454,7 @@ export function scenesToNodes(
               st: { fill: "rgba(255,255,255,.13)", radp: 50 }
             },
             r.badgePath
-              ? {
-                  k: "img",
-                  x: fw * 0.1 + plate * 0.14,
-                  y: (bh - plate) / 2 + plate * 0.14,
-                  w: plate * 0.72,
-                  h: plate * 0.72,
-                  st: { path: r.badgePath }
-                }
+              ? crest
               : {
                   k: "text",
                   x: fw * 0.1 + plate / 2,
@@ -2446,8 +2488,7 @@ export function scenesToNodes(
             ...(
               [
                 [String(r.played), cols.pj, 600],
-                [r.gd > 0 ? `+${r.gd}` : String(r.gd), cols.dg, 600],
-                [String(r.pts), cols.pts, 900]
+                [r.gd > 0 ? `+${r.gd}` : String(r.gd), cols.dg, 600]
               ] as const
             ).map(([txt, x, w]): N => ({
               k: "text",
@@ -2456,22 +2497,39 @@ export function scenesToNodes(
               w: 0,
               st: {
                 text: txt,
-                fs: c.fs(w === 900 ? 0.05 : 0.04),
+                fs: c.fs(0.04),
                 fw: w,
                 lh: 1,
-                color: w === 900 ? (r.main ? pal.a : "#ffffff") : pal.dim,
+                color: pal.dim,
                 ha: "center",
                 va: "middle"
               }
-            }))
+            })),
+            ptsN,
+            bar
           ];
           const row = c.add({ k: "group", x: px, y, w: fw, h: bh, kids });
           c.from(
             row,
-            { x: -40, opacity: 0 },
-            { x: 0, opacity: 1, duration: c.du(0.45), ease: mood.ease },
-            0.5 + k * 0.15
+            { x: -90, opacity: 0 },
+            { x: 0, opacity: 1, duration: c.du(0.55), ease: "back.out(1.6)" },
+            0.5 + k * 0.14
           );
+          // el club de la noticia «late» dos veces tras entrar: el ojo va a él
+          if (r.main) {
+            const glow = c.add({
+              k: "rect",
+              x: px,
+              y,
+              w: fw,
+              h: bh,
+              st: { fill: alpha(pal.a, "55"), radp: 10 }
+            });
+            c.from(glow, { opacity: 0 }, { opacity: 0.9, duration: c.du(0.35), ease: "power2.out" }, 1.6 + k * 0.14);
+            c.to(glow, { opacity: 0, duration: c.du(0.5), ease: "power2.in" }, 1.95 + k * 0.14);
+            c.to(glow, { opacity: 0.7, duration: c.du(0.35), ease: "power2.out" }, 2.6 + k * 0.14);
+            c.to(glow, { opacity: 0, duration: c.du(0.6), ease: "power2.in" }, 2.95 + k * 0.14);
+          }
         });
         const src = c.add({
           k: "text",
@@ -2529,7 +2587,7 @@ export function scenesToNodes(
           const n = Math.max(1, Math.min(4, teams.length));
           const bh = H * 0.31;
           const cell = fw / n;
-          const plate = R(Math.min(cell * 0.62, bh * 0.5));
+          const plate = R(Math.min(cell * 0.62, bh * 0.42));
           const kids: N[] = [
             {
               k: "rect",
@@ -2557,7 +2615,7 @@ export function scenesToNodes(
             });
           teams.slice(0, 4).forEach((tm, k) => {
             const cx = cell * (k + 0.5),
-              cy = bh * 0.42;
+              cy = bh * 0.5;
             kids.push(
               {
                 k: "rect",

@@ -338,13 +338,16 @@ describe("escena de clasificación (deportes)", () => {
         "Temporada 2026-2027 · a 2026-12-04",
         "+41",
         "-2",
-        "42",
         "BAR",
         "RM",
         "Datos: TheSportsDB"
       ])
     );
     expect(nodes.some((n) => n.k === "img" && n.st?.path === "/tmp/sevilla.png")).toBe(true);
+    // los puntos suben contando hasta su valor real (contador animado), uno por fila
+    const counters = nodes.filter((n) => n.k === "counter");
+    expect(counters.length).toBe(3);
+    expect(JSON.stringify(plan)).toContain('"p":"val","f":0,"t":42');
   });
 });
 
