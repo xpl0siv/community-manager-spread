@@ -23,7 +23,7 @@ import {
   type Check
 } from "@cms/dossier";
 import { splitSentences } from "@cms/icons";
-import { creditLine, detectConcepts, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
+import { creditLine, pickClipConcepts, GIPHY_CREDIT, type fetchIllustrations } from "@cms/media-search";
 import type { Config } from "@cms/config";
 import { DossierData, EditorialAnalysis, type Platform } from "@cms/contracts";
 import {
@@ -95,7 +95,9 @@ export interface Deps {
   analyze: typeof analyzeArticle;
   /** Reescribe un guion según una lista de avisos (Ollama local). Opcional: sin él la revisión solo omite lo no contrastable. */
   fixScript?: typeof fixScriptWithOllama;
-  tts: (o: SynthesizeOptions & { onProgress?: (done: number, total: number) => void }) => Promise<SynthesizeResult>;
+  tts: (
+    o: SynthesizeOptions & { onProgress?: (done: number, total: number) => void; voices?: string[] }
+  ) => Promise<SynthesizeResult & { parts?: number }>;
   render: typeof renderProject;
   probe: typeof probeMedia;
   fetchImages: typeof fetchIllustrations;
@@ -387,7 +389,11 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       );
       void track.set("voice", { state: "running" });
       // si la voz falla, la fase queda en «error» (el panel no se queda en «Sintetizando» hasta el reintento)
-      const { cues, source: ttsSource } = await d
+      const {
+        cues,
+        source: ttsSource,
+        parts
+      } = await d
         .tts({
           onProgress: (done, total) => void track.set("voice", { state: "running", done, total }),
           text: input.script,
@@ -405,6 +411,12 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
           await track.finish("voice", "error").catch(() => undefined);
           throw e;
         });
+      // el dúo solo existe si el guion se partió en ≥ 2 trozos; si se cayó a una sola petición (fallo de una parte, sin ffmpeg…) sale todo con Álvaro
+      if (duo && parts === 1)
+        d.log.warn(
+          { id, duoFallback: true },
+          "voz dúo: se sintetizó en una sola parte; el vídeo sale con una sola voz (Álvaro)"
+        );
       const audioInfo = await d.probe(audio, d.config.FFPROBE_PATH);
       void track.finish("voice").then((ms) => recordAverage(d.pool, "voice", ms));
       return { cues, ttsSource, audioInfo, voice: usedVoice };
@@ -631,7 +643,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
     let clips: BuildProjectInput["clips"];
     const clipRecords: VisualRecord[] = [];
     const clipTask = (async () => {
-      // clips de vídeo: opcional, solo motor nativo; hasta 3 distintos (biblioteca primero, luego stock). Cualquier fallo se ignora:
+      // clips de vídeo: opcional, solo motor nativo; hasta 4 distintos (biblioteca primero, luego stock). Cualquier fallo se ignora:
       // el vídeo sale con los iconos de siempre. Con vídeo se cubre más tiempo con menos iconos.
       if (
         !tutorial &&
@@ -642,16 +654,8 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       ) {
         const got: NonNullable<BuildProjectInput["clips"]> = [];
         // conceptos visuales del catálogo cerrado que el guion dice, de categorías distintas y en orden: cada clip se ancla a su frase
-        const cand: { query: string; terms: string[]; name: string; cat: string }[] = [];
-        for (const s of splitSentences(input.script)) {
-          for (const h of detectConcepts(s)) {
-            if (cand.some((w) => w.cat === h.concept.category || w.name === h.concept.name)) continue;
-            cand.push({ query: h.concept.en, terms: h.concept.terms, name: h.concept.name, cat: h.concept.category });
-          }
-        }
-        // 3 repartidos a lo largo del guion (no los 3 primeros), para que el vídeo ilustre toda la historia
-        const wanted = cand.length <= 3 ? cand : [0, 1, 2].map((q) => cand[Math.round((q * (cand.length - 1)) / 2)]!);
-        for (let k = 0; k < 3; k++) {
+        const wanted = pickClipConcepts(splitSentences(input.script), 4);
+        for (let k = 0; k < Math.max(3, wanted.length); k++) {
           const w = wanted[k];
           const g = await d
             .fetchClip({ category: a?.category ?? "other", seed: `${id}:${k}`, dir: imageDir, query: w?.query })

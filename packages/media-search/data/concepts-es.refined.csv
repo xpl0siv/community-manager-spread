@@ -179,7 +179,7 @@ C177;Construcción;Edificios;Tejado;roof;1;;Vivienda;0.629;Elemento constructivo
 C178;Construcción;Edificios;Ventana;window;1;;Carretera;0.615;Elemento arquitectónico
 C179;Construcción;Edificios;Puerta;door;1;;Puente;0.651;Elemento arquitectónico
 C180;Construcción;Infraestructura;Puente;bridge;1;;Puerta;0.651;Obra de ingeniería
-C181;Comunicación;Medios;Teléfono;telephone;1;;Televisión;0.667;Dispositivo
+C181;Comunicación;Medios;Teléfono;smartphone;1;;Televisión;0.667;Dispositivo
 C182;Comunicación;Medios;Radio;radio;1;medio/geometría/elemento;Televisión;0.685;Medio de comunicación
 C183;Comunicación;Medios;Televisión;television;1;;Radio;0.685;Medio de comunicación
 C184;Comunicación;Digital;Internet;internet;1;;Red eléctrica;0.741;Infraestructura digital

@@ -1411,6 +1411,28 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(JSON.stringify(logs)).toContain("es-ES-AlvaroNeural");
     expect([a, b, c].every(Boolean)).toBe(true);
   });
+  it("voz dúo: pide Álvaro y Elvira, y avisa si la síntesis acabó en una sola parte (una sola voz)", async () => {
+    const asked: (string[] | undefined)[] = [];
+    const mk = (parts: number): Deps => ({
+      ...deps,
+      tts: async (o) => {
+        asked.push(o.voices);
+        return { ...(await deps.tts(o)), parts };
+      }
+    });
+    const run = async (externalId: string, parts: number) => {
+      const before = logs.length;
+      const vid = (await receiveArticle(pool, { ...ARTICLE, externalId })).id;
+      await drain("editorial", (_x, p) => editorialHandler(mk(parts), p));
+      await decideReview(pool, vid, "approve", "t", "duo");
+      await drain("render", (_x, p) => renderHandler(mk(parts), p));
+      expect((await status(vid)).status).toBe("AWAITING_VIDEO_REVIEW");
+      return JSON.stringify(logs.slice(before));
+    };
+    expect(await run("duo-ok", 3)).not.toContain("duoFallback");
+    expect(await run("duo-una", 1)).toContain('"duoFallback":true');
+    expect(asked.at(-1)).toEqual(["es-ES-AlvaroNeural", "es-ES-ElviraNeural"]);
+  });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');
   });

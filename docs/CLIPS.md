@@ -12,6 +12,16 @@
 2. **Stock** (`packages/media-search/src/clips.ts`): Pixabay Vídeos (necesita `PIXABAY_API_KEY`) y NASA (sin clave, solo ciencia/espacio/tecnología). Las palabras de búsqueda salen de un **catálogo cerrado por categoría**, nunca del texto de la noticia.
 3. Si no hay ninguno o algo falla: el icono de siempre.
 
+## Clips anclados a un concepto (tabla de conceptos)
+
+- `packages/media-search/data/concepts-es.csv` (tabla de la persona propietaria, borrador) + `concepts-es.refined.csv` (consulta `en`, `visual`).
+  `pickClipConcepts` elige hasta 4 conceptos visuales de categorías distintas, repartidos por el guion, nunca de la primera ni de la última
+  frase ni de «Emociones» (su stock son caras). El worker pide un clip por concepto (`query`); la biblioteca propia no lo sustituye.
+- El render (`assignClips`) prueba cada instante en que la voz dice el concepto y superpone el clip **solo ese tramo** (≤ 4,5 s, `overlays`)
+  en escenas sin cifras ni esquema (`CLIP_OVERLAY`); si la escena no lo admite, la siguiente si empieza ≤ 2,5 s después. Dos tramos por
+  escena como mucho, sin solaparse. Si no cabe, no se fuerza en otra escena.
+- Los clips sin concepto siguen como antes: sustituyen el icono de escenas de solo icono durante toda la escena.
+
 ## Variables de entorno
 `CLIPS_ENABLED=true`, `PIXABAY_ENABLED=true`, `PIXABAY_API_KEY=…` (desactivado por defecto; la clave nunca va al repo ni al chat).
 

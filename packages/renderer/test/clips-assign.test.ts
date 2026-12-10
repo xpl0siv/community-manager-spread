@@ -37,17 +37,64 @@ describe("assignClips: más vídeo, menos iconos", () => {
 });
 
 describe("assignClips: clips anclados a un concepto", () => {
-  const mk = () => [sc("hero", 0, 2), sc("flow", 2, 16), sc("duo", 16, 20), sc("cta", 20, 22)];
-  it("se superponen solo en el tramo de la frase, sobre una escena de esquema", () => {
+  const mk = () => [sc("hero", 0, 2), sc("travel", 2, 16), sc("duo", 16, 20), sc("cta", 20, 22)];
+  it("se superponen solo en el tramo de la frase, sobre una escena larga de iconos", () => {
     const s = mk();
     assignClips(s, [{ ...clip("a"), at: 3 }], 22);
-    expect(s[1]!.clip?.win).toEqual([2.9, 7.4]);
+    expect(s[1]!.overlays?.map((o) => o.win)).toEqual([[2.9, 7.4]]);
+    expect(s[1]!.clip).toBeUndefined();
     expect(s[2]!.clip).toBeUndefined();
   });
   it("sin escena que hable de él, no se fuerza en otra", () => {
     const s = mk();
     expect(assignClips(s, [{ ...clip("a"), at: 21 }], 22)).toBe(0); // la última escena nunca lleva clip
     expect(s.some((x) => x.clip)).toBe(false);
+  });
+  it("prueba cada vez que se dice el concepto y admite dos tramos en una escena larga sin solaparlos", () => {
+    const s = [sc("hero", 0, 4), sc("rise", 4, 8), sc("travel", 8, 18), sc("cta", 18, 20)];
+    // «a»: la 1.ª mención cae en la portada y la 2.ª en «rise» (no admite clip) → la 3.ª, en «travel»
+    expect(
+      assignClips(
+        s,
+        [
+          { ...clip("a"), ats: [1, 5, 9] },
+          { ...clip("b"), ats: [10, 14] }
+        ],
+        20
+      )
+    ).toBe(2);
+    expect(s[2]!.overlays?.map((o) => [o.path, o.win])).toEqual([
+      ["a", [8.9, 13.4]],
+      ["b", [13.9, 18]]
+    ]);
+  });
+  it("si el clip anterior aún se ve, el siguiente entra justo después (no se pierde)", () => {
+    const s = [sc("hero", 0, 2), sc("travel", 2, 12), sc("cta", 12, 14)];
+    expect(
+      assignClips(
+        s,
+        [
+          { ...clip("a"), ats: [2.1] },
+          { ...clip("b"), ats: [6] }
+        ],
+        14
+      )
+    ).toBe(2);
+    expect(s[1]!.overlays?.map((o) => o.win)).toEqual([
+      [2, 6.5],
+      [6.8, 11.3]
+    ]);
+  });
+  it("si la escena del concepto no admite clip, entra en la siguiente si empieza enseguida (misma frase)", () => {
+    const s = [sc("hero", 0, 2), sc("flow", 2, 6), sc("hero", 6.5, 10), sc("cta", 10, 12)];
+    expect(assignClips(s, [{ ...clip("a"), ats: [5] }], 12)).toBe(1);
+    expect(s[2]!.overlays?.map((o) => o.win)).toEqual([[6.5, 10]]);
+    const t = [sc("hero", 0, 2), sc("flow", 2, 9), sc("hero", 9, 12), sc("cta", 12, 14)];
+    expect(assignClips(t, [{ ...clip("a"), ats: [4] }], 14)).toBe(0); // 5 s después ya es otra frase
+  });
+  it("no tapa un esquema", () => {
+    const s = [sc("hero", 0, 2), sc("flow", 2, 9), sc("cta", 9, 11)];
+    expect(assignClips(s, [{ ...clip("a"), at: 3 }], 11)).toBe(0);
   });
   it("no pisa escenas de datos", () => {
     const s = [sc("hero", 0, 2), sc("stat", 2, 8), sc("cta", 8, 10)];

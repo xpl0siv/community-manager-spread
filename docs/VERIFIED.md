@@ -2106,3 +2106,23 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado (10-dic-2026):** BGE-M3 ONNX descargado de Hugging Face (2,2 GB, fuera del repo) y ejecutado con onnxruntime: pares más cercanos coherentes (Velocidad–Aceleración 0,90; Minuto–Hora 0,86; Sólido–Líquido 0,85; Manzana–Naranja 0,83; Energía solar–eólica 0,82) y cruces entre categorías reveladores (Internet–Red eléctrica 0,74; Aprendizaje(Educación)–Conocimiento(Filosofía) 0,79). Vídeo real: voz **dúo Álvaro/Elvira (Edge TTS real, 128 tiempos de palabra)**, 50,6 s, guion que toca 13 de las 20 categorías, 3 clips reales de Pixabay (energía solar, corazón, mensaje) enviado a Telegram (200). Fotogramas: el clip del corazón aparece justo cuando la voz dice «corazón» y es pertinente (animación del corazón). Tests nuevos del catálogo y del reparto (11 pasan; el de plurales encontró un fallo real —«ríos»— y se corrigió).
 - **Lo que el revisor ve y es cierto:** `lintVideo` avisa de (1) una escena «flow» (esquema de energía renovable) que dura **14 s sobre tres frases** distintas (energía → tren → universidad) y (2) «8 frases sueltas»: el guion de demo es un recorrido por categorías y no tiene hilo narrativo. Ambos avisos son **correctos**; la escena de 14 s es un defecto del planificador (los esquemas no se parten por frases) que **no se ha arreglado**: intentar permitir el corte de «flow» no cambió nada y se revirtió. El clip de «energía solar» devuelto por Pixabay es oscuro y poco útil: la consulta en inglés no garantiza buen material.
 - **NOT_RUN / límites:** la **retención real no se puede medir** sin audiencia; solo hay proxies (cadencia de escenas, gancho, tramos estáticos). BGE-M3 no se usa todavía en producción para detectar conceptos (solo en el análisis de la tabla; el detector es léxico). No se ha ejecutado el LLM revisor local. Las traducciones `en` y las marcas `visual`/`ambiguo` son un borrador a revisar por la persona propietaria. **Licencia:** la tabla es suya; no se mezcla con datos de terceros (BabelNet/RAE/CORPES no están en el repo).
+
+## V-275 — Defectos de V-274 resueltos: esquema estirado, guion sin hilo (y dúo que no era dúo)
+
+- **Esquema de 14 s:** la causa no estaba en el reparto por frases sino en que un esquema más corto que su tiempo de lectura (6,5 s) **absorbía
+  entera** la escena siguiente (10 s). Ahora solo toma lo que le falta y recorta la siguiente si le quedan ≥ 2,5 s. Medido: 14,1 s → 6,5 s.
+- **Coherencia escena ↔ frase** (encontrado al revisar fotograma a fotograma): «la tormenta hace crecer el río» sacaba una flecha de bolsa
+  (cualquier «crecer/cae» era gráfica de subida/bajada) → ahora solo con cifra o vocabulario de dinero (`inferScenes`); los tramos de vehículos
+  o animales («travel») se rechazaban al partir escenas y salía la casa de la escena madre → aceptados; «miedo → calma» sin icono → caritas
+  triste/sonriente (Phosphor, ya en el catálogo). Los clips por concepto ya no tapan esquemas y prueban cada mención del concepto.
+- **Guion con hilo:** «Si la tormenta apaga tu ciudad» (planteado como hipótesis, «Imagina…», no como noticia), 11 frases, exactamente
+  **12 categorías** de la tabla según el detector, `lintVideo` sin avisos (antes: «8 frases sueltas» y «escena de 14 s»).
+- **El dúo no era dúo:** la medición del tono por frase del vídeo **descargado de Telegram** dio 109-130 Hz en todas (solo Álvaro): mi script de
+  demo no pasaba `ffmpeg/ffprobe` y `synthesizeParallel` se degrada a una sola petición **sin avisar**. El worker real sí los pasa; aun así
+  ahora registra `duoFallback` si el dúo acaba en una parte (test e2e). Con el arreglo: 4 partes, Álvaro ≈ 126 Hz / Elvira ≈ 200 Hz alternando.
+- **Ejecutado y observado (10-dic-2026):** render real 48 s con Edge TTS (Álvaro + Elvira) y 4 clips de Pixabay (rayo para «red eléctrica»,
+  teléfono, ayuntamiento, perro) anclados a su frase; enviado a Telegram, **recuperado con getFile e idéntico byte a byte**; revisión de un
+  fotograma por segundo: subtítulos sincronizados en cada cambio de frase y de voz; `blackdetect` sin negros; solo silencio al final (tarjeta).
+- **NOT_RUN / límites:** retención real (sin audiencia); el reparto del dúo es por bloques de ~30 palabras, no frase a frase; la frase de apertura
+  muestra ciudad + casa y no la tormenta (la portada ya dice «tormenta»); el detector de conceptos es léxico (sentido figurado: «la única
+  ventana a la ciudad» habría pedido un clip de ventana; lo evité reescribiendo la frase, no está resuelto en el detector).

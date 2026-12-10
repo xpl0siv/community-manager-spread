@@ -323,6 +323,10 @@ const MOVER_KEYS = new Set(["athlete", "cyclist", "swimmer"]);
  * Plan de escenas determinista (respaldo cuando la IA no lo aporta o no es verificable):
  * una escena por frase (agrupadas si hay más de `max`), con el icono que mejor la identifica.
  */
+const ECON_CATS = new Set(["economy", "business", "finance", "markets"]);
+const ECON_WORDS =
+  /\b(precio|precios|coste|costes|bolsa|accion|acciones|euro|euros|dolar|dolares|inflacion|ventas|paro|empleo|salario|salarios|sueldo|sueldos|tipos|interes|mercado|mercados|pib|deuda|beneficio|beneficios|ingresos|factura|tarifa|alquiler|hipoteca|impuesto|impuestos|ibex|indice|cotizacion|valor|petroleo|gasolina|luz)\b/;
+
 export function inferScenes(
   script: string,
   o: { language?: string | null; category?: string; location?: string; max?: number } = {}
@@ -344,9 +348,12 @@ export function inferScenes(
     if ((loc && strip(text).includes(loc) && n === 0) || (loc && strip(text).includes(loc) && !concrete.length)) {
       return { anchor, layout: "place", icons: ["pin"], keyword: o.location };
     }
-    if (keys.includes("chart-up") || keys.includes("trend-up"))
+    // «sube/crece/cae» solo es una gráfica (flecha de bolsa) si hay una cifra o se habla de dinero: «la tormenta hace crecer el río» no es una tendencia
+    const trend =
+      /\d/.test(text) || ECON_CATS.has(o.category ?? "") || ECON_WORDS.test(strip(text)) || !concrete.length;
+    if (trend && (keys.includes("chart-up") || keys.includes("trend-up")))
       return { anchor, layout: "rise", icons: [concrete[0] ?? "money-bag"] };
-    if (keys.includes("chart-down") || keys.includes("trend-down"))
+    if (trend && (keys.includes("chart-down") || keys.includes("trend-down")))
       return { anchor, layout: "fall", icons: [concrete[0] ?? "money-bag"] };
     if (!concrete.length)
       return { anchor, layout: "hero", icons: [DEFAULT_ICON[o.category ?? "other"] ?? "newspaper"] };

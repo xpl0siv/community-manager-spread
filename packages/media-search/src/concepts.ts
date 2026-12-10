@@ -113,3 +113,32 @@ export const categoriesTouched = (text: string): string[] => [
       .map((h) => h.concept.category)
   )
 ];
+
+/** Categorías cuyo material de stock suele ser una persona (caras, gestos): no se piden como clip, para no retratar a nadie. */
+const NO_CLIP_CATEGORIES = new Set(["Emociones"]);
+
+export interface ClipConcept {
+  name: string;
+  category: string;
+  query: string;
+  terms: string[];
+  /** Frase del guion que lo dice (el render ancla el clip a ella). */
+  sentence: string;
+}
+
+/**
+ * Elige hasta `n` conceptos para pedir clips: de categorías distintas, repartidos a lo largo del guion y nunca de la primera ni de la última frase
+ * (esas escenas —portada y cierre— no llevan clip). `sentences` es el guion ya partido en frases.
+ */
+export function pickClipConcepts(sentences: string[], n = 3, list: Concept[] = loadConcepts()): ClipConcept[] {
+  const cand: ClipConcept[] = [];
+  sentences.slice(1, -1).forEach((s) => {
+    for (const h of detectConcepts(s, list)) {
+      const c = h.concept;
+      if (NO_CLIP_CATEGORIES.has(c.category) || cand.some((w) => w.category === c.category)) continue;
+      cand.push({ name: c.name, category: c.category, query: c.en, terms: c.terms, sentence: s });
+    }
+  });
+  if (cand.length <= n) return cand;
+  return Array.from({ length: n }, (_, q) => cand[Math.round((q * (cand.length - 1)) / (n - 1))]!);
+}

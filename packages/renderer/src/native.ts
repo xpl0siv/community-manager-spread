@@ -386,7 +386,19 @@ export function clauses(sentence: string): string[] {
 }
 
 /** Layouts que se pueden repartir en tramos sin datos nuevos (los demás llevan datos reales propios y no se tocan). */
-const SPLIT_OK = new Set(["hero", "stat", "alert", "crowd", "rise", "fall", "duo", "steps", "change", "place"]);
+const SPLIT_OK = new Set([
+  "hero",
+  "travel",
+  "stat",
+  "alert",
+  "crowd",
+  "rise",
+  "fall",
+  "duo",
+  "steps",
+  "change",
+  "place"
+]);
 /** Una escena que dura más de esto se reparte por frases (tramos de ~2,5-5 s con una idea cada uno). */
 const SPLIT_MIN = 5;
 /**
@@ -531,8 +543,8 @@ export const CLIP_RECT = (w: number, h: number) => ({
 
 /** Escenas de solo icono que un clip de vídeo puede sustituir (las demás llevan datos o significado propio). */
 export const CLIPABLE = new Set(["hero", "duo", "crowd", "orbit"]);
-/** Escenas sobre las que un clip anclado a un concepto puede superponerse un tramo (ninguna lleva cifras ni datos). */
-export const CLIP_OVERLAY = new Set(["hero", "duo", "crowd", "orbit", "flow", "travel", "steps", "place"]);
+/** Escenas sobre las que un clip anclado a un concepto puede superponerse un tramo: ninguna lleva cifras, datos ni un esquema que el clip taparía. */
+export const CLIP_OVERLAY = new Set(["hero", "duo", "crowd", "orbit", "travel", "place"]);
 
 /**
  * Reparte los clips entre las escenas de solo icono (≥ 3 s; ni la primera ni la última): primero las más largas, hasta cubrir `share` de la
@@ -540,41 +552,56 @@ export const CLIP_OVERLAY = new Set(["hero", "duo", "crowd", "orbit", "flow", "t
  */
 export function assignClips(
   planned: PlannedScene[],
-  clips: { path: string; width: number; height: number; at?: number }[],
+  clips: { path: string; width: number; height: number; at?: number; ats?: number[] }[],
   duration: number,
   share = 0.6
 ): number {
   if (!clips.length || duration <= 0) return 0;
-  const overlay = planned
-    .map((s, n) => ({ n, d: s.end - s.start }))
-    .filter(({ n }) => n > 0 && n < planned.length - 1 && CLIP_OVERLAY.has(planned[n]!.layout));
+  const inner = (n: number) => n > 0 && n < planned.length - 1;
   const eligible = planned
     .map((s, n) => ({ n, d: s.end - s.start }))
-    .filter(({ n, d }) => n > 0 && n < planned.length - 1 && d >= 3 && CLIPABLE.has(planned[n]!.layout))
+    .filter(({ n, d }) => inner(n) && d >= 3 && CLIPABLE.has(planned[n]!.layout))
     .sort((a, b) => b.d - a.d);
-  const chosen: number[] = [];
-  let covered = 0;
+  let covered = 0,
+    placed = 0;
   const used = new Set<number>();
-  // 1) clips con concepto: van a la escena que está sonando cuando se dice (si es elegible); nunca a una escena que no habla de él
+  // 1) clips con concepto: se prueban, en orden, los instantes en que la voz lo dice; va a la primera escena (sin cifras ni esquema) donde cabe
+  //    un tramo de ≥ 1,8 s que no pise otro clip de la misma escena. Si no cabe en ninguna, no se fuerza en otra.
   for (const c of clips) {
-    if (c.at === undefined) continue;
-    const e = overlay.find((x) => !used.has(x.n) && planned[x.n]!.start - 0.3 <= c.at! && c.at! < planned[x.n]!.end);
-    if (!e) continue;
-    // solo el tramo en que la voz habla del concepto (≈ una frase), sin salirse de la escena
-    const w0 = Math.max(planned[e.n]!.start, c.at! - 0.1),
-      w1 = Math.min(planned[e.n]!.end, w0 + 4.5);
-    if (w1 - w0 < 1.8) continue;
-    used.add(e.n);
-    chosen.push(e.n);
-    covered += w1 - w0;
-    planned[e.n]!.clip = { path: c.path, width: c.width, height: c.height, win: [r3(w0), r3(w1)] };
+    const ats = c.ats ?? (c.at === undefined ? [] : [c.at]);
+    for (const at of ats) {
+      // la escena que suena cuando se dice; si esa no admite clip (portada, esquema, cifras), la siguiente si empieza ≤ 2,5 s después (el instante es el del inicio del subtítulo, no de la palabra)
+      const here = planned.findIndex((x) => x.start - 0.3 <= at && at < x.end);
+      const n = [here, here + 1].find(
+        (k) =>
+          k >= 0 &&
+          inner(k) &&
+          CLIP_OVERLAY.has(planned[k]!.layout) &&
+          (k === here || planned[k]!.start - at <= 2.5) &&
+          (planned[k]!.overlays?.length ?? 0) < 2
+      );
+      if (n === undefined) continue;
+      const sc = planned[n]!;
+      // si el clip anterior de la escena aún se ve cuando la voz llega a este concepto, este entra justo después (≤ 1,2 s de retraso)
+      const prev = Math.max(-Infinity, ...(sc.overlays ?? []).filter((o) => o.win[0] < at).map((o) => o.win[1] + 0.3));
+      const w0 = Math.max(sc.start, at - 0.1, prev),
+        w1 = Math.min(sc.end, w0 + 4.5);
+      if (prev > at && w0 - at > 1.2) continue;
+      if (w1 - w0 < 1.8 || w0 - at > 2.6 || (sc.overlays ?? []).some((o) => w0 < o.win[1] + 0.3 && o.win[0] < w1 + 0.3))
+        continue;
+      (sc.overlays ??= []).push({ path: c.path, width: c.width, height: c.height, win: [r3(w0), r3(w1)] });
+      used.add(n);
+      covered += w1 - w0;
+      placed++;
+      break;
+    }
   }
-  // 2) el resto de clips (genéricos) completan hasta `share`, alternados
-  const generic = clips.filter((c) => c.at === undefined);
+  // 2) los clips genéricos (sin concepto) completan hasta `share`, alternados, en escenas de solo icono que aún no llevan clip
+  const generic = clips.filter((c) => c.at === undefined && !c.ats);
   const rest: number[] = [];
   for (const e of eligible) {
     if (used.has(e.n)) continue;
-    if (!generic.length || covered / duration >= share || chosen.length + rest.length >= 6) break;
+    if (!generic.length || covered / duration >= share || placed + rest.length >= 6) break;
     rest.push(e.n);
     covered += e.d;
   }
@@ -584,7 +611,7 @@ export function assignClips(
       const c = generic[k % generic.length]!;
       planned[n]!.clip = { path: c.path, width: c.width, height: c.height };
     });
-  return chosen.length + rest.length;
+  return placed + rest.length;
 }
 
 export function scenesToNodes(
@@ -613,10 +640,10 @@ export function scenesToNodes(
     const K = sc.icons[0],
       K2 = sc.icons[1];
     const cx = W / 2;
-    if (sc.clip?.win && clipLayer) {
+    for (const o of clipLayer ? (sc.overlays ?? []) : []) {
       // clip anclado a un concepto: se superpone solo mientras suena la frase que lo dice
-      const [w0, w1] = sc.clip.win;
-      const { x, y, w, h } = clipLayer.rect;
+      const [w0, w1] = o.win;
+      const { x, y, w, h } = clipLayer!.rect;
       const frame: N = {
         k: "group",
         x,
@@ -625,17 +652,17 @@ export function scenesToNodes(
         h,
         vis: [r3(w0), r3(w1 + 0.1)],
         st: { clip: true, bw: 3, bc: pal.a, rad: 30 },
-        kids: [{ k: "gif", x: 0, y: 0, w, h, vis: [r3(w0), r3(w1 + 0.1)], st: { path: sc.clip.path } }]
+        kids: [{ k: "gif", x: 0, y: 0, w, h, vis: [r3(w0), r3(w1 + 0.1)], st: { path: o.path } }]
       };
-      clipLayer.nodes.push(frame);
+      clipLayer!.nodes.push(frame);
       anim(frame, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.35, ease: mood.ease }, r3(w0));
       anim(frame, undefined, { opacity: 0, duration: 0.18, ease: "none" }, r3(w1 - 0.18));
     }
-    switch (sc.clip && !sc.clip.win && CLIPABLE.has(sc.layout) ? "hero" : sc.layout) {
+    switch (sc.clip && CLIPABLE.has(sc.layout) ? "hero" : sc.layout) {
       case "hero": {
         const ico = S * 0.5,
           cy = H * (wide ? 0.5 : 0.44);
-        if (sc.clip && !sc.clip.win && clipLayer) {
+        if (sc.clip && clipLayer) {
           // clip de vídeo en la zona reservada del vídeo (capa superior: la zona sobresale del escenario), en lugar del icono y los anillos
           const { x, y, w, h } = clipLayer.rect;
           const frame: N = {
@@ -6461,7 +6488,16 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         ci + 1 < planned.length &&
         !CLOSING_LAYOUTS.has(planned[ci + 1]!.layout)
       ) {
-        planned[ci]!.end = planned[ci + 1]!.end;
+        // toma solo lo que le falta: si a la siguiente le quedan ≥ 2,5 s, se recorta (antes se la tragaba entera y un esquema de 4 s acababa
+        // durando 14 s sobre frases que ya hablaban de otra cosa)
+        const nx = planned[ci + 1]!,
+          want = r3(planned[ci]!.start + need);
+        if (nx.end - want >= 2.5) {
+          planned[ci]!.end = want;
+          planned[ci + 1] = { ...nx, start: want };
+          break;
+        }
+        planned[ci]!.end = nx.end;
         planned.splice(ci + 1, 1);
       }
     }
@@ -6497,13 +6533,15 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     const resolved = (i.clips ?? (i.clip ? [i.clip] : [])).flatMap((c) => {
       const terms = (c as { terms?: string[] }).terms;
       if (!terms?.length) return [c];
-      const ch = chunks.find((k) => terms.some((t) => norm(k.text).includes(norm(t))));
-      return ch ? [{ ...c, at: ch.start + 0.05 }] : [];
+      const ats = chunks.filter((k) => terms.some((t) => norm(k.text).includes(norm(t)))).map((k) => k.start + 0.05);
+      return ats.length ? [{ ...c, ats }] : [];
     });
     assignClips(planned, resolved, duration);
   }
   const shots = i.camera === false ? undefined : planCamera(planned);
-  const clipLayer = planned.some((x) => x.clip) ? { rect: CLIP_RECT(width, height), nodes: [] as N[] } : undefined;
+  const clipLayer = planned.some((x) => x.clip || x.overlays?.length)
+    ? { rect: CLIP_RECT(width, height), nodes: [] as N[] }
+    : undefined;
   // en una clase (tutorial) no hay transiciones especiales: solo fundidos lentos entre conceptos
   const fxs = shots && i.transitions !== false && !i.tutorial ? planTransitions(planned, shots) : undefined;
   const stage: N = {
@@ -6857,7 +6895,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     [
       ...new Set(
         (i.clips ?? (i.clip ? [i.clip] : []))
-          .filter((c) => planned.some((x) => x.clip?.path === c.path))
+          .filter((c) => planned.some((x) => x.clip?.path === c.path || x.overlays?.some((o) => o.path === c.path)))
           .map((c) => c.credit ?? "")
       )
     ].join(" · ")
@@ -6934,7 +6972,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         layout: x.layout,
         start: x.start,
         end: x.end,
-        ...(x.clip ? { clip: true } : {})
+        ...(x.clip || x.overlays?.length ? { clip: true } : {}),
+        ...(x.overlays?.length ? { overlays: x.overlays.map((o) => o.win) } : {})
       })),
       captionTimes: chunks.map((c) => ({ start: c.start, duration: c.duration, chars: c.text.length, text: c.text })),
       introEnd: INTRO,
