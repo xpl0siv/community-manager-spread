@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
 import { codeFromArticle, detectCode } from "./code.js";
+import { detectFlow } from "./techflow.js";
 import {
   PALETTES,
   pickBackdrop,
@@ -3520,14 +3521,191 @@ export function scenesToNodes(
         c.plate(cx, cy, center, c.plateIcon(K), "", 0.05);
         break;
       }
+      case "flow": {
+        const fl = sc.flow;
+        if (!fl) break;
+        const nn = fl.nodes.length;
+        const psize = R(Math.min(S * (wide ? 0.22 : 0.19), H * (wide ? 0.4 : 0.17)));
+        const pos = (k: number) =>
+          wide
+            ? { x: W * ((k + 1) / (nn + 1)), y: H * 0.46 }
+            : { x: W * 0.28, y: H * (0.27 + (k * 0.47) / Math.max(1, nn - 1)) };
+        // título del esquema
+        const ttl = c.add({
+          k: "text",
+          x: W * 0.05,
+          y: H * 0.05,
+          w: W * 0.9,
+          st: { text: fl.title, fs: c.fs(0.048), fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
+        });
+        c.from(ttl, { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: c.du(0.5), ease: mood.ease }, 0.05);
+        // tramos entre nodos (línea que se dibuja)
+        for (let k = 0; k < nn - 1; k++) {
+          const a = pos(k),
+            b = pos(k + 1);
+          const ln = c.add(
+            wide
+              ? {
+                  k: "rect",
+                  x: a.x + psize / 2,
+                  y: a.y - 2,
+                  w: b.x - a.x - psize,
+                  h: 4,
+                  ox: 0,
+                  oy: 0.5,
+                  st: { fill: "rgba(255,255,255,.28)", radp: 50 }
+                }
+              : {
+                  k: "rect",
+                  x: a.x - 2,
+                  y: a.y + psize / 2,
+                  w: 4,
+                  h: b.y - a.y - psize,
+                  ox: 0.5,
+                  oy: 0,
+                  st: { fill: "rgba(255,255,255,.28)", radp: 50 }
+                }
+          );
+          c.from(
+            ln,
+            wide ? { scaleX: 0 } : { scaleY: 0 },
+            wide
+              ? { scaleX: 1, duration: c.du(0.45), ease: "power2.inOut" }
+              : { scaleY: 1, duration: c.du(0.45), ease: "power2.inOut" },
+            0.5 + k * 0.45
+          );
+        }
+        // nodos: placa con icono y rótulo
+        fl.nodes.forEach((nd, k) => {
+          const p = pos(k);
+          const pl = c.plate(
+            p.x,
+            p.y,
+            psize,
+            c.plateIcon(nd.icon, k % 2 ? "cb" : ""),
+            k % 2 ? "b" : "",
+            0.2 + k * 0.45
+          );
+          c.floaters.splice(c.floaters.indexOf(pl), 1); // los paquetes viajan en línea recta: las placas no flotan
+          const lf = c.fs(wide ? 0.052 : 0.06);
+          const lb = c.add(
+            wide
+              ? {
+                  k: "text",
+                  x: p.x - W * 0.14,
+                  y: p.y + psize / 2 + 18,
+                  w: W * 0.28,
+                  st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
+                }
+              : {
+                  k: "text",
+                  x: p.x + psize / 2 + 28,
+                  y: p.y - lf * 0.6,
+                  w: W * 0.95 - (p.x + psize / 2 + 28),
+                  st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff" }
+                }
+          );
+          c.from(
+            lb,
+            { opacity: 0, x: wide ? 0 : 36, y: wide ? 24 : 0 },
+            { opacity: 1, x: 0, y: 0, duration: c.du(0.45), ease: mood.ease },
+            0.45 + k * 0.45
+          );
+        });
+        // paquetes: ida (color principal) y vuelta (verde), en ciclos hasta el final de la escena
+        const seg = 0.95,
+          gap = 0.55;
+        const hops: { from: number; to: number; text: string; color: string }[] = [
+          ...fl.nodes.slice(0, -1).map((_, k) => ({ from: k, to: k + 1, text: fl.go[k] ?? "", color: pal.a })),
+          ...(fl.back.some(Boolean)
+            ? fl.nodes
+                .slice(0, -1)
+                .map((_, k) => ({ from: k + 1, to: k, text: fl.back[k] ?? "", color: pal.good }))
+                .reverse()
+            : [])
+        ];
+        const cycle = hops.length * (seg + 0.08) + gap;
+        const start0 = 0.5 + nn * 0.45 + 0.3;
+        const dot = R(S * 0.05);
+        for (let cy = 0; start0 + cy * cycle + cycle * 0.6 < d / mood.speed - 0.4; cy++) {
+          hops.forEach((h, j) => {
+            const a = pos(h.from),
+              b = pos(h.to),
+              t = start0 + cy * cycle + j * (seg + 0.08);
+            if (t + seg > d / mood.speed - 0.2) return;
+            const pk = c.add({
+              k: "group",
+              x: a.x - dot / 2,
+              y: a.y - dot / 2,
+              w: dot,
+              h: dot,
+              kids: [
+                {
+                  k: "rect",
+                  x: 0,
+                  y: 0,
+                  w: dot,
+                  h: dot,
+                  st: { fill: h.color, radp: 50, sh: [{ dx: 0, dy: 0, b: 26, c: h.color }] }
+                },
+                ...(h.text
+                  ? [
+                      {
+                        k: "text",
+                        x: dot + 14,
+                        y: -c.fs(0.034) * 0.1,
+                        w: W * 0.4,
+                        st: { text: h.text, fs: c.fs(0.046), fw: 800, lh: 1.2, color: h.color }
+                      } as N
+                    ]
+                  : [])
+              ]
+            });
+            c.from(
+              pk,
+              { x: 0, y: 0, opacity: 0 },
+              { x: b.x - a.x, y: b.y - a.y, opacity: 1, duration: c.du(seg), ease: "power1.inOut" },
+              t
+            );
+            c.to(pk, { opacity: 0, duration: c.du(0.14) }, t + seg - 0.1);
+          });
+        }
+        const tg = c.add({
+          k: "label",
+          x: W * 0.05,
+          y: H * 0.93,
+          w: W * 0.9,
+          st: {
+            text: "ILUSTRACIÓN · " + fl.title,
+            fixedw: W * 0.9,
+            fs: c.fs(0.03),
+            fw: 800,
+            ls: 0.06,
+            color: pal.a,
+            upper: true,
+            px: 22,
+            py: 10,
+            rad: 14,
+            fill: alpha(pal.a, "22"),
+            align: "center",
+            va: "bottom"
+          }
+        });
+        c.from(tg, { opacity: 0 }, { opacity: 1, duration: c.du(0.4) }, 0.8);
+        break;
+      }
       case "code": {
         const cs = sc.code;
         if (!cs) break;
         const MONO_W = 0.6; // avance de JetBrains Mono (600/1000 em)
-        const maxCols = Math.max(24, ...cs.lines.map((ln) => ln.reduce((a, t) => a + t.t.length, 0)));
+        const maxCols = Math.max(
+          24,
+          ...cs.lines.map((ln) => ln.reduce((a, t) => a + t.t.length, 0)),
+          ...(cs.output ?? []).map((o) => o.length + 2)
+        );
         const winW = W * 0.9,
           pad = S * 0.035,
-          gutterCols = 3;
+          gutterCols = cs.term ? 0.4 : 3;
         const cell = Math.min((winW - pad * 2) / (maxCols + gutterCols), S * 0.07 * MONO_W);
         const cfs = R(cell / MONO_W),
           lh = R(cfs * 1.55);
@@ -3545,7 +3723,8 @@ export function scenesToNodes(
           ty: "#ffa657",
           pl: "#e6edf3",
           add: "#7ee787",
-          del: "#ff9492"
+          del: "#ff9492",
+          prm: "#7ee787"
         };
         const win = c.add({
           k: "group",
@@ -3602,14 +3781,16 @@ export function scenesToNodes(
         cs.lines.forEach((ln, k) => {
           const ly = y0 + k * lh;
           // número de línea
-          const num = c.add({
-            k: "text",
-            x: wx + pad,
-            y: ly,
-            w: cell * gutterCols,
-            st: { text: String(k + 1), fs: cfs, fw: 400, lh: 1.55, color: "#484f58", mono: true }
-          });
-          c.from(num, { opacity: 0 }, { opacity: 1, duration: c.du(0.2) }, t);
+          if (!cs.term) {
+            const num = c.add({
+              k: "text",
+              x: wx + pad,
+              y: ly,
+              w: cell * gutterCols,
+              st: { text: String(k + 1), fs: cfs, fw: 400, lh: 1.55, color: "#484f58", mono: true }
+            });
+            c.from(num, { opacity: 0 }, { opacity: 1, duration: c.du(0.2) }, t);
+          }
           if (!lens[k]) {
             t += 0.12;
             return;
@@ -4814,18 +4995,29 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   else if (!i.tutorial && !conceptSpecs.length) {
     // ventana de editor: 1) código de la documentación oficial (llms.txt, con atribución), 2) código que trae la propia noticia entre vallas,
     // 3) solo en tecnología, un ejemplo del catálogo cerrado rotulado como ilustrativo (ver code.ts). Nunca lo escribe un modelo.
-    const code =
-      i.code ?? codeFromArticle(i.sourceText ?? "") ?? (cat === "technology" ? detectCode(i.script) : undefined);
-    if (code) {
-      const tr = code.trigger;
-      const at = sentences.find((s) =>
-        s
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .includes(tr)
+    const lit = i.code ?? codeFromArticle(i.sourceText ?? ""); // código literal de una fuente: manda sobre cualquier ilustración
+    const nrm = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    const eg = !lit && cat === "technology" ? detectCode(i.script) : undefined;
+    const fl = !lit && cat === "technology" ? detectFlow(i.script) : undefined;
+    // entre el ejemplo de código y el esquema, el de la mención más temprana en el guion (nunca los dos: una sola escena de este tipo)
+    const first = (tr: string) => {
+      const k = nrm(i.script).indexOf(tr);
+      return k < 0 ? Infinity : k;
+    };
+    const useFlow = !!fl && (!eg || first(fl.trigger) < first(eg.trigger));
+    const code = lit ?? (useFlow ? undefined : eg);
+    const trig = useFlow ? fl!.trigger : code?.trigger;
+    if (code || (useFlow && fl)) {
+      const at = trig ? sentences.find((s) => nrm(s).includes(trig)) : undefined;
+      const anchor = at ? sentenceAnchor(at) : undefined;
+      specs = withScene(
+        specs,
+        useFlow ? { layout: "flow", icons: [], flow: fl, anchor } : { layout: "code", icons: [], code, anchor }
       );
-      specs = withScene(specs, { layout: "code", icons: [], code, anchor: at ? sentenceAnchor(at) : undefined });
     }
   }
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
@@ -4881,11 +5073,14 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // la ventana de código necesita tiempo para escribirse (≈ 34 caracteres/s + 1,4 s de entrada y lectura): si su escena es más corta,
   // absorbe las siguientes (nunca el cierre) en vez de escribir a toda prisa
   {
-    const ci = planned.findIndex((s) => s.layout === "code");
+    const ci = planned.findIndex((s) => s.layout === "code" || s.layout === "flow");
     const cs = ci >= 0 ? planned[ci]!.code : undefined;
-    if (cs) {
-      const chars = cs.lines.reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
-      const need = Math.min(10, 1.6 + chars / 34 + cs.lines.length * 0.12 + (cs.output?.length ? 1.2 : 0));
+    const fs_ = ci >= 0 ? planned[ci]!.flow : undefined;
+    if (cs || fs_) {
+      const chars = (cs?.lines ?? []).reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
+      const need = fs_
+        ? 6.5
+        : Math.min(10, 1.6 + chars / 34 + cs!.lines.length * 0.12 + (cs!.output?.length ? 1.2 : 0));
       const CLOSING_LAYOUTS = new Set(["cta", "summary", "databars", "compare"]);
       while (
         planned[ci]!.end - planned[ci]!.start < need &&

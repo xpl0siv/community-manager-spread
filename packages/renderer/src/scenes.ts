@@ -30,6 +30,7 @@ export type Layout =
   | "table"
   | "fact"
   | "code"
+  | "flow"
   // arte dibujado por el LLM (solo HyperFrames; se sanea en ./art.ts)
   | "art"
   // internas del director de escenas (cierre del vídeo): la IA no puede pedirlas
@@ -200,6 +201,8 @@ export interface PlannedScene {
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;
+  /** Esquema animado de un concepto de tecnología (petición cliente → servidor → base de datos, CI/CD…), del catálogo cerrado de ./techflow.ts. */
+  flow?: import("./techflow.js").FlowScene;
   icons: string[];
   keyword?: string;
   text?: string;

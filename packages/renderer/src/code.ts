@@ -6,7 +6,7 @@
  * según el guion es QUÉ ejemplo se muestra (por palabras literales del guion), no su contenido.
  */
 
-export type TokKind = "kw" | "str" | "num" | "com" | "fn" | "ty" | "pl" | "add" | "del";
+export type TokKind = "kw" | "str" | "num" | "com" | "fn" | "ty" | "pl" | "add" | "del" | "prm";
 export interface Tok {
   t: string;
   k: TokKind;
@@ -24,6 +24,8 @@ export interface CodeScene {
   kind: "example" | "docs" | "article";
   /** Atribución visible cuando el código es de una documentación (nombre y dirección de la página). */
   source?: { name: string; url: string };
+  /** Terminal (comandos con «$» delante, sin números de línea) en vez de editor de código. */
+  term?: boolean;
   /** Salida de terminal que aparece al terminar de escribir (solo si es determinista). */
   output?: string[];
   /** Palabra del guion que lo motivó (para la traza). */
@@ -174,6 +176,8 @@ interface Snippet {
   code: string;
   /** Salida de terminal (solo si es determinista a partir del propio código). */
   output?: string[];
+  /** true: se dibuja como terminal (comandos con «$»). */
+  term?: boolean;
 }
 
 const KW = new Set(
@@ -213,7 +217,46 @@ export function tokenizeLine(line: string): Tok[] {
   return out;
 }
 
+/** Línea de terminal: el «$» va aparte (color de prompt) y el resto se resalta como código. */
+export function tokenizeTerm(line: string): Tok[] {
+  if (!line.startsWith("$ ")) return tokenizeLine(line);
+  const rest = line.slice(2);
+  const cmd = /^\S+/.exec(rest)?.[0] ?? "";
+  const tail = rest
+    .slice(cmd.length)
+    .split(/("[^"]*")/)
+    .filter(Boolean);
+  return [
+    { t: "$", k: "prm" },
+    { t: " ", k: "pl" },
+    { t: cmd, k: "fn" },
+    ...tail.map((t): Tok => ({ t, k: t.startsWith('"') ? "str" : "pl" }))
+  ];
+}
+
 const SNIPPETS: Snippet[] = [
+  {
+    id: "term-npm",
+    lang: "Terminal",
+    file: "terminal",
+    term: true,
+    words: ["npm", "vite", "pnpm", "yarn"],
+    code: ["$ npm create vite@latest", "$ npm install", "$ npm run dev"].join("\n"),
+    output: ["➜  Local:   http://localhost:5173/"]
+  },
+  {
+    id: "term-git",
+    lang: "Terminal",
+    file: "terminal",
+    term: true,
+    words: ["git", "commit", "branch"],
+    code: [
+      "$ git switch -c mejora",
+      "$ git add .",
+      '$ git commit -m "feat: mejora"',
+      "$ git push -u origin mejora"
+    ].join("\n")
+  },
   {
     id: "ts-api",
     lang: "TypeScript",
@@ -334,8 +377,9 @@ export function detectCode(text: string): CodeScene | undefined {
   return {
     lang: best.s.lang,
     file: best.s.file,
-    lines: best.s.code.split("\n").map(tokenizeLine),
+    lines: best.s.code.split("\n").map((l) => (best!.s.term ? tokenizeTerm(l) : tokenizeLine(l))),
     example: true,
+    term: best.s.term,
     kind: "example",
     output: best.s.output,
     trigger: best.hit
