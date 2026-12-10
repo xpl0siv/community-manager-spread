@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CLIP_QUERIES, clipToMp4, type FetchedClip } from "./clips.js";
+import { CLIP_H, CLIP_QUERIES, CLIP_W, clipToMp4, type FetchedClip } from "./clips.js";
 
 /**
  * Biblioteca de clips AUTORIZADOS: vídeos que sube la persona usuaria (panel o bot de Telegram) con su origen y su licencia.
@@ -139,8 +139,8 @@ export async function pickLibraryClip(root: string, category: string, seed: stri
   const c = pool[pick % pool.length]!;
   return {
     path: path.join(dirOf(root), `${c.id}.mp4`),
-    width: 540,
-    height: 540,
+    width: CLIP_W,
+    height: CLIP_H,
     credit: `Vídeo: ${c.origin}`,
     record: {
       query: `biblioteca:${c.category}`,

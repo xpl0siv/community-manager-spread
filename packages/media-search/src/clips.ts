@@ -188,14 +188,18 @@ export async function clipToGif(
   if (magic !== "GIF87a" && magic !== "GIF89a") throw new Error("La conversión no produjo un GIF");
 }
 
-/** MP4 → MP4 pequeño y cuadrado sin audio (recorte centrado, ≤ `seconds`, 15 fps, `size` px) que el render decodifica con ffmpeg. */
+/**
+ * MP4 → MP4 sin audio con la proporción de la zona de vídeo del render (852×779 sobre 1080×1920): recorte centrado, ≤ `seconds`, 15 fps, 720×658.
+ */
+export const CLIP_W = 720;
+export const CLIP_H = 658;
 export async function clipToMp4(
   src: string,
   dst: string,
-  o: { ffmpeg?: string; seconds?: number; size?: number } = {}
+  o: { ffmpeg?: string; seconds?: number } = {}
 ): Promise<void> {
-  const size = (o.size ?? 540) & ~1;
-  const vf = `fps=15,crop='min(iw,ih)':'min(iw,ih)',scale=${size}:${size}:flags=lanczos,format=yuv420p`;
+  const ar = CLIP_W / CLIP_H;
+  const vf = `fps=15,crop='min(iw,ih*${ar})':'min(ih,iw/${ar})',scale=${CLIP_W}:${CLIP_H}:flags=lanczos,format=yuv420p`;
   await run(
     o.ffmpeg ?? "ffmpeg",
     [
@@ -262,8 +266,8 @@ export async function fetchClip(
   }
   return {
     path: mp4,
-    width: 540,
-    height: 540,
+    width: CLIP_W,
+    height: CLIP_H,
     credit: c.provider === "nasa" ? CLIP_CREDIT_NASA : CLIP_CREDIT_PIXABAY,
     record: {
       query: clipQuery(o.category, pick),

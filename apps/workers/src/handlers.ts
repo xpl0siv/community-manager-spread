@@ -625,10 +625,11 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       }
     })();
 
-    let clip: BuildProjectInput["clip"];
-    let clipRecord: VisualRecord | undefined;
+    let clips: BuildProjectInput["clips"];
+    const clipRecords: VisualRecord[] = [];
     const clipTask = (async () => {
-      // clips de stock: opcional, solo motor nativo; cualquier fallo se ignora (el vídeo sale con el icono de siempre)
+      // clips de vídeo: opcional, solo motor nativo; hasta 3 distintos (biblioteca primero, luego stock). Cualquier fallo se ignora:
+      // el vídeo sale con los iconos de siempre. Con vídeo se cubre más tiempo con menos iconos.
       if (
         !tutorial &&
         d.config.CLIPS_ENABLED &&
@@ -636,14 +637,19 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
         d.config.RENDER_ENGINE !== "hyperframes" &&
         d.nativeAvailable?.()
       ) {
-        const g = await d.fetchClip({ category: a?.category ?? "other", seed: id, dir: imageDir }).catch((e) => {
-          d.log.warn({ id }, `clips: omitido (${msg(e)})`);
-          return undefined;
-        });
-        if (g) {
-          clip = { path: g.path, width: g.width, height: g.height, credit: g.credit };
-          clipRecord = g.record;
+        const got: NonNullable<BuildProjectInput["clips"]> = [];
+        for (let k = 0; k < 3; k++) {
+          const g = await d
+            .fetchClip({ category: a?.category ?? "other", seed: `${id}:${k}`, dir: imageDir })
+            .catch((e) => {
+              d.log.warn({ id }, `clips: omitido (${msg(e)})`);
+              return undefined;
+            });
+          if (!g || got.some((x) => x.path === g.path)) continue;
+          got.push({ path: g.path, width: g.width, height: g.height, credit: g.credit });
+          clipRecords.push(g.record);
         }
+        if (got.length) clips = got;
       }
     })();
 
@@ -795,7 +801,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       tutorial: tutorial ? true : undefined,
       realExample,
       sticker,
-      clip,
+      clips,
       overlay,
       progressBar: d.config.PROGRESS_BAR,
       grain: d.config.RENDER_GRAIN,
@@ -874,7 +880,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
           proj = nb.result;
           engine = "native";
           if (stickerRecord) records.push(stickerRecord);
-          if (clipRecord && clip) records.push(clipRecord);
+          if (clips) records.push(...clipRecords);
         } catch (e) {
           if (d.config.RENDER_ENGINE === "native") throw e;
           d.log.warn({ id }, `render nativo falló; se usa HyperFrames (${msg(e)})`);

@@ -520,6 +520,49 @@ const fmtQuakeTime = (iso: string, lang: string) => {
     : `${new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(d)} UTC`;
 };
 
+/** Zona del vídeo reservada a los clips (marcada a mano por la persona sobre un vídeo de 1080×1920: x 105–957, y 363–1142), proporcional al tamaño. */
+export const CLIP_ASPECT = 852 / 779;
+export const CLIP_RECT = (w: number, h: number) => ({
+  x: R(w * (105 / 1080)),
+  y: R(h * (363 / 1920)),
+  w: R(w * (852 / 1080)),
+  h: R(h * (779 / 1920))
+});
+
+/** Escenas de solo icono que un clip de vídeo puede sustituir (las demás llevan datos o significado propio). */
+export const CLIPABLE = new Set(["hero", "duo", "crowd", "orbit"]);
+
+/**
+ * Reparte los clips entre las escenas de solo icono (≥ 3 s; ni la primera ni la última): primero las más largas, hasta cubrir `share` de la
+ * duración del vídeo, y luego los alterna en orden temporal para que dos escenas seguidas no lleven el mismo clip. Devuelve cuántas cubrió.
+ */
+export function assignClips(
+  planned: PlannedScene[],
+  clips: { path: string; width: number; height: number }[],
+  duration: number,
+  share = 0.6
+): number {
+  if (!clips.length || duration <= 0) return 0;
+  const eligible = planned
+    .map((s, n) => ({ n, d: s.end - s.start }))
+    .filter(({ n, d }) => n > 0 && n < planned.length - 1 && d >= 3 && CLIPABLE.has(planned[n]!.layout))
+    .sort((a, b) => b.d - a.d);
+  const chosen: number[] = [];
+  let covered = 0;
+  for (const e of eligible) {
+    if (covered / duration >= share || chosen.length >= 6) break;
+    chosen.push(e.n);
+    covered += e.d;
+  }
+  chosen
+    .sort((a, b) => a - b)
+    .forEach((n, k) => {
+      const c = clips[k % clips.length]!;
+      planned[n]!.clip = { path: c.path, width: c.width, height: c.height };
+    });
+  return chosen.length;
+}
+
 export function scenesToNodes(
   scenes: PlannedScene[],
   stage: { w: number; h: number },
@@ -530,7 +573,9 @@ export function scenesToNodes(
   captionFs: number,
   /** Plan del camarógrafo (un plano por escena); sin él, las escenas no llevan cámara. */
   shots?: Shot[],
-  fxs?: (TransitionFx | undefined)[]
+  fxs?: (TransitionFx | undefined)[],
+  /** Capa superior (fuera del escenario, que recorta) donde van los clips de vídeo: `rect` es la zona del vídeo que ocupan, en píxeles del vídeo. */
+  clipLayer?: { rect: { x: number; y: number; w: number; h: number }; nodes: N[] }
 ): N[] {
   const { w: W, h: H } = stage;
   const wide = W > H * 1.4;
@@ -544,10 +589,34 @@ export function scenesToNodes(
     const K = sc.icons[0],
       K2 = sc.icons[1];
     const cx = W / 2;
-    switch (sc.layout) {
+    switch (sc.clip && CLIPABLE.has(sc.layout) ? "hero" : sc.layout) {
       case "hero": {
         const ico = S * 0.5,
           cy = H * (wide ? 0.5 : 0.44);
+        if (sc.clip && clipLayer) {
+          // clip de vídeo en la zona reservada del vídeo (capa superior: la zona sobresale del escenario), en lugar del icono y los anillos
+          const { x, y, w, h } = clipLayer.rect;
+          const frame: N = {
+            k: "group",
+            x,
+            y,
+            w,
+            h,
+            vis: [r3(t0), r3(t0 + c.d + 0.1)],
+            st: { clip: true, bw: 3, bc: pal.a, rad: 30 },
+            kids: [{ k: "gif", x: 0, y: 0, w, h, vis: [r3(t0), r3(t0 + c.d + 0.1)], st: { path: sc.clip.path } }]
+          };
+          clipLayer.nodes.push(frame);
+          anim(
+            frame,
+            { opacity: 0, scale: 0.94 },
+            { opacity: 1, scale: 1, duration: c.du(0.45), ease: mood.ease },
+            c.at(0)
+          );
+          anim(frame, undefined, { opacity: 0, duration: 0.18, ease: "none" }, r3(t0 + c.d - 0.18));
+          particles(c, 6, 11 + n);
+          break;
+        }
         for (const [k, f, dashed] of [
           [0, 1.32, false],
           [1, 1.68, true]
@@ -569,30 +638,6 @@ export function scenesToNodes(
           c.to(ring, { rotation: k ? -50 : 40, duration: c.d, ease: "none" }, 0);
         }
         particles(c, 8, 11 + n);
-        if (sc.clip) {
-          // clip ilustrativo en un marco redondeado en lugar del icono
-          const side = Math.round(ico * 1.25);
-          const frame: N = {
-            k: "group",
-            x: cx - side / 2,
-            y: cy - side / 2,
-            w: side,
-            h: side,
-            st: { clip: true, bw: 3, bc: pal.a, rad: 28 },
-            kids: [
-              { k: "gif", x: 0, y: 0, w: side, h: side, vis: [r3(t0), r3(t0 + c.d + 0.5)], st: { path: sc.clip.path } }
-            ]
-          };
-          c.add(frame);
-          c.from(
-            frame,
-            { scale: 0.7, opacity: 0 },
-            { scale: 1, opacity: 1, duration: c.du(0.7), ease: mood.ease },
-            0.1
-          );
-          c.idle(frame, 0.9, 8, 1.1);
-          break;
-        }
         const p = c.plate(cx, cy, ico, c.plateIcon(K));
         c.idle(p, 0.9, 14, 1.1);
         break;
@@ -6397,16 +6442,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     if (n > 0) sfx.push({ t: r3(Math.max(0, s.start - 0.05)), k: "whoosh" });
   });
   // el camarógrafo decide plano, ángulo y movimiento de cada escena (ver camera.ts); `camera:false` lo desactiva
-  // clip ilustrativo: sustituye al icono de la escena «hero» más larga (≥ 3,5 s; ni la primera ni la última)
-  if (i.clip && !i.tutorial) {
-    let best = -1;
-    planned.forEach((s, n) => {
-      if (s.layout !== "hero" || n === 0 || n === planned.length - 1 || s.end - s.start < 3.5) return;
-      if (best < 0 || s.end - s.start > planned[best]!.end - planned[best]!.start) best = n;
-    });
-    if (best >= 0) planned[best]!.clip = { path: i.clip.path, width: i.clip.width, height: i.clip.height };
-  }
+  // clips de vídeo: sustituyen a los iconos de las escenas de solo icono (ver assignClips); así se cubre más tiempo con menos iconos
+  if (!i.tutorial && height > width) assignClips(planned, i.clips ?? (i.clip ? [i.clip] : []), duration);
   const shots = i.camera === false ? undefined : planCamera(planned);
+  const clipLayer = planned.some((x) => x.clip) ? { rect: CLIP_RECT(width, height), nodes: [] as N[] } : undefined;
   // en una clase (tutorial) no hay transiciones especiales: solo fundidos lentos entre conceptos
   const fxs = shots && i.transitions !== false && !i.tutorial ? planTransitions(planned, shots) : undefined;
   const stage: N = {
@@ -6418,7 +6457,18 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     ox: P.squeeze.origin.startsWith("100") ? 1 : P.squeeze.origin.startsWith("0") ? 0 : 0.5,
     oy: P.squeeze.origin.endsWith("0%") ? 0 : P.squeeze.origin.endsWith("100%") ? 1 : 0.5,
     st: { clip: true },
-    kids: scenesToNodes(planned, { w: P.stage.width, h: P.stage.height }, pal, mood, tr, lang, P.caption, shots, fxs)
+    kids: scenesToNodes(
+      planned,
+      { w: P.stage.width, h: P.stage.height },
+      pal,
+      mood,
+      tr,
+      lang,
+      P.caption,
+      shots,
+      fxs,
+      clipLayer
+    )
   };
 
   // gráfico de barras de datos: solo ocupa SU hueco del cierre (la comparación con 3 o más cifras); ninguna otra escena convive con él
@@ -6448,6 +6498,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     sfx.push({ t: barsSlot[0], k: "pop" });
   }
   K.push(stage);
+  if (clipLayer) K.push(...clipLayer.nodes);
   // grano fino sobre el fondo y las escenas (los subtítulos, la etiqueta y el narrador van después, nítidos)
   const grain = i.grain === false ? undefined : grainNode(width, height);
   if (grain) K.push(grain);
@@ -6745,7 +6796,13 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     i.sourceLabel ? `${L.source}: ${i.sourceLabel}` : "",
     imgs.length ? `${L.illustrative}${credits ? ` · ${credits}` : ""}` : "",
     i.sticker?.credit ?? "",
-    i.clip && planned.some((x) => x.clip) ? (i.clip.credit ?? "") : ""
+    [
+      ...new Set(
+        (i.clips ?? (i.clip ? [i.clip] : []))
+          .filter((c) => planned.some((x) => x.clip?.path === c.path))
+          .map((c) => c.credit ?? "")
+      )
+    ].join(" · ")
   ]
     .filter(Boolean)
     .join("      ");
