@@ -257,9 +257,9 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         out.table = { ...st, rows };
         const lead = rows[0]!;
         out.notes.push(
-          `Clasificación de ${st.league} ${st.season} según ${st.source}: líder ${lead.team} con ${lead.pts} ${st.heads ? "victorias" : "puntos"}${st.source === "TheSportsDB" && st.rows.length < 6 ? " (la clave gratuita solo da las primeras filas)" : ""}.`
+          `Clasificación de ${st.league}${st.season ? ` (${st.season})` : ""} según ${st.source}: líder ${lead.team} con ${lead.pts} ${st.heads?.[2] === "V" ? "victorias" : "puntos"}${st.source === "TheSportsDB" && st.rows.length < 6 ? " (la clave gratuita solo da las primeras filas)" : ""}.`
         );
-        if (rows.some((r) => !r.badgePath))
+        if (rows.some((r) => r.badge && !r.badgePath))
           out.notes.push("Algún escudo no se pudo descargar; se dibuja con iniciales.");
         return out;
       }

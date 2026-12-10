@@ -4,6 +4,7 @@ import { clubsOf, type Club, type Sport } from "./catalog.js";
 import { retrying } from "./http.js";
 import { ESPN_SOCCER, fetchEspnTable, fetchEuroleagueTable, fetchNbaTable } from "./espn.js";
 import { isBasketball, isOtherSport } from "./index.js";
+import { resolveMotor } from "./motor.js";
 
 /**
  * Clasificación REAL de una liga (TheSportsDB) para las noticias deportivas que hablan de la tabla, el liderato o los puntos.
@@ -247,10 +248,18 @@ export async function resolveStandings(
   o: TableOptions = {}
 ): Promise<Standings | undefined> {
   const text = `${title} ${title} ${body}`;
-  if (!hasStandingsIntent(text)) return undefined;
   const f = retrying(o.fetch ?? fetch, o.retryMs),
     key = encodeURIComponent(o.apiKey || "123"),
     now = (o.now ?? (() => new Date()))();
+  if (o.full !== false) {
+    // Fórmula 1 y tenis: su propio ranking (antes de la guarda de «otro deporte»)
+    const m = await resolveMotor(text, f, now, o.cacheDir).catch((e) => {
+      o.log?.(`ranking de F1/tenis omitido: ${(e as Error).message}`);
+      return undefined;
+    });
+    if (m) return m;
+  }
+  if (!hasStandingsIntent(text)) return undefined;
   if (isBasketball(text)) return o.full === false ? undefined : basketStandings(text, f, now, o);
   if (isOtherSport(text)) return undefined;
   const clubs = mentionedClubs(text);

@@ -309,7 +309,9 @@ describe("escenas de datos reales del worker", () => {
       })
     );
     expect(ok.table?.rows[0]).toMatchObject({ team: "Barcelona", pts: 42, main: true });
-    expect(ok.notes[0]).toMatch(/Clasificación de La Liga 2026-2027 según TheSportsDB: líder Barcelona con 42 puntos/);
+    expect(ok.notes[0]).toMatch(
+      /Clasificación de La Liga \(2026-2027\) según TheSportsDB: líder Barcelona con 42 puntos/
+    );
     const bad = await resolveDataScenes(
       base({
         fetch,

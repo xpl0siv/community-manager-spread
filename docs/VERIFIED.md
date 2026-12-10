@@ -2013,3 +2013,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Cambios:** `wantsTable` da prioridad a la tabla sobre el marcador; selección de filas (top 4 + mencionados + últimos 3 si hablan de descenso); cabeceras variables (PJ/D/V); título largo con fuente menor; «NBA · Este/Oeste».
 - Render revisado visualmente (Segunda, NBA Oeste, Euroliga). Suite: 119 ficheros, 1164 pasados | 3 omitidos; tsc limpio.
 - **NOT_RUN:** vídeo con voz TTS real; tenis/F1 (fuentes localizadas, sin integrar).
+
+## V-262 — Clasificaciones de Fórmula 1 y rankings de tenis (ATP/WTA)
+
+- **Ejecutado y observado (10-dic-2026, red real):** Jolpica-F1 `api.jolpi.ca/ergast/f1/current/driverStandings.json` (25 pilotos; A. Antonelli 442, Verstappen 341; tras 23 carreras) y `constructorStandings.json` (11 equipos; Mercedes 736, Ferrari 545); ESPN `site/v2/sports/tennis/atp|wta/rankings` (150 jugadores; ATP: Zverev 10350, Sinner 7950, Alcaraz 7600; WTA: Rybakina 8099, Andreeva 7806). Banderas desde `a.espncdn.com` (no son marcas de club).
+- **Riesgo:** los rankings de tenis dependen de ESPN (no oficial, ToS sin verificar); Jolpica es un servicio comunitario con límite de uso (caché de 3 h). Sin datos válidos no se muestra nada.
+- **Comportamiento:** `detectMotor` exige deporte (F1/tenis) **y** intención de clasificación; se muestran los 4 primeros + los nombrados en el texto (máx. 8). F1: columnas VIC/EQUIPO/PTS (constructores: PAÍS); tenis: ANT/MOV/PTS (▲/▼). Con dos nombres de pila se abrevia («A. Antonelli»). La escena `table` ensancha la columna central si hay texto o ≥1000 puntos.
+- Renderizadas y revisadas visualmente tablas de F1 pilotos y ATP (sin voz real, solo fotogramas). Mundial de constructores y WTA: datos reales resueltos, **no se revisó el render de esas dos**.
+- **NOT_RUN:** resultados de carreras/partidos de tenis, calendario, vídeo con TTS real.

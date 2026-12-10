@@ -2347,7 +2347,7 @@ export function scenesToNodes(
           y: H * 0.04 + c.fs(0.085),
           w: 0,
           st: {
-            text: `Temporada ${m.season}${m.asOf ? ` · a ${m.asOf}` : ""}`,
+            text: `${/^\d{4}/.test(m.season) && !m.season.includes("·") ? "Temporada " : ""}${m.season}${m.asOf ? ` · a ${m.asOf}` : ""}`,
             fs: c.fs(0.04),
             fw: 600,
             lh: 1.2,
@@ -2359,7 +2359,10 @@ export function scenesToNodes(
           rowH = Math.min(H * 0.115, (H * 0.66) / Math.max(1, m.rows.length)),
           bh = rowH * 0.9,
           plate = bh * 0.78,
-          cols = { pj: fw * 0.6, dg: fw * 0.76, pts: fw * 0.93 };
+          midTxt = m.rows.some((r) => (r.mid ?? "").length > 5 || r.pts >= 1000), // columna central con texto (equipo de F1…): más sitio
+          cols = midTxt
+            ? { pj: fw * 0.5, dg: fw * 0.7, pts: fw * 0.94 }
+            : { pj: fw * 0.6, dg: fw * 0.76, pts: fw * 0.93 };
         const head = (txt: string, x: number) =>
           c.add({
             k: "text",
@@ -2485,7 +2488,7 @@ export function scenesToNodes(
                 lh: 1.05,
                 color: "#ffffff",
                 va: "middle",
-                tw: fw * 0.3
+                tw: fw * (midTxt ? 0.26 : 0.3)
               }
             },
             ...(
@@ -2500,7 +2503,7 @@ export function scenesToNodes(
               w: 0,
               st: {
                 text: txt,
-                fs: c.fs(0.04),
+                fs: c.fs(midTxt && txt.length > 5 ? 0.034 : 0.04),
                 fw: w,
                 lh: 1,
                 color: pal.dim,

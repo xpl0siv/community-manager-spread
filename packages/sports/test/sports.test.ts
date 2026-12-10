@@ -262,7 +262,7 @@ describe("otros deportes", () => {
     const { resolveStandings } = await import("../src/index.js");
     expect(await resolveMatch("El Real Madrid gana al Barça en la final de tenis", "", { fetch: f })).toBeUndefined();
     expect(
-      await resolveStandings("Clasificación de la ATP: el Real Madrid y el Barça", "tenis", { fetch: f })
+      await resolveStandings("Clasificación de balonmano: el Real Madrid y el Barça", "balonmano", { fetch: f })
     ).toBeUndefined();
     expect(calls).toBe(0);
   });

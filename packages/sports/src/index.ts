@@ -413,3 +413,4 @@ export * from "./clubindex.js";
 export * from "./round.js";
 export * from "./moves.js";
 export * from "./group.js";
+export * from "./motor.js";
