@@ -891,11 +891,25 @@ export function scenesToNodes(
         {
           const iHi = m.points.indexOf(Math.max(...m.points)),
             iLo = m.points.indexOf(Math.min(...m.points));
+          const fs = c.fs(0.04),
+            r = S * 0.02;
+          type Box = { x: number; y: number; w: number; h: number };
+          const hit = (p: Box, q: Box) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+          const taken: Box[] = [];
+          // puntos de la línea (4 por tramo) para que la etiqueta no la cruce
+          const linePx: [number, number][] = [];
+          for (let k = 0; k < n - 1; k++)
+            for (let u = 0; u < 4; u++) {
+              const v = m.points[k]! + ((m.points[k + 1]! - m.points[k]!) * u) / 4;
+              linePx.push([ax + ((X(k) + ((X(k + 1) - X(k)) * u) / 4) / VW) * aw, ay + (Y(v) / VH) * ah]);
+            }
+          const crosses = (b: Box) =>
+            linePx.some(([px2, py2]) => px2 > b.x - 6 && px2 < b.x + b.w + 6 && py2 > b.y - 6 && py2 < b.y + b.h + 6);
           const mkPt = (idx: number, kind: "hi" | "lo") => {
             const x = ax + (X(idx) / VW) * aw,
               y = ay + (Y(m.points[idx]!) / VH) * ah;
-            const col = kind === "hi" ? pal.good : pal.bad,
-              r = S * 0.02;
+            const col = kind === "hi" ? pal.good : pal.bad;
+            const dotBox: Box = { x: x - r, y: y - r, w: r * 2, h: r * 2 };
             const d = c.add({
               k: "rect",
               x: x - r,
@@ -905,28 +919,45 @@ export function scenesToNodes(
               st: { fill: col, bw: 3, bc: "#ffffff", radp: 50 }
             });
             const txt = `${kind === "hi" ? "Máx" : "Mín"} ${nf(m.points[idx]!, dec)}${sfx} · ${fd(m.dates[idx]!)}`;
-            const fs = c.fs(0.04),
-              tw = R(txt.length * fs * 0.6);
-            const lx = Math.min(Math.max(x - tw / 2, ax), ax + aw - tw);
-            const ly = kind === "hi" ? y + r * 1.8 : y - r * 1.8 - fs * 1.2; // dentro del área: no pisa la cifra ni el pie
-            const lab = c.add({
-              k: "text",
-              x: lx,
-              y: ly,
-              w: 0,
-              st: {
-                text: txt,
-                fs,
-                fw: 800,
-                lh: 1.1,
-                color: col,
-                ha: "left",
-                tsh: { dx: 0, dy: 0, b: 12, c: "#000000aa" }
+            const tw = R(txt.length * fs * 0.6),
+              th = fs * 1.2;
+            // candidatos (centrada, a la derecha, a la izquierda; por debajo o por encima del punto): el primero que cabe dentro del área y no pisa nada
+            const below = y + r * 1.8,
+              above = y - r * 1.8 - th;
+            const ys = kind === "hi" ? [below, above] : [above, below];
+            const xs = [x - tw / 2, x + r * 1.5, x - tw - r * 1.5];
+            let best: Box | undefined, fallback: Box | undefined;
+            for (const yy of ys)
+              for (const xx of xs) {
+                const bx: Box = { x: Math.min(Math.max(xx, ax), ax + aw - tw), y: yy, w: tw, h: th };
+                if (bx.y < ay || bx.y + bx.h > ay + ah) continue;
+                if (hit(bx, dotBox) || taken.some((t) => hit(bx, t))) continue;
+                if (!crosses(bx)) best ??= bx;
+                else fallback ??= bx;
               }
-            });
+            best ??= fallback; // sin hueco libre de línea, mejor una etiqueta sobre la línea que ninguna
+            taken.push(dotBox);
+            const lab = best
+              ? c.add({
+                  k: "text",
+                  x: best.x,
+                  y: best.y,
+                  w: 0,
+                  st: {
+                    text: txt,
+                    fs,
+                    fw: 800,
+                    lh: 1.1,
+                    color: col,
+                    ha: "left",
+                    tsh: { dx: 0, dy: 0, b: 12, c: "#000000aa" }
+                  }
+                })
+              : undefined; // sin hueco limpio: solo el punto (los valores ya van en el pie)
+            if (best) taken.push(best);
             const at = 1.0 + 0.9 * (idx / Math.max(1, n - 1));
             enter(d, "pop", c.at(at));
-            enter(lab, "fadeUp", c.at(at + 0.1), { d: 14 });
+            if (lab) enter(lab, "fadeUp", c.at(at + 0.1), { d: 14 });
           };
           mkPt(iHi, "hi");
           if (iLo !== iHi) mkPt(iLo, "lo");
