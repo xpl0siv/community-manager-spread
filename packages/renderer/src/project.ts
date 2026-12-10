@@ -256,6 +256,8 @@ export interface BuildResult {
   cuesUsed: boolean;
   scenes: number;
   sceneLayouts: string[];
+  /** Fracción (0-1) del tiempo de escenas que es solo un icono (sin esquema, código ni datos). Solo motor nativo. */
+  iconShare?: number;
   /** Línea de tiempo de todas las escenas (motor nativo, formato de noticias). */
   timeline?: { layout: string; start: number; end: number }[];
   /** Subtítulos: inicio, duración y caracteres (para medir la velocidad de lectura). */

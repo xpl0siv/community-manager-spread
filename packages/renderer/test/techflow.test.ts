@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectCode, tokenizeTerm } from "../src/code.js";
-import { buildNativePlan, type N } from "../src/native.js";
+import { buildNativePlan, iconShare, type N } from "../src/native.js";
 import { detectFlow } from "../src/techflow.js";
 
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
@@ -56,5 +56,42 @@ describe("animaciones de concepto de tecnología (esquemas y terminal)", () => {
     const withCode = buildNativePlan({ ...base, script: FLOW, sourceText: "```js\nconst a = 1;\nconst b = 2;\n```" });
     expect(withCode.result.sceneLayouts).toContain("code");
     expect(withCode.result.sceneLayouts).not.toContain("flow");
+  });
+  it("catálogo ampliado: cola, microfrontends (gana al ejemplo de Angular en un empate), árbol y antes/después", () => {
+    expect(detectFlow("Una cola de mensajes desacopla")?.id).toBe("queue");
+    expect(detectFlow("Los microfrontends dividen la app")).toMatchObject({ id: "mfe", shape: "hub", dir: "in" });
+    expect(detectFlow("El padre pasa props a los hijos")).toMatchObject({ id: "tree", dir: "out" });
+    expect(detectFlow("Con lazy loading mejora la carga inicial")).toMatchObject({ id: "perf", shape: "bars" });
+    const mfe = buildNativePlan({
+      ...base,
+      script:
+        "Los microfrontends dividen una aplicación en piezas. Un shell carga cada módulo. Cada equipo despliega a su ritmo. Escala muy bien. Merece la pena."
+    });
+    expect(mfe.result.sceneLayouts).toContain("flow");
+    expect(mfe.result.sceneLayouts).not.toContain("code");
+  });
+  it("las barras de antes/después no inventan cifras", () => {
+    const { plan } = buildNativePlan({
+      ...base,
+      script:
+        "Optimizar la carga inicial cambia la experiencia. Con lazy loading solo se descarga lo necesario. La página aparece antes. Es una gran mejora. Merece la pena medirlo."
+    });
+    const texts = flat(plan.root)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toEqual(expect.arrayContaining(["Antes", "Después"]));
+    expect(texts.some((t) => /\d/.test(t) && !/^\d+$/.test(t) && /(ms|%|s)\b/.test(t))).toBe(false);
+  });
+  it("métrica: la fracción de tiempo de escenas que son solo icono baja con las escenas de concepto", () => {
+    expect(
+      iconShare([
+        { layout: "hero", start: 0, end: 5 },
+        { layout: "flow", start: 5, end: 10 }
+      ])
+    ).toBe(0.5);
+    expect(iconShare([])).toBe(0);
+    const plain = buildNativePlan({ ...base, category: "economy", script: FLOW }).result.iconShare!;
+    const rich = buildNativePlan({ ...base, script: FLOW }).result.iconShare!;
+    expect(rich).toBeLessThan(plain);
   });
 });

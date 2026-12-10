@@ -10,8 +10,13 @@ export interface FlowNode {
 }
 export interface FlowScene {
   id: string;
+  /** Forma del esquema: cadena de nodos, concentrador (un nodo central y otros debajo) o dos barras «antes / después». */
+  shape: "chain" | "hub" | "bars";
+  /** Concentrador: «in» = los paquetes van de los nodos de abajo al central; «out» = del central hacia abajo. */
+  dir?: "in" | "out";
   /** Rótulo de la escena («Cómo viaja una petición»). */
   title: string;
+  /** Cadena: en orden. Concentrador: el [0] es el central. Barras: [0] «antes», [1] «después». */
   nodes: FlowNode[];
   /** Rótulo de la ida de cada tramo (nodes.length - 1). */
   go: string[];
@@ -28,6 +33,7 @@ interface Def extends Omit<FlowScene, "trigger"> {
 const DEFS: Def[] = [
   {
     id: "request",
+    shape: "chain",
     title: "Cómo viaja una petición",
     nodes: [
       { label: "Cliente", icon: "laptop" },
@@ -50,7 +56,92 @@ const DEFS: Def[] = [
     ]
   },
   {
+    id: "queue",
+    shape: "chain",
+    title: "Cola de mensajes",
+    nodes: [
+      { label: "Productor", icon: "laptop" },
+      { label: "Cola", icon: "package" },
+      { label: "Consumidor", icon: "cpu" }
+    ],
+    go: ["mensaje", "mensaje"],
+    back: [],
+    words: [
+      "cola de mensajes",
+      "colas de mensajes",
+      "rabbitmq",
+      "kafka",
+      "mensajeria",
+      "bullmq",
+      "sqs",
+      "asincrono",
+      "asincronos",
+      "asincrona"
+    ]
+  },
+  {
+    id: "mfe",
+    shape: "hub",
+    dir: "in",
+    title: "Microfrontends",
+    nodes: [
+      { label: "Shell", icon: "monitor" },
+      { label: "Catálogo", icon: "package" },
+      { label: "Carrito", icon: "cloud" },
+      { label: "Pagos", icon: "lock" }
+    ],
+    go: ["módulo", "módulo", "módulo"],
+    back: [],
+    words: [
+      "microfrontend",
+      "microfrontends",
+      "micro frontend",
+      "micro frontends",
+      "module federation",
+      "federation",
+      "federacion nativa"
+    ]
+  },
+  {
+    id: "tree",
+    shape: "hub",
+    dir: "out",
+    title: "Árbol de componentes",
+    nodes: [
+      { label: "App", icon: "tree" },
+      { label: "Cabecera", icon: "laptop" },
+      { label: "Lista", icon: "package" },
+      { label: "Pie", icon: "link" }
+    ],
+    go: ["props", "props", "props"],
+    back: [],
+    words: ["arbol de componentes", "props", "estado compartido", "componentes hijos", "componente padre"]
+  },
+  {
+    id: "perf",
+    shape: "bars",
+    title: "Antes y después de optimizar",
+    nodes: [
+      { label: "Antes", icon: "timer" },
+      { label: "Después", icon: "bolt" }
+    ],
+    go: [],
+    back: [],
+    words: [
+      "optimizar",
+      "optimizacion",
+      "optimizaciones",
+      "lazy loading",
+      "lazy",
+      "carga inicial",
+      "tiempo de carga",
+      "bundle",
+      "cache"
+    ]
+  },
+  {
     id: "cicd",
+    shape: "chain",
     title: "De tu código a producción",
     nodes: [
       { label: "Código", icon: "package" },

@@ -3524,13 +3524,20 @@ export function scenesToNodes(
       case "flow": {
         const fl = sc.flow;
         if (!fl) break;
+        type Pt = { x: number; y: number };
         const nn = fl.nodes.length;
-        const psize = R(Math.min(S * (wide ? 0.22 : 0.19), H * (wide ? 0.4 : 0.17)));
-        const pos = (k: number) =>
-          wide
+        const hub = fl.shape === "hub",
+          bars = fl.shape === "bars";
+        const psize = R(Math.min(S * (wide ? 0.22 : 0.19), H * (wide ? 0.4 : hub ? 0.15 : 0.17)));
+        const outer = nn - 1; // concentrador: nodos de abajo
+        // posición del centro de cada nodo
+        const pos = (k: number): Pt => {
+          if (hub) return k === 0 ? { x: W * 0.5, y: H * 0.3 } : { x: W * (k / (outer + 1)), y: H * 0.7 };
+          return wide
             ? { x: W * ((k + 1) / (nn + 1)), y: H * 0.46 }
             : { x: W * 0.28, y: H * (0.27 + (k * 0.47) / Math.max(1, nn - 1)) };
-        // título del esquema
+        };
+        const busY = H * 0.5;
         const ttl = c.add({
           k: "text",
           x: W * 0.05,
@@ -3539,100 +3546,169 @@ export function scenesToNodes(
           st: { text: fl.title, fs: c.fs(0.048), fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
         });
         c.from(ttl, { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: c.du(0.5), ease: mood.ease }, 0.05);
-        // tramos entre nodos (línea que se dibuja)
-        for (let k = 0; k < nn - 1; k++) {
-          const a = pos(k),
-            b = pos(k + 1);
-          const ln = c.add(
-            wide
-              ? {
-                  k: "rect",
-                  x: a.x + psize / 2,
-                  y: a.y - 2,
-                  w: b.x - a.x - psize,
-                  h: 4,
-                  ox: 0,
-                  oy: 0.5,
-                  st: { fill: "rgba(255,255,255,.28)", radp: 50 }
-                }
-              : {
-                  k: "rect",
-                  x: a.x - 2,
-                  y: a.y + psize / 2,
-                  w: 4,
-                  h: b.y - a.y - psize,
-                  ox: 0.5,
-                  oy: 0,
-                  st: { fill: "rgba(255,255,255,.28)", radp: 50 }
-                }
-          );
+        const rectLine = (x: number, y: number, w: number, h: number, delay: number, grow: "x" | "y") => {
+          const ln = c.add({
+            k: "rect",
+            x,
+            y,
+            w,
+            h,
+            ox: grow === "x" ? 0 : 0.5,
+            oy: grow === "y" ? 0 : 0.5,
+            st: { fill: "rgba(255,255,255,.28)", radp: 50 }
+          });
           c.from(
             ln,
-            wide ? { scaleX: 0 } : { scaleY: 0 },
-            wide
+            grow === "x" ? { scaleX: 0 } : { scaleY: 0 },
+            grow === "x"
               ? { scaleX: 1, duration: c.du(0.45), ease: "power2.inOut" }
               : { scaleY: 1, duration: c.du(0.45), ease: "power2.inOut" },
-            0.5 + k * 0.45
+            delay
           );
+        };
+        // «antes / después»: dos barras (la segunda más corta, en verde) con su icono y rótulo; nada de cifras inventadas
+        if (bars) {
+          const bw = W * 0.82,
+            bh = R(H * 0.07),
+            bx = W * 0.09;
+          [0, 1].forEach((k) => {
+            const y = H * (0.3 + k * 0.28);
+            const col = k === 0 ? pal.bad : pal.good;
+            const lb = c.add({
+              k: "text",
+              x: bx,
+              y: y - c.fs(0.062) * 1.6,
+              w: bw,
+              st: { text: fl.nodes[k]!.label, fs: c.fs(0.062), fw: 800, lh: 1.2, color: "#ffffff" }
+            });
+            c.from(
+              lb,
+              { opacity: 0, x: -30 },
+              { opacity: 1, x: 0, duration: c.du(0.45), ease: mood.ease },
+              0.3 + k * 1.2
+            );
+            c.add({ k: "rect", x: bx, y, w: bw, h: bh, st: { fill: "rgba(255,255,255,.10)", radp: 50 } });
+            const bar = c.add({
+              k: "rect",
+              x: bx,
+              y,
+              w: bw * (k === 0 ? 1 : 0.34),
+              h: bh,
+              ox: 0,
+              oy: 0.5,
+              st: {
+                fill: grad(90, [0, alpha(col, "cc")], [1, col]),
+                radp: 50,
+                sh: [{ dx: 0, dy: 0, b: 30, c: alpha(col, "88") }]
+              }
+            });
+            c.from(
+              bar,
+              { scaleX: 0 },
+              { scaleX: 1, duration: c.du(k === 0 ? 1.3 : 0.8), ease: "power2.out" },
+              0.5 + k * 1.2
+            );
+            const pl = c.plate(
+              bx + bw - psize * 0.4,
+              y - c.fs(0.062) * 0.9,
+              R(psize * 0.7),
+              c.plateIcon(fl.nodes[k]!.icon, k ? "cb" : "cbad"),
+              k ? "b" : "bad",
+              0.4 + k * 1.2
+            );
+            c.floaters.splice(c.floaters.indexOf(pl), 1);
+          });
+        }
+        // conexiones
+        if (hub) {
+          const c0 = pos(0),
+            xs = fl.nodes.slice(1).map((_, k) => pos(k + 1).x);
+          rectLine(c0.x - 2, c0.y + psize / 2, 4, busY - c0.y - psize / 2, 0.5, "y");
+          rectLine(Math.min(...xs), busY - 2, Math.max(...xs) - Math.min(...xs) || 4, 4, 0.8, "x");
+          xs.forEach((x, k) => rectLine(x - 2, busY, 4, pos(k + 1).y - psize / 2 - busY, 1 + k * 0.15, "y"));
+        } else if (!bars) {
+          for (let k = 0; k < nn - 1; k++) {
+            const a = pos(k),
+              b = pos(k + 1);
+            if (wide) rectLine(a.x + psize / 2, a.y - 2, b.x - a.x - psize, 4, 0.5 + k * 0.45, "x");
+            else rectLine(a.x - 2, a.y + psize / 2, 4, b.y - a.y - psize, 0.5 + k * 0.45, "y");
+          }
         }
         // nodos: placa con icono y rótulo
-        fl.nodes.forEach((nd, k) => {
-          const p = pos(k);
-          const pl = c.plate(
-            p.x,
-            p.y,
-            psize,
-            c.plateIcon(nd.icon, k % 2 ? "cb" : ""),
-            k % 2 ? "b" : "",
-            0.2 + k * 0.45
-          );
-          c.floaters.splice(c.floaters.indexOf(pl), 1); // los paquetes viajan en línea recta: las placas no flotan
-          const lf = c.fs(wide ? 0.052 : 0.06);
-          const lb = c.add(
-            wide
-              ? {
-                  k: "text",
-                  x: p.x - W * 0.14,
-                  y: p.y + psize / 2 + 18,
-                  w: W * 0.28,
-                  st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
-                }
-              : {
-                  k: "text",
-                  x: p.x + psize / 2 + 28,
-                  y: p.y - lf * 0.6,
-                  w: W * 0.95 - (p.x + psize / 2 + 28),
-                  st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff" }
-                }
-          );
-          c.from(
-            lb,
-            { opacity: 0, x: wide ? 0 : 36, y: wide ? 24 : 0 },
-            { opacity: 1, x: 0, y: 0, duration: c.du(0.45), ease: mood.ease },
-            0.45 + k * 0.45
-          );
-        });
-        // paquetes: ida (color principal) y vuelta (verde), en ciclos hasta el final de la escena
+        if (!bars)
+          fl.nodes.forEach((nd, k) => {
+            const p = pos(k);
+            const pl = c.plate(
+              p.x,
+              p.y,
+              psize,
+              c.plateIcon(nd.icon, k % 2 ? "cb" : ""),
+              k % 2 ? "b" : "",
+              0.2 + k * 0.45
+            );
+            c.floaters.splice(c.floaters.indexOf(pl), 1); // los paquetes viajan en línea recta: las placas no flotan
+            const lf = c.fs(hub ? 0.04 : wide ? 0.052 : 0.06);
+            const below = wide || (hub && k > 0);
+            const lb = c.add(
+              hub && k === 0
+                ? {
+                    k: "text",
+                    x: p.x + psize / 2 + 24,
+                    y: p.y - lf * 0.6,
+                    w: W * 0.45,
+                    st: { text: nd.label, fs: c.fs(0.052), fw: 800, lh: 1.2, color: "#ffffff" }
+                  }
+                : below
+                  ? {
+                      k: "text",
+                      x: p.x - W * 0.14,
+                      y: p.y + psize / 2 + 14,
+                      w: W * 0.28,
+                      st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff", align: "center" }
+                    }
+                  : {
+                      k: "text",
+                      x: p.x + psize / 2 + 28,
+                      y: p.y - lf * 0.6,
+                      w: W * 0.95 - (p.x + psize / 2 + 28),
+                      st: { text: nd.label, fs: lf, fw: 800, lh: 1.2, color: "#ffffff" }
+                    }
+            );
+            c.from(
+              lb,
+              { opacity: 0, x: below ? 0 : 36, y: below ? 24 : 0 },
+              { opacity: 1, x: 0, y: 0, duration: c.du(0.45), ease: mood.ease },
+              0.45 + k * 0.45
+            );
+          });
+        // paquetes: viajan por las conexiones (en línea recta o por el «bus» del concentrador) en ciclos hasta el final de la escena
+        type Hop = { path: Pt[]; text: string; color: string };
+        const hops: Hop[] = [];
+        if (hub) {
+          const c0 = pos(0);
+          for (let k = 1; k < nn; k++) {
+            const o = pos(k);
+            const path: Pt[] = [o, { x: o.x, y: busY }, { x: c0.x, y: busY }, c0];
+            hops.push({ path: fl.dir === "out" ? [...path].reverse() : path, text: fl.go[k - 1] ?? "", color: pal.a });
+          }
+        } else if (!bars) {
+          fl.nodes
+            .slice(0, -1)
+            .forEach((_, k) => hops.push({ path: [pos(k), pos(k + 1)], text: fl.go[k] ?? "", color: pal.a }));
+          if (fl.back.some(Boolean))
+            for (let k = nn - 2; k >= 0; k--)
+              hops.push({ path: [pos(k + 1), pos(k)], text: fl.back[k] ?? "", color: pal.good });
+        }
         const seg = 0.95,
           gap = 0.55;
-        const hops: { from: number; to: number; text: string; color: string }[] = [
-          ...fl.nodes.slice(0, -1).map((_, k) => ({ from: k, to: k + 1, text: fl.go[k] ?? "", color: pal.a })),
-          ...(fl.back.some(Boolean)
-            ? fl.nodes
-                .slice(0, -1)
-                .map((_, k) => ({ from: k + 1, to: k, text: fl.back[k] ?? "", color: pal.good }))
-                .reverse()
-            : [])
-        ];
         const cycle = hops.length * (seg + 0.08) + gap;
         const start0 = 0.5 + nn * 0.45 + 0.3;
         const dot = R(S * 0.05);
-        for (let cy = 0; start0 + cy * cycle + cycle * 0.6 < d / mood.speed - 0.4; cy++) {
+        for (let cy = 0; hops.length && start0 + cy * cycle + cycle * 0.6 < d / mood.speed - 0.4; cy++) {
           hops.forEach((h, j) => {
-            const a = pos(h.from),
-              b = pos(h.to),
-              t = start0 + cy * cycle + j * (seg + 0.08);
+            const t = start0 + cy * cycle + j * (seg + 0.08);
             if (t + seg > d / mood.speed - 0.2) return;
+            const a = h.path[0]!;
             const pk = c.add({
               k: "group",
               x: a.x - dot / 2,
@@ -3661,12 +3737,21 @@ export function scenesToNodes(
                   : [])
               ]
             });
-            c.from(
-              pk,
-              { x: 0, y: 0, opacity: 0 },
-              { x: b.x - a.x, y: b.y - a.y, opacity: 1, duration: c.du(seg), ease: "power1.inOut" },
-              t
-            );
+            // tramos del recorrido: la duración se reparte según su longitud
+            const lens = h.path.slice(1).map((p, i) => Math.hypot(p.x - h.path[i]!.x, p.y - h.path[i]!.y));
+            const tot = lens.reduce((s, v) => s + v, 0) || 1;
+            c.from(pk, { x: 0, y: 0, opacity: 0 }, { opacity: 1, duration: 0.01 }, t);
+            let at = t;
+            h.path.slice(1).forEach((p, i) => {
+              const dur = r3((seg * lens[i]!) / tot);
+              c.from(
+                pk,
+                { x: h.path[i]!.x - a.x, y: h.path[i]!.y - a.y },
+                { x: p.x - a.x, y: p.y - a.y, duration: c.du(dur), ease: "none" },
+                at
+              );
+              at = r3(at + dur);
+            });
             c.to(pk, { opacity: 0, duration: c.du(0.14) }, t + seg - 0.1);
           });
         }
@@ -4424,6 +4509,28 @@ export function withChart(specs: SceneBase[], market: ChartSeries): SceneBase[] 
   return withScene(specs, { layout: "chart", icons: [], chart: market });
 }
 /** Inserta una escena de datos reales: sustituye una ilustración de subida/bajada o se añade tras la primera escena (máx. 8). */
+/** Capas de «solo un icono con su placa»: lo contrario de las escenas que enseñan algo (esquemas, código, datos, gráficos, conceptos). */
+const ICON_ONLY = new Set([
+  "hero",
+  "duo",
+  "crowd",
+  "orbit",
+  "travel",
+  "place",
+  "alert",
+  "rise",
+  "fall",
+  "quote",
+  "headline"
+]);
+/** Fracción (0-1) del tiempo de escenas que es solo icono: la métrica para saber cuánto del vídeo es animación con contenido. */
+export function iconShare(planned: { layout: string; start: number; end: number }[]): number {
+  const total = planned.reduce((a, s) => a + Math.max(0, s.end - s.start), 0);
+  if (!total) return 0;
+  const icon = planned.filter((s) => ICON_ONLY.has(s.layout)).reduce((a, s) => a + Math.max(0, s.end - s.start), 0);
+  return Math.round((icon / total) * 100) / 100;
+}
+
 export function withScene(specs: SceneBase[], base: SceneBase): SceneBase[] {
   const k = specs.findIndex((x) => x.layout === "rise" || x.layout === "fall");
   if (k >= 0)
@@ -5001,24 +5108,31 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-    const eg = !lit && cat === "technology" ? detectCode(i.script) : undefined;
     const fl = !lit && cat === "technology" ? detectFlow(i.script) : undefined;
+    let eg = !lit && cat === "technology" ? detectCode(i.script) : undefined;
+    // el ejemplo de servidor (TypeScript/Fastify) y el esquema de la petición hablan de lo mismo: si hay esquema, no se repite en código
+    if (fl && eg?.file === "server.ts") eg = undefined;
     // entre el ejemplo de código y el esquema, el de la mención más temprana en el guion (nunca los dos: una sola escena de este tipo)
     const first = (tr: string) => {
       const k = nrm(i.script).indexOf(tr);
       return k < 0 ? Infinity : k;
     };
-    const useFlow = !!fl && (!eg || first(fl.trigger) < first(eg.trigger));
-    const code = lit ?? (useFlow ? undefined : eg);
-    const trig = useFlow ? fl!.trigger : code?.trigger;
-    if (code || (useFlow && fl)) {
-      const at = trig ? sentences.find((s) => nrm(s).includes(trig)) : undefined;
-      const anchor = at ? sentenceAnchor(at) : undefined;
-      specs = withScene(
-        specs,
-        useFlow ? { layout: "flow", icons: [], flow: fl, anchor } : { layout: "code", icons: [], code, anchor }
-      );
+    const anchorOf = (tr: string) => {
+      const at = sentences.find((s) => nrm(s).includes(tr));
+      return at ? sentenceAnchor(at) : undefined;
+    };
+    const items: SceneBase[] = [];
+    if (lit) items.push({ layout: "code", icons: [], code: lit, anchor: anchorOf(lit.trigger) });
+    else {
+      const mkFlow = fl && ({ layout: "flow", icons: [], flow: fl, anchor: anchorOf(fl.trigger) } as SceneBase);
+      const mkCode = eg && ({ layout: "code", icons: [], code: eg, anchor: anchorOf(eg.trigger) } as SceneBase);
+      // la mención más temprana va primero (en un empate, el esquema: «microfrontends» enseña más como esquema que como código de Angular)
+      const flowFirst = !!fl && (!eg || first(fl.trigger) <= first(eg.trigger));
+      items.push(...((flowFirst ? [mkFlow, mkCode] : [mkCode, mkFlow]).filter(Boolean) as SceneBase[]));
+      // dos escenas de concepto solo en un vídeo largo y si hablan en frases distintas (si no, una sola)
+      if (items.length === 2 && (i.audioDurationSec < 22 || items[0]!.anchor === items[1]!.anchor)) items.length = 1;
     }
+    for (const it of items) specs = withScene(specs, it);
   }
   const planned = planScenes(specs, timeline, i.audioDurationSec, duration);
   // apertura épica: la miniatura va delante del titular (solo vertical y con portada de titular)
@@ -5073,15 +5187,17 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
   // la ventana de código necesita tiempo para escribirse (≈ 34 caracteres/s + 1,4 s de entrada y lectura): si su escena es más corta,
   // absorbe las siguientes (nunca el cierre) en vez de escribir a toda prisa
   {
-    const ci = planned.findIndex((s) => s.layout === "code" || s.layout === "flow");
-    const cs = ci >= 0 ? planned[ci]!.code : undefined;
-    const fs_ = ci >= 0 ? planned[ci]!.flow : undefined;
-    if (cs || fs_) {
+    const CLOSING_LAYOUTS = new Set(["cta", "summary", "databars", "compare", "code", "flow"]);
+    for (let ci = 0; ci < planned.length; ci++) {
+      const cs = planned[ci]!.layout === "code" ? planned[ci]!.code : undefined;
+      const fs_ = planned[ci]!.layout === "flow" ? planned[ci]!.flow : undefined;
+      if (!cs && !fs_) continue;
       const chars = (cs?.lines ?? []).reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
       const need = fs_
-        ? 6.5
+        ? fs_.shape === "chain"
+          ? 6.5
+          : 5.5
         : Math.min(10, 1.6 + chars / 34 + cs!.lines.length * 0.12 + (cs!.output?.length ? 1.2 : 0));
-      const CLOSING_LAYOUTS = new Set(["cta", "summary", "databars", "compare"]);
       while (
         planned[ci]!.end - planned[ci]!.start < need &&
         ci + 1 < planned.length &&
@@ -5504,6 +5620,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       cuesUsed: timeline.usesCues,
       scenes: planned.length,
       sceneLayouts: planned.map((x) => x.layout),
+      iconShare: iconShare(planned),
       // guion visual de cada concepto (para la simulación y el registro): ventana de la escena e instante de cada elemento según la voz
       visual: planned
         .filter((x) => x.layout === "concept" && x.concept)
