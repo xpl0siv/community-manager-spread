@@ -64,6 +64,8 @@ export function factsBlock(hits: WebHit[]): string {
 export interface WebHitD extends WebHit {
   /** Fecha de publicación (AAAA-MM-DD) si el buscador la da. */
   date?: string;
+  /** Otros sitios que contaban lo mismo y se descartaron como duplicados (corroboración). */
+  also?: number;
 }
 const UNITS: [RegExp, string][] = [
   [/^(?:%|por ?ciento)$/i, "%"],
@@ -220,7 +222,7 @@ export function researchBlock(
           .slice(0, 5)
           .map(
             (h, k) =>
-              `[${k + 1}] ${h.title} (${new URL(h.url).hostname.replace(/^www\./, "")}${h.date ? `, ${h.date}` : ""}): ${h.content.slice(0, 160)}`
+              `[${k + 1}] ${h.title} (${new URL(h.url).hostname.replace(/^www\./, "")}${h.date ? `, ${h.date}` : ""}${h.also ? `; la misma noticia en ${h.also} sitio${h.also > 1 ? "s" : ""} más` : ""}): ${h.content.slice(0, 160)}`
           )
           .join("\n")}`
       : ""
@@ -228,17 +230,31 @@ export function researchBlock(
   return lines.filter(Boolean).join("\n\n").slice(0, 3200);
 }
 
-/** Fuentes ordenadas por cercanía de significado al tema y sin las que hablan de otra cosa (BGE-M3). Sin embeddings devuelve las mismas. */
+/** Dos resultados con esta similitud cuentan la misma noticia (agencia replicada en varios sitios). */
+const DUP = 0.88;
+/**
+ * Fuentes ordenadas por cercanía de significado al tema, sin las que hablan de otra cosa y SIN DUPLICADOS (BGE-M3, una sola llamada): si dos resultados
+ * cuentan lo mismo se queda el más relevante (a igualdad, el más reciente) y se anota cuántos sitios lo repetían (`also`), porque que varios sitios
+ * coincidan es corroboración, no relleno. Sin embeddings devuelve las mismas.
+ */
 export async function rankHits(topic: string, hits: WebHitD[], embed?: Embedder): Promise<WebHitD[]> {
   if (!embed || hits.length < 2) return hits;
   const v = await embed([topic, ...hits.map((h) => `${h.title}. ${h.content}`)]);
   if (!v) return hits;
-  const sc = hits.map((h, i) => ({ h, s: cosine(v[0]!, v[i + 1]!) }));
+  const sc = hits.map((h, i) => ({ h, v: v[i + 1]!, s: cosine(v[0]!, v[i + 1]!) }));
   const best = Math.max(...sc.map((x) => x.s));
-  return sc
+  const ranked = sc
     .filter((x) => x.s >= Math.max(0.4, best - 0.22))
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.h);
+    .sort(
+      (a, b) => b.s - a.s + (Math.abs(b.s - a.s) < 0.02 ? (b.h.date ?? "").localeCompare(a.h.date ?? "") * 0.001 : 0)
+    );
+  const kept: { h: WebHitD; v: number[]; also: number }[] = [];
+  for (const x of ranked) {
+    const dup = kept.find((k) => cosine(k.v, x.v) >= DUP);
+    if (dup) dup.also++;
+    else kept.push({ h: x.h, v: x.v, also: 0 });
+  }
+  return kept.map((k) => (k.also ? { ...k.h, also: k.also } : k.h));
 }
 
 /**

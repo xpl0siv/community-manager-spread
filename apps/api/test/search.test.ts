@@ -141,8 +141,38 @@ describe("BGE-M3 en la investigación", () => {
     ];
     const r = await rankHits("precio luz", hits, embed);
     expect(r.map((h) => h.url)).not.toContain("https://a.es/1");
-    expect(r).toHaveLength(2);
+    expect(r).toHaveLength(1); // las dos de la luz cuentan lo mismo: una sola, anotando que otra coincidía
+    expect(r[0]!.also).toBe(1);
     expect((await rankHits("precio luz", hits, undefined)).length).toBe(3); // sin embeddings, igual
+  });
+  it("descarta duplicados (la misma noticia en varios sitios), conserva la más reciente a igualdad y cuenta la corroboración", async () => {
+    // ejes: [luz, apagón, tenis]; a1 y a2 son casi el mismo texto; b habla de otro aspecto del tema
+    const V2: Record<string, number[]> = {
+      "precio luz": [1, 1, 0],
+      "A. la luz sube": [1, 0.05, 0],
+      "A. la luz sube hoy": [1, 0.06, 0],
+      "A. luz: sube el recibo": [1, 0.07, 0],
+      "B. apagón en la península": [0.2, 1, 0]
+    };
+    const e = async (t: string[]) =>
+      t.map((x) => {
+        const v = V2[x] ?? [0, 0, 1];
+        const n = Math.hypot(...v);
+        return v.map((c) => c / n);
+      });
+    const hits = [
+      { title: "A", url: "https://a.es/1", content: "la luz sube", date: "2026-12-01" },
+      { title: "A", url: "https://b.es/1", content: "la luz sube hoy", date: "2026-12-03" },
+      { title: "A", url: "https://c.es/1", content: "luz: sube el recibo", date: "2026-12-02" },
+      { title: "B", url: "https://d.es/1", content: "apagón en la península", date: "2026-12-02" }
+    ];
+    const r = await rankHits("precio luz", hits, e);
+    expect(r).toHaveLength(2); // una de la luz y la del apagón (otro ángulo: no es duplicado)
+    expect(r.map((h) => h.title).sort()).toEqual(["A", "B"]);
+    expect(r.find((h) => h.title === "A")!.also).toBe(2);
+    expect(r.find((h) => h.title === "B")!.also).toBeUndefined();
+    // el LLM ve la corroboración (no el texto repetido)
+    expect(researchBlock({ verified: [], single: [], stale: [] }, r)).toMatch(/la misma noticia en 2 sitios más/);
   });
   it("fusiona cifras equivalentes de sitios distintos (contraste) y descarta las ajenas al tema", async () => {
     const mk = (sentence: string, value: number, host: string) => ({

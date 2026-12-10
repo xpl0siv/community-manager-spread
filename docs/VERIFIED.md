@@ -1834,3 +1834,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Escenas completas: `steps` y `headline` también se dibujan (`ART_LAYOUTS`), `HYPERFRAMES_ART_MAX` 6. Gancho: si menos de 3 elementos entran en los 2,5 s iniciales, los primeros del dibujo entran escalonados al principio.
 - Render real (luz en invierno, HyperFrames): 244 s total, arte 4 escenas ≈ 111 s; fotogramas cada 2 s: tarjeta poblada desde el segundo 2, escenas con sol/edificios, fuegos y casas, termómetro y tendencia.
 - Ollama del equipo debe estar activo (`ollama serve`) con `bge-m3`; si no, todo sigue con las heurísticas anteriores. NOT_RUN: efecto medible de los embeddings en la calidad de las cifras (sin comparación A/B).
+
+## V-232 · Resultados de la web sin duplicados (BGE-M3 junto a SearXNG)
+- requirement (del propietario): BGE-M3 no sustituye al buscador; reordena y limpia sus resultados antes de dárselos al LLM
+- execution: `rankHits` (apps/api/src/search.ts): además de ordenar por cercanía al tema y descartar lo ajeno (ya estaba), elimina resultados que cuentan la MISMA noticia (similitud ≥ 0,88; misma llamada de embeddings, sin coste extra), conserva el más relevante (a igualdad, el más reciente) y anota cuántos sitios la repetían (`also`); el prompt del guionista lo ve como «la misma noticia en N sitios más» (corroboración, no relleno)
+- observed: pruebas con vectores a mano: tres resultados casi idénticos → uno con `also: 2`; un resultado con otro ángulo del tema (apagón) NO se descarta; sin embeddings devuelve los mismos; 1071 pruebas verdes
+- NOT_RUN: umbral 0,88 con BGE-M3 real sobre resultados reales (se fijó a ojo; ajustar con ejemplos de SearXNG)
+- status: PASS (con lo anterior sin ejecutar)
