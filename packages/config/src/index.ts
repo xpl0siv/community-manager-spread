@@ -248,6 +248,8 @@ const Schema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+    /** Cada cuántos minutos el worker pide a las redes las métricas de audiencia (vistas, tiempo medio, curva de retención). 0 = nunca. */
+    METRICS_INTERVAL_MIN: z.coerce.number().int().min(0).max(10080).default(360),
     /** Clips de vídeo ilustrativos (Pixabay con clave; NASA sin clave para ciencia/espacio) en lugar del icono de una escena «hero». */
     CLIPS_ENABLED: z
       .enum(["true", "false"])

@@ -32,7 +32,12 @@ export const PROVIDERS: Record<OAuthPlatform, ProviderSpec> = {
     name: "YouTube",
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
-    scopes: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
+    // yt-analytics.readonly: vistas, tiempo medio y curva de retención de cada vídeo (métricas de audiencia del panel)
+    scopes: [
+      "https://www.googleapis.com/auth/youtube.upload",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly"
+    ],
     scopeSep: " ",
     pkce: true,
     clientIdParam: "client_id",
@@ -81,7 +86,11 @@ export const PROVIDERS: Record<OAuthPlatform, ProviderSpec> = {
       "pages_manage_posts",
       "pages_read_engagement",
       "instagram_basic",
-      "instagram_content_publish"
+      "instagram_content_publish",
+      // métricas de audiencia: video_insights de la página (read_insights + pages_manage_engagement) e insights de los reels
+      "read_insights",
+      "pages_manage_engagement",
+      "instagram_manage_insights"
     ],
     scopeSep: ",",
     pkce: false,

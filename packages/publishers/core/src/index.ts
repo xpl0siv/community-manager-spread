@@ -31,6 +31,42 @@ export type PublishResult =
   /** `hint`: dato que permite comprobar después si llegó a publicarse (URL de sesión de subida, publish_id…). */
   | { status: "UNKNOWN"; error: string; hint?: string };
 
+/** Métricas de una publicación tal como las da la red (nada estimado). Lo que la red no ofrece va en `unavailable`. */
+export interface PublicationMetrics {
+  views?: number;
+  /** Tiempo medio visto por reproducción, en segundos. */
+  avgViewSec?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  reach?: number;
+  /** Curva de retención: `at` = fracción del vídeo (0..1), `ratio` = fracción de la audiencia que sigue viendo (> 1 si se revisiona). */
+  retention?: { at: number; ratio: number }[];
+  unavailable: string[];
+}
+
+/** Número finito o undefined (las redes devuelven cadenas, nulos o nada cuando aún no hay datos). */
+export const metricNum = (v: unknown): number | undefined => {
+  const n = typeof v === "string" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+
+/** Una curva con valores en porcentaje (0-100) o en fracción (0-1), como `{ "0": 100, "1": 93 }` o `[100, 93]`, a `{at, ratio}` en tramos iguales. */
+export function curveFromBuckets(v: unknown): { at: number; ratio: number }[] | undefined {
+  const vals = Array.isArray(v)
+    ? v.map(metricNum)
+    : v && typeof v === "object"
+      ? Object.entries(v as Record<string, unknown>)
+          .sort((a, b) => Number(a[0]) - Number(b[0]))
+          .map(([, x]) => metricNum(x))
+      : [];
+  const nums = vals.filter((x): x is number => x !== undefined);
+  if (nums.length < 2 || nums.length !== vals.length) return undefined;
+  const pct = Math.max(...nums) > 1.5;
+  return nums.map((x, k) => ({ at: k / nums.length, ratio: pct ? x / 100 : x }));
+}
+
 export interface AccountInfo {
   id: string;
   name: string;
@@ -52,6 +88,8 @@ export interface Publisher {
    * se publicó (seguro reintentar) y UNKNOWN si sigue sin poder saberse.
    */
   reconcile?(hint: string): Promise<PublishResult>;
+  /** Métricas de audiencia (requiere permisos de lectura de estadísticas en la cuenta). `publishedAt` acota el rango de fechas. */
+  getMetrics?(remoteId: string, publishedAt?: Date): Promise<PublicationMetrics>;
 }
 
 export * from "./http.js";

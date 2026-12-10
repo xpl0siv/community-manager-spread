@@ -44,6 +44,8 @@ import {
   setArticleStatus,
   setPublicationStatus,
   updateAccountCredentials,
+  publicationsDueForMetrics,
+  saveMetrics,
   type VisualRecord
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
@@ -987,7 +989,9 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
           kind: "video",
           path: videoFinal,
           sha256: await sha256File(videoFinal),
-          durationMs: Math.round(info.durationSec * 1000)
+          durationMs: Math.round(info.durationSec * 1000),
+          // se guarda para cruzar la curva de retención real de cada red con lo que se veía y decía en cada momento
+          ...(pj.timeline ? { timeline: { scenes: pj.timeline, captions: pj.captionTimes ?? [] } } : {})
         }
       ],
       Date.now() - t0,
@@ -1147,7 +1151,10 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
 
 async function buildPublisher(
   d: Deps,
-  job: NonNullable<Awaited<ReturnType<typeof loadPublicationJob>>>
+  job: Pick<
+    NonNullable<Awaited<ReturnType<typeof loadPublicationJob>>>,
+    "credentials_encrypted" | "account_id" | "account_label" | "platform" | "config"
+  >
 ): Promise<Publisher | undefined> {
   if (!d.encryptionKey) throw new Error("CREDENTIALS_ENCRYPTION_KEY no configurada");
   const key = d.encryptionKey;
@@ -1209,5 +1216,47 @@ async function reconcileHandler(
   else {
     await setPublicationStatus(d.pool, job.id, ["PROCESSING"], "UNKNOWN", r.error);
     d.log.info({ ...ctx, error: r.error }, "reconcile: sigue sin poder saberse");
+  }
+}
+
+/** Redes cuyo publicador sabe leer métricas de audiencia (ver getMetrics en cada adaptador). */
+export const METRICS_PLATFORMS = ["youtube", "facebook", "instagram", "tiktok"];
+
+/**
+ * Recoge las métricas de audiencia de las publicaciones recientes (una foto por publicación cada `minGapHours`). Un candado de Postgres
+ * evita que dos workers lo hagan a la vez. Un fallo de una red se guarda como error de esa publicación y no para a las demás.
+ */
+export async function collectMetrics(
+  d: Deps,
+  o: { maxAgeDays?: number; minGapHours?: number; limit?: number } = {}
+): Promise<{ measured: number; failed: number; skipped: boolean }> {
+  const lock = await d.pool.connect();
+  try {
+    const got = (await lock.query<{ ok: boolean }>("SELECT pg_try_advisory_lock(7310001) AS ok")).rows[0]?.ok;
+    if (!got) return { measured: 0, failed: 0, skipped: true };
+    try {
+      const rows = await publicationsDueForMetrics(d.pool, { platforms: METRICS_PLATFORMS, ...o });
+      let measured = 0,
+        failed = 0;
+      for (const row of rows) {
+        try {
+          const pub = await buildPublisher(d, row);
+          if (!pub?.getMetrics) continue;
+          const m = await pub.getMetrics(row.remote_id, new Date(row.published_at));
+          await saveMetrics(d.pool, row.publication_id, m);
+          measured++;
+        } catch (e) {
+          failed++;
+          await saveMetrics(d.pool, row.publication_id, { error: msg(e) }).catch(() => undefined);
+          d.log.warn({ publication: row.publication_id, platform: row.platform }, `métricas: ${msg(e)}`);
+        }
+      }
+      if (rows.length) d.log.info({ measured, failed }, "métricas de audiencia recogidas");
+      return { measured, failed, skipped: false };
+    } finally {
+      await lock.query("SELECT pg_advisory_unlock(7310001)");
+    }
+  } finally {
+    lock.release();
   }
 }

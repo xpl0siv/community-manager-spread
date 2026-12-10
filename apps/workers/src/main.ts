@@ -23,7 +23,7 @@ import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
 import { synthesizeParallel } from "@cms/tts";
-import { editorialHandler, publishHandler, renderHandler, type Deps } from "./handlers.js";
+import { collectMetrics, editorialHandler, publishHandler, renderHandler, type Deps } from "./handlers.js";
 
 loadDotEnv();
 const config = loadConfig();
@@ -171,11 +171,20 @@ const tick = async () => {
   }
 };
 const timer = setInterval(tick, 1000);
+// métricas de audiencia (retención real): cada METRICS_INTERVAL_MIN minutos; cada publicación se mide como mucho cada 6 h, 30 días
+const metricsTimer =
+  config.METRICS_INTERVAL_MIN > 0
+    ? setInterval(
+        () => void collectMetrics(deps).catch((e: Error) => log.warn({ error: e.message }, "métricas: fallo general")),
+        config.METRICS_INTERVAL_MIN * 60_000
+      )
+    : undefined;
 await tick();
 log.info({ mode: config.EDITORIAL_MODE, renderConcurrency: config.RENDER_CONCURRENCY }, "workers en marcha");
 
 const stop = async () => {
   clearInterval(timer);
+  if (metricsTimer) clearInterval(metricsTimer);
   await Promise.all(workers.map((w) => w.close()));
   await q.close();
   await connection.quit();

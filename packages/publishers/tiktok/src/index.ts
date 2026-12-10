@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import type { PublicationStatus } from "@cms/contracts";
 import {
   apiMessage,
+  metricNum,
   buildCaption,
   readChunk,
   realSleep,
@@ -11,7 +12,8 @@ import {
   type PublishInput,
   type PublishResult,
   type Publisher,
-  type Rotating
+  type Rotating,
+  type PublicationMetrics
 } from "@cms/publisher-core";
 
 // ESTADO: sin probar contra la Content Posting API real (sin credenciales). Ver docs/VERIFIED.md (V-053).
@@ -342,5 +344,27 @@ export class TikTokPublisher implements Publisher {
 
   async getPublicationStatus(remoteId: string): Promise<PublicationStatus> {
     return (await this.reconcile(remoteId)).status === "PUBLISHED" ? "PUBLISHED" : "UNKNOWN";
+  }
+
+  /** Display API `POST /v2/video/query/` (permiso video.list): solo contadores. TikTok no da tiempo visto ni retención por API pública. */
+  async getMetrics(remoteId: string): Promise<PublicationMetrics> {
+    const r = await send(
+      this.o,
+      `${API}/video/query/?fields=id,view_count,like_count,comment_count,share_count`,
+      { method: "POST", headers: await this.headers(), body: JSON.stringify({ filters: { video_ids: [remoteId] } }) },
+      this.secrets
+    );
+    if (!r.ok) throw new Error(`TikTok video/query ${r.status}: ${apiMessage(r, this.secrets)}`);
+    const v = (r.json as { data?: { videos?: Record<string, unknown>[] } } | undefined)?.data?.videos?.find(
+      (x) => String(x.id) === remoteId
+    );
+    if (!v) throw new Error("TikTok: el vídeo no aparece en la cuenta (¿aún procesándose o es de otra cuenta?)");
+    return {
+      views: metricNum(v.view_count),
+      likes: metricNum(v.like_count),
+      comments: metricNum(v.comment_count),
+      shares: metricNum(v.share_count),
+      unavailable: ["avgViewSec", "retention", "saves", "reach"]
+    };
   }
 }

@@ -3,6 +3,8 @@ import path from "node:path";
 import type { PublicationStatus } from "@cms/contracts";
 import {
   apiMessage,
+  curveFromBuckets,
+  metricNum,
   buildCaption,
   isAmbiguous,
   send,
@@ -10,7 +12,8 @@ import {
   type Fetcher,
   type PublishInput,
   type PublishResult,
-  type Publisher
+  type Publisher,
+  type PublicationMetrics
 } from "@cms/publisher-core";
 
 // ESTADO: sin probar contra la Graph API real (sin credenciales). Ver docs/VERIFIED.md (V-051).
@@ -122,5 +125,27 @@ export class FacebookPublisher implements Publisher {
       this.secrets
     );
     return r.ok && (r.json as { success?: boolean } | undefined)?.success === true;
+  }
+
+  /**
+   * Graph API `/{video-id}/video_insights` (periodo lifetime): reproducciones ≥ 3 s, tiempo medio (ms) y `total_video_retention_graph`
+   * (40 tramos iguales, % de las reproducciones). Permisos: read_insights y pages_manage_engagement con token de página.
+   */
+  async getMetrics(remoteId: string): Promise<PublicationMetrics> {
+    const u = new URL(`https://graph.facebook.com/${this.v}/${encodeURIComponent(remoteId)}/video_insights`);
+    u.searchParams.set("metric", "total_video_views,total_video_avg_time_watched,total_video_retention_graph");
+    u.searchParams.set("period", "lifetime");
+    const r = await send(this.o, u, { headers: this.headers() }, this.secrets);
+    if (!r.ok) throw new Error(`Facebook insights ${r.status}: ${apiMessage(r, this.secrets)}`);
+    const data = (r.json as { data?: { name: string; values?: { value: unknown }[] }[] } | undefined)?.data ?? [];
+    const val = (n: string) => data.find((d) => d.name === n)?.values?.[0]?.value;
+    const avgMs = metricNum(val("total_video_avg_time_watched"));
+    const retention = curveFromBuckets(val("total_video_retention_graph"));
+    return {
+      views: metricNum(val("total_video_views")),
+      ...(avgMs !== undefined ? { avgViewSec: avgMs / 1000 } : {}),
+      ...(retention ? { retention } : {}),
+      unavailable: ["likes", "comments", "shares", "saves", "reach", ...(retention ? [] : ["retention"])]
+    };
   }
 }

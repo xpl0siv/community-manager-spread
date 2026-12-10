@@ -2126,3 +2126,25 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **NOT_RUN / límites:** retención real (sin audiencia); el reparto del dúo es por bloques de ~30 palabras, no frase a frase; la frase de apertura
   muestra ciudad + casa y no la tormenta (la portada ya dice «tormenta»); el detector de conceptos es léxico (sentido figurado: «la única
   ventana a la ciudad» habría pedido un clip de ventana; lo evité reescribiendo la frase, no está resuelto en el detector).
+
+## V-276 — Retención real: métricas de audiencia de las redes cruzadas con las escenas del vídeo
+
+- **Qué NO se hizo y por qué:** crear cuentas en redes sociales. Exige verificación humana (teléfono, captcha) y aceptar condiciones; además
+  una cuenta nueva sin seguidores no da audiencia real, y fabricar vistas/espectadores sería falsear el dato que se quiere medir. Las cuentas
+  las crea y conecta la persona propietaria; el sistema automatiza la medición y el análisis.
+- **Qué hace:** `getMetrics` en los publicadores de YouTube, Facebook, Instagram y TikTok; migración 0009 (`media_assets.timeline`,
+  `publication_metrics`); el worker guarda la línea de tiempo al renderizar y mide cada `METRICS_INTERVAL_MIN` (candado de Postgres, 6 h entre
+  mediciones, 30 días); `analyzeRetention`/`aggregateRetention`; `GET /v1/admin/retention`; sección «Retención real» del panel; permisos de
+  estadísticas añadidos al OAuth de YouTube (`yt-analytics.readonly`) y Meta (`read_insights`, `pages_manage_engagement`,
+  `instagram_manage_insights`). Detalle en `docs/METRICS.md`.
+- **Verificado en documentación oficial (10-dic-2026, agente de lectura web):** endpoint, parámetros y métricas de YouTube Analytics v2 (curva solo
+  con `filters=video==ID`, un vídeo por consulta; aviso de la página de que la consulta exige también `youtube.readonly`); `video_insights` de
+  Facebook (`total_video_retention_graph` = 40 tramos en %, `total_video_avg_time_watched` en ms); métricas de reels de Instagram (sin curva;
+  unidad de `ig_reels_avg_watch_time` NO documentada); TikTok `video/query` (solo contadores, `video.list`).
+- **Ejecutado y observado:** tests con respuestas simuladas con la forma documentada (6), análisis con curva sintética (4), e2e con Postgres real
+  del recolector (mide, no repite antes de 6 h, guarda el error), API con Postgres real (2) y la vista del panel en Chromium contra un servidor
+  real con una base de prueba propia y **datos sintéticos rotulados «DEMO (curva sintética)»**: el bache inventado a los 9-11 s aparece como
+  peor momento a los 9,5 s con su frase («Sin conexión, tu teléfono…»).
+- **NOT_RUN:** ninguna llamada real a las APIs de métricas (no hay cuentas conectadas ni credenciales en este entorno); por tanto **no hay
+  ningún dato real de retención todavía**. Pendiente de la persona propietaria: conectar (o reconectar) las cuentas con los permisos nuevos,
+  publicar y esperar 24-48 h.

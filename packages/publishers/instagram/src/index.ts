@@ -1,6 +1,7 @@
 import type { PublicationStatus } from "@cms/contracts";
 import {
   apiMessage,
+  metricNum,
   buildCaption,
   isAmbiguous,
   realSleep,
@@ -9,7 +10,8 @@ import {
   type PublishInput,
   type PublishResult,
   type Publisher,
-  type Rotating
+  type Rotating,
+  type PublicationMetrics
 } from "@cms/publisher-core";
 
 // ESTADO: sin probar contra la Graph API real (sin credenciales). Ver docs/VERIFIED.md (V-052).
@@ -181,5 +183,29 @@ export class InstagramPublisher implements Publisher {
     } catch {
       return "UNKNOWN";
     }
+  }
+
+  /**
+   * Graph API `/{media-id}/insights` de un reel: vistas, alcance, interacciones y `ig_reels_avg_watch_time`. Instagram NO da curva de
+   * retención por API. La documentación no dice la unidad del tiempo medio: un valor ≥ 200 se toma como milisegundos (un reel dura ≤ 180 s).
+   */
+  async getMetrics(remoteId: string): Promise<PublicationMetrics> {
+    const u = new URL(`${this.base}/${encodeURIComponent(remoteId)}/insights`);
+    u.searchParams.set("metric", "views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time");
+    const r = await send(this.o, u, { headers: this.headers() }, this.secrets);
+    if (!r.ok) throw new Error(`Instagram insights ${r.status}: ${apiMessage(r, this.secrets)}`);
+    const data = (r.json as { data?: { name: string; values?: { value: unknown }[] }[] } | undefined)?.data ?? [];
+    const val = (n: string) => metricNum(data.find((d) => d.name === n)?.values?.[0]?.value);
+    const avg = val("ig_reels_avg_watch_time");
+    return {
+      views: val("views"),
+      reach: val("reach"),
+      likes: val("likes"),
+      comments: val("comments"),
+      shares: val("shares"),
+      saves: val("saved"),
+      ...(avg !== undefined ? { avgViewSec: avg >= 200 ? avg / 1000 : avg } : {}),
+      unavailable: ["retention"]
+    };
   }
 }

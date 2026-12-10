@@ -3,6 +3,7 @@ import type { PublicationStatus } from "@cms/contracts";
 import {
   NetworkError,
   apiMessage,
+  metricNum,
   buildCaption,
   isAmbiguous,
   refreshOAuth,
@@ -11,7 +12,8 @@ import {
   type Fetcher,
   type PublishInput,
   type PublishResult,
-  type Publisher
+  type Publisher,
+  type PublicationMetrics
 } from "@cms/publisher-core";
 
 // ESTADO: sin probar contra la API real de YouTube (sin credenciales). Ver docs/VERIFIED.md (V-050).
@@ -240,5 +242,43 @@ export class YouTubePublisher implements Publisher {
       this.secrets
     );
     return r.status === 204;
+  }
+
+  /**
+   * YouTube Analytics API v2 (youtubeanalytics.googleapis.com/v2/reports): totales del vídeo y curva `audienceWatchRatio` por
+   * `elapsedVideoTimeRatio` (un vídeo por consulta). Necesita los permisos yt-analytics.readonly y youtube.readonly en el refresh token.
+   */
+  async getMetrics(remoteId: string, publishedAt?: Date): Promise<PublicationMetrics> {
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    const q = async (extra: Record<string, string>) => {
+      const u = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
+      u.searchParams.set("ids", "channel==MINE");
+      u.searchParams.set("startDate", day(publishedAt ?? new Date(Date.UTC(2005, 1, 14))));
+      u.searchParams.set("endDate", day(new Date()));
+      u.searchParams.set("filters", `video==${remoteId}`);
+      for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v);
+      const r = await send(this.o, u, { headers: await this.auth() }, this.secrets);
+      if (r.status === 401 || r.status === 403)
+        throw new Error("YouTube Analytics: sin permiso (añade yt-analytics.readonly y youtube.readonly al token)");
+      if (!r.ok) throw new Error(`YouTube Analytics ${r.status}: ${apiMessage(r, this.secrets)}`);
+      const j = r.json as { columnHeaders?: { name: string }[]; rows?: unknown[][] } | undefined;
+      const cols = (j?.columnHeaders ?? []).map((c) => c.name);
+      return (j?.rows ?? []).map((row) => Object.fromEntries(cols.map((c, k) => [c, row[k]])));
+    };
+    const [tot] = await q({ metrics: "views,averageViewDuration,likes,comments,shares" });
+    const curve = await q({ dimensions: "elapsedVideoTimeRatio", metrics: "audienceWatchRatio" });
+    const retention = curve
+      .map((r) => ({ at: metricNum(r.elapsedVideoTimeRatio), ratio: metricNum(r.audienceWatchRatio) }))
+      .filter((p): p is { at: number; ratio: number } => p.at !== undefined && p.ratio !== undefined)
+      .sort((a, b) => a.at - b.at);
+    return {
+      views: metricNum(tot?.views),
+      avgViewSec: metricNum(tot?.averageViewDuration),
+      likes: metricNum(tot?.likes),
+      comments: metricNum(tot?.comments),
+      shares: metricNum(tot?.shares),
+      ...(retention.length >= 2 ? { retention } : {}),
+      unavailable: ["saves", "reach", ...(retention.length >= 2 ? [] : ["retention"])]
+    };
   }
 }

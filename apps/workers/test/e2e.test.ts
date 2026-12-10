@@ -25,14 +25,15 @@ import {
   setChannelContext,
   setArticleVisuals,
   getSetting,
-  setSetting
+  setSetting,
+  latestMetrics
 } from "@cms/database";
 import { EditorialAnalysis } from "@cms/contracts";
 import { existsSync } from "node:fs";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import { lintProject, probeMedia, renderProject, tutorialContent } from "@cms/renderer";
 import { decrypt, encrypt, generateKey, parseKey } from "@cms/secrets";
-import { editorialHandler, publishHandler, renderHandler, type Deps } from "../src/handlers.js";
+import { collectMetrics, editorialHandler, publishHandler, renderHandler, type Deps } from "../src/handlers.js";
 
 const DB = process.env.TEST_DATABASE_URL;
 const REAL_RENDER = process.env.RUN_RENDER_TESTS === "1";
@@ -1432,6 +1433,40 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(await run("duo-ok", 3)).not.toContain("duoFallback");
     expect(await run("duo-una", 1)).toContain('"duoFallback":true');
     expect(asked.at(-1)).toEqual(["es-ES-AlvaroNeural", "es-ES-ElviraNeural"]);
+  });
+  it("métricas de audiencia: el recolector mide cada publicación, no repite antes de 6 h y guarda el error sin parar", async () => {
+    const curve = [
+      { at: 0, ratio: 1 },
+      { at: 1, ratio: 0.3 }
+    ];
+    let fail = false;
+    const d2: Deps = {
+      ...deps,
+      publisherFor: () =>
+        ({
+          ...(deps.publisherFor("telegram", {}, {}) as Publisher),
+          getMetrics: async () => {
+            if (fail) throw new Error("sin permiso de estadísticas");
+            return { views: 100, avgViewSec: 2.5, retention: curve, unavailable: ["saves"] };
+          }
+        }) as Publisher
+    };
+    await pool.query("UPDATE social_accounts SET platform='youtube' WHERE label='t'");
+    try {
+      const first = await collectMetrics(d2);
+      expect(first.skipped).toBe(false);
+      expect(first.measured).toBeGreaterThan(0);
+      expect((await collectMetrics(d2)).measured).toBe(0); // ya medido hace < 6 h
+      const rows = await latestMetrics(pool, 30);
+      expect(rows.length).toBe(first.measured);
+      expect(rows[0]).toMatchObject({ views: "100", avg_view_sec: 2.5, retention: curve, error: null });
+      fail = true;
+      const again = await collectMetrics(d2, { minGapHours: 0 });
+      expect(again.failed).toBe(first.measured);
+      expect((await latestMetrics(pool, 30))[0]!.error).toBe("sin permiso de estadísticas");
+    } finally {
+      await pool.query("UPDATE social_accounts SET platform='telegram' WHERE label='t'");
+    }
   });
   it("las credenciales nunca aparecen en los logs", () => {
     expect(JSON.stringify(logs)).not.toContain('"botToken"');

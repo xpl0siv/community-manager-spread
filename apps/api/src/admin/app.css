@@ -3569,3 +3569,38 @@ select[aria-label="Ejemplo real con velas de un valor"] {
 .fm-hint {
   margin: 4px 0 0;
 }
+
+/* retención real: curva de audiencia con las escenas del vídeo debajo */
+.ret-svg {
+  width: 100%;
+  min-width: 260px;
+  max-width: 420px;
+  height: auto;
+  display: block;
+}
+.ret-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.ret-line {
+  fill: none;
+  stroke: var(--a);
+  stroke-width: 2;
+}
+.ret-scene {
+  fill: var(--line);
+}
+.ret-scene.clip {
+  fill: var(--mag);
+  opacity: 0.55;
+}
+.ret-leak {
+  fill: var(--bad);
+}
+.ret-axis {
+  fill: var(--dim);
+  font-size: 10px;
+}
+.ret-notes li {
+  margin: 0.25rem 0;
+}
