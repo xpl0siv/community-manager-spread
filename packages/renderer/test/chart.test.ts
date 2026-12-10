@@ -456,3 +456,33 @@ describe("mapa con varias chinchetas", () => {
     expect(nodes.filter((n) => n.k === "rect" && n.tw?.some((t) => t.p === "s" && t.t === 2.8))).toHaveLength(6); // 3 chinchetas × 2 ondas
   });
 });
+
+describe("jornada de liga (escena round)", () => {
+  it("se dibuja con título, marcadores y la fuente, y reparte el tiempo como escena de datos", () => {
+    const round = {
+      league: "La Liga",
+      season: "2026-2027",
+      round: 15,
+      kind: "results" as const,
+      source: "TheSportsDB",
+      matches: [
+        { home: "Barcelona", away: "Celta Vigo", homeScore: 4, awayScore: 1, date: "2026-12-05", main: true },
+        { home: "Sevilla", away: "Málaga", homeScore: 6, awayScore: 1, date: "2026-12-06", main: false }
+      ]
+    };
+    const { plan, result } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp/x",
+      title: "Resultados",
+      script:
+        "Resultados de la jornada de La Liga. El Barcelona goleó 4-1 al Celta. Así queda la jornada completa. Hasta la próxima.",
+      audioPath: "/tmp/a.mp3",
+      audioDurationSec: 20,
+      category: "sports",
+      round
+    });
+    expect(result.sceneLayouts).toContain("round");
+    const texts = JSON.stringify(plan.root);
+    for (const s of ["JORNADA 15 · LA LIGA", "4 - 1", "6 - 1", "Datos: TheSportsDB"]) expect(texts).toContain(s);
+  });
+});

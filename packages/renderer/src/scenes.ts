@@ -28,6 +28,7 @@ export type Layout =
   | "person"
   | "rank"
   | "table"
+  | "round"
   | "fact"
   | "code"
   | "flow"
@@ -152,6 +153,24 @@ export interface TableScene {
   source: string;
   rows: { pos: number; team: string; played: number; gd: number; pts: number; badgePath?: string; main: boolean }[];
 }
+/** Jornada REAL de una liga (de @cms/sports): resultados con escudos o, si está por jugar, los emparejamientos. Solo motor nativo. */
+export interface RoundScene {
+  league: string;
+  season: string;
+  round: number;
+  kind: "results" | "fixtures";
+  source: string;
+  matches: {
+    home: string;
+    away: string;
+    homeScore?: number;
+    awayScore?: number;
+    date: string;
+    homeBadgePath?: string;
+    awayBadgePath?: string;
+    main: boolean;
+  }[];
+}
 /** Tarjeta «dato contrastado» con el resumen literal de Wikipedia (de @cms/facts). Solo motor nativo. */
 export interface FactScene {
   title: string;
@@ -198,6 +217,7 @@ export interface PlannedScene {
   person?: PersonScene;
   rank?: RankScene;
   table?: TableScene;
+  round?: RoundScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;

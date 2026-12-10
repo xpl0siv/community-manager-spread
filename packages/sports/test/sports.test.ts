@@ -329,3 +329,87 @@ describe("elección del equipo en la búsqueda", () => {
     expect(CLUBS.find((c) => c.aliases.includes("athletic club"))?.name).toBe("Athletic Bilbao");
   });
 });
+
+describe("jornada de liga", () => {
+  it("solo habla de jornada si el texto lo pide y no si habla de la clasificación; y no con otros deportes", async () => {
+    const { resolveRound, hasRoundIntent, toRound } = await import("../src/index.js");
+    expect(hasRoundIntent("Así queda la jornada")).toBe(true);
+    expect(hasRoundIntent("El Barça gana")).toBe(false);
+    let calls = 0;
+    const f = (async () => (++calls, json({}))) as unknown as typeof fetch;
+    expect(
+      await resolveRound("Tras la jornada 15 el Barça lidera la clasificación de La Liga", "con 45 puntos", {
+        fetch: f
+      })
+    ).toBeUndefined();
+    expect(
+      await resolveRound("Resultados de la jornada de la ACB de baloncesto", "La Liga", { fetch: f })
+    ).toBeUndefined();
+    expect(await resolveRound("Resultados de la jornada", "sin liga", { fetch: f })).toBeUndefined();
+    expect(calls).toBe(0);
+    const evs = [
+      {
+        strHomeTeam: "Barcelona",
+        strAwayTeam: "Celta Vigo",
+        intHomeScore: "4",
+        intAwayScore: "1",
+        strStatus: "FT",
+        dateEvent: "2026-12-05"
+      },
+      {
+        strHomeTeam: "A",
+        strAwayTeam: "B",
+        intHomeScore: null,
+        intAwayScore: null,
+        strStatus: "NS",
+        dateEvent: "2026-12-12"
+      },
+      {
+        strHomeTeam: "C",
+        strAwayTeam: "D",
+        intHomeScore: "x",
+        intAwayScore: "1",
+        strStatus: "FT",
+        dateEvent: "2026-12-05"
+      }
+    ];
+    expect(toRound(evs, "results", (n) => n === "Barcelona")).toEqual([
+      expect.objectContaining({ home: "Barcelona", homeScore: 4, main: true })
+    ]);
+    expect(toRound(evs, "fixtures", () => false).map((m) => m.home)).toEqual(["A"]);
+  });
+  it("busca la última jornada jugada con ≥ 4 partidos y marca los clubes de la noticia", async () => {
+    const mk = (h: string, a: string, d: string) => ({
+      strHomeTeam: h,
+      strAwayTeam: a,
+      intHomeScore: "1",
+      intAwayScore: "0",
+      strStatus: "FT",
+      dateEvent: d,
+      strHomeTeamBadge: "https://r2.thesportsdb.com/x.png/tiny"
+    });
+    const f = (async (u: string) => {
+      if (u.includes("eventsnextleague")) return json({ events: [{ intRound: "16" }] });
+      if (u.includes("r=15"))
+        return json({
+          events: [
+            mk("Barcelona", "Celta Vigo", "2026-12-05"),
+            mk("a", "b", "2026-12-05"),
+            mk("c", "d", "2026-12-06"),
+            mk("e", "f", "2026-12-06")
+          ]
+        });
+      return json({ events: [] });
+    }) as unknown as typeof fetch;
+    const { resolveRound } = await import("../src/index.js");
+    const r = await resolveRound("Resultados de la jornada de La Liga", "El Barça ganó", { fetch: f, now: () => NOW });
+    expect(r).toMatchObject({ league: "La Liga", round: 15, kind: "results" });
+    expect(r?.matches).toHaveLength(4);
+    expect(r?.matches[0]).toMatchObject({
+      home: "Barcelona",
+      main: true,
+      homeBadge: "https://r2.thesportsdb.com/x.png"
+    });
+    expect(r?.matches[1]?.main).toBe(false);
+  });
+});

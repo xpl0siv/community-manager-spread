@@ -10,7 +10,15 @@ import { resolveEuribor, resolveMarketChart } from "@cms/market";
 import { geocodeMapPlace, LAND_PATH, OSM_ATTRIBUTION, pickMapScene, placesMentioned, resolveQuake } from "@cms/quakes";
 import type { BuildProjectInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
-import { contrastLeader, contrastScore, fetchBadge, resolveMatch, resolveStandings, withBadges } from "@cms/sports";
+import {
+  contrastLeader,
+  contrastScore,
+  fetchBadge,
+  resolveMatch,
+  resolveRound,
+  resolveStandings,
+  withBadges
+} from "@cms/sports";
 import type { Config } from "@cms/config";
 
 type Log = { warn: (obj: object, msg?: string) => void };
@@ -26,6 +34,7 @@ export interface DataScenes {
   person?: BuildProjectInput["person"];
   rank?: BuildProjectInput["rank"];
   table?: BuildProjectInput["table"];
+  round?: BuildProjectInput["round"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -161,6 +170,32 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         }
         return out;
       }
+    }
+  }
+
+  // 2a) jornada de la liga: «resultados de la jornada», «así queda la jornada»… con los escudos de cada partido
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const rd = await resolveRound(i.title, body, {
+      apiKey: config.SPORTSDB_API_KEY,
+      cacheDir: cache("rounds"),
+      fetch: i.fetch,
+      log: warn
+    }).catch(() => undefined);
+    if (rd) {
+      const matches = await Promise.all(
+        rd.matches.slice(0, 10).map(async (m) => ({
+          ...m,
+          homeBadgePath: await fetchBadge(m.homeBadge, m.home, cache("badges"), { fetch: i.fetch, log: warn }),
+          awayBadgePath: await fetchBadge(m.awayBadge, m.away, cache("badges"), { fetch: i.fetch, log: warn })
+        }))
+      );
+      out.round = { ...rd, matches };
+      out.notes.push(
+        `Jornada ${rd.round} de ${rd.league} (${rd.kind === "results" ? "resultados" : "próximos partidos"}) según ${rd.source}: ${matches.length} partidos.`
+      );
+      if (matches.some((m) => !m.homeBadgePath || !m.awayBadgePath))
+        out.notes.push("Algún escudo de la jornada no se pudo descargar; se dibuja con iniciales.");
+      return out;
     }
   }
 
@@ -344,6 +379,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.person ??
     out.rank ??
     out.table ??
+    out.round ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {

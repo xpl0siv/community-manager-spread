@@ -65,6 +65,7 @@ const TEXTY = new Set([
   "databars",
   "rank",
   "table",
+  "round",
   "fact",
   "person",
   "quote",

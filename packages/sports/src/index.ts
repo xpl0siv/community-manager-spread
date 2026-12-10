@@ -399,3 +399,4 @@ export async function resolveMatch(
 export * from "./table.js";
 
 export * from "./clubindex.js";
+export * from "./round.js";

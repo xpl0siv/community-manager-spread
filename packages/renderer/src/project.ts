@@ -13,6 +13,7 @@ import {
   type PersonScene,
   type RankScene,
   type TableScene,
+  type RoundScene,
   type FactScene,
   type QuakeScene,
   type MapScene,
@@ -202,6 +203,7 @@ export interface BuildProjectInput {
   rank?: RankScene;
   /** Clasificación real de la liga con el club de la noticia resaltado (con escudos). Solo motor nativo. */
   table?: TableScene;
+  round?: RoundScene;
   /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
   fact?: FactScene;
   /** Código literal de la documentación oficial de una herramienta (ver @cms/docs), con su atribución. Solo motor nativo. */
@@ -250,6 +252,7 @@ export interface BuildResult {
     | "person"
     | "rank"
     | "table"
+    | "round"
     | "fact"
     | null;
   breaking: boolean;
