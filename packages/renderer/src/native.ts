@@ -2332,7 +2332,7 @@ export function scenesToNodes(
           w: fw,
           st: {
             text: `CLASIFICACIÓN · ${m.league.toUpperCase()}`,
-            fs: c.fs(0.06),
+            fs: c.fs(m.league.length > 14 ? 0.044 : 0.06),
             fw: 900,
             lh: 1.1,
             color: "#ffffff",
@@ -2356,7 +2356,7 @@ export function scenesToNodes(
         });
         c.from(t2, { opacity: 0 }, { opacity: 1, duration: c.du(0.5), ease: "none" }, 0.25);
         const y0 = H * 0.23,
-          rowH = H * 0.115,
+          rowH = Math.min(H * 0.115, (H * 0.66) / Math.max(1, m.rows.length)),
           bh = rowH * 0.9,
           plate = bh * 0.78,
           cols = { pj: fw * 0.6, dg: fw * 0.76, pts: fw * 0.93 };
@@ -2368,9 +2368,9 @@ export function scenesToNodes(
             w: 0,
             st: { text: txt, fs: c.fs(0.03), fw: 800, ls: 0.08, lh: 1, color: pal.dim, ha: "center" }
           });
-        head("PJ", cols.pj);
-        head("DG", cols.dg);
-        head("PTS", cols.pts);
+        head(m.heads?.[0] ?? "PJ", cols.pj);
+        head(m.heads?.[1] ?? "DG", cols.dg);
+        head(m.heads?.[2] ?? "PTS", cols.pts);
         m.rows.forEach((r, k) => {
           const y = y0 + k * rowH;
           const crest: N = {
@@ -2491,7 +2491,7 @@ export function scenesToNodes(
             ...(
               [
                 [String(r.played), cols.pj, 600],
-                [r.gd > 0 ? `+${r.gd}` : String(r.gd), cols.dg, 600]
+                [r.mid ?? (r.gd > 0 ? `+${r.gd}` : String(r.gd)), cols.dg, 600]
               ] as const
             ).map(([txt, x, w]): N => ({
               k: "text",

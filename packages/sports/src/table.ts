@@ -2,7 +2,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { clubsOf, type Club, type Sport } from "./catalog.js";
 import { retrying } from "./http.js";
-import { isOtherSport } from "./index.js";
+import { ESPN_SOCCER, fetchEspnTable, fetchEuroleagueTable, fetchNbaTable } from "./espn.js";
+import { isBasketball, isOtherSport } from "./index.js";
 
 /**
  * Clasificación REAL de una liga (TheSportsDB) para las noticias deportivas que hablan de la tabla, el liderato o los puntos.
@@ -18,6 +19,8 @@ export interface TableRow {
   badgePath?: string;
   /** El club del que habla la noticia. */
   main: boolean;
+  /** Texto de la columna central si no es la diferencia de goles (baloncesto: derrotas). */
+  mid?: string;
 }
 export interface Standings {
   league: string;
@@ -26,6 +29,8 @@ export interface Standings {
   asOf: string;
   rows: TableRow[];
   source: string;
+  /** Cabeceras de las tres columnas si no son PJ / DG / PTS (baloncesto: PJ / D / V). */
+  heads?: [string, string, string];
 }
 export interface TableOptions {
   fetch?: typeof fetch;
@@ -35,6 +40,8 @@ export interface TableOptions {
   log?: (m: string) => void;
   /** Espera base (ms) entre reintentos tras un 429; solo los tests la acortan. */
   retryMs?: number;
+  /** Usar ESPN / Euroliga (tablas completas) antes que TheSportsDB (5 filas). Por defecto sí. */
+  full?: boolean;
 }
 
 const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -171,17 +178,107 @@ export function contrastLeader(text: string, s: Standings): { ok: boolean; club:
  * Noticia → clasificación real. Solo si el texto habla de la tabla. La liga sale de su nombre en el texto o de los clubes
  * mencionados (se buscan en las 5 grandes ligas). Los clubes mencionados quedan marcados. Lanza si la API falla.
  */
+/** Filas que se muestran de una tabla completa: los primeros, los clubes de la noticia y, si habla de descenso, los últimos (máx. 8). */
+export function pickRows(rows: TableRow[], mentioned: (team: string) => boolean, bottom: boolean): TableRow[] {
+  const keep = new Set<number>();
+  rows.slice(0, 4).forEach((r) => keep.add(r.pos));
+  for (const r of rows) if (mentioned(r.team)) keep.add(r.pos);
+  if (bottom) rows.slice(-3).forEach((r) => keep.add(r.pos));
+  const out = rows.filter((r) => keep.has(r.pos));
+  // más de 8: se quitan primero los de mitad de tabla que no nombra la noticia
+  while (out.length > 8) {
+    const i = out.findIndex((r, k) => k >= 4 && !mentioned(r.team) && !(bottom && rows.slice(-3).includes(r)));
+    if (i < 0) break;
+    out.splice(i, 1);
+  }
+  return out.map((r) => ({ ...r, main: mentioned(r.team) }));
+}
+/** ¿Nombra el texto a este equipo de la tabla? Nombre entero o su palabra más distintiva (≥ 5 letras y única entre las filas): sirve para clubes fuera del catálogo. */
+export function teamNamed(text: string, team: string, rows: { team: string }[]): boolean {
+  const norm = (s: string) =>
+    strip(s)
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const t = ` ${norm(text)} `,
+    n = norm(team);
+  if (t.includes(` ${n} `)) return true;
+  const words = n.split(" ").filter((w) => w.length >= 5 && !["real", "club", "futbol", "athletic"].includes(w));
+  return words.some(
+    (w) => t.includes(` ${w} `) && rows.filter((r) => ` ${norm(r.team)} `.includes(` ${w} `)).length === 1
+  );
+}
+const BOTTOM = /(?<![a-z])(descenso|descender|descienden|colista|permanencia|salvacion|zona roja|cola)(?![a-z])/;
+
+async function basketStandings(
+  text: string,
+  f: typeof fetch,
+  now: Date,
+  o: TableOptions
+): Promise<Standings | undefined> {
+  const t = strip(text);
+  const clubs = mentionedClubs(text, "Basketball");
+  const hit = (team: string) => clubs.some((c) => same(c.name, team));
+  const heads: [string, string, string] = ["PJ", "D", "V"];
+  const fix = (s: Standings, bottom: boolean): Standings => ({
+    ...s,
+    heads,
+    rows: pickRows(s.rows, hit, bottom).map((r) => ({ ...r, mid: String(r.gd) }))
+  });
+  try {
+    if (/(?<![a-z0-9])(euroliga|euroleague)(?![a-z0-9])/.test(t)) {
+      const s = await fetchEuroleagueTable(f, now);
+      return s && fix(s, BOTTOM.test(t));
+    }
+    if (/(?<![a-z0-9])nba(?![a-z0-9])/.test(t)) {
+      const [east, west] = [await fetchNbaTable("east", f, now), await fetchNbaTable("west", f, now)];
+      const inWest = west?.rows.some((r) => hit(r.team)) && !east?.rows.some((r) => hit(r.team));
+      const s = inWest ? west : east;
+      return s && fix(s, false);
+    }
+  } catch (e) {
+    o.log?.(`clasificación de baloncesto omitida: ${(e as Error).message}`);
+  }
+  return undefined; // ACB y otras: no hay tabla en una fuente gratuita fiable
+}
+
 export async function resolveStandings(
   title: string,
   body: string,
   o: TableOptions = {}
 ): Promise<Standings | undefined> {
   const text = `${title} ${title} ${body}`;
-  if (!hasStandingsIntent(text) || isOtherSport(text)) return undefined;
+  if (!hasStandingsIntent(text)) return undefined;
   const f = retrying(o.fetch ?? fetch, o.retryMs),
     key = encodeURIComponent(o.apiKey || "123"),
     now = (o.now ?? (() => new Date()))();
+  if (isBasketball(text)) return o.full === false ? undefined : basketStandings(text, f, now, o);
+  if (isOtherSport(text)) return undefined;
   const clubs = mentionedClubs(text);
+  // 1) tabla COMPLETA de ESPN (cualquier liga de fútbol, también Segunda y Champions); si falla o no hay, TheSportsDB (5 filas)
+  if (o.full !== false) {
+    const ts = strip(text);
+    const aliasRe = (as: string[]) =>
+      new RegExp(`(?<![a-z0-9])(?:${as.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`);
+    const namedE = ESPN_SOCCER.filter((l) => aliasRe(l.aliases).test(ts));
+    // «la liga» no debe disparar la Segunda por «la liga 2»: se prefiere la liga de alias más largo que aparece
+    const best = namedE.sort(
+      (a, b) =>
+        Math.max(...b.aliases.map((x) => (aliasRe([x]).test(ts) ? x.length : 0))) -
+        Math.max(...a.aliases.map((x) => (aliasRe([x]).test(ts) ? x.length : 0)))
+    );
+    const cands = best.length ? best.slice(0, 1) : clubs.length ? ESPN_SOCCER.slice(1, 6) : [];
+    for (const l of cands) {
+      try {
+        const s = await fetchEspnTable(l, f, now, o.cacheDir);
+        if (!s) continue;
+        const hit = (team: string) => clubs.some((c) => same(c.name, team)) || teamNamed(text, team, s.rows);
+        if (!best.length && !s.rows.some((r) => hit(r.team))) continue;
+        return { ...s, rows: pickRows(s.rows, hit, BOTTOM.test(ts)) };
+      } catch (e) {
+        o.log?.(`tabla completa omitida (${l.name}): ${(e as Error).message}`);
+      }
+    }
+  }
   const named = mentionedLeagues(text);
   const candidates = named.length ? named : clubs.length ? LEAGUES : [];
   for (const l of candidates) {

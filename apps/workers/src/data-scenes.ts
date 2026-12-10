@@ -14,6 +14,7 @@ import {
   contrastLeader,
   contrastScore,
   fetchBadge,
+  hasStandingsIntent,
   resolveGroup,
   resolveMatch,
   resolveMoves,
@@ -146,7 +147,11 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
   }
 
   // 2) marcador de deportes
-  if (config.SPORTS_DATA && i.category === "sports") {
+  // si el texto habla de la tabla («clasificación», «puntos») y no da ningún marcador, manda la clasificación, no el último partido
+  const wantsTable =
+    hasStandingsIntent(`${i.title} ${i.script}`) &&
+    !/(?<![\d,.:])\d{1,3}\s?[-–]\s?\d{1,3}(?![\d,.:])/.test(`${i.title} ${i.script}`);
+  if (config.SPORTS_DATA && i.category === "sports" && !wantsTable) {
     const match = await resolveMatch(i.title, i.script, {
       apiKey: config.SPORTSDB_API_KEY,
       cacheDir: cache("sports"),
@@ -252,7 +257,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
         out.table = { ...st, rows };
         const lead = rows[0]!;
         out.notes.push(
-          `Clasificación de ${st.league} ${st.season} según ${st.source}: líder ${lead.team} con ${lead.pts} puntos${st.rows.length < 6 ? " (la clave gratuita solo da las primeras filas)" : ""}.`
+          `Clasificación de ${st.league} ${st.season} según ${st.source}: líder ${lead.team} con ${lead.pts} ${st.heads ? "victorias" : "puntos"}${st.source === "TheSportsDB" && st.rows.length < 6 ? " (la clave gratuita solo da las primeras filas)" : ""}.`
         );
         if (rows.some((r) => !r.badgePath))
           out.notes.push("Algún escudo no se pudo descargar; se dibuja con iniciales.");

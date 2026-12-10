@@ -153,7 +153,19 @@ export interface TableScene {
   season: string;
   asOf: string;
   source: string;
-  rows: { pos: number; team: string; played: number; gd: number; pts: number; badgePath?: string; main: boolean }[];
+  /** Cabeceras si no son PJ / DG / PTS (baloncesto: PJ / D / V). */
+  heads?: [string, string, string];
+  rows: {
+    pos: number;
+    team: string;
+    played: number;
+    gd: number;
+    pts: number;
+    /** Texto de la columna central en lugar de la diferencia con signo (baloncesto: derrotas). */
+    mid?: string;
+    badgePath?: string;
+    main: boolean;
+  }[];
 }
 /** Jornada REAL de una liga (de @cms/sports): resultados con escudos o, si está por jugar, los emparejamientos. Solo motor nativo. */
 export interface RoundScene {

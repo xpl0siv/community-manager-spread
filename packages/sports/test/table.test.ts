@@ -53,7 +53,8 @@ describe("deportes: clasificación real", () => {
     const calls: string[] = [];
     await resolveStandings("Así va la Premier League", "La clasificación sigue abierta.", {
       fetch: mk(calls),
-      now: () => NOW
+      now: () => NOW,
+      full: false
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("l=4328");
@@ -84,5 +85,87 @@ describe("deportes: clasificación real", () => {
       })
     ).toBeUndefined();
     expect(logs[0]).toMatch(/HTTP 429/);
+  });
+});
+
+describe("tablas completas (ESPN y Euroliga)", () => {
+  const entry = (team: string, rank: number, pts: number, gd: string) => ({
+    team: { displayName: team, logos: [{ href: `https://a.espncdn.com/i/teamlogos/soccer/500/${rank}.png` }] },
+    stats: [
+      { name: "rank", displayValue: String(rank) },
+      { name: "gamesPlayed", displayValue: "16" },
+      { name: "pointDifferential", displayValue: gd },
+      { name: "points", displayValue: String(pts) }
+    ]
+  });
+  const names = [
+    "Barcelona",
+    "Real Madrid",
+    "Atlético Madrid",
+    "Villarreal",
+    "Real Betis",
+    "Sevilla",
+    "Getafe",
+    "Osasuna",
+    "Elche",
+    "Málaga"
+  ];
+  const espn = (async (u: string) =>
+    new Response(
+      JSON.stringify(
+        u.includes("espn.com")
+          ? {
+              children: [
+                {
+                  name: "2026-27 LALIGA",
+                  standings: { entries: names.map((n, i) => entry(n, i + 1, 45 - i * 4, i < 3 ? "+10" : "-3")) }
+                }
+              ]
+            }
+          : {}
+      )
+    )) as unknown as typeof fetch;
+
+  it("ESPN devuelve la tabla entera: primeros, clubes de la noticia y, si habla de descenso, los últimos", async () => {
+    const s = await resolveStandings("Así va La Liga", "El Elche pelea contra el descenso en la clasificación.", {
+      fetch: espn,
+      now: () => NOW
+    });
+    expect(s?.source).toBe("ESPN");
+    expect(s?.rows.map((r) => r.team)).toEqual(
+      ["Barcelona", "Real Madrid", "Atlético Madrid", "Villarreal", "Elche", "Osasuna", "Málaga"].sort(
+        (a, b) => names.indexOf(a) - names.indexOf(b)
+      )
+    );
+    expect(s?.rows.find((r) => r.team === "Elche")?.main).toBe(true);
+    expect(s?.rows[0]?.badge).toMatch(/^https:\/\/a\.espncdn\.com\//);
+  });
+  it("sin ESPN (falla) recurre a TheSportsDB", async () => {
+    const calls: string[] = [];
+    const f = (async (u: string) => {
+      calls.push(u);
+      return u.includes("espn.com") ? new Response("x", { status: 500 }) : (mk([]) as unknown as typeof fetch)(u);
+    }) as unknown as typeof fetch;
+    const s = await resolveStandings("Así va la Premier League", "La clasificación sigue abierta.", {
+      fetch: f,
+      now: () => NOW,
+      retryMs: 1
+    });
+    expect(s?.source).toBe("TheSportsDB");
+    expect(calls.some((u) => u.includes("espn.com"))).toBe(true);
+  });
+  it("Euroliga: se lee el XML oficial y se ignora lo que no encaja", async () => {
+    const { parseEuroleagueXml } = await import("../src/espn.js");
+    const xml =
+      "<standings><group><team><name>Olympiacos Piraeus</name><code>OLY</code><ranking>1</ranking><totalgames>15</totalgames><wins>12</wins><losses>3</losses></team><team><name>Raro</name><code>x</code><ranking>9</ranking></team></group></standings>";
+    expect(parseEuroleagueXml(xml)).toEqual([
+      { name: "Olympiacos Piraeus", code: "OLY", pos: 1, played: 15, wins: 12, losses: 3 }
+    ]);
+  });
+  it("NBA/Euroliga con texto de baloncesto no usa tablas de fútbol", async () => {
+    const calls: string[] = [];
+    const f = (async (u: string) => (calls.push(u), new Response("{}"))) as unknown as typeof fetch;
+    expect(await resolveStandings("Clasificación de la ACB", "baloncesto", { fetch: f })).toBeUndefined();
+    expect(calls.every((u) => !u.includes("soccer"))).toBe(true);
   });
 });
