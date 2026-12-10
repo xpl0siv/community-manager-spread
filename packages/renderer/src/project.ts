@@ -17,6 +17,7 @@ import {
   type MovesScene,
   type CrestsScene,
   type VenueScene,
+  type RecapScene,
   type FactScene,
   type QuakeScene,
   type MapScene,
@@ -210,6 +211,7 @@ export interface BuildProjectInput {
   moves?: MovesScene;
   crests?: CrestsScene;
   venue?: VenueScene;
+  recap?: RecapScene;
   /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
   fact?: FactScene;
   /** Código literal de la documentación oficial de una herramienta (ver @cms/docs), con su atribución. Solo motor nativo. */
@@ -262,6 +264,7 @@ export interface BuildResult {
     | "moves"
     | "crests"
     | "venue"
+    | "recap"
     | "fact"
     | null;
   breaking: boolean;

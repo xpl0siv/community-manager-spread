@@ -730,6 +730,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       moves,
       crests,
       venue,
+      recap,
       fact,
       code
     } = data;
@@ -778,6 +779,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
       moves,
       crests,
       venue,
+      recap,
       fact,
       code,
       viral: {

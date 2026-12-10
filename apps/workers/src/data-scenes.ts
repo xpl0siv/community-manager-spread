@@ -16,6 +16,7 @@ import {
   fetchBadge,
   hasStandingsIntent,
   resolveGroup,
+  resolveRecap,
   resolveVenue,
   resolveMatch,
   resolveMoves,
@@ -42,6 +43,7 @@ export interface DataScenes {
   moves?: BuildProjectInput["moves"];
   crests?: BuildProjectInput["crests"];
   venue?: BuildProjectInput["venue"];
+  recap?: BuildProjectInput["recap"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -143,6 +145,42 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       const m = h.rows.find((r) => r.main)!;
       out.notes.push(
         `Portada de ${h.source} (${h.asOf}): «${m.title}» en el puesto ${m.rank} con ${m.points} puntos y ${m.comments} comentarios.`
+      );
+      return out;
+    }
+  }
+
+  // 1b) resumen de la jornada («resumen de los partidos de la jornada»): resultados de todos los partidos y, de los destacados, su cronología real
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const rc = await resolveRecap(i.title, body, { cacheDir: cache("recaps"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (rc) {
+      const dl = async <T extends { home: string; away: string; homeBadge?: string; awayBadge?: string }>(m: T) => ({
+        ...m,
+        homeBadgePath: await fetchBadge(m.homeBadge, m.home, cache("badges"), { fetch: i.fetch, log: warn }),
+        awayBadgePath: await fetchBadge(m.awayBadge, m.away, cache("badges"), { fetch: i.fetch, log: warn })
+      });
+      const weight = (m: (typeof rc.matches)[number]) =>
+        (m.main ? 1000 : 0) + (rc.kind === "football" ? m.events.length * 10 : 0) + m.homeScore + m.awayScore;
+      const featured = [...rc.matches].sort((a, b) => weight(b) - weight(a)).slice(0, 3);
+      const fmt = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+      // la tarjeta de detalle solo aporta si hay cronología o anotadores (la Euroliga solo trae resultados: basta la vista general)
+      if (rc.matches.some((m) => m.events.length || m.leaders))
+        out.recap = { league: rc.league, source: rc.source, matches: await Promise.all(featured.map(dl)) };
+      if (rc.matches.length >= 4) {
+        const all = await Promise.all(rc.matches.slice(0, 10).map(dl));
+        out.round = {
+          league: rc.league,
+          season: rc.from === rc.to ? fmt(rc.from) : `del ${fmt(rc.from)} al ${fmt(rc.to)}`,
+          round: 0,
+          kind: "results",
+          source: rc.source,
+          matches: all
+        };
+      }
+      out.notes.push(
+        `Resumen de ${rc.league} (${rc.from} a ${rc.to}) según ${rc.source}: ${rc.matches.length} partidos; detalle de ${out.recap ? featured.map((m) => `${m.home}-${m.away}`).join(", ") : "ninguno (la fuente solo da resultados)"}. Sin eventos del VAR ni cuotas: solo se comentan si lo dice el texto.`
       );
       return out;
     }
@@ -455,6 +493,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.moves ??
     out.crests ??
     out.venue ??
+    out.recap ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {

@@ -32,6 +32,7 @@ export type Layout =
   | "moves"
   | "crests"
   | "venue"
+  | "recap"
   | "fact"
   | "code"
   | "flow"
@@ -186,6 +187,22 @@ export interface RoundScene {
     main: boolean;
   }[];
 }
+/** Resumen de partidos de la jornada con la cronología real (goles, penaltis, rojas) o los máximos anotadores. Solo motor nativo. */
+export interface RecapScene {
+  league: string;
+  source: string;
+  matches: {
+    home: string;
+    away: string;
+    homeScore: number;
+    awayScore: number;
+    homeBadgePath?: string;
+    awayBadgePath?: string;
+    events: { minute: string; kind: "goal" | "pen" | "own" | "red"; team: "home" | "away"; who: string }[];
+    leaders?: string;
+    main: boolean;
+  }[];
+}
 /** Ascensos y descensos REALES de una liga (de @cms/sports): quién sube y quién baja con sus escudos. Solo motor nativo. */
 export interface MovesScene {
   league: string;
@@ -261,6 +278,7 @@ export interface PlannedScene {
   moves?: MovesScene;
   crests?: CrestsScene;
   venue?: VenueScene;
+  recap?: RecapScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;

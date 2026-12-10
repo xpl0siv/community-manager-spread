@@ -2029,3 +2029,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Reglas:** el circuito solo se muestra si la noticia es de F1 y nombra el circuito/GP; el título es el fragmento literal del texto; las pistas solo si la noticia habla del recinto o la táctica y el deporte es inequívoco. Ningún modelo escribe el SVG.
 - **Límites:** solo 40 circuitos (los históricos y los actuales del GeoJSON; Madring incluido); sin pistas de otros deportes; la animación del trazado es por tramos, no una vuelta con coche.
 - **NOT_RUN:** vídeo con voz TTS real; trazado sobre mapa real; clips de vídeo (ver decisión: no se incluyen clips de retransmisiones).
+
+## V-264 — Resumen de la jornada con cronología real (fútbol ESPN, NBA, Euroliga)
+
+- **Ejecutado y observado (10-dic-2026, red real):** ESPN `site/v2/sports/soccer/<liga>/scoreboard?dates=AAAAMMDD` trae por partido terminado el marcador y `details` con goles (minuto y autor), penaltis, goles en propia, rojas y amarillas; **no trae eventos del VAR, ni cuotas (`odds` vacío), ni número de jornada**. NBA `basketball/nba/scoreboard?dates=`: marcador y máximos anotadores (`leaders`). Euroliga `api-live.euroleague.net/v1/results?seasonCode=E2026`: un XML con los 150 partidos de la temporada (resultado, jornada); sin cronología.
+- **Jornada = bloque de días seguidos con ≥ 4 partidos** (un entre semana suelto no se mezcla; verificado con La Liga: 10 partidos del 4 al 7 dic y un Rayo–Athletic del 9 aparte). Mejor un dato menos que mezclar jornadas; sin número de jornada el título es «RESULTADOS · LIGA» con el rango de fechas.
+- **Fallo encontrado por un test:** el minuto de descuento viene como `45'+1'` (apóstrofo final); mi primera expresión lo descartaba en silencio y se perdían goles.
+- **Escenas:** vista general `round` (hasta 10 partidos, escudos) + `recap` (3 partidos destacados: los que nombra la noticia, luego los de más goles; goles con minuto/autor a cada lado, rojas en rojo, «+N más»; NBA: máximo anotador). Euroliga solo vista general. Todo se calcula en nuestro código; un modelo no escribe nada.
+- **Honestidad:** los comentarios de VAR, polémicas y probabilidades **no vienen de la fuente**: solo salen si los dice el texto del guion. No hay cuotas gratuitas; la estimación propia de probabilidades NO se ha implementado. ACB sin fuente. La fuente de fútbol/NBA es ESPN no oficial (riesgo de ToS y de cambios).
+- **NOT_RUN:** resaltar el partido de cada frase durante la voz; vídeo con TTS real.
