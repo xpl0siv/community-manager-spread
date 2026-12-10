@@ -182,9 +182,12 @@ export function cleanLabel(raw: string): string {
     .replace(/[.,;:!?]+/g, " ")
     .split(/\s+/)
     .filter(Boolean);
-  while (ws.length && FN_WORDS.has(ws[ws.length - 1]!.toLowerCase())) ws.pop();
-  while (ws.length && FN_WORDS.has(ws[0]!.toLowerCase())) ws.shift();
-  if (!ws.some((w) => w.length >= 4 && !FN_WORDS.has(w.toLowerCase()))) return "";
+  // adverbios en -mente («respectivamente», «aproximadamente») y relleno no son una etiqueta
+  const filler = (w: string) =>
+    FN_WORDS.has(w.toLowerCase()) || /^\p{L}{5,}mente$/u.test(w) || /^(casi|cerca|unos)$/i.test(w);
+  while (ws.length && filler(ws[ws.length - 1]!)) ws.pop();
+  while (ws.length && filler(ws[0]!)) ws.shift();
+  if (!ws.some((w) => w.length >= 4 && !filler(w))) return "";
   const out = ws.join(" ").slice(0, 40);
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
@@ -400,9 +403,23 @@ const statScene = (f: DirFigure): PlannedScene => ({
   start: 0,
   end: 0
 });
+const PRE_STOP = new Set(
+  "de del la el los las en a al un una unos unas y e o u que se su sus por con para sobre entre hasta desde como más menos es son fue ha han hay ya muy solo sólo the of in to a an and for on at by is are".split(
+    " "
+  )
+);
+/** Etiqueta de una cifra sin etiqueta propia: las últimas palabras (literales del guion) que la preceden, sin conectores; si no hay, «Dato n». */
+export const figureLabel = (f: { label?: string; pre?: string[] }, datum: string, n: number): string => {
+  if (f.label) return f.label;
+  const w = (f.pre ?? []).map((x) => x.replace(/[^\p{L}\p{N}%-]/gu, "")).filter(Boolean);
+  while (w.length && PRE_STOP.has(w[w.length - 1]!.toLowerCase())) w.pop();
+  const tail = w.slice(-2).filter((x) => !PRE_STOP.has(x.toLowerCase()) && /\p{L}{3,}/u.test(x));
+  const t = tail.join(" ");
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : `${datum} ${n}`;
+};
 const compareScene = (a: DirFigure, b: DirFigure, lang: string, datum: string): PlannedScene => {
   const item = (f: DirFigure, k: number): PlannedItem => ({
-    label: f.label || `${datum} ${k}`,
+    label: figureLabel(f, datum, k),
     value: fmt(f.value, lang),
     unit: f.unit
   });
@@ -517,7 +534,7 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
     const id = `${f.value}|${f.unit}`;
     if (!seen.has(id)) {
       seen.add(id);
-      key.push({ label: f.label || `${inp.text.datum} ${key.length + 1}`, value: f.value, unit: f.unit });
+      key.push({ label: figureLabel(f, inp.text.datum, key.length + 1), value: f.value, unit: f.unit });
     }
   }
   const wantSummary = key.length >= 2;

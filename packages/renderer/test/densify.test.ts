@@ -60,3 +60,59 @@ describe("escenas largas con dinamismo (densifyScenes)", () => {
     expect(JSON.stringify(nodes)).toContain("elastic.out");
   });
 });
+
+import { cleanLabel, figureLabel } from "../src/director.js";
+describe("etiquetas de cifras", () => {
+  it("un adverbio no es una etiqueta; las palabras previas literales sí", () => {
+    expect(cleanLabel("respectivamente")).toBe("");
+    expect(cleanLabel("aproximadamente")).toBe("");
+    expect(cleanLabel("el alquiler medio")).toBe("Alquiler medio");
+    expect(figureLabel({ pre: ["el", "precio", "medio", "de", "la"] }, "Dato", 1)).toBe("Precio medio");
+    expect(figureLabel({ pre: ["en"] }, "Dato", 2)).toBe("Dato 2");
+    expect(figureLabel({ label: "Paro" }, "Dato", 1)).toBe("Paro");
+  });
+});
+
+describe("diseño: nada se corta ni se trunca", () => {
+  const build = (scenes: PlannedScene[]) =>
+    scenesToNodes(
+      scenes,
+      { w: 1080, h: 1920 },
+      {} as never,
+      { speed: 1, amp: 1, ease: "power3.out", pop: "back.out(2)" } as never,
+      "fade" as never,
+      "es",
+      40
+    );
+  const texts = (n: unknown): { text: string; fs: number }[] => {
+    const out: { text: string; fs: number }[] = [];
+    const walk = (x: any) => {
+      if (!x || typeof x !== "object") return;
+      if (x.st && typeof x.st.text === "string") out.push({ text: x.st.text, fs: x.st.fs });
+      for (const v of Object.values(x)) walk(v);
+    };
+    walk(n);
+    return out;
+  };
+  it("la frase de un cambio de la voz cabe entera (palabras completas, sin «…»)", () => {
+    const long = "Cómo afectará esto a los préstamos bancarios que se aceleran en un 3,6% este año";
+    const nodes = build([sc("stat", 0, 12, { value: 5, beats: [{ t: 3, text: long }] })]);
+    const chip = texts(nodes).find((t) => long.startsWith(t.text.slice(0, 12)));
+    expect(chip).toBeDefined();
+    expect(chip!.text).not.toContain("…");
+    expect(long.startsWith(chip!.text)).toBe(true);
+    expect(chip!.text.length * chip!.fs * 0.58).toBeLessThan(1080 - 48);
+  });
+  it("en la comparación, una palabra larga reduce la etiqueta hasta caber en la tarjeta", () => {
+    const nodes = build([
+      sc("compare", 0, 6, {
+        items: [
+          { label: "Respectivamente", value: "44,6", unit: "%" },
+          { label: "Parque", value: "1,3", unit: "%" }
+        ]
+      })
+    ]);
+    const lab = texts(nodes).find((t) => t.text === "Respectivamente")!;
+    expect(lab.text.length * lab.fs * 0.6).toBeLessThanOrEqual(1080 * 0.4 * 0.9 + 1);
+  });
+});
