@@ -393,7 +393,7 @@ export const ReviewDecision = z
     options: z.record(z.string(), z.unknown()).optional(),
     consent: z.boolean().optional(),
     /** Voz elegida al aprobar el guion (revisión editorial); se usa al sintetizar la narración. Sin él, la de configuración. */
-    voice: z.enum(["elvira", "alvaro"]).optional()
+    voice: z.enum(["elvira", "alvaro", "duo"]).optional()
   })
   .strict();
 export type ReviewDecision = z.infer<typeof ReviewDecision>;

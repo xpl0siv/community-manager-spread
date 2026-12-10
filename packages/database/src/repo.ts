@@ -126,7 +126,7 @@ export interface RenderInput {
   analysis: unknown;
   /** Texto de la noticia (de ahí sale la unidad de las cifras: €, puntos…). */
   content: string | null;
-  /** Voz elegida en la revisión del guion («elvira»/«alvaro»); null si no se eligió. */
+  /** Voz elegida en la revisión del guion («elvira»/«alvaro»/«duo» = las dos intercaladas); null si no se eligió. */
   voice: string | null;
 }
 
@@ -290,7 +290,7 @@ export async function decideReview(
   articleId: string,
   decision: "approve" | "reject",
   by: string,
-  voice?: "elvira" | "alvaro" | null
+  voice?: "elvira" | "alvaro" | "duo" | null
 ): Promise<boolean> {
   return withTx(pool, async (c) => {
     const r = await c.query<{ correlation_id: string }>(

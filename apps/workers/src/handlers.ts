@@ -377,7 +377,11 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
     const ttsTask = (async () => {
       // La voz elegida en la revisión del guion (elvira/alvaro) tiene prioridad; si no, la de configuración o el idioma
       const VOICE_ALIAS: Record<string, string> = { elvira: "es-ES-ElviraNeural", alvaro: "es-ES-AlvaroNeural" };
-      const usedVoice = pickVoice(input.language, (input.voice ? VOICE_ALIAS[input.voice] : "") || d.config.TTS_VOICE);
+      const duo = input.voice === "duo"; // Álvaro y Elvira se intercalan frase a frase
+      const usedVoice = pickVoice(
+        input.language,
+        (input.voice && !duo ? VOICE_ALIAS[input.voice] : "") || (duo ? VOICE_ALIAS.alvaro! : d.config.TTS_VOICE)
+      );
       void track.set("voice", { state: "running" });
       // si la voz falla, la fase queda en «error» (el panel no se queda en «Sintetizando» hasta el reintento)
       const { cues, source: ttsSource } = await d
@@ -386,6 +390,7 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
           text: input.script,
           outPath: audio,
           voice: usedVoice,
+          ...(duo ? { voices: [VOICE_ALIAS.alvaro!, VOICE_ALIAS.elvira!] } : {}),
           rate: d.config.TTS_RATE,
           pitch: d.config.TTS_PITCH,
           fallbackVoice: defaultVoice(input.language),
