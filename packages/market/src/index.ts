@@ -5,6 +5,8 @@ import { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 export { INSTRUMENTS, type Instrument, type Mark } from "./catalog.js";
 import { companyMentions, lookupInstrument } from "./lookup.js";
 export * from "./euribor.js";
+export { crossCheckLast, relDiff, twelveSymbol, type CrossResult } from "./crosscheck.js";
+import { crossCheckLast } from "./crosscheck.js";
 export { companyMentions, lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
@@ -27,10 +29,15 @@ export interface MarketChart {
   low: number;
   asOf: string;
   rangeDays: number;
+  /** Contraste con una segunda fuente (solo Yahoo): `ok`, o `unavailable` = sin contrastar. Si no coincide, no hay gráfico. */
+  crossCheck?: "ok" | "unavailable";
 }
 export interface MarketOptions {
   /** Buscar en Yahoo las empresas cotizadas que cite la noticia y no estén en el catálogo (por defecto sí). */
   lookupCompanies?: boolean;
+  /** Contrastar las series de Yahoo con Twelve Data cuando hay clave (por defecto sí). Tolerancia relativa del último cierre (por defecto 1,5 %). */
+  crossCheck?: boolean;
+  crossTolerance?: number;
   fetch?: typeof fetch;
   twelveDataKey?: string;
   cacheDir?: string;
@@ -327,7 +334,22 @@ export async function resolveMarketChart(
   }
   if (!i) return undefined;
   try {
-    return await fetchChart(i, inferRangeDays(`${title} ${body}`), o);
+    const c = await fetchChart(i, inferRangeDays(`${title} ${body}`), o);
+    if (i.provider === "yahoo" && o.crossCheck !== false) {
+      const r = await crossCheckLast(
+        i,
+        { date: c.dates[c.dates.length - 1]!, close: c.last },
+        { key: o.twelveDataKey, fetch: o.fetch, tolerance: o.crossTolerance, log: o.log }
+      );
+      if (r.status === "mismatch") {
+        o.log?.(
+          `gráfico de ${i.ticker} descartado: Yahoo ${c.last} y ${r.other!.source} ${r.other!.close} difieren un ${((r.diff ?? 0) * 100).toFixed(1)} %`
+        );
+        return undefined;
+      }
+      c.crossCheck = r.status === "ok" ? "ok" : "unavailable";
+    }
+    return c;
   } catch (e) {
     o.log?.(`gráfico de mercado omitido (${i.ticker}): ${(e as Error).message}`);
     return undefined;

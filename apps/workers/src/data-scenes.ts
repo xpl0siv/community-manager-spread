@@ -90,6 +90,12 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
       out.notes.push(
         `Gráfico de ${m.ticker} con datos de ${m.source}: ${es(m.changePct)} % en el periodo (cierre ${m.asOf}).`
       );
+      if (m.crossCheck === "unavailable")
+        out.notes.push(
+          `Los datos de ${m.ticker} vienen de una sola fuente no oficial (${m.source}): sin contrastar con una segunda.`
+        );
+      else if (m.crossCheck === "ok")
+        out.notes.push(`Último cierre de ${m.ticker} contrastado con una segunda fuente (Twelve Data).`);
       return out;
     }
   }
