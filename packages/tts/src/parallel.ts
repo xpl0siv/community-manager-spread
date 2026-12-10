@@ -115,7 +115,12 @@ export async function synthesizeParallel(o: ParallelOptions): Promise<Synthesize
     const files = texts.map((_, i) => path.join(dir, `p${i}.mp3`));
     const results = await Promise.all(
       texts.map(async (t, i) => {
-        const r = await synth({ ...o, text: t, outPath: files[i]!, ...(duo ? { voice: o.voices![i % o.voices!.length]! } : {}) });
+        const r = await synth({
+          ...o,
+          text: t,
+          outPath: files[i]!,
+          ...(duo ? { voice: o.voices![i % o.voices!.length]! } : {})
+        });
         o.onProgress?.(++done, texts.length);
         return r;
       })
