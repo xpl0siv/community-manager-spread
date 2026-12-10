@@ -752,6 +752,7 @@ const ICONS = {
   videos: "M4 5h16v14H4zM10 9l5 3-5 3z",
   noticias: "M5 4h12v16H7a2 2 0 01-2-2zM17 8h3v10a2 2 0 01-2 2M8 8h6M8 12h6M8 16h4",
   producto: "M4 9h16v10a1 1 0 01-1 1H5a1 1 0 01-1-1zM4 9l2-4 2.7 4M8.7 9l2-4 2.7 4M13.4 9l2-4 2.7 4",
+  clips: "M4 6h12a2 2 0 012 2v8a2 2 0 01-2 2H4zM18 10l4-2v8l-4-2",
   publicaciones: "M21 3L3 11l7 3 3 7zM10 14l11-11",
   cuentas:
     "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM17 11a3 3 0 100-6M21 20v-1a4 4 0 00-3-3.8",
@@ -773,7 +774,8 @@ const NAV = [
     [
       ["videos", "Vídeos"],
       ["noticias", "Noticias"],
-      ["producto", "Guion de producto"]
+      ["producto", "Guion de producto"],
+      ["clips", "Clips de vídeo"]
     ]
   ],
   [
@@ -1813,6 +1815,7 @@ const views = {
       ["mine", "Mis feeds"],
       ["url", "URL"],
       ["topic", "Tema"],
+      ["sports", "Deportes"],
       ["text", "Mi propio texto"]
     ];
 
@@ -2109,6 +2112,100 @@ const views = {
           if (e.key === "Enter") run();
         });
         body = el("div", { class: "row" }, u, el("button", { class: "on", onclick: run }, "Cargar"));
+      } else if (W.mode === "sports") {
+        // Previa (con estimación propia de probabilidades) o resumen de la jornada: el guion lo escribe el código con los datos de la fuente y la
+        // persona lo revisa/edita ANTES de crear el vídeo; las escenas de datos (previa, jornada, resultados) salen del propio guion.
+        const S = (W.sp = W.sp || { kind: "previa", league: "La Liga", brief: null, titleEdit: "" });
+        const lg = el("input", {
+          type: "text",
+          class: "fm-search",
+          maxlength: 60,
+          "aria-label": "Liga o competición",
+          placeholder: "La Liga, Premier League, NBA, Euroliga…"
+        });
+        lg.value = S.league;
+        lg.addEventListener("input", () => (S.league = lg.value));
+        const kinds = el(
+          "div",
+          { class: "fm-chips" },
+          [
+            ["previa", "Previa con probabilidades"],
+            ["resumen", "Resumen de la jornada"]
+          ].map(([k, l]) =>
+            el(
+              "button",
+              {
+                class: `chip ${S.kind === k ? "on" : ""}`,
+                "aria-pressed": String(S.kind === k),
+                onclick: () => {
+                  S.kind = k;
+                  S.brief = null;
+                  paint();
+                }
+              },
+              l
+            )
+          )
+        );
+        const propose = () =>
+          go(async () => {
+            if (S.league.trim().length < 3) throw new Error("Escribe la liga (mínimo 3 letras).");
+            S.brief = await post("/v1/admin/sports/brief", { kind: S.kind, league: S.league.trim() });
+            S.titleEdit = S.brief.title;
+          });
+        const createSports = (ta, ti) =>
+          go(async () => {
+            const r = await post("/v1/admin/topic/script", {
+              script: ta.value,
+              ...(ti.value.trim() ? { title: ti.value.trim() } : {}),
+              ...ctxBody(),
+              context: "none"
+            });
+            S.brief = null;
+            await startFollow(r.id);
+          });
+        let card = null;
+        if (S.brief) {
+          const ta = el("textarea", {
+            rows: 12,
+            class: "fm-search fm-topic",
+            "aria-label": "Guion propuesto (editable)"
+          });
+          ta.value = S.brief.script;
+          const ti = el("input", {
+            type: "text",
+            class: "fm-search",
+            maxlength: 100,
+            "aria-label": "Título del vídeo"
+          });
+          ti.value = S.titleEdit;
+          card = el(
+            "div",
+            { class: "card", role: "group", "aria-label": "Guion propuesto" },
+            el("h3", {}, S.kind === "previa" ? "Previa · estimación propia, no son cuotas" : "Resumen de la jornada"),
+            el(
+              "p",
+              { class: "dim" },
+              `${S.brief.words} palabras · ≈ ${S.brief.seconds} s de voz. Escrito por plantillas con los datos de la fuente (sin modelo): puedes editarlo; el vídeo lo locuta tal cual. No habla de VAR, lesiones ni cuotas porque la fuente no los trae.`
+            ),
+            el("label", { class: "vm-f" }, el("span", { class: "vm-l" }, "Título"), ti),
+            ta,
+            visualsPicker(),
+            el("button", { class: "on", onclick: () => createSports(ta, ti) }, "Crear vídeo con este guion")
+          );
+        }
+        body = el(
+          "div",
+          { class: "nw-text" },
+          kinds,
+          el("div", { class: "row" }, lg, el("button", { class: "on", onclick: propose }, "Proponer guion")),
+          el(
+            "p",
+            { class: "dim" },
+            "Datos de ESPN y Euroliga (fuentes no oficiales). La previa es una estimación de este sistema, no una predicción fiable."
+          ),
+          card
+        );
       } else if (W.mode === "topic") {
         const u = el("textarea", {
           rows: 2,
@@ -7079,6 +7176,100 @@ const views = {
           : el("p", { class: "dim" }, "Todavía no hay cuentas conectadas. Elige una red arriba.")
       )
     );
+    return root;
+  },
+  async clips() {
+    const root = el("div", { class: "card" });
+    const paintList = async () => {
+      const r = await api("/v1/admin/clips");
+      const file = el("input", { type: "file", accept: "video/mp4,video/quicktime,video/webm", "aria-label": "Vídeo" });
+      const origin = el("input", {
+        type: "text",
+        class: "fm-search",
+        maxlength: 80,
+        placeholder: "Origen: autor o fuente (p. ej. Mi canal)",
+        "aria-label": "Origen del clip"
+      });
+      const lic = el(
+        "select",
+        { "aria-label": "Licencia" },
+        el("option", { value: "" }, "Licencia…"),
+        r.licenses.map((l) => el("option", { value: l }, l))
+      );
+      const cat = el(
+        "select",
+        { "aria-label": "Categoría" },
+        r.categories.map((c) => el("option", { value: c }, c === "any" ? "cualquier tema" : c))
+      );
+      cat.value = "any";
+      const msg = el("p", { class: "dim", role: "status" });
+      const send = el(
+        "button",
+        {
+          class: "on",
+          onclick: async () => {
+            const f = file.files && file.files[0];
+            msg.textContent = "";
+            if (!f) return (msg.textContent = "Elige un vídeo (MP4, MOV o WebM, hasta 40 MB).");
+            if (!lic.value || origin.value.trim().length < 3)
+              return (msg.textContent = "Indica el origen y la licencia: solo se admiten clips con permiso.");
+            if (f.size > 40 * 1024 * 1024) return (msg.textContent = "El vídeo pesa más de 40 MB.");
+            send.disabled = true;
+            msg.textContent = "Subiendo y preparando el clip…";
+            try {
+              const q = new URLSearchParams({ origin: origin.value.trim(), license: lic.value, category: cat.value });
+              const res = await fetch(`/v1/admin/clips?${q}`, {
+                method: "POST",
+                headers: { "x-api-key": key, "content-type": f.type || "video/mp4" },
+                body: f
+              });
+              const j = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(j.message || j.error || `HTTP ${res.status}`);
+              toast("Clip guardado");
+              await paintList();
+            } catch (e) {
+              msg.textContent = e.message;
+              send.disabled = false;
+            }
+          }
+        },
+        "Subir clip"
+      );
+      root.replaceChildren(
+        el("h2", {}, "Clips de vídeo autorizados"),
+        el(
+          "p",
+          { class: "dim" },
+          "Sube solo clips propios o con permiso/licencia libre. Entran en las escenas de solo icono (hasta ≈ 60 % del vídeo) y el pie cita el origen. El sistema nunca descarga vídeos de redes sociales. Para usar también stock (Pixabay/NASA) activa CLIPS_ENABLED."
+        ),
+        el("div", { class: "row" }, file, origin, lic, cat, send),
+        msg,
+        r.clips.length
+          ? table(
+              ["Origen", "Licencia", "Categoría", "Vía", "Alta", ""],
+              r.clips.map((c) => [
+                c.origin,
+                c.license,
+                c.category === "any" ? "cualquiera" : c.category,
+                c.via,
+                el("span", { title: when(c.addedAt) }, ago(c.addedAt)),
+                el(
+                  "button",
+                  {
+                    onclick: async () => {
+                      await api(`/v1/admin/clips/${c.id}`, { method: "DELETE" });
+                      toast("Clip borrado");
+                      await paintList();
+                    }
+                  },
+                  "Borrar"
+                )
+              ])
+            )
+          : el("p", { class: "dim" }, "Aún no hay clips en la biblioteca.")
+      );
+    };
+    await paintList();
     return root;
   },
   async auditoria() {
