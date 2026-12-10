@@ -16,7 +16,7 @@ import {
 describe("tts", () => {
   it("elige voz por idioma y valida el formato", () => {
     expect(pickVoice("ca")).toBe("ca-ES-JoanaNeural");
-    expect(pickVoice(null)).toBe("es-ES-ElviraNeural");
+    expect(pickVoice(null)).toBe("es-ES-AlvaroNeural");
     expect(() => pickVoice("es", "x; rm -rf /")).toThrow();
   });
   it.skipIf(process.platform === "win32")("pasa el texto por archivo, sin shell", async () => {
@@ -47,7 +47,7 @@ describe("tts", () => {
       ["+100%", "+0Hz"]
     ])
       expect(() => checkProsody(bad[0]!, bad[1]!)).toThrow();
-    expect(defaultVoice("es")).toBe("es-ES-ElviraNeural");
+    expect(defaultVoice("es")).toBe("es-ES-AlvaroNeural");
     expect(defaultVoice("en")).toBe("en-US-AriaNeural");
     if (process.platform === "win32") return;
     const d = await mkdtemp(path.join(os.tmpdir(), "cms-"));

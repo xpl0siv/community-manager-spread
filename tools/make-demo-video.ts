@@ -43,7 +43,7 @@ mkdirSync(out, { recursive: true });
 const work = path.join(out, `.work-${lang}`);
 mkdirSync(work, { recursive: true });
 const audio = path.join(work, voice ? "voice.mp3" : "silence.wav");
-let duration = Math.round((t.script.split(/\s+/).length / 2.4) * 10) / 10; // ≈ 2,4 palabras/s
+let duration = Math.round((t.script.split(/\s+/).length / 2.8) * 10) / 10; // ≈ 2,8 palabras/s
 if (voice) {
   const txt = path.join(work, "script.txt");
   writeFileSync(txt, t.script, "utf8");

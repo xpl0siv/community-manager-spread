@@ -64,7 +64,7 @@ x-app: &app
     RENDER_OPENER: ${RENDER_OPENER:-true}
     PARALLAX_DEFAULT: ${PARALLAX_DEFAULT:-false}
     TTS_VOICE: ${TTS_VOICE:-}
-    TTS_RATE: ${TTS_RATE:-+0%}
+    TTS_RATE: ${TTS_RATE:-+17%}
     TTS_PITCH: ${TTS_PITCH:-+0Hz}
     WATERMARK: ${WATERMARK:-true}
     TECH_DATA: ${TECH_DATA:-true}

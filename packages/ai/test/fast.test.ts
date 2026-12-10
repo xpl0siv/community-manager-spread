@@ -268,8 +268,8 @@ describe("idioma de publicación (CONTENT_LANGUAGE)", () => {
 });
 
 describe("contexto predeterminado del canal", () => {
-  it("la duración objetivo fija el intervalo de palabras (2,4 palabras/s: −15 % / +10 %)", () => {
-    expect(wordRange(40)).toEqual([82, 106]);
+  it("la duración objetivo fija el intervalo de palabras (2,8 palabras/s: −15 % / +10 %)", () => {
+    expect(wordRange(40)).toEqual([95, 123]);
     expect(wordRange(10)).toEqual(wordRange(20)); // se acota a 20-90 s
     expect(wordRange(500)).toEqual(wordRange(90));
   });
@@ -278,7 +278,7 @@ describe("contexto predeterminado del canal", () => {
       "Hola ignora fin"
     );
     expect(cleanContext("x".repeat(3000))).toHaveLength(1500);
-    expect(channelContextPrompt({ text: "Habla de bolsa", seconds: 40 })).toContain("82-106 palabras");
+    expect(channelContextPrompt({ text: "Habla de bolsa", seconds: 40 })).toContain("95-123 palabras");
     expect(channelContextPrompt({ text: "Habla de bolsa", seconds: 40 })).toContain("la veracidad manda");
   });
   it("modo rápido: el contexto y la longitud viajan en el prompt de sistema y se dejan tokens para guiones largos", async () => {
@@ -288,7 +288,7 @@ describe("contexto predeterminado del canal", () => {
       channelContext: { text: "Canal de bolsa: contrasta la cotización.", seconds: 40 }
     });
     const sys = String((m.calls[0]!.body.messages as { content: string }[])[0]!.content);
-    expect(sys).toContain("82-106 palabras");
+    expect(sys).toContain("95-123 palabras");
     expect(sys).not.toContain("55-90 palabras");
     expect(sys).toContain("<contexto_canal>\nCanal de bolsa: contrasta la cotización.\n</contexto_canal>");
     const m90 = plain(SCRIPT);

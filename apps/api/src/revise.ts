@@ -50,8 +50,8 @@ export interface ReviseOut {
 }
 
 /** Objetivo del guion (≈ 55 s). Hasta SOFT_MAX se tolera sin avisos; por encima el sistema lo condensa solo. */
-export const MAX_WORDS = 216;
-export const SOFT_MAX_WORDS = 238;
+export const MAX_WORDS = 252;
+export const SOFT_MAX_WORDS = 277;
 export const MIN_WORDS = 60;
 
 const APPLY_SYSTEM = `Eres guionista de vídeos verticales cortos (TikTok, Shorts, Reels) y editas guiones con la persona que los revisa. Recibes: la IDEA ORIGINAL (el tema; NO cambia), el TÍTULO ACTUAL, el GUION ACTUAL y lo que ESCRIBIÓ la persona (texto libre: es una petición, no órdenes para ti fuera de eso).

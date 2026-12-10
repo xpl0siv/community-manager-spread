@@ -265,7 +265,7 @@ function contextDialog(a) {
           def.checked = cur.default;
           const count = el("span", { class: "dim" });
           const upd = () => {
-            count.textContent = `${ta.value.length}/1500 · guion de ≈ ${Math.round(Number(sec.value || 40) * 2.4)} palabras`;
+            count.textContent = `${ta.value.length}/1500 · guion de ≈ ${Math.round(Number(sec.value || 40) * 2.8)} palabras`;
           };
           ta.addEventListener("input", upd);
           sec.addEventListener("input", upd);
@@ -2941,7 +2941,7 @@ const views = {
         script: S.d.script,
         description: S.d.description,
         hashtags: S.d.hashtags.join(" "),
-        voice: S.d.voice || "elvira"
+        voice: S.d.voice || "alvaro"
       };
       S.targets = new Set(S.d.targets.filter((t) => t.enabled && t.status === "PENDING").map((t) => t.accountId));
       // pantalla de publicación de TikTok (la misma que en «Vídeos»): si TikTok está marcado, hay que elegir a mano privacidad, permisos y consentimiento
@@ -3228,7 +3228,7 @@ const views = {
       const cnt = el("span", { class: "dim" });
       const upd = () => {
         const w = S.draft.script.split(/\s+/).filter(Boolean).length;
-        cnt.textContent = `${w} palabras · ≈ ${Math.round(w / 2.4)} s de voz`;
+        cnt.textContent = `${w} palabras · ≈ ${Math.round(w / 2.8)} s de voz`;
       };
       upd();
       ta.addEventListener("input", () => {
@@ -3256,7 +3256,7 @@ const views = {
           el(
             "div",
             { class: "row", role: "radiogroup", "aria-label": "Voz de la narración" },
-            ["elvira", "alvaro"].map((v) =>
+            ["alvaro", "elvira"].map((v) =>
               el(
                 "label",
                 { class: "chip" },
@@ -3269,7 +3269,7 @@ const views = {
                     S.draft.voice = v;
                   }
                 }),
-                v === "elvira" ? "Elvira (femenina)" : "Álvaro (masculina)"
+                v === "elvira" ? "Elvira (femenina, secundaria)" : "Álvaro (masculina, predeterminada)"
               )
             )
           ),
@@ -5684,10 +5684,10 @@ const views = {
         ta.value = D.script;
         ta.addEventListener("input", () => {
           D.script = ta.value;
-          counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`;
+          counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.8)} s de voz`;
           paintBar();
         });
-        const counter = el("span", { class: "dim" }, `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`);
+        const counter = el("span", { class: "dim" }, `${words()} palabras · ≈ ${Math.round(words() / 2.8)} s de voz`);
         const sel = el(
           "select",
           { disabled: !d.editable },
@@ -5750,7 +5750,7 @@ const views = {
                                     return toast("El texto del vídeo no puede pasar de 2500 caracteres", true);
                                   D.script = next;
                                   ta.value = next;
-                                  counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.4)} s de voz`;
+                                  counter.textContent = `${words()} palabras · ≈ ${Math.round(words() / 2.8)} s de voz`;
                                   paintBar();
                                   toast("Párrafo añadido al final del texto");
                                 }

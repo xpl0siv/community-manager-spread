@@ -239,7 +239,7 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
     expect(rw.system).toMatch(/IDEA ORIGINAL/);
     expect(rw.system).toMatch(/UNA sola versión/);
     expect(rw.system).toMatch(/NO las inventes/);
-    expect(rw.system).toMatch(/entre 60 y 216 palabras/);
+    expect(rw.system).toMatch(/entre 60 y 252 palabras/);
   });
 
   it("el mismo guion no crea dos vídeos", async () => {

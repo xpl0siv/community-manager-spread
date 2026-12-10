@@ -131,8 +131,8 @@ export interface ChannelContextInput {
   /** Duración objetivo del vídeo en segundos (20-90): fija la longitud del guion. */
   seconds: number;
 }
-/** Palabras de locución por segundo (≈ 2,4 con voz neural en español). */
-export const WORDS_PER_SECOND = 2.4;
+/** Palabras de locución por segundo (≈ 2,8: Álvaro con TTS_RATE +17 %). */
+export const WORDS_PER_SECOND = 2.8;
 /** Intervalo de palabras para una duración objetivo (−15 % / +10 %). */
 export function wordRange(seconds: number): [number, number] {
   const s = Math.min(90, Math.max(20, Math.round(seconds)));

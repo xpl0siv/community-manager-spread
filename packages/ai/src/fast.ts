@@ -539,7 +539,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const cc = tutorial ? undefined : opts.channelContext; // un tutorial fija su propia longitud y estructura
   // tokens que caben: ≈ 2 por palabra del tope del guion (con un contexto de 90 s los 260 por defecto cortarían el guion)
   const predict = tutorial
-    ? Math.round(tRange[1] * 2.4 + 120)
+    ? Math.round(tRange[1] * 2.8 + 120)
     : cc
       ? Math.max(260, wordRange(cc.seconds)[1] * 2 + 60)
       : 260;
@@ -605,7 +605,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats = r.stats ?? stats;
     const cleaned = cleanScript(stripThink(r.content));
     const words = cleaned.split(/\s+/).filter(Boolean).length;
-    if (words < 12 || words > 260) {
+    if (words < 12 || words > 300) {
       retryErrors.push(`guion de ${words} palabras`);
       continue;
     }

@@ -66,7 +66,7 @@ const Schema = z
     TTS_RATE: z
       .string()
       .regex(/^[+-]\d{1,2}%$/, "formato +5% o -5%")
-      .default("+0%"),
+      .default("+17%"),
     TTS_PITCH: z
       .string()
       .regex(/^[+-]\d{1,2}Hz$/, "formato +2Hz o -2Hz")

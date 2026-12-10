@@ -9,7 +9,7 @@ const run = promisify(execFile);
 const VOICE = /^[a-z]{2,3}-[A-Za-z]{2,4}(-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/;
 
 const DEFAULT_VOICES: Record<string, string> = {
-  es: "es-ES-ElviraNeural",
+  es: "es-ES-AlvaroNeural",
   ca: "ca-ES-JoanaNeural",
   en: "en-US-AriaNeural",
   fr: "fr-FR-DeniseNeural",

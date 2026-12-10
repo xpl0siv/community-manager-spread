@@ -290,7 +290,7 @@ export function registerAdminTopic(app: FastifyInstance, config: Config, pool: P
     const concepts = detectConcepts(script, 4).map((c) => ({ id: c.kind, label: c.label }));
     // primera frase: termina en . ! ? … seguido de espacio o fin (el punto de «503.000» no corta)
     const first = (script.match(/^.+?[.!?…](?=\s|$)/)?.[0] ?? script).replace(/^[¿¡]/, "").trim();
-    return { script, words, seconds: Math.round(words / 2.75), concepts, title: first.slice(0, 100) };
+    return { script, words, seconds: Math.round(words / 2.8), concepts, title: first.slice(0, 100) };
   };
   app.post<{ Body: { script?: unknown } }>("/v1/admin/topic/script/preview", async (req, reply) => {
     if (typeof req.body?.script !== "string") return reply.code(400).send({ error: "invalid_body" });

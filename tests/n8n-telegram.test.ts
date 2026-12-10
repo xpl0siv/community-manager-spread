@@ -638,10 +638,10 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
         script: "uno dos tres"
       });
       expect(each("Aplicar borrador", { found: false }, q({ act: "ok:native" })).reply).toMatch(/No encuentro/);
-      // más de 238 palabras no se monta
+      // más de 277 palabras no se monta
       expect(
-        each("Aplicar borrador", { found: true, script: "palabra ".repeat(260) }, q({ act: "ok:native" })).reply
-      ).toMatch(/260 palabras/);
+        each("Aplicar borrador", { found: true, script: "palabra ".repeat(300) }, q({ act: "ok:native" })).reply
+      ).toMatch(/300 palabras/);
     });
     it(`${label}: el cambio y el motor viajan con el guion hasta el vídeo; la confirmación dice el motor elegido`, () => {
       const pc = each("Preparar creación", {

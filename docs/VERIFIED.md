@@ -1846,3 +1846,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: 90 s × 2,4 palabras/s (`WORDS_PER_SECOND`) = 216 palabras (rango del contexto de canal 184-238). Los topes de la revisión/n8n eran 150 (tolera 170) ≈ 62-71 s y avisaban o recortaban un guion de 90 s. Ahora `MAX_WORDS=216`, `SOFT_MAX_WORDS=238` (`revise.ts`), reglas de `/v1/auto/prompt`, avisos de los dos workflows de n8n, reintento de `fast.ts` (>260), aviso de montaje `lintVideo` (>100 s con portada y cierre). El objetivo por defecto sigue en ≈130 palabras (≈ 55 s).
 - observed: tsc limpio; pruebas de revise/auto/n8n/renderer/ai en verde con los nuevos topes.
 - NOT_RUN: render real de un vídeo de 90 s (tiempo de render, memoria, subtítulos a ese ritmo) y su aceptación por cada plataforma.
+
+## V-234 · Voz predeterminada Álvaro y ritmo de 2,8 palabras/s
+- execution: `es` → `es-ES-AlvaroNeural` por defecto (`packages/tts`), panel con Álvaro primero y preseleccionado (Elvira, secundaria); `WORDS_PER_SECOND=2.8` y `TTS_RATE` por defecto `+17%` (2,4 × 1,17 ≈ 2,8). Topes de guion para 90 s: 252 (tolera 277) palabras en revisión, n8n y reglas del LLM; contadores del panel a 2,8.
+- observed: pruebas unitarias con los nuevos valores.
+- NOT_RUN: medición real de palabras/s de Álvaro a +17 % con Edge TTS (la cifra 2,8 es un cálculo, no una medida); ajustar `TTS_RATE` si la voz real dura más o menos de lo previsto, y comprobar que +17 % sigue siendo natural al oído.
