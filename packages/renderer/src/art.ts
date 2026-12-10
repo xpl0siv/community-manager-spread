@@ -10,7 +10,19 @@ import { SHAPE_HELP, expandShapes } from "./shapes.js";
 export const ART_VIEWBOX = 400;
 export const ART_ENTRY = ["rise", "pop", "fade", "draw", "slide-l", "slide-r", "grow"] as const;
 /** Movimientos continuos (se repiten mientras dura la escena): dan vida al dibujo después de entrar. */
-export const ART_IDLE = ["float", "pulse", "spin", "shake", "sway", "drift", "blink", "orbit", "wave", "twinkle", "zoom"] as const;
+export const ART_IDLE = [
+  "float",
+  "pulse",
+  "spin",
+  "shake",
+  "sway",
+  "drift",
+  "blink",
+  "orbit",
+  "wave",
+  "twinkle",
+  "zoom"
+] as const;
 export const ART_ANIMS = [...ART_ENTRY, ...ART_IDLE] as const;
 export type ArtAnim = (typeof ART_ANIMS)[number];
 /** Guía oficial de HyperFrames: los bucles genéricos (latir, flotar) «en lugar de movimiento» parecen generados; solo lo que crece se mece por defecto. El resto, lo que pida el modelo. */
@@ -25,7 +37,8 @@ const NUM = /^-?\d{1,4}(?:\.\d{1,3})?%?$/;
 const NUMS = /^[-\d.,\s]{1,1500}$/;
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d.,\s+\-eE]{1,3000}$/;
 const COLOR = /^(?:none|#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}(?:\s*,\s*\d{1,3}(?:\.\d+)?){2,3}\s*\)|[a-z]{3,20})$/;
-const TRANSFORM = /^(?:\s*(?:translate|rotate|scale|skewX|skewY)\(\s*-?\d{1,4}(?:\.\d{1,3})?(?:[\s,]+-?\d{1,4}(?:\.\d{1,3})?){0,2}\s*\))+\s*$/;
+const TRANSFORM =
+  /^(?:\s*(?:translate|rotate|scale|skewX|skewY)\(\s*-?\d{1,4}(?:\.\d{1,3})?(?:[\s,]+-?\d{1,4}(?:\.\d{1,3})?){0,2}\s*\))+\s*$/;
 const ID = /^[A-Za-z][\w-]{0,30}$/;
 const MAX_CHARS = 9000;
 const MAX_ELEMENTS = 260;
@@ -68,7 +81,8 @@ const ATTR: Record<string, (v: string) => boolean> = {
   "text-anchor": (v) => /^(?:start|middle|end)$/.test(v),
   id: (v) => ID.test(v),
   // una entrada y/o un movimiento continuo: «pop sway», «rise», «drift»
-  "data-anim": (v) => v.split(/\s+/).length <= 2 && v.split(/\s+/).every((x) => (ART_ANIMS as readonly string[]).includes(x)),
+  "data-anim": (v) =>
+    v.split(/\s+/).length <= 2 && v.split(/\s+/).every((x) => (ART_ANIMS as readonly string[]).includes(x)),
   "data-delay": (v) => /^\d(?:\.\d{1,2})?$/.test(v),
   // palabra del guion (de ese tramo) en cuyo momento entra el elemento: la animación sigue a la voz
   "data-at": (v) => /^[\p{L}]{3,24}$/u.test(v)
@@ -81,12 +95,37 @@ const OF: Record<string, string[]> = {
   lineargradient: ["id", "x1", "y1", "x2", "y2"],
   radialgradient: ["id", "cx", "cy", "r", "fx", "fy"],
   stop: ["offset", "stop-color", "stop-opacity"],
-  text: ["x", "y", "fill", "font-size", "font-weight", "text-anchor", "transform", "opacity", "id", "data-anim", "data-delay", "data-at"],
+  text: [
+    "x",
+    "y",
+    "fill",
+    "font-size",
+    "font-weight",
+    "text-anchor",
+    "transform",
+    "opacity",
+    "id",
+    "data-anim",
+    "data-delay",
+    "data-at"
+  ],
   tspan: ["x", "y", "fill"]
 };
 const SHAPE_COMMON = [
-  "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "fill-opacity",
-  "stroke-opacity", "transform", "id", "data-anim", "data-delay", "data-at"
+  "fill",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "opacity",
+  "fill-opacity",
+  "stroke-opacity",
+  "transform",
+  "id",
+  "data-anim",
+  "data-delay",
+  "data-at"
 ];
 OF.path = ["d", ...SHAPE_COMMON];
 OF.circle = ["cx", "cy", "r", ...SHAPE_COMMON];
@@ -118,21 +157,33 @@ export interface ArtResult {
  * Sanea y vuelve a escribir un SVG del modelo. Devuelve el resultado o los motivos por los que no vale (para que el modelo lo corrija).
  * `script`: el guion; todo `<text>` ha de estar en él.
  */
-export function sanitizeArt(raw: string, script: string): { ok: true; art: ArtResult } | { ok: false; problems: string[] } {
+export function sanitizeArt(
+  raw: string,
+  script: string
+): { ok: true; art: ArtResult } | { ok: false; problems: string[] } {
   const problems: string[] = [];
   let src = String(raw ?? "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
   if (!src) return { ok: false, problems: ["el SVG está vacío"] };
-  if (src.length > MAX_CHARS) return { ok: false, problems: [`el SVG es demasiado largo (${src.length} caracteres; máximo ${MAX_CHARS})`] };
-  if (/<(?:script|style|foreignobject|image|use|a|iframe|animate|set|filter|mask|clippath|pattern|marker|symbol)\b/i.test(src))
+  if (src.length > MAX_CHARS)
+    return { ok: false, problems: [`el SVG es demasiado largo (${src.length} caracteres; máximo ${MAX_CHARS})`] };
+  if (
+    /<(?:script|style|foreignobject|image|use|a|iframe|animate|set|filter|mask|clippath|pattern|marker|symbol)\b/i.test(
+      src
+    )
+  )
     problems.push("etiquetas no permitidas (script, style, image, use, filter, mask, animate…)");
   if (/\bon\w+\s*=|javascript:|data:|@import|expression\(|xlink:|href\s*=/i.test(src))
     problems.push("atributos no permitidos (eventos, href, xlink, data:)");
   if (problems.length) return { ok: false, problems };
   // formas del kit verificado: se sustituyen por su geometría correcta antes de sanear (pasan por las mismas reglas)
   const ex = expandShapes(src);
-  if (ex.unknown.length) return { ok: false, problems: [`forma desconocida «${ex.unknown.slice(0, 3).join(", ")}»: usa una de ${SHAPE_HELP}`] };
+  if (ex.unknown.length)
+    return {
+      ok: false,
+      problems: [`forma desconocida «${ex.unknown.slice(0, 3).join(", ")}»: usa una de ${SHAPE_HELP}`]
+    };
   src = ex.svg;
 
   const textOk = flat(script);
@@ -192,8 +243,10 @@ export function sanitizeArt(raw: string, script: string): { ok: true; art: ArtRe
       const v = (a[2] ?? a[3] ?? "").trim();
       if (!OF[name]!.includes(k)) continue; // atributo que no es de esa etiqueta: se ignora
       if (/[<>&\\]/.test(v)) return { ok: false, problems: [`valor no permitido en ${k}`] };
-      const tokenFill = (k === "fill" || k === "stroke" || k === "stop-color") && (ART_TOKENS as readonly string[]).includes(v);
-      if (!tokenFill && !ATTR[k]!(v)) return { ok: false, problems: [`valor no válido en ${name} ${k}="${v.slice(0, 40)}"`] };
+      const tokenFill =
+        (k === "fill" || k === "stroke" || k === "stop-color") && (ART_TOKENS as readonly string[]).includes(v);
+      if (!tokenFill && !ATTR[k]!(v))
+        return { ok: false, problems: [`valor no válido en ${name} ${k}="${v.slice(0, 40)}"`] };
       attrs.push([k, v]);
     }
     if (SHAPES.has(name)) shapes++;
@@ -230,18 +283,24 @@ export function sanitizeArt(raw: string, script: string): { ok: true; art: ArtRe
   if (!seenRoot) return { ok: false, problems: ["el SVG debe empezar con <svg>"] };
   if (shapes < 3) return { ok: false, problems: ["dibujo demasiado pobre: usa al menos 3 formas"] };
   if (anims.length < 3)
-    return { ok: false, problems: [`solo ${anims.length} elemento(s) con data-anim: anima al menos 3 (fondo con drift o fade, sujeto con pop/rise + sway/float, y detalles con twinkle, blink, wave u orbit)`] };
+    return {
+      ok: false,
+      problems: [
+        `solo ${anims.length} elemento(s) con data-anim: anima al menos 3 (fondo con drift o fade, sujeto con pop/rise + sway/float, y detalles con twinkle, blink, wave u orbit)`
+      ]
+    };
   let inner = out.join("");
   // textos que no figuraban en el guion: se eliminan los <text> que se quedaron vacíos
   inner = inner.replace(/<text\b[^>]*>(?:<tspan\b[^>]*>)?\u0000(?:<\/tspan>)?<\/text>/g, "").replace(/\u0000/g, "");
   // referencias url(#@x) → id nuevo (si apunta a un id que no existe, se quita)
-  inner = inner.replace(/url\(#@([A-Za-z][\w-]{0,30})\)/g, (_s, i: string) => (idMap.has(i) ? `url(#${idMap.get(i)})` : "none"));
+  inner = inner.replace(/url\(#@([A-Za-z][\w-]{0,30})\)/g, (_s, i: string) =>
+    idMap.has(i) ? `url(#${idMap.get(i)})` : "none"
+  );
   void dropped;
   const qa = geometryQA(inner);
   if (qa.length) return { ok: false, problems: qa };
   return { ok: true, art: { inner, anims, ids } };
 }
-
 
 // ───────────────────────── control geométrico: composición correcta en el lienzo ─────────────────────────
 type Box = [number, number, number, number];
@@ -277,7 +336,13 @@ export function elementBoxes(inner: string): Box[] {
     if (name === "circle") b = [n("cx") - n("r"), n("cy") - n("r"), n("cx") + n("r"), n("cy") + n("r")];
     else if (name === "ellipse") b = [n("cx") - n("rx"), n("cy") - n("ry"), n("cx") + n("rx"), n("cy") + n("ry")];
     else if (name === "rect") b = [n("x"), n("y"), n("x") + n("width"), n("y") + n("height")];
-    else if (name === "line") b = [Math.min(n("x1"), n("x2")), Math.min(n("y1"), n("y2")), Math.max(n("x1"), n("x2")), Math.max(n("y1"), n("y2"))];
+    else if (name === "line")
+      b = [
+        Math.min(n("x1"), n("x2")),
+        Math.min(n("y1"), n("y2")),
+        Math.max(n("x1"), n("x2")),
+        Math.max(n("y1"), n("y2"))
+      ];
     else if (name === "polygon" || name === "polyline" || name === "path") {
       const d = att(a, name === "path" ? "d" : "points");
       if (name === "path" && /[a-z]/.test((d ?? "").replace(/[eE]/g, ""))) continue; // coordenadas relativas: no se estiman
@@ -286,7 +351,13 @@ export function elementBoxes(inner: string): Box[] {
       const ys = v.filter((_, i) => i % 2 === 1);
       if (xs.length && ys.length) b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
-    if (b && b.every(Number.isFinite)) boxes.push([b[0] * local.k + local.tx, b[1] * local.k + local.ty, b[2] * local.k + local.tx, b[3] * local.k + local.ty]);
+    if (b && b.every(Number.isFinite))
+      boxes.push([
+        b[0] * local.k + local.tx,
+        b[1] * local.k + local.ty,
+        b[2] * local.k + local.tx,
+        b[3] * local.k + local.ty
+      ]);
   }
   return boxes;
 }
@@ -299,7 +370,8 @@ export function geometryQA(inner: string): string[] {
   const boxes = all.filter((b) => !bg(b));
   const out: string[] = [];
   const outside = boxes.filter((b) => b[2] < 0 || b[0] > 400 || b[3] < 0 || b[1] > 400).length;
-  if (boxes.length && outside / boxes.length > 0.3) out.push("muchos elementos caen fuera del lienzo 400×400: usa coordenadas entre 0 y 400");
+  if (boxes.length && outside / boxes.length > 0.3)
+    out.push("muchos elementos caen fuera del lienzo 400×400: usa coordenadas entre 0 y 400");
   const G = 16;
   const cell = 400 / G;
   const hit = new Set<number>();
@@ -313,7 +385,11 @@ export function geometryQA(inner: string): string[] {
   const cover = hit.size / (G * G);
   let center = 0;
   for (let y = 5; y <= 10; y++) for (let x = 5; x <= 10; x++) if (hit.has(y * G + x)) center++;
-  if (cover < 0.3) out.push(`el dibujo casi no ocupa el lienzo (${Math.round(cover * 100)} %): dibuja la escena completa: cielo, plano medio, suelo y un sujeto grande en el centro`);
-  else if (center / 36 < 0.3) out.push("no hay sujeto en el centro del lienzo: coloca lo principal hacia (200, 200) y hazlo grande");
+  if (cover < 0.3)
+    out.push(
+      `el dibujo casi no ocupa el lienzo (${Math.round(cover * 100)} %): dibuja la escena completa: cielo, plano medio, suelo y un sujeto grande en el centro`
+    );
+  else if (center / 36 < 0.3)
+    out.push("no hay sujeto en el centro del lienzo: coloca lo principal hacia (200, 200) y hazlo grande");
   return out;
 }

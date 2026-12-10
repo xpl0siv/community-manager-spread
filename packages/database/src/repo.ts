@@ -225,11 +225,10 @@ export async function replaceContentAndReanalyze(
        WHERE status='CANCELLED' AND media_asset_id IN (SELECT id FROM media_assets WHERE article_id=$1)`,
       [articleId]
     );
-    await c.query("UPDATE articles SET content=$2, title=COALESCE($3, title), status='RECEIVED', error=NULL WHERE id=$1", [
-      articleId,
-      content,
-      title ?? null
-    ]);
+    await c.query(
+      "UPDATE articles SET content=$2, title=COALESCE($3, title), status='RECEIVED', error=NULL WHERE id=$1",
+      [articleId, content, title ?? null]
+    );
     await enqueue(c, "editorial", { articleId, correlationId: row.correlation_id });
     await audit(c, by, "article.script_replaced", articleId, row.correlation_id, { from: row.status });
     return { ok: true as const };

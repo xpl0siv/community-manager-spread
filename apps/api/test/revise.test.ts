@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { autoFix, cleanScript, directBrief, hardProblems, inventedFigures, parseJson, reviseScript, topicDrift, trimToFit, type Ask } from "../src/revise.js";
+import {
+  autoFix,
+  cleanScript,
+  directBrief,
+  hardProblems,
+  inventedFigures,
+  parseJson,
+  reviseScript,
+  topicDrift,
+  trimToFit,
+  type Ask
+} from "../src/revise.js";
 
-const body = (n: number, end = "¿Tú qué opinas?") => `${Array.from({ length: n - 3 }, (_, k) => `palabra${k}`).join(" ")} ${end}`;
+const body = (n: number, end = "¿Tú qué opinas?") =>
+  `${Array.from({ length: n - 3 }, (_, k) => `palabra${k}`).join(" ")} ${end}`;
 const GOOD = body(100);
 /** Dirección válida para GOOD (palabra0 palabra1 …): anclas literales y en orden, iconos del catálogo. */
 function GOOD_BRIEF(): string {
@@ -16,7 +28,11 @@ function GOOD_BRIEF(): string {
     ]
   });
 }
-const base = { script: GOOD, topic: "Alquiler en Madrid frente a Barcelona", title: "Cuánto cuesta alquilar en Madrid?" };
+const base = {
+  script: GOOD,
+  topic: "Alquiler en Madrid frente a Barcelona",
+  title: "Cuánto cuesta alquilar en Madrid?"
+};
 
 /** Modelo simulado: una respuesta por llamada, en orden; guarda lo que recibió. */
 const fake = (replies: string[], director: string[] = [GOOD_BRIEF()]) => {
@@ -34,7 +50,8 @@ const fake = (replies: string[], director: string[] = [GOOD_BRIEF()]) => {
   };
   return { ask, seen, dir };
 };
-const apply = (guion: string, titulo: string | null = null, resumen = "ok") => JSON.stringify({ guion, titulo, resumen });
+const apply = (guion: string, titulo: string | null = null, resumen = "ok") =>
+  JSON.stringify({ guion, titulo, resumen });
 const check = (cumple: boolean, falta = "") => JSON.stringify({ cumple, falta });
 
 describe("revisión de cambios con el modelo (entender → aplicar → comprobar)", () => {
@@ -72,14 +89,23 @@ describe("revisión de cambios con el modelo (entender → aplicar → comprobar
     expect(m.seen[3]!.user).toMatch(/tiene 181 palabras y debe tener 150/);
   });
   it("recorte sin modelo: conserva el gancho y la pregunta final", () => {
-    const sents = ["Gancho inicial aquí.", ...Array.from({ length: 12 }, (_, k) => `${Array.from({ length: 15 + k }, (_, j) => `w${k}x${j}`).join(" ")}.`), "¿Tú qué opinas?"];
+    const sents = [
+      "Gancho inicial aquí.",
+      ...Array.from({ length: 12 }, (_, k) => `${Array.from({ length: 15 + k }, (_, j) => `w${k}x${j}`).join(" ")}.`),
+      "¿Tú qué opinas?"
+    ];
     const out = trimToFit(sents.join(" "));
     expect(out.startsWith("Gancho inicial aquí.")).toBe(true);
     expect(out.endsWith("¿Tú qué opinas?")).toBe(true);
     expect(out.split(/\s+/).length).toBeLessThanOrEqual(170);
   });
   it("si el revisor dice que no cumple, rehace con lo que faltó y avanza cuando cumple", async () => {
-    const m = fake([apply(GOOD), check(false, "No menciona Barcelona, que era parte de la idea"), apply(GOOD, null, "Añadida Barcelona"), check(true)]);
+    const m = fake([
+      apply(GOOD),
+      check(false, "No menciona Barcelona, que era parte de la idea"),
+      apply(GOOD, null, "Añadida Barcelona"),
+      check(true)
+    ]);
     const r = await reviseScript({ ...base, change: "explica también lo de Barcelona" }, m.ask);
     expect(r).toMatchObject({ ok: true, rounds: 2, summary: "Añadida Barcelona" });
     expect(m.seen[2]!.user).toContain("No menciona Barcelona");
@@ -153,14 +179,22 @@ describe("revisión de cambios con el modelo (entender → aplicar → comprobar
   });
   it("cifras: las que nadie dio se detectan (con cifra o con letras); las dadas y los números pequeños no", () => {
     const dado = "Alquilar en Madrid frente a Barcelona de 2025 a 2026. Sin cifras inventadas";
-    expect(inventedFigures("En 2025 la media ronda 1.400 euros y es un 7 % más; tres hábitos y dos ciudades", dado)).toEqual(["1400", "7"]);
-    expect(inventedFigures("Se paga más de mil euros; setenta metros y ochenta mil personas", dado).sort()).toEqual(["mil", "ochenta", "setenta"]);
+    expect(
+      inventedFigures("En 2025 la media ronda 1.400 euros y es un 7 % más; tres hábitos y dos ciudades", dado)
+    ).toEqual(["1400", "7"]);
+    expect(inventedFigures("Se paga más de mil euros; setenta metros y ochenta mil personas", dado).sort()).toEqual([
+      "mil",
+      "ochenta",
+      "setenta"
+    ]);
     expect(inventedFigures("En 2025 y 2026 sube", dado)).toEqual([]);
     expect(inventedFigures("de 1.400 euros", `${dado} el guion dice 1.400 euros`)).toEqual([]);
   });
   it("tema: si el guion pierde la mayoría de las palabras de la idea, se avisa", () => {
     const idea = "El clásico Real Madrid contra Barcelona: por qué paraliza al país";
-    expect(topicDrift("Dos equipos con estilos distintos: presión alta contra posesión.", idea)[0]).toMatch(/se aleja del tema/);
+    expect(topicDrift("Dos equipos con estilos distintos: presión alta contra posesión.", idea)[0]).toMatch(
+      /se aleja del tema/
+    );
     expect(topicDrift("El clásico entre Real Madrid y Barcelona paraliza el país.", idea)).toEqual([]);
     expect(topicDrift("lo que sea", "")).toEqual([]);
   });
@@ -168,7 +202,10 @@ describe("revisión de cambios con el modelo (entender → aplicar → comprobar
     const con = body(100).replace("palabra5", "1.400 euros");
     const sin = body(100);
     const m = fake([apply(con), apply(sin), check(true)]);
-    const r = await reviseScript({ script: con, change: "revisa", topic: "palabra1 palabra2 palabra3", generated: true }, m.ask);
+    const r = await reviseScript(
+      { script: con, change: "revisa", topic: "palabra1 palabra2 palabra3", generated: true },
+      m.ask
+    );
     expect(m.seen).toHaveLength(3);
     expect(m.seen[1]!.user).toMatch(/cifras que nadie ha dado \(1400\)/);
     expect(r.script).toBe(sin);
@@ -198,21 +235,31 @@ describe("validador: comprar/vender solo si es una recomendación", () => {
     expect(ok("Deberías vender tus acciones. ¿Tú qué opinas?")).toMatch(/comprar o vender/);
   });
 
-describe("repaso final (fix): lo que lista el sistema no cuenta como «dado por la persona»", () => {
-  it("una cifra citada en los puntos pendientes no autoriza a inventarla; sin fix, lo que escribe la persona sí", async () => {
-    const withNum = apply(`${body(95)} Subió un 777 por ciento. ¿Tú qué opinas?`);
-    const inv = (fix: boolean) => reviseScript({ ...base, change: "corrige: cifras que nadie ha dado (777)", fix }, fake([withNum, withNum, withNum, body(100)]).ask, 1);
-    expect((await inv(true)).problems.join(" ")).toMatch(/cifras que nadie ha dado \(777/);
-    expect((await inv(false)).problems.join(" ")).not.toMatch(/nadie ha dado \(777/);
+  describe("repaso final (fix): lo que lista el sistema no cuenta como «dado por la persona»", () => {
+    it("una cifra citada en los puntos pendientes no autoriza a inventarla; sin fix, lo que escribe la persona sí", async () => {
+      const withNum = apply(`${body(95)} Subió un 777 por ciento. ¿Tú qué opinas?`);
+      const inv = (fix: boolean) =>
+        reviseScript(
+          { ...base, change: "corrige: cifras que nadie ha dado (777)", fix },
+          fake([withNum, withNum, withNum, body(100)]).ask,
+          1
+        );
+      expect((await inv(true)).problems.join(" ")).toMatch(/cifras que nadie ha dado \(777/);
+      expect((await inv(false)).problems.join(" ")).not.toMatch(/nadie ha dado \(777/);
+    });
   });
-});
 });
 
 describe("última barrera sin modelo (autoFix): al chat llega limpio", () => {
   it("quita frases con cifras que nadie ha dado, cierra con pregunta y respeta gancho y final", () => {
     const frase = (k: number) => `${Array.from({ length: 12 }, (_, j) => `w${k}x${j}`).join(" ")}.`;
-    const sin = [frase(1), frase(2), "Subió un 777 por ciento en un día.", frase(3), frase(4), frase(5), frase(6)].join(" ");
-    const out = autoFix({ ok: false, script: sin, title: "T", summary: "", problems: ["x"], rounds: 3 }, { script: sin, change: "c", topic: "alquiler", generated: true });
+    const sin = [frase(1), frase(2), "Subió un 777 por ciento en un día.", frase(3), frase(4), frase(5), frase(6)].join(
+      " "
+    );
+    const out = autoFix(
+      { ok: false, script: sin, title: "T", summary: "", problems: ["x"], rounds: 3 },
+      { script: sin, change: "c", topic: "alquiler", generated: true }
+    );
     expect(out.script).not.toMatch(/777/);
     expect(out.script).toMatch(/\?\s*$/);
     expect(out.problems.join(" ")).not.toMatch(/cifras que nadie/);
@@ -221,8 +268,16 @@ describe("última barrera sin modelo (autoFix): al chat llega limpio", () => {
   it("recomendación de compra: se quita la frase; solo opinión del revisor: no se toca y queda marcado soft", () => {
     const f2 = (k: number) => `${Array.from({ length: 12 }, (_, j) => `v${k}x${j}`).join(" ")}.`;
     const rec = [f2(1), f2(2), "Compra bitcoin ya mismo.", f2(3), f2(4), f2(5), f2(6), "¿Tú qué opinas?"].join(" ");
-    expect(autoFix({ ok: false, script: rec, summary: "", problems: ["x"], rounds: 3 }, { script: rec, change: "c", generated: true }).script).not.toMatch(/Compra bitcoin/i);
-    const soft = autoFix({ ok: false, script: GOOD, summary: "", problems: ["el tono no es natural"], rounds: 3 }, { script: GOOD, change: "c" });
+    expect(
+      autoFix(
+        { ok: false, script: rec, summary: "", problems: ["x"], rounds: 3 },
+        { script: rec, change: "c", generated: true }
+      ).script
+    ).not.toMatch(/Compra bitcoin/i);
+    const soft = autoFix(
+      { ok: false, script: GOOD, summary: "", problems: ["el tono no es natural"], rounds: 3 },
+      { script: GOOD, change: "c" }
+    );
     expect(soft).toMatchObject({ soft: true, script: GOOD });
   });
 });
@@ -238,7 +293,12 @@ describe("iconos por significado (BGE-M3)", () => {
       calls.push(t);
       return t.map((x, i) => (i === 0 || x === target.text ? [1, 0] : [0, 1]));
     };
-    const raw = { scenes: [{ layout: "hero", icons: ["bicycle", "zzqqxx-wvbnm"] }, { layout: "duo", icons: ["doctor"] }] };
+    const raw = {
+      scenes: [
+        { layout: "hero", icons: ["bicycle", "zzqqxx-wvbnm"] },
+        { layout: "duo", icons: ["doctor"] }
+      ]
+    };
     const out = (await snapIcons(raw, embed as any)) as typeof raw;
     expect(out.scenes[0]!.icons[0]).toBe("bicycle");
     expect(out.scenes[0]!.icons[1]).toBe(target.key);

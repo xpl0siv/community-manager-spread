@@ -186,8 +186,31 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   world: ["internacional", "onu", "otan", "guerra", "frontera", "embajada", "union europea", "ucrania", "gaza"],
   culture: ["pelicula", "festival", "museo", "libro", "concierto", "teatro", "exposicion", "cine", "premio"],
   science: [
-    "cientific", "investigacion", "estudio", "universidad", "descubr", "nasa", "vacuna", "clima", "huracan", "tormenta", "tsunami", "volcan",
-    "erupcion", "terremoto", "sismo", "sequia", "inundacion", "atmosfera", "ocean", "nuclear", "reactor", "atomo", "energia solar", "meteorolog", "ciclon"
+    "cientific",
+    "investigacion",
+    "estudio",
+    "universidad",
+    "descubr",
+    "nasa",
+    "vacuna",
+    "clima",
+    "huracan",
+    "tormenta",
+    "tsunami",
+    "volcan",
+    "erupcion",
+    "terremoto",
+    "sismo",
+    "sequia",
+    "inundacion",
+    "atmosfera",
+    "ocean",
+    "nuclear",
+    "reactor",
+    "atomo",
+    "energia solar",
+    "meteorolog",
+    "ciclon"
   ],
   society: ["sociedad", "educacion", "sanidad", "hospital", "colegio", "familias", "vivienda", "jovenes", "mujeres"]
 };

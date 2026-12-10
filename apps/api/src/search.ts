@@ -127,7 +127,16 @@ export function extractFigures(hits: WebHitD[], now = new Date()): Figure[] {
         if (/^(años|días)$/.test(base) && value > 200) continue;
         const key = `${+value.toPrecision(6)}|${unit}`;
         const y = yearOf(sentence) ?? (h.date ? Number(h.date.slice(0, 4)) : undefined);
-        const f = map.get(key) ?? { text: m[0].trim(), value, unit, sentence: sentence.trim().slice(0, 200), hosts: [], urls: [], year: y, date: h.date };
+        const f = map.get(key) ?? {
+          text: m[0].trim(),
+          value,
+          unit,
+          sentence: sentence.trim().slice(0, 200),
+          hosts: [],
+          urls: [],
+          year: y,
+          date: h.date
+        };
         if (!f.hosts.includes(host)) {
           f.hosts.push(host);
           f.urls.push(h.url);
@@ -141,7 +150,20 @@ export function extractFigures(hits: WebHitD[], now = new Date()): Figure[] {
   return [...map.values()];
 }
 
-const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre"
+];
 export const todayEs = (now = new Date()) => `${now.getDate()} de ${MONTHS[now.getMonth()]} de ${now.getFullYear()}`;
 
 export interface Research {
@@ -160,22 +182,48 @@ export function classifyFigures(figs: Figure[], now = new Date()): Pick<Research
   const fresh = figs.filter((f) => !old(f));
   const byHosts = (a: Figure, b: Figure) => b.hosts.length - a.hosts.length || (b.year ?? 0) - (a.year ?? 0);
   return {
-    verified: fresh.filter((f) => f.hosts.length >= 2).sort(byHosts).slice(0, 6),
-    single: fresh.filter((f) => f.hosts.length < 2).sort(byHosts).slice(0, 5),
+    verified: fresh
+      .filter((f) => f.hosts.length >= 2)
+      .sort(byHosts)
+      .slice(0, 6),
+    single: fresh
+      .filter((f) => f.hosts.length < 2)
+      .sort(byHosts)
+      .slice(0, 5),
     stale: figs.filter(old).slice(0, 3)
   };
 }
 
-export function researchBlock(r: Pick<Research, "verified" | "single" | "stale">, hits: WebHitD[], now = new Date()): string {
+export function researchBlock(
+  r: Pick<Research, "verified" | "single" | "stale">,
+  hits: WebHitD[],
+  now = new Date()
+): string {
   const fmt = (f: Figure) =>
     `- ${f.text} — «${f.sentence.slice(0, 140)}» [${f.hosts.slice(0, 3).join(", ")}]${f.year ? ` (${f.year})` : ""}`;
   const lines = [
     `HOY ES ${todayEs(now)}. Las cifras son lo que más retiene: usa las contrastadas y di de dónde y de cuándo.`,
-    r.verified.length ? `CIFRAS CONTRASTADAS (las dan 2 o más sitios distintos; úsalas como dato):\n${r.verified.map(fmt).join("\n")}` : "",
-    r.single.length ? `CIFRAS DE UNA SOLA FUENTE (solo con «según [sitio]», nunca como hecho):\n${r.single.map(fmt).join("\n")}` : "",
-    r.stale.length ? `CIFRAS ANTIGUAS (de hace más de un año: no las uses como actuales):\n${r.stale.map(fmt).join("\n")}` : "",
-    !r.verified.length && !r.single.length ? "No hay cifras fiables en la búsqueda: escribe sin números inventados." : "",
-    hits.length ? `FUENTES:\n${hits.slice(0, 5).map((h, k) => `[${k + 1}] ${h.title} (${new URL(h.url).hostname.replace(/^www\./, "")}${h.date ? `, ${h.date}` : ""}): ${h.content.slice(0, 160)}`).join("\n")}` : ""
+    r.verified.length
+      ? `CIFRAS CONTRASTADAS (las dan 2 o más sitios distintos; úsalas como dato):\n${r.verified.map(fmt).join("\n")}`
+      : "",
+    r.single.length
+      ? `CIFRAS DE UNA SOLA FUENTE (solo con «según [sitio]», nunca como hecho):\n${r.single.map(fmt).join("\n")}`
+      : "",
+    r.stale.length
+      ? `CIFRAS ANTIGUAS (de hace más de un año: no las uses como actuales):\n${r.stale.map(fmt).join("\n")}`
+      : "",
+    !r.verified.length && !r.single.length
+      ? "No hay cifras fiables en la búsqueda: escribe sin números inventados."
+      : "",
+    hits.length
+      ? `FUENTES:\n${hits
+          .slice(0, 5)
+          .map(
+            (h, k) =>
+              `[${k + 1}] ${h.title} (${new URL(h.url).hostname.replace(/^www\./, "")}${h.date ? `, ${h.date}` : ""}): ${h.content.slice(0, 160)}`
+          )
+          .join("\n")}`
+      : ""
   ];
   return lines.filter(Boolean).join("\n\n").slice(0, 3200);
 }
@@ -201,11 +249,16 @@ export async function refineFigures(topic: string, figs: Figure[], embed?: Embed
   if (!embed || !figs.length) return figs;
   const v = await embed([topic, ...figs.map((f) => f.sentence)]);
   if (!v) return figs;
-  const rel = figs.map((f, i) => ({ f: { ...f, hosts: [...f.hosts], urls: [...f.urls] }, v: v[i + 1]!, s: cosine(v[0]!, v[i + 1]!) })).filter((x) => x.s >= 0.3);
+  const rel = figs
+    .map((f, i) => ({ f: { ...f, hosts: [...f.hosts], urls: [...f.urls] }, v: v[i + 1]!, s: cosine(v[0]!, v[i + 1]!) }))
+    .filter((x) => x.s >= 0.3);
   const out: typeof rel = [];
   for (const x of rel.sort((a, b) => b.s - a.s)) {
     const twin = out.find(
-      (o) => o.f.unit === x.f.unit && Math.abs(o.f.value - x.f.value) <= 0.02 * Math.max(Math.abs(o.f.value), Math.abs(x.f.value)) && cosine(o.v, x.v) >= 0.8
+      (o) =>
+        o.f.unit === x.f.unit &&
+        Math.abs(o.f.value - x.f.value) <= 0.02 * Math.max(Math.abs(o.f.value), Math.abs(x.f.value)) &&
+        cosine(o.v, x.v) >= 0.8
     );
     if (!twin) {
       out.push(x);
@@ -237,14 +290,17 @@ export async function research(
   const queries = [t, `${t} cifras datos`, `${t} ${now.getFullYear()}`];
   const seen = new Set<string>();
   let hits: WebHitD[] = [];
-  const settled = await Promise.allSettled(
-    queries.map((q) => webSearchD(q, { ...o, timeRange: "year", limit: 8 }))
-  );
-  for (const s of settled) if (s.status === "fulfilled") for (const h of s.value) if (!seen.has(h.url)) (seen.add(h.url), hits.push(h));
+  const settled = await Promise.allSettled(queries.map((q) => webSearchD(q, { ...o, timeRange: "year", limit: 8 })));
+  for (const s of settled)
+    if (s.status === "fulfilled") for (const h of s.value) if (!seen.has(h.url)) (seen.add(h.url), hits.push(h));
   if (!hits.length && settled.every((s) => s.status === "rejected")) throw new Error("búsqueda no disponible");
   hits = await rankHits(t, hits, o.embed);
   const cls = classifyFigures(await refineFigures(t, extractFigures(hits, now), o.embed), now);
-  const r: Research = { ...cls, facts: researchBlock(cls, hits, now), sources: hits.slice(0, 6).map((h) => ({ title: h.title, url: h.url })) };
+  const r: Research = {
+    ...cls,
+    facts: researchBlock(cls, hits, now),
+    sources: hits.slice(0, 6).map((h) => ({ title: h.title, url: h.url }))
+  };
   cache.set(key, { at: now.getTime(), r });
   return r;
 }
@@ -252,7 +308,14 @@ export async function research(
 /** Como `webSearch` pero conserva la fecha de publicación, admite filtro de tiempo y no limita a un resultado por sitio (hacen falta varios para contrastar). */
 export async function webSearchD(
   query: string,
-  o: { baseUrl: string; language?: string; limit?: number; timeoutMs?: number; fetcher?: Fetcher; timeRange?: "day" | "month" | "year" }
+  o: {
+    baseUrl: string;
+    language?: string;
+    limit?: number;
+    timeoutMs?: number;
+    fetcher?: Fetcher;
+    timeRange?: "day" | "month" | "year";
+  }
 ): Promise<WebHitD[]> {
   const q = query.trim().slice(0, 200);
   if (!q) return [];
@@ -263,7 +326,9 @@ export async function webSearchD(
   if (o.timeRange) u.searchParams.set("time_range", o.timeRange);
   const r = await (o.fetcher ?? fetch)(u, { signal: AbortSignal.timeout(o.timeoutMs ?? 12_000) });
   if (!r.ok) throw new Error(`búsqueda: HTTP ${r.status}`);
-  const j = (await r.json()) as { results?: { title?: unknown; url?: unknown; content?: unknown; publishedDate?: unknown }[] };
+  const j = (await r.json()) as {
+    results?: { title?: unknown; url?: unknown; content?: unknown; publishedDate?: unknown }[];
+  };
   const out: WebHitD[] = [];
   const seenUrl = new Set<string>();
   for (const x of j.results ?? []) {
@@ -276,7 +341,10 @@ export async function webSearchD(
     }
     const content = clean(x.content, 500);
     if (!content) continue;
-    const d = typeof x.publishedDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(x.publishedDate) ? x.publishedDate.slice(0, 10) : undefined;
+    const d =
+      typeof x.publishedDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(x.publishedDate)
+        ? x.publishedDate.slice(0, 10)
+        : undefined;
     out.push({ title: clean(x.title, 120), url: String(x.url).slice(0, 300), content, date: d });
     if (out.length >= (o.limit ?? 8)) break;
   }

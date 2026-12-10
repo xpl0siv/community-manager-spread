@@ -37,7 +37,8 @@ export function chromeFromImage(home = process.env.HYPERFRAMES_HOME): { exe: str
   }
 }
 /** ¿Puede este equipo renderizar con HyperFrames? (Chrome de la imagen o, fuera de Docker, la CLI local con su propia descarga). */
-export const hyperframesReady = (home = process.env.HYPERFRAMES_HOME): boolean => (home ? !!chromeFromImage(home) : true);
+export const hyperframesReady = (home = process.env.HYPERFRAMES_HOME): boolean =>
+  home ? !!chromeFromImage(home) : true;
 
 /** `ffmpeg` solo se pasa a HyperFrames si es una ruta explícita: un FFmpeg viejo en el PATH (p. ej. el de ImageMagick) le desactiva la captura rápida. */
 const env = (ffmpeg?: string, fastCapture?: boolean) => ({

@@ -44,7 +44,9 @@ export function literalScript(content: string): string | undefined {
 /** La dirección (JSON sin validar) que acompaña a un guion literal, o `undefined`. Quien la use debe validarla. */
 export function literalBrief(content: string): unknown {
   if (!content.startsWith(LITERAL_MARK)) return undefined;
-  const m = new RegExp(`^${BRIEF_MARK}(.*)$`, "m").exec(content.slice(0, content.indexOf(START) >= 0 ? content.indexOf(START) : 0));
+  const m = new RegExp(`^${BRIEF_MARK}(.*)$`, "m").exec(
+    content.slice(0, content.indexOf(START) >= 0 ? content.indexOf(START) : 0)
+  );
   if (!m) return undefined;
   try {
     return JSON.parse(m[1]!);

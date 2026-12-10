@@ -10,7 +10,12 @@ const fakeFetch = (calls: { n: number; body?: any }, shape: "ollama" | "openai" 
     const body = JSON.parse(init.body);
     calls.body = body;
     const v = body.input.map(vec);
-    return new Response(JSON.stringify(shape === "ollama" ? { embeddings: v } : { data: v.map((embedding: number[]) => ({ embedding })) }), { status: 200 });
+    return new Response(
+      JSON.stringify(
+        shape === "ollama" ? { embeddings: v } : { data: v.map((embedding: number[]) => ({ embedding })) }
+      ),
+      { status: 200 }
+    );
   }) as typeof fetch;
 
 describe("embeddings (BGE-M3)", () => {
@@ -29,16 +34,40 @@ describe("embeddings (BGE-M3)", () => {
   });
   it("modo OpenAI y degradación: sin URL, con error HTTP o con excepción devuelve undefined", async () => {
     const calls = { n: 0 };
-    expect(await embedTexts(["un volcan"], { baseUrl: "http://x:1", api: "openai", fetcher: fakeFetch(calls, "openai") })).toHaveLength(1);
+    expect(
+      await embedTexts(["un volcan"], { baseUrl: "http://x:1", api: "openai", fetcher: fakeFetch(calls, "openai") })
+    ).toHaveLength(1);
     expect(await embedTexts(["algo"], { baseUrl: "" })).toBeUndefined();
-    expect(await embedTexts(["otra cosa distinta"], { baseUrl: "http://x:1", fetcher: (async () => new Response("", { status: 500 })) as typeof fetch })).toBeUndefined();
-    expect(await embedTexts(["y otra mas"], { baseUrl: "http://x:1", fetcher: (async () => { throw new Error("caído"); }) as typeof fetch })).toBeUndefined();
+    expect(
+      await embedTexts(["otra cosa distinta"], {
+        baseUrl: "http://x:1",
+        fetcher: (async () => new Response("", { status: 500 })) as typeof fetch
+      })
+    ).toBeUndefined();
+    expect(
+      await embedTexts(["y otra mas"], {
+        baseUrl: "http://x:1",
+        fetcher: (async () => {
+          throw new Error("caído");
+        }) as typeof fetch
+      })
+    ).toBeUndefined();
     expect(makeEmbedder({ baseUrl: "" })).toBeUndefined();
   });
   it("nearest ordena por cercanía y descarta lo lejano", async () => {
     const calls = { n: 0 };
     const embed = makeEmbedder({ baseUrl: "http://x:1", fetcher: fakeFetch(calls) })!;
-    const r = await nearest(embed, "un huracan enorme", [{ item: "a", text: "volcan" }, { item: "b", text: "huracan tropical" }, { item: "c", text: "luz" }], 2, 0.5);
+    const r = await nearest(
+      embed,
+      "un huracan enorme",
+      [
+        { item: "a", text: "volcan" },
+        { item: "b", text: "huracan tropical" },
+        { item: "c", text: "luz" }
+      ],
+      2,
+      0.5
+    );
     expect(r?.[0]?.item).toBe("b");
     expect(await nearest(undefined, "x", [{ item: 1, text: "y" }], 3)).toBeUndefined();
   });

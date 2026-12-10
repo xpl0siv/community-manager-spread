@@ -35,10 +35,25 @@ import { TUTORIAL_MARK, detectConcepts, hyperframesReady } from "@cms/renderer";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Embeddings (BGE-M3) si están configurados; si no, undefined y todo sigue con heurísticas. */
 let embedderMemo: { key: string; fn: ReturnType<typeof makeEmbedder> } | undefined;
-const embedderOf = (c: { EMBED_URL: string; EMBED_MODEL: string; EMBED_API: "ollama" | "openai"; EMBED_CPU: boolean; LLM_API_KEY: string }) => {
+const embedderOf = (c: {
+  EMBED_URL: string;
+  EMBED_MODEL: string;
+  EMBED_API: "ollama" | "openai";
+  EMBED_CPU: boolean;
+  LLM_API_KEY: string;
+}) => {
   const key = `${c.EMBED_URL}|${c.EMBED_MODEL}|${c.EMBED_API}|${c.EMBED_CPU}`;
   if (embedderMemo?.key !== key)
-    embedderMemo = { key, fn: makeEmbedder({ baseUrl: c.EMBED_URL, model: c.EMBED_MODEL, api: c.EMBED_API, cpu: c.EMBED_CPU, apiKey: c.EMBED_API === "openai" ? c.LLM_API_KEY : undefined }) };
+    embedderMemo = {
+      key,
+      fn: makeEmbedder({
+        baseUrl: c.EMBED_URL,
+        model: c.EMBED_MODEL,
+        api: c.EMBED_API,
+        cpu: c.EMBED_CPU,
+        apiKey: c.EMBED_API === "openai" ? c.LLM_API_KEY : undefined
+      })
+    };
   return embedderMemo.fn;
 };
 
@@ -77,7 +92,12 @@ export function scriptIssues(raw: string): { script: string; errors: string[]; w
   if (words < 25) errors.push(`demasiado corto (${words} palabras; mínimo 25)`);
   if (words > LITERAL_WORDS[1]) errors.push(`demasiado largo (${words} palabras; máximo ${LITERAL_WORDS[1]})`);
   // solo recomendaciones: «tu dinero compra menos» o «poder de compra» no lo son
-  if (/\b(te recomiendo|recomiendo|recomendamos|aconsejo|deber[ií]as|debes|conviene|hay que|es hora de|aprovecha para)\s+(comprar|vender)\b|\b(compra|vende|compren|vendan)\s+(ya|ahora|hoy|acciones|bitcoin|cripto\w*|oro|esta|estas|estos)\b/i.test(script)) errors.push("recomienda comprar o vender");
+  if (
+    /\b(te recomiendo|recomiendo|recomendamos|aconsejo|deber[ií]as|debes|conviene|hay que|es hora de|aprovecha para)\s+(comprar|vender)\b|\b(compra|vende|compren|vendan)\s+(ya|ahora|hoy|acciones|bitcoin|cripto\w*|oro|esta|estas|estos)\b/i.test(
+      script
+    )
+  )
+    errors.push("recomienda comprar o vender");
   if (/https?:\/\//i.test(script)) errors.push("contiene enlaces (la voz los leería)");
   if (!/\?\s*$/.test(script)) warnings.push("no termina con una pregunta a la audiencia");
   const long = script.split(/(?<=[.!?…])\s+/).filter((s) => s.split(" ").length > 30);
@@ -122,7 +142,13 @@ export function registerAuto(
     let facts = "";
     if (config.WEB_SEARCH && req.query.topic?.trim()) {
       try {
-        facts = (await research(req.query.topic.slice(0, 160), { baseUrl: config.SEARXNG_URL, language: config.CONTENT_LANGUAGE, embed: embedderOf(config) })).facts;
+        facts = (
+          await research(req.query.topic.slice(0, 160), {
+            baseUrl: config.SEARXNG_URL,
+            language: config.CONTENT_LANGUAGE,
+            embed: embedderOf(config)
+          })
+        ).facts;
       } catch (e) {
         req.log.warn({ err: e instanceof Error ? e.message : e }, "investigación no disponible");
       }
@@ -147,6 +173,7 @@ export function registerAuto(
       topic?: unknown;
       title?: unknown;
       generated?: unknown;
+      fix?: unknown;
       web?: unknown;
       llm?: { baseUrl?: unknown; model?: unknown };
     };
@@ -167,15 +194,31 @@ export function registerAuto(
     }
     const model = typeof b.llm?.model === "string" && b.llm.model ? b.llm.model : config.OLLAMA_MODEL;
     const ask: Ask = async (messages, o) =>
-      (await chat({ baseUrl, model, messages, json: o.json, maxTokens: o.maxTokens, temperature: 0.4, api: "openai", timeoutMs: 280_000 }))
-        .content;
+      (
+        await chat({
+          baseUrl,
+          model,
+          messages,
+          json: o.json,
+          maxTokens: o.maxTokens,
+          temperature: 0.4,
+          api: "openai",
+          timeoutMs: 280_000
+        })
+      ).content;
     // datos de hoy: solo si el administrador lo activó y la petición lo pide; si la búsqueda falla se sigue sin ellos
     let facts = "";
     let sources: { title: string; url: string }[] = [];
     if (config.WEB_SEARCH && b.web !== false) {
-      const q = [typeof b.topic === "string" ? b.topic : b.script, typeof b.title === "string" ? b.title : ""].join(" ").trim();
+      const q = [typeof b.topic === "string" ? b.topic : b.script, typeof b.title === "string" ? b.title : ""]
+        .join(" ")
+        .trim();
       try {
-        const r = await research(q.slice(0, 160), { baseUrl: config.SEARXNG_URL, language: config.CONTENT_LANGUAGE, embed: embedderOf(config) });
+        const r = await research(q.slice(0, 160), {
+          baseUrl: config.SEARXNG_URL,
+          language: config.CONTENT_LANGUAGE,
+          embed: embedderOf(config)
+        });
         facts = r.facts;
         sources = r.sources;
       } catch (e) {
@@ -197,7 +240,9 @@ export function registerAuto(
       );
       return { ...out, sources };
     } catch (e) {
-      return reply.code(502).send({ error: "llm_unavailable", message: e instanceof Error ? e.message.slice(0, 200) : "LLM" });
+      return reply
+        .code(502)
+        .send({ error: "llm_unavailable", message: e instanceof Error ? e.message.slice(0, 200) : "LLM" });
     }
   });
 
@@ -217,9 +262,16 @@ export function registerAuto(
   app.post<{ Body: { key?: unknown } }>("/v1/auto/seen", async (req, reply) => {
     const k = req.body?.key;
     if (k === null || k === undefined || k === "") return { fresh: true }; // tareas programadas: no hay clave
-    if (typeof k !== "string" || k.length > 80 || !/^[\w:|@.-]+$/.test(k)) return reply.code(400).send({ error: "invalid_key" });
-    const r = await pool.query("INSERT INTO system_settings (key, value, updated_at) VALUES ($1,'true',now()) ON CONFLICT (key) DO NOTHING", [`seen:${k}`]);
-    if (Math.random() < 0.02) await pool.query("DELETE FROM system_settings WHERE key LIKE 'seen:%' AND updated_at < now() - interval '2 days'");
+    if (typeof k !== "string" || k.length > 80 || !/^[\w:|@.-]+$/.test(k))
+      return reply.code(400).send({ error: "invalid_key" });
+    const r = await pool.query(
+      "INSERT INTO system_settings (key, value, updated_at) VALUES ($1,'true',now()) ON CONFLICT (key) DO NOTHING",
+      [`seen:${k}`]
+    );
+    if (Math.random() < 0.02)
+      await pool.query(
+        "DELETE FROM system_settings WHERE key LIKE 'seen:%' AND updated_at < now() - interval '2 days'"
+      );
     return { fresh: (r.rowCount ?? 0) > 0 };
   });
 
@@ -232,7 +284,8 @@ export function registerAuto(
     "/v1/auto/drafts/:key",
     async (req, reply) => {
       const b = req.body ?? {};
-      if (!DRAFT.test(req.params.key) || typeof b.script !== "string" || !b.script.trim()) return reply.code(400).send({ error: "invalid_draft" });
+      if (!DRAFT.test(req.params.key) || typeof b.script !== "string" || !b.script.trim())
+        return reply.code(400).send({ error: "invalid_draft" });
       await setSetting(pool, `draft:${req.params.key}`, {
         script: b.script.slice(0, 20_000),
         title: typeof b.title === "string" ? b.title.slice(0, 100) : undefined,
@@ -296,7 +349,9 @@ export function registerAuto(
     const wantEngine = cleanEngine(b.engine);
     // el motor forma parte de la identidad: el mismo guion montado con OTRO motor es otro vídeo (si no, «duplicado» ignoraría la elección)
     const key = createHash("sha256")
-      .update(`auto|${chk.script}${brief ? `|${JSON.stringify(brief)}` : ""}${wantEngine ? `|engine:${wantEngine}` : ""}`)
+      .update(
+        `auto|${chk.script}${brief ? `|${JSON.stringify(brief)}` : ""}${wantEngine ? `|engine:${wantEngine}` : ""}`
+      )
       .digest("hex")
       .slice(0, 24);
     const r = await receiveArticle(pool, {
@@ -400,43 +455,46 @@ export function registerAuto(
   app.post<{
     Params: { id: string };
     Body: { decision?: unknown; script?: unknown; title?: unknown; brief?: unknown; engine?: unknown };
-  }>(
-    "/v1/auto/videos/:id/decision",
-    async (req, reply) => {
-      const id = req.params.id;
-      if (!UUID.test(id)) return reply.code(400).send({ error: "invalid_id" });
-      const m = await getSetting<AutoMeta>(pool, metaKey(id));
-      if (!m) return reply.code(404).send({ error: "not_found" });
-      const d = req.body?.decision;
-      if (d === "accept" || d === "discard") {
-        const ok = await decideVideo(pool, id, d === "accept" ? "approve" : "reject", `n8n:${m.origin}`);
-        if (!ok) return reply.code(409).send({ error: "not_awaiting_video_review" });
-        return { ok: true, decision: d };
-      }
-      if (d !== "regenerate") return reply.code(400).send({ error: "invalid_decision" });
-      if (await isHalted(pool)) return reply.code(423).send({ error: "halted" });
-      // motor elegido para este montaje (nativo o HyperFrames); sin él, el predeterminado del sistema
-      const eng = cleanEngine(req.body?.engine);
-      if (eng) await setSetting(pool, `engine:${id}`, { engine: eng, at: new Date().toISOString() });
-      if (typeof req.body?.script === "string") {
-        const chk = scriptIssues(req.body.script.slice(0, 20_000));
-        if (chk.errors.length) return reply.code(422).send({ error: "script_issues", issues: chk.errors });
-        // guion nuevo: se vuelve a analizar desde cero (literal, sin modelo) y el guion se aprueba solo; nada del guion viejo queda en pantalla
-        const newTitle =
-          typeof req.body?.title === "string" && req.body.title.trim().length >= 3
-            ? req.body.title.replace(/\s+/g, " ").trim().slice(0, 100)
-            : undefined;
-        const rr = await replaceContentAndReanalyze(pool, id, literalContent(chk.script, undefined, cleanBrief(req.body?.brief)), `n8n:${m.origin}`, newTitle);
-        if (!rr.ok) return reply.code(409).send({ error: rr.reason });
-        await setSetting(pool, metaKey(id), { ...m, notified: false, rounds: (m.rounds ?? 0) + 1 });
-        return { ok: true, decision: "regenerate", warnings: chk.warnings };
-      }
-      const r = await requestRegenerate(pool, id, `n8n:${m.origin}`);
-      if (!r.ok) return reply.code(409).send({ error: r.reason });
-      await setSetting(pool, metaKey(id), { ...m, notified: false, rounds: (m.rounds ?? 0) + 1 });
-      return { ok: true, decision: "regenerate" };
+  }>("/v1/auto/videos/:id/decision", async (req, reply) => {
+    const id = req.params.id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: "invalid_id" });
+    const m = await getSetting<AutoMeta>(pool, metaKey(id));
+    if (!m) return reply.code(404).send({ error: "not_found" });
+    const d = req.body?.decision;
+    if (d === "accept" || d === "discard") {
+      const ok = await decideVideo(pool, id, d === "accept" ? "approve" : "reject", `n8n:${m.origin}`);
+      if (!ok) return reply.code(409).send({ error: "not_awaiting_video_review" });
+      return { ok: true, decision: d };
     }
-  );
+    if (d !== "regenerate") return reply.code(400).send({ error: "invalid_decision" });
+    if (await isHalted(pool)) return reply.code(423).send({ error: "halted" });
+    // motor elegido para este montaje (nativo o HyperFrames); sin él, el predeterminado del sistema
+    const eng = cleanEngine(req.body?.engine);
+    if (eng) await setSetting(pool, `engine:${id}`, { engine: eng, at: new Date().toISOString() });
+    if (typeof req.body?.script === "string") {
+      const chk = scriptIssues(req.body.script.slice(0, 20_000));
+      if (chk.errors.length) return reply.code(422).send({ error: "script_issues", issues: chk.errors });
+      // guion nuevo: se vuelve a analizar desde cero (literal, sin modelo) y el guion se aprueba solo; nada del guion viejo queda en pantalla
+      const newTitle =
+        typeof req.body?.title === "string" && req.body.title.trim().length >= 3
+          ? req.body.title.replace(/\s+/g, " ").trim().slice(0, 100)
+          : undefined;
+      const rr = await replaceContentAndReanalyze(
+        pool,
+        id,
+        literalContent(chk.script, undefined, cleanBrief(req.body?.brief)),
+        `n8n:${m.origin}`,
+        newTitle
+      );
+      if (!rr.ok) return reply.code(409).send({ error: rr.reason });
+      await setSetting(pool, metaKey(id), { ...m, notified: false, rounds: (m.rounds ?? 0) + 1 });
+      return { ok: true, decision: "regenerate", warnings: chk.warnings };
+    }
+    const r = await requestRegenerate(pool, id, `n8n:${m.origin}`);
+    if (!r.ok) return reply.code(409).send({ error: r.reason });
+    await setSetting(pool, metaKey(id), { ...m, notified: false, rounds: (m.rounds ?? 0) + 1 });
+    return { ok: true, decision: "regenerate" };
+  });
 
   /**
    * Material para las 3 propuestas diarias: noticias recientes de los feeds suscritos que aún no se han usado para un vídeo automático.

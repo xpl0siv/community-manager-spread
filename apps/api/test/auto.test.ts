@@ -77,7 +77,13 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
   });
 
   it("motor por vídeo: solo nativo o hyperframes; se guarda al crear y al regenerar; /engines dice qué hay", async () => {
-    expect(["native", "hyperframes", "chrome", undefined, 3].map(cleanEngine)).toEqual(["native", "hyperframes", undefined, undefined, undefined]);
+    expect(["native", "hyperframes", "chrome", undefined, 3].map(cleanEngine)).toEqual([
+      "native",
+      "hyperframes",
+      undefined,
+      undefined,
+      undefined
+    ]);
     const eng = (await req("GET", "/v1/auto/engines")).json();
     expect(eng).toMatchObject({ native: true });
     expect(typeof eng.hyperframes).toBe("boolean");
@@ -100,7 +106,11 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
     expect(await getSetting(pool, `engine:${bad}`)).toBeUndefined();
     // regenerar con otro motor
     await pool.query("UPDATE articles SET status='AWAITING_VIDEO_REVIEW' WHERE id=$1", [id]);
-    const g = await req("POST", `/v1/auto/videos/${id}/decision`, { decision: "regenerate", engine: "native", script: `${sc} Con otro motor y guion nuevo.` });
+    const g = await req("POST", `/v1/auto/videos/${id}/decision`, {
+      decision: "regenerate",
+      engine: "native",
+      script: `${sc} Con otro motor y guion nuevo.`
+    });
     expect(g.statusCode).toBe(200);
     expect(await getSetting(pool, `engine:${id}`)).toMatchObject({ engine: "native" });
   });
@@ -186,8 +196,11 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
       const rows = await pool.query("SELECT 1 FROM articles WHERE title LIKE '%detalle distinto%'");
       expect(rows.rows).toHaveLength(0);
       expect(
-        (await req("POST", `/v1/auto/videos/${created[0] ?? "0f8b4c2e-1d3a-4b5c-8d9e-0a1b2c3d4e5f"}/decision`, { decision: "regenerate" }))
-          .statusCode
+        (
+          await req("POST", `/v1/auto/videos/${created[0] ?? "0f8b4c2e-1d3a-4b5c-8d9e-0a1b2c3d4e5f"}/decision`, {
+            decision: "regenerate"
+          })
+        ).statusCode
       ).not.toBe(200);
     } finally {
       expect((await req("POST", "/v1/auto/halt", { halted: false })).json()).toEqual({ halted: false });
@@ -197,9 +210,16 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
 
   it("POST /v1/auto/revise: valida el cuerpo, respeta /stop y habla con el LLM que indique n8n", async () => {
     expect((await req("POST", "/v1/auto/revise", { script: "corto" })).statusCode).toBe(400);
-    expect((await req("POST", "/v1/auto/revise", { script: "x".repeat(30), change: "a", llm: { baseUrl: "ftp://x" } })).statusCode).toBe(400);
+    expect(
+      (await req("POST", "/v1/auto/revise", { script: "x".repeat(30), change: "a", llm: { baseUrl: "ftp://x" } }))
+        .statusCode
+    ).toBe(400);
     // LLM inalcanzable: error claro, no un 500
-    const r = await req("POST", "/v1/auto/revise", { script: "x ".repeat(40), change: "más corto", llm: { baseUrl: "http://127.0.0.1:9", model: "m" } });
+    const r = await req("POST", "/v1/auto/revise", {
+      script: "x ".repeat(40),
+      change: "más corto",
+      llm: { baseUrl: "http://127.0.0.1:9", model: "m" }
+    });
     expect(r.statusCode).toBe(502);
     expect(r.json().error).toBe("llm_unavailable");
     await req("POST", "/v1/auto/halt", { halted: true });
@@ -228,13 +248,22 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
   });
   it("borradores por mensaje de Telegram: cada guion se guarda con «chat:mensaje» y se lee de vuelta", async () => {
     const key = "-100123:987654";
-    const put = (k: string, payload: unknown) => app.inject({ method: "PUT", url: `/v1/auto/drafts/${k}`, headers: h, payload: payload as object });
+    const put = (k: string, payload: unknown) =>
+      app.inject({ method: "PUT", url: `/v1/auto/drafts/${k}`, headers: h, payload: payload as object });
     expect((await put("mal", { script: "x" })).statusCode).toBe(400);
     expect((await put(key, { script: " " })).statusCode).toBe(400);
     expect((await put(key, { script: "Guion A.", title: "Título A", topic: "tema A" })).statusCode).toBe(200);
     expect((await put("-100123:987655", { script: "Guion B." })).statusCode).toBe(200);
-    expect((await req("GET", `/v1/auto/drafts/${key}`)).json()).toMatchObject({ found: true, script: "Guion A.", title: "Título A", topic: "tema A" });
-    expect((await req("GET", "/v1/auto/drafts/-100123:987655")).json()).toMatchObject({ found: true, script: "Guion B." });
+    expect((await req("GET", `/v1/auto/drafts/${key}`)).json()).toMatchObject({
+      found: true,
+      script: "Guion A.",
+      title: "Título A",
+      topic: "tema A"
+    });
+    expect((await req("GET", "/v1/auto/drafts/-100123:987655")).json()).toMatchObject({
+      found: true,
+      script: "Guion B."
+    });
     expect((await req("GET", "/v1/auto/drafts/-100123:1")).json()).toEqual({ found: false });
     expect((await req("GET", `/v1/auto/drafts/${key}`, undefined, {})).statusCode).toBe(401);
     await pool.query("DELETE FROM system_settings WHERE key LIKE 'draft:-100123:%'");

@@ -7,7 +7,10 @@ import { DIRECTOR_RULES, checkBrief, nearest, type Brief, type Embedder } from "
 import { iconGlossary, resolveIcon } from "@cms/icons";
 import { scriptIssues } from "./auto.js";
 
-export type Ask = (messages: { role: string; content: string }[], o: { json: boolean; maxTokens: number }) => Promise<string>;
+export type Ask = (
+  messages: { role: string; content: string }[],
+  o: { json: boolean; maxTokens: number }
+) => Promise<string>;
 
 export interface ReviseInput {
   /** Embeddings (BGE-M3) para ajustar los iconos del director por significado. */
@@ -107,7 +110,8 @@ const flatText = (s: string) =>
     .replace(/[^\p{L}\p{N}%]+/gu, " ")
     .trim();
 /** Números grandes dichos con cifra o con letras (los pequeños —«tres hábitos»— no son datos). */
-const BIG_NUMBER = /\b(\d[\d.,]*|diez|once|doce|trece|catorce|quince|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|cientos|doscientos|trescientos|cuatrocientos|quinientos|mil|miles|millon|millones|por ciento)\b/g;
+const BIG_NUMBER =
+  /\b(\d[\d.,]*|diez|once|doce|trece|catorce|quince|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|cientos|doscientos|trescientos|cuatrocientos|quinientos|mil|miles|millon|millones|por ciento)\b/g;
 /** Cifras del guion que no figuran en lo que dio la persona (idea, cambio y, si no es un borrador del modelo, el guion anterior). */
 export function inventedFigures(script: string, allowed: string, digitsOnly = false): string[] {
   const ok = flatText(allowed);
@@ -115,17 +119,62 @@ export function inventedFigures(script: string, allowed: string, digitsOnly = fa
   for (const m of flatText(script).matchAll(BIG_NUMBER)) {
     const n = m[1]!.replace(/[.,]$/, "");
     if (digitsOnly && !/^\d/.test(n)) continue; // con datos de la web, «dos noventa» puede ser 2,90: solo se vigilan las cifras con dígitos
-    if (!new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(ok)) found.add(n);
+    if (!new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(ok))
+      found.add(n);
   }
   return [...found];
 }
-const STOP = new Set(["como", "para", "porque", "contra", "entre", "sobre", "desde", "hasta", "cuando", "donde", "este", "esta", "esto", "estan", "estar", "sigue", "tiene", "hacer", "pero", "cual", "cuanto", "cuanta", "alguna", "todos", "todas", "mucho", "muchos", "frente", "segun", "sino", "tambien", "mas", "menos", "ano", "anos", "queda", "pasa"]);
+const STOP = new Set([
+  "como",
+  "para",
+  "porque",
+  "contra",
+  "entre",
+  "sobre",
+  "desde",
+  "hasta",
+  "cuando",
+  "donde",
+  "este",
+  "esta",
+  "esto",
+  "estan",
+  "estar",
+  "sigue",
+  "tiene",
+  "hacer",
+  "pero",
+  "cual",
+  "cuanto",
+  "cuanta",
+  "alguna",
+  "todos",
+  "todas",
+  "mucho",
+  "muchos",
+  "frente",
+  "segun",
+  "sino",
+  "tambien",
+  "mas",
+  "menos",
+  "ano",
+  "anos",
+  "queda",
+  "pasa"
+]);
 /** Fidelidad al tema: la mayoría de las palabras con contenido de la idea original (por su raíz de 4 letras) debe seguir en el guion o el título. */
 export function topicDrift(script: string, topic: string, title = ""): string[] {
   const t = topic.trim();
   if (!t) return [];
   const body = ` ${flatText(`${script} ${title}`)} `;
-  const words = [...new Set(flatText(t).split(" ").filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)))];
+  const words = [
+    ...new Set(
+      flatText(t)
+        .split(" ")
+        .filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w))
+    )
+  ];
   if (words.length < 2) return [];
   const missing = words.filter((w) => !body.includes(` ${w.slice(0, 4)}`));
   return missing.length / words.length > 0.5
@@ -134,17 +183,25 @@ export function topicDrift(script: string, topic: string, title = ""): string[] 
 }
 
 /** Comprobaciones que no necesitan modelo: longitud, cierre, prohibiciones, cifras inventadas y deriva de tema. */
-export function hardProblems(script: string, o: { allowed?: string; topic?: string; title?: string; hasFacts?: boolean } = {}): string[] {
+export function hardProblems(
+  script: string,
+  o: { allowed?: string; topic?: string; title?: string; hasFacts?: boolean } = {}
+): string[] {
   const chk = scriptIssues(script);
   const n = words(chk.script);
   const out = [...chk.errors.filter((e) => !/demasiado (corto|largo)/.test(e))];
   if (n < MIN_WORDS) out.push(`es demasiado corto (${n} palabras; mínimo ${MIN_WORDS})`);
   if (n > SOFT_MAX_WORDS)
-    out.push(`tiene ${n} palabras y el máximo son ${MAX_WORDS} (hasta ${SOFT_MAX_WORDS} se tolera): sintetízalo, quitando al menos ${n - MAX_WORDS} palabras de adornos y repeticiones, sin perder la explicación, el contraste ni el porqué`);
+    out.push(
+      `tiene ${n} palabras y el máximo son ${MAX_WORDS} (hasta ${SOFT_MAX_WORDS} se tolera): sintetízalo, quitando al menos ${n - MAX_WORDS} palabras de adornos y repeticiones, sin perder la explicación, el contraste ni el porqué`
+    );
   if (chk.warnings.some((w) => /pregunta/.test(w))) out.push("no termina con una pregunta a la audiencia");
   if (o.allowed !== undefined) {
     const inv = inventedFigures(chk.script, o.allowed, o.hasFacts);
-    if (inv.length) out.push(`cifras que nadie ha dado (${inv.slice(0, 5).join(", ")}): quítalas o cuéntalo sin números; no inventes datos`);
+    if (inv.length)
+      out.push(
+        `cifras que nadie ha dado (${inv.slice(0, 5).join(", ")}): quítalas o cuéntalo sin números; no inventes datos`
+      );
   }
   if (o.topic) out.push(...topicDrift(chk.script, o.topic, o.title));
   return out;
@@ -171,7 +228,8 @@ export function warmIcons(embed?: Embedder): Promise<void> | undefined {
   warmFor = embed;
   const gl = iconGlossary();
   warming = (async () => {
-    for (let k = 0; k < gl.length; k += 64) if (!(await embed(gl.slice(k, k + 64).map((g) => g.text)))) throw new Error("embeddings no disponibles");
+    for (let k = 0; k < gl.length; k += 64)
+      if (!(await embed(gl.slice(k, k + 64).map((g) => g.text)))) throw new Error("embeddings no disponibles");
   })().catch(() => {
     warming = undefined;
   });
@@ -182,18 +240,35 @@ export async function snapIcons(raw: unknown, embed?: Embedder): Promise<unknown
   const scenes = (raw as { scenes?: { icons?: unknown }[] } | undefined)?.scenes;
   if (!embed || !Array.isArray(scenes)) return raw;
   const bad = new Set<string>();
-  for (const sc of scenes) if (Array.isArray(sc?.icons)) for (const n of sc.icons) if (typeof n === "string" && n.trim() && !resolveIcon(n)) bad.add(n);
+  for (const sc of scenes)
+    if (Array.isArray(sc?.icons))
+      for (const n of sc.icons) if (typeof n === "string" && n.trim() && !resolveIcon(n)) bad.add(n);
   if (!bad.size) return raw;
   // si el catálogo aún no está calculado se espera un poco; si tarda, se sigue sin ajustar (el director recibirá el problema como antes)
   await Promise.race([warmIcons(embed), new Promise((r) => setTimeout(r, 20_000))]);
   const gl = iconGlossary();
   const map = new Map<string, string>();
   for (const n of bad) {
-    const hit = (await nearest(embed, n, gl.map((g) => ({ item: g.key, text: g.text })), 1, 0.5).catch(() => undefined))?.[0];
+    const hit = (
+      await nearest(
+        embed,
+        n,
+        gl.map((g) => ({ item: g.key, text: g.text })),
+        1,
+        0.5
+      ).catch(() => undefined)
+    )?.[0];
     if (hit) map.set(n, hit.item);
   }
   if (!map.size) return raw;
-  return { ...(raw as object), scenes: scenes.map((sc) => (Array.isArray(sc?.icons) ? { ...sc, icons: sc.icons.map((n: unknown) => (typeof n === "string" ? map.get(n) ?? n : n)) } : sc)) };
+  return {
+    ...(raw as object),
+    scenes: scenes.map((sc) =>
+      Array.isArray(sc?.icons)
+        ? { ...sc, icons: sc.icons.map((n: unknown) => (typeof n === "string" ? (map.get(n) ?? n) : n)) }
+        : sc
+    )
+  };
 }
 
 export async function directBrief(
@@ -225,7 +300,10 @@ export async function directBrief(
     if (!r.problems.length) return { brief: r.brief, problems: [] };
     feedback = r.problems.map((p) => `- ${p}`).join("\n");
   }
-  return { brief: best && (best.brief.scenes?.length || best.brief.imageQueries?.length) ? best.brief : undefined, problems: best?.problems ?? ["el director no respondió"] };
+  return {
+    brief: best && (best.brief.scenes?.length || best.brief.imageQueries?.length) ? best.brief : undefined,
+    problems: best?.problems ?? ["el director no respondió"]
+  };
 }
 
 export async function reviseScript(i: ReviseInput, ask: Ask, maxRounds = 3): Promise<ReviseOut> {
@@ -272,13 +350,20 @@ export async function reviseScript(i: ReviseInput, ask: Ask, maxRounds = 3): Pro
         )
       );
       if (v?.cumple === false)
-        problems.push(typeof v.falta === "string" && v.falta.trim() ? v.falta.trim().slice(0, 300) : "no cumple lo pedido");
+        problems.push(
+          typeof v.falta === "string" && v.falta.trim() ? v.falta.trim().slice(0, 300) : "no cumple lo pedido"
+        );
     }
     const cur: ReviseOut = { ok: problems.length === 0, script, title, summary, problems, rounds: round };
     (cur as ReviseOut & { hard?: number }).hard = hardCount;
     // el mejor intento es el que menos problemas DUROS tiene y, a igualdad, el que menos problemas en total
     const hardOf = (o: ReviseOut) => (o as ReviseOut & { hard?: number }).hard ?? o.problems.length;
-    if (!best || (script && (hardOf(cur) < hardOf(best) || (hardOf(cur) === hardOf(best) && cur.problems.length < best.problems.length)))) best = cur;
+    if (
+      !best ||
+      (script &&
+        (hardOf(cur) < hardOf(best) || (hardOf(cur) === hardOf(best) && cur.problems.length < best.problems.length)))
+    )
+      best = cur;
     if (cur.ok) return withBrief(cur, i, ask);
     feedback = problems.map((p) => `- ${p}`).join("\n");
   }
@@ -296,7 +381,12 @@ const sentencesOf = (s: string) => s.split(/(?<=[.!?…])\s+/).filter(Boolean);
  * objetaba el revisor del modelo (opinión, no regla) se da por bueno.
  */
 export function autoFix(out: ReviseOut, i: ReviseInput): ReviseOut {
-  const opts = { allowed: `${i.topic ?? ""} ${i.fix ? "" : i.change} ${i.facts ?? ""} ${i.generated ? "" : i.script}`, topic: i.topic, title: out.title, hasFacts: !!i.facts };
+  const opts = {
+    allowed: `${i.topic ?? ""} ${i.fix ? "" : i.change} ${i.facts ?? ""} ${i.generated ? "" : i.script}`,
+    topic: i.topic,
+    title: out.title,
+    hasFacts: !!i.facts
+  };
   let script = out.script;
   let hard = hardProblems(script, opts);
   // solo opinión del revisor: ninguna regla dura incumplida (el repaso de n8n lo intenta y, agotado, se enseña sin aviso)
@@ -308,9 +398,11 @@ export function autoFix(out: ReviseOut, i: ReviseInput): ReviseOut {
       const keep = ss.filter((x, k) => k === 0 || k === ss.length - 1 || !bad.some((n) => flatText(x).includes(n)));
       if (keep.length >= 4) ss = keep;
     }
-    if (hard.some((p) => /comprar o vender/.test(p)) && ss.length > 4) ss = ss.filter((x, k) => k === 0 || !/\b(compra|vende|comprar|vender)\b/i.test(x));
+    if (hard.some((p) => /comprar o vender/.test(p)) && ss.length > 4)
+      ss = ss.filter((x, k) => k === 0 || !/\b(compra|vende|comprar|vender)\b/i.test(x));
     script = ss.join(" ");
-    if (hard.some((p) => /pregunta/.test(p)) && !/\?\s*$/.test(script.trim())) script = `${script.replace(/[.!…]+\s*$/, "")}. ¿Tú qué opinas?`;
+    if (hard.some((p) => /pregunta/.test(p)) && !/\?\s*$/.test(script.trim()))
+      script = `${script.replace(/[.!…]+\s*$/, "")}. ¿Tú qué opinas?`;
     if (words(script) > SOFT_MAX_WORDS) script = trimToFit(script);
     hard = hardProblems(script, opts);
   }
@@ -340,7 +432,10 @@ async function fitLength(out: ReviseOut, i: ReviseInput, ask: Ask): Promise<Revi
             role: "system",
             content: `Eres editor de guiones de vídeos verticales. Condensas un guion SIN perder lo esencial: conserva el gancho inicial, la explicación, el contraste, el porqué y la pregunta final a la audiencia; funde frases, quita adornos y repeticiones. No añadas datos ni cifras nuevas. Responde SOLO con el guion condensado, de ${MAX_WORDS} palabras o menos, en texto llano.`
           },
-          { role: "user", content: `Este guion tiene ${n} palabras y debe tener ${MAX_WORDS} (como mucho ${SOFT_MAX_WORDS}). Tema: ${i.topic?.trim() || i.title || "el del guion"}.\n\n${script}` }
+          {
+            role: "user",
+            content: `Este guion tiene ${n} palabras y debe tener ${MAX_WORDS} (como mucho ${SOFT_MAX_WORDS}). Tema: ${i.topic?.trim() || i.title || "el del guion"}.\n\n${script}`
+          }
         ],
         { json: false, maxTokens: 1200 }
       );

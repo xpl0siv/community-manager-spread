@@ -15,7 +15,12 @@ describe("ilustrador (HyperFrames)", () => {
     const calls: string[] = [];
     const out = await illustrateScenes({
       ...base,
-      scenes: [{ layout: "hero", anchor: "El mar Muerto" }, { layout: "stat" }, { layout: "rise", anchor: "sumideros" }, { layout: "crowd", anchor: "opinas" }],
+      scenes: [
+        { layout: "hero", anchor: "El mar Muerto" },
+        { layout: "stat" },
+        { layout: "rise", anchor: "sumideros" },
+        { layout: "crowd", anchor: "opinas" }
+      ],
       max: 2,
       ask: async (m) => (calls.push(m[1]!.content), OK)
     });
@@ -30,7 +35,10 @@ describe("ilustrador (HyperFrames)", () => {
     let n = 0;
     const out = await illustrateScenes({
       ...base,
-      scenes: [{ layout: "hero", anchor: "mar Muerto" }, { layout: "rise", anchor: "sumideros" }],
+      scenes: [
+        { layout: "hero", anchor: "mar Muerto" },
+        { layout: "rise", anchor: "sumideros" }
+      ],
       parallel: 1,
       log: (m) => logs.push(m),
       ask: async (m) => {
@@ -46,7 +54,13 @@ describe("ilustrador (HyperFrames)", () => {
     expect(logs.join(" ")).toMatch(/escena 2 descartada/);
   });
   it("si el modelo falla, el vídeo sigue sin arte", async () => {
-    const out = await illustrateScenes({ ...base, scenes: [{ layout: "hero", anchor: "mar" }], ask: async () => { throw new Error("caído"); } });
+    const out = await illustrateScenes({
+      ...base,
+      scenes: [{ layout: "hero", anchor: "mar" }],
+      ask: async () => {
+        throw new Error("caído");
+      }
+    });
     expect(out).toEqual([undefined]);
   });
 });
@@ -54,20 +68,35 @@ describe("ilustrador (HyperFrames)", () => {
 describe("formas sugeridas por embeddings", () => {
   it("el prompt incluye las formas del kit más cercanas a la frase cuando hay embeddings", async () => {
     const seen: string[] = [];
-    const embed = async (t: string[]) => t.map((x, i) => (i === 0 ? [1, 0] : /volcán|volcano/i.test(x) ? [1, 0] : [0, 1]));
+    const embed = async (t: string[]) =>
+      t.map((x, i) => (i === 0 ? [1, 0] : /volcán|volcano/i.test(x) ? [1, 0] : [0, 1]));
     await illustrateScenes({
-      baseUrl: "x", model: "m", title: "T", script: "El volcán entra en erupción.", mood: "serio",
+      baseUrl: "x",
+      model: "m",
+      title: "T",
+      script: "El volcán entra en erupción.",
+      mood: "serio",
       scenes: [{ layout: "hero", anchor: "El volcán entra en erupción", icons: [] }],
       embed: embed as any,
-      ask: async (m) => { seen.push(m[1]!.content); return "<svg></svg>"; }
+      ask: async (m) => {
+        seen.push(m[1]!.content);
+        return "<svg></svg>";
+      }
     });
     expect(seen[0]).toMatch(/Formas del kit más cercanas por significado a este tramo \(úsalas si encajan\): volcano/);
   });
   it("sin embeddings no añade la línea, y steps/headline también se dibujan", async () => {
     const seen: string[] = [];
     await illustrateScenes({
-      baseUrl: "x", model: "m", title: "T", script: "Primero esto. Luego aquello.", scenes: [{ layout: "steps", anchor: "Primero esto", icons: [] }],
-      ask: async (m) => { seen.push(m[1]!.content); return "<svg></svg>"; }
+      baseUrl: "x",
+      model: "m",
+      title: "T",
+      script: "Primero esto. Luego aquello.",
+      scenes: [{ layout: "steps", anchor: "Primero esto", icons: [] }],
+      ask: async (m) => {
+        seen.push(m[1]!.content);
+        return "<svg></svg>";
+      }
     });
     expect(seen[0]).not.toMatch(/Formas del kit más cercanas/);
     expect(ART_LAYOUTS.has("steps") && ART_LAYOUTS.has("headline")).toBe(true);

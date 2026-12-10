@@ -28,7 +28,10 @@ describe("búsqueda web (SearXNG)", () => {
   });
   it("si el servicio falla, lanza error (la API sigue sin datos)", async () => {
     await expect(
-      webSearch("x", { baseUrl: "http://s", fetcher: (async () => ({ ok: false, status: 500 })) as unknown as typeof fetch })
+      webSearch("x", {
+        baseUrl: "http://s",
+        fetcher: (async () => ({ ok: false, status: 500 })) as unknown as typeof fetch
+      })
     ).rejects.toThrow(/HTTP 500/);
   });
   it("los datos llegan al guionista y sus cifras cuentan como dadas", async () => {
@@ -36,10 +39,18 @@ describe("búsqueda web (SearXNG)", () => {
     const body = `${Array.from({ length: 97 }, (_, k) => `palabra${k}`).join(" ")} 4,2 euros ¿Tú qué opinas?`;
     const ask = async (m: { role: string; content: string }[]) => {
       seen.push(m.map((x) => x.content).join("\n"));
-      return seen.length === 1 ? JSON.stringify({ guion: body, titulo: null, resumen: "ok" }) : JSON.stringify({ cumple: true });
+      return seen.length === 1
+        ? JSON.stringify({ guion: body, titulo: null, resumen: "ok" })
+        : JSON.stringify({ cumple: true });
     };
     const r = await reviseScript(
-      { script: body, change: "revisa", topic: "palabra1 palabra2 palabra3", generated: true, facts: "[1] Precio (a.es): cuesta 4,2 euros" },
+      {
+        script: body,
+        change: "revisa",
+        topic: "palabra1 palabra2 palabra3",
+        generated: true,
+        facts: "[1] Precio (a.es): cuesta 4,2 euros"
+      },
       ask as never
     );
     expect(seen[0]).toContain("DATOS DE LA WEB");
@@ -58,7 +69,12 @@ import { classifyFigures, extractFigures, research, researchBlock, type WebHitD 
 describe("investigación: cifras contrastadas y con fecha", () => {
   const now = new Date("2026-12-09T10:00:00Z");
   const hits: WebHitD[] = [
-    { title: "Precio de la luz", url: "https://www.a.es/x", content: "La luz sube un 12 % en 2026. Hay 3.500 habitantes afectados.", date: "2026-11-30" },
+    {
+      title: "Precio de la luz",
+      url: "https://www.a.es/x",
+      content: "La luz sube un 12 % en 2026. Hay 3.500 habitantes afectados.",
+      date: "2026-11-30"
+    },
     { title: "Luz", url: "https://b.com/y", content: "Según datos, subió un 12 % este año.", date: "2026-12-01" },
     { title: "Antiguo", url: "https://c.org/z", content: "En 2019 costaba 40 euros.", date: "2019-05-01" }
   ];
@@ -81,12 +97,23 @@ describe("investigación: cifras contrastadas y con fecha", () => {
   });
   it("lanza varias consultas y falla si el buscador no está", async () => {
     const urls: string[] = [];
-    const ok = (async (u: URL) => (urls.push(String(u)), { ok: true, json: async () => ({ results: hits.map((h) => ({ ...h, publishedDate: h.date })) }) })) as never;
+    const ok = (async (u: URL) => (
+      urls.push(String(u)),
+      { ok: true, json: async () => ({ results: hits.map((h) => ({ ...h, publishedDate: h.date })) }) }
+    )) as never;
     const r = await research("luz unico-tema", { baseUrl: "http://s", now, fetcher: ok });
     expect(urls).toHaveLength(3);
     expect(urls.every((u) => u.includes("time_range=year"))).toBe(true);
     expect(r.verified).toHaveLength(1);
-    await expect(research("otro tema", { baseUrl: "http://s", now, fetcher: (async () => { throw new Error("x"); }) as never })).rejects.toThrow();
+    await expect(
+      research("otro tema", {
+        baseUrl: "http://s",
+        now,
+        fetcher: (async () => {
+          throw new Error("x");
+        }) as never
+      })
+    ).rejects.toThrow();
   });
 });
 
@@ -100,7 +127,12 @@ describe("BGE-M3 en la investigación", () => {
     "el tenis cuesta 90 euros": [0, 1, 0],
     "luz 2,90 euros": [0.9, 0, -0.4]
   };
-  const embed = async (t: string[]) => t.map((x) => { const v = V[x] ?? (x.includes("tenis") ? [0, 1, 0] : [0.9, 0, 0.1]); const n = Math.hypot(...v); return v.map((c) => c / n); });
+  const embed = async (t: string[]) =>
+    t.map((x) => {
+      const v = V[x] ?? (x.includes("tenis") ? [0, 1, 0] : [0.9, 0, 0.1]);
+      const n = Math.hypot(...v);
+      return v.map((c) => c / n);
+    });
   it("descarta las fuentes que hablan de otra cosa y ordena por cercanía", async () => {
     const hits = [
       { title: "Tenis", url: "https://a.es/1", content: "el tenis cuesta 90 euros" },
@@ -113,12 +145,31 @@ describe("BGE-M3 en la investigación", () => {
     expect((await rankHits("precio luz", hits, undefined)).length).toBe(3); // sin embeddings, igual
   });
   it("fusiona cifras equivalentes de sitios distintos (contraste) y descarta las ajenas al tema", async () => {
-    const mk = (sentence: string, value: number, host: string) => ({ text: String(value), value, unit: "M", sentence, hosts: [host], urls: [`https://${host}/x`] });
-    const out = await refineFigures("precio luz", [mk("la luz cuesta 181.000 millones", 181000, "b.es"), mk("unos 181.200 millones en luz", 181200, "c.es"), mk("el tenis cuesta 90 euros", 90, "a.es")], embed);
+    const mk = (sentence: string, value: number, host: string) => ({
+      text: String(value),
+      value,
+      unit: "M",
+      sentence,
+      hosts: [host],
+      urls: [`https://${host}/x`]
+    });
+    const out = await refineFigures(
+      "precio luz",
+      [
+        mk("la luz cuesta 181.000 millones", 181000, "b.es"),
+        mk("unos 181.200 millones en luz", 181200, "c.es"),
+        mk("el tenis cuesta 90 euros", 90, "a.es")
+      ],
+      embed
+    );
     expect(out).toHaveLength(1);
     expect(out[0]!.hosts.sort()).toEqual(["b.es", "c.es"]);
     // valores distintos de verdad NO se fusionan
-    const sep = await refineFigures("precio luz", [mk("la luz cuesta 181.000 millones", 181000, "b.es"), mk("luz 2,90 euros", 290000, "c.es")], embed);
+    const sep = await refineFigures(
+      "precio luz",
+      [mk("la luz cuesta 181.000 millones", 181000, "b.es"), mk("luz 2,90 euros", 290000, "c.es")],
+      embed
+    );
     expect(sep).toHaveLength(2);
   });
 });

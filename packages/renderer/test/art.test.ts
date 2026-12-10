@@ -48,7 +48,9 @@ describe("saneador del arte SVG del LLM", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.art.inner).not.toMatch(/style=|d="M0/);
-    expect(sanitizeArt(`<svg><circle r="5" cx="1" cy="1" transform="rotate(5) evil" data-anim="pop"/></svg>`, SCRIPT).ok).toBe(false);
+    expect(
+      sanitizeArt(`<svg><circle r="5" cx="1" cy="1" transform="rotate(5) evil" data-anim="pop"/></svg>`, SCRIPT).ok
+    ).toBe(false);
     expect(sanitizeArt(`<svg><path d="M0 0 <script>" data-anim="pop"/></svg>`, SCRIPT).ok).toBe(false);
   });
   it("el texto tiene que figurar en el guion: si no, se elimina ese texto", () => {
@@ -68,14 +70,34 @@ describe("saneador del arte SVG del LLM", () => {
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.art.anims.map((a) => [a.type, a.idle])).toEqual([["fade", "drift"], ["pop", "sway"], ["grow", "twinkle"], ["draw", undefined]]);
+    expect(r.art.anims.map((a) => [a.type, a.idle])).toEqual([
+      ["fade", "drift"],
+      ["pop", "sway"],
+      ["grow", "twinkle"],
+      ["draw", undefined]
+    ]);
     expect(r.art.anims.map((a) => a.delay)).toEqual([0, 0.08, 1.2, 0.24]);
     // tres valores no son válidos: ese atributo se descarta (y con él el movimiento)
-    expect(sanitizeArt(`<svg><circle r="1" data-anim="pop sway float"/><rect data-anim="fade"/><line data-anim="fade"/></svg>`, SCRIPT).ok).toBe(false);
+    expect(
+      sanitizeArt(
+        `<svg><circle r="1" data-anim="pop sway float"/><rect data-anim="fade"/><line data-anim="fade"/></svg>`,
+        SCRIPT
+      ).ok
+    ).toBe(false);
   });
   it("pide corregir lo pobre o ininteligible: sin movimiento, pocas formas, mal anidado, vacío o enorme", () => {
-    expect(sanitizeArt(`<svg><circle cx="1" cy="1" r="5"/><rect x="0" y="0" width="9" height="9"/><line x1="0" y1="0" x2="5" y2="5"/></svg>`, SCRIPT)).toMatchObject({ ok: false });
-    expect(sanitizeArt(`<svg><circle cx="1" cy="1" r="5" data-anim="pop"/><rect x="0" y="0" width="9" height="9"/><line x1="0" y1="0" x2="5" y2="5"/></svg>`, SCRIPT)).toMatchObject({ ok: false, problems: [expect.stringMatching(/solo 1 elemento/)] });
+    expect(
+      sanitizeArt(
+        `<svg><circle cx="1" cy="1" r="5"/><rect x="0" y="0" width="9" height="9"/><line x1="0" y1="0" x2="5" y2="5"/></svg>`,
+        SCRIPT
+      )
+    ).toMatchObject({ ok: false });
+    expect(
+      sanitizeArt(
+        `<svg><circle cx="1" cy="1" r="5" data-anim="pop"/><rect x="0" y="0" width="9" height="9"/><line x1="0" y1="0" x2="5" y2="5"/></svg>`,
+        SCRIPT
+      )
+    ).toMatchObject({ ok: false, problems: [expect.stringMatching(/solo 1 elemento/)] });
     expect(sanitizeArt(`<svg><g><circle r="5"/></svg>`, SCRIPT)).toMatchObject({ ok: false });
     expect(sanitizeArt("", SCRIPT)).toMatchObject({ ok: false });
     expect(sanitizeArt(`<svg>${'<circle r="1"/>'.repeat(900)}</svg>`, SCRIPT)).toMatchObject({ ok: false });
@@ -90,13 +112,20 @@ describe("escena «art» en HyperFrames", () => {
     const sc: PlannedScene = { layout: "art", icons: [], art: r.art, start: 1, end: 7 };
     const pal = { a: "#33dd99", b: "#aaee44", good: "#00ff00", bad: "#ff0000", dim: "#889999" } as never;
     const mood = { ease: "power3.out", speed: 1 } as never;
-    const b = buildScenes({ scenes: [sc, { ...sc, start: 7, end: 12 }], stage: { w: 1080, h: 1920 }, pal, mood, transition: "push" as never, lang: "es" });
+    const b = buildScenes({
+      scenes: [sc, { ...sc, start: 7, end: 12 }],
+      stage: { w: 1080, h: 1920 },
+      pal,
+      mood,
+      transition: "push" as never,
+      lang: "es"
+    });
     expect(b.html).toContain('id="sc0_a0"');
     expect(b.html).toContain('id="sc1_a0"'); // la segunda escena no choca con la primera
     expect(b.html).toContain('fill="url(#sc0_g0)"');
     expect(b.html).toContain('stop-color="#33dd99"'); // «accent» → color de la paleta
     expect(b.html).not.toMatch(/fill="accent2?"/);
-    expect(b.anim).toContain("\"#sc0_a0\"");
+    expect(b.anim).toContain('"#sc0_a0"');
     expect(b.anim).toMatch(/strokeDashoffset/); // draw
     expect(b.anim).toMatch(/back\.out/); // pop
   });

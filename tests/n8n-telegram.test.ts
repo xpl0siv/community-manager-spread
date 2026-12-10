@@ -47,7 +47,8 @@ describe("workflow de Telegram: estructura", () => {
     expect(text).not.toMatch(/api[_-]?key["']?\s*[:=]\s*["'][A-Za-z0-9_-]{20,}/i);
     // la única petición sin credencial es la descarga del vídeo, que va por la URL firmada de 10 minutos
     for (const n of wf.nodes.filter((x) => x.type.endsWith("httpRequest")))
-      if (n.name !== "Descargar vídeo" && !String(n.parameters.url).includes("api.telegram.org")) expect(n.parameters.authentication).toBe("genericCredentialType");
+      if (n.name !== "Descargar vídeo" && !String(n.parameters.url).includes("api.telegram.org"))
+        expect(n.parameters.authentication).toBe("genericCredentialType");
     expect(
       byName("Configuración").parameters.assignments.assignments.find((a: any) => a.name === "ownerChat").value
     ).toBe("");
@@ -201,7 +202,10 @@ describe("workflow de Telegram: código real de los nodos", () => {
     const upd = [
       { update_id: 1, message: { chat: { id: 777 }, text: "vieja", date: now - 3600 } },
       { update_id: 2, message: { chat: { id: 777 }, text: "reciente", date: now - 5 } },
-      { update_id: 3, callback_query: { id: "q", data: `acc:${UUID}`, message: { chat: { id: 777 }, date: now - 7200 } } }
+      {
+        update_id: 3,
+        callback_query: { id: "q", data: `acc:${UUID}`, message: { chat: { id: 777 }, date: now - 7200 } }
+      }
     ];
     const out = await repartir([{ task: "poll" }], upd);
     expect(out.map((x: any) => x.route)).toEqual([3, 0]);
@@ -213,7 +217,14 @@ describe("workflow de Telegram: código real de los nodos", () => {
     const calls: any[] = [];
     const run = new AsyncFn("$input", "$", "$getWorkflowStaticData", byName("Repartir").parameters.jsCode);
     await run.call(
-      { helpers: { httpRequest: async (o: any) => (calls.push(o), { result: calls.length === 1 ? [{ update_id: 41, message: { chat: { id: 777 }, text: "x" } }] : [] }) } },
+      {
+        helpers: {
+          httpRequest: async (o: any) => (
+            calls.push(o),
+            { result: calls.length === 1 ? [{ update_id: 41, message: { chat: { id: 777 }, text: "x" } }] : [] }
+          )
+        }
+      },
       { all: () => [{ json: { task: "poll" } }] },
       (n: string) => (n === "Configuración" ? { first: () => ({ json: cfg }) } : undefined),
       () => ({})
@@ -224,19 +235,33 @@ describe("workflow de Telegram: código real de los nodos", () => {
   });
   it("acusa recibo al momento, avisa de la pausa y no deja pasar la idea si está parado", () => {
     const base = { route: 3, chat: "777", text: "alquiler en Madrid" };
-    expect(each("Ver pausa", { halted: false }, { "Qué hacer": base })).toMatchObject({ halted: false, text: base.text });
+    expect(each("Ver pausa", { halted: false }, { "Qué hacer": base })).toMatchObject({
+      halted: false,
+      text: base.text
+    });
     expect(each("Ver pausa", { halted: false }, { "Qué hacer": base }).reply).toMatch(/Recibido/);
     expect(each("Ver pausa", { halted: true }, { "Qué hacer": base })).toMatchObject({ halted: true });
     expect(each("Ver pausa", { halted: true }, { "Qué hacer": base }).reply).toMatch(/reanudar/);
     expect(each("Ver pausa", { halted: false }, { "Qué hacer": { ...base, route: 10 } }).reply).toMatch(/Aprobado/);
     expect(each("Ver pausa", { halted: false }, { "Qué hacer": { ...base, route: 11 } }).reply).toMatch(/cambio/);
     // el interruptor del «switch»: pausa → sin salida útil; 10 → crear; 11 → reescribir; resto → guion/idea
-    const sw = (j: object) => new Function("$json", `return ${String(byName("¿Guion o idea?").parameters.output).slice(3, -2)}`)(j);
-    expect([sw({ halted: true, route: 3 }), sw({ route: 10 }), sw({ route: 11 }), sw({ route: 3, isScript: true }), sw({ route: 3 })]).toEqual([2, 4, 3, 0, 1]);
+    const sw = (j: object) =>
+      new Function("$json", `return ${String(byName("¿Guion o idea?").parameters.output).slice(3, -2)}`)(j);
+    expect([
+      sw({ halted: true, route: 3 }),
+      sw({ route: 10 }),
+      sw({ route: 11 }),
+      sw({ route: 3, isScript: true }),
+      sw({ route: 3 })
+    ]).toEqual([2, 4, 3, 0, 1]);
   });
   it("la parada responde con su estado y los avisos/propuestas se detienen si hay pausa", () => {
-    expect(each("Resultado parada", { halted: true }, { "Qué hacer": { chat: "777", halt: true } }).reply).toMatch(/PARADO/);
-    expect(each("Resultado parada", { halted: false }, { "Qué hacer": { chat: "777", halt: false } }).reply).toMatch(/Reanudado/);
+    expect(each("Resultado parada", { halted: true }, { "Qué hacer": { chat: "777", halt: true } }).reply).toMatch(
+      /PARADO/
+    );
+    expect(each("Resultado parada", { halted: false }, { "Qué hacer": { chat: "777", halt: false } }).reply).toMatch(
+      /Reanudado/
+    );
     expect(each("Resultado parada", {}, { "Qué hacer": { chat: "777", halt: true } }).reply).toMatch(/No pude/);
     const guard = (name: string, j: object) => (new Function("$json", byName(name).parameters.jsCode) as any)(j);
     for (const n of ["Seguir si no hay pausa (avisos)", "Seguir si no hay pausa (propuestas)"]) {
@@ -245,12 +270,17 @@ describe("workflow de Telegram: código real de los nodos", () => {
     }
   });
   it("un guion de una IDEA se envía para aprobarlo antes de montar el vídeo (y 0 palabras no se manda como guion)", () => {
-    const ok = each("Enviar guion", { chat: "777", script: "**Guion 1 — Madrid**\n\n¿Sabías que Madrid atrae a muchos? Muchos buscan casa y no hay oferta. ¿Tú qué opinas?" });
+    const ok = each("Enviar guion", {
+      chat: "777",
+      script:
+        "**Guion 1 — Madrid**\n\n¿Sabías que Madrid atrae a muchos? Muchos buscan casa y no hay oferta. ¿Tú qué opinas?"
+    });
     expect(ok.reply).toMatch(/^📝 GUION · \d+ palabras\n\n¿Sabías/);
     expect(ok.reply).not.toMatch(/\*|Guion 1/);
     expect(ok.reply).toMatch(/\n\n— — —\n/);
     expect(each("Enviar guion", { chat: "777", script: "" }).reply).toMatch(/0 palabras/);
-    const sw = (j: object) => new Function("$json", `return ${String(byName("Después del LLM").parameters.output).slice(3, -2)}`)(j);
+    const sw = (j: object) =>
+      new Function("$json", `return ${String(byName("Después del LLM").parameters.output).slice(3, -2)}`)(j);
     expect([
       sw({ after: "create", origin: "telegram" }),
       sw({ after: "create", origin: "telegram", approved: true }),
@@ -261,9 +291,15 @@ describe("workflow de Telegram: código real de los nodos", () => {
   });
   it("«Crear vídeo» con 423 (parado) avisa de la parada y no pide corregir; la corrección conserva la aprobación", () => {
     const p = { script: "x", origin: "telegram", chat: "777", fixed: false, approved: true };
-    expect(each("Resultado creación", { statusCode: 423, body: { error: "halted" } }, { "Preparar creación": p })).toMatchObject({ route: 0 });
-    expect(each("Resultado creación", { statusCode: 423, body: {} }, { "Preparar creación": p }).reply).toMatch(/Parado/);
-    expect(each("Resultado creación", { statusCode: 422, body: { issues: ["corto"] } }, { "Preparar creación": p })).toMatchObject({ route: 1, approved: true });
+    expect(
+      each("Resultado creación", { statusCode: 423, body: { error: "halted" } }, { "Preparar creación": p })
+    ).toMatchObject({ route: 0 });
+    expect(each("Resultado creación", { statusCode: 423, body: {} }, { "Preparar creación": p }).reply).toMatch(
+      /Parado/
+    );
+    expect(
+      each("Resultado creación", { statusCode: 422, body: { issues: ["corto"] } }, { "Preparar creación": p })
+    ).toMatchObject({ route: 1, approved: true });
   });
   it("el LLM local se llama sin razonamiento y con margen de tokens (si no, el guion llega vacío)", () => {
     const src = byName("Mensajes LLM").parameters.jsCode as string;
@@ -361,8 +397,17 @@ describe("variante local (sin HTTPS)", () => {
 });
 
 describe("avisos, botones por mensaje y respuestas en hilo", () => {
-  const cfg: Record<string, string> = { apiBase: "http://api:3100", llmModel: "m", llmUrl: "http://host.docker.internal:1337/v1/chat/completions", ownerChat: "777", botToken: "T0KEN", dailyCount: "3" };
-  const AsyncFn = Object.getPrototypeOf(async () => {}).constructor as new (...a: string[]) => (...a: unknown[]) => Promise<any[]>;
+  const cfg: Record<string, string> = {
+    apiBase: "http://api:3100",
+    llmModel: "m",
+    llmUrl: "http://host.docker.internal:1337/v1/chat/completions",
+    ownerChat: "777",
+    botToken: "T0KEN",
+    dailyCount: "3"
+  };
+  const AsyncFn = Object.getPrototypeOf(async () => {}).constructor as new (
+    ...a: string[]
+  ) => (...a: unknown[]) => Promise<any[]>;
   let state: Record<string, any> = {};
   beforeEach(() => {
     state = {};
@@ -382,20 +427,32 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
     const each = (name: string, $json: any, refs: Record<string, any> = {}) =>
       (new Function("$json", "$", "$getWorkflowStaticData", N(name).parameters.jsCode) as any)(
         $json,
-        (n: string) => (n === "Configuración" ? { first: () => ({ json: cfg }) } : n === "Qué hacer" ? { item: { json: refs["Qué hacer"] } } : { item: { json: refs[n] } }),
+        (n: string) =>
+          n === "Configuración"
+            ? { first: () => ({ json: cfg }) }
+            : n === "Qué hacer"
+              ? { item: { json: refs["Qué hacer"] } }
+              : { item: { json: refs[n] } },
         () => state
       ).json;
     return { w, N, repartir, each };
   };
   const GUION = "📝 GUION · 3 palabras\n\nuno dos tres\n\n🏷 Título del vídeo: X\n\n— — —\n⚡ 🎨 montar";
-  for (const [label, raw] of [["nube", text], ["local", localText]] as const) {
+  for (const [label, raw] of [
+    ["nube", text],
+    ["local", localText]
+  ] as const) {
     const { w, N, repartir, each } = wfx(raw);
     it(`${label}: «He recibido petición» (en hilo) sale al instante, «Estoy generando» tras investigar, y el tema llega al prompt`, () => {
       const c = w.connections;
-      expect(c["Pedir guion (idea)"].main[0].map((x: any) => x.node)).toEqual(expect.arrayContaining(["Preparar LLM", "Aviso: recibido"]));
+      expect(c["Pedir guion (idea)"].main[0].map((x: any) => x.node)).toEqual(
+        expect.arrayContaining(["Preparar LLM", "Aviso: recibido"])
+      );
       expect(N("Aviso: recibido").parameters.jsonBody).toMatch(/He recibido tu petición/);
       expect(N("Aviso: recibido").parameters.jsonBody).toMatch(/reply_parameters/);
-      expect(c["Prompt del guionista"].main[0].map((x: any) => x.node)).toEqual(expect.arrayContaining(["Mensajes LLM", "¿Idea del chat?"]));
+      expect(c["Prompt del guionista"].main[0].map((x: any) => x.node)).toEqual(
+        expect.arrayContaining(["Mensajes LLM", "¿Idea del chat?"])
+      );
       expect(c["¿Idea del chat?"].main[0][0].node).toBe("Aviso: generando");
       expect(N("Aviso: generando").parameters.jsonBody).toMatch(/Estoy generando/);
       expect(N("Prompt del guionista").parameters.url).toMatch(/topic=\{\{ encodeURIComponent/);
@@ -408,7 +465,14 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
       expect(N("Responder").parameters.jsonBody).toContain("$json.mid");
     });
     it(`${label}: el guion sale con 4 botones y se guarda su borrador con la clave chat:mensaje`, () => {
-      const sent = each("Enviar guion", { chat: "777", mid: 55, script: "¿Cuánto cuesta alquilar? ".repeat(10), title: "Alquiler", topic: "tema", brief: { scenes: [{ layout: "hero" }] } });
+      const sent = each("Enviar guion", {
+        chat: "777",
+        mid: 55,
+        script: "¿Cuánto cuesta alquilar? ".repeat(10),
+        title: "Alquiler",
+        topic: "tema",
+        brief: { scenes: [{ layout: "hero" }] }
+      });
       expect(sent).toMatchObject({ chat: "777", mid: 55, title: "Alquiler", topic: "tema" });
       expect(sent.reply).toMatch(/🏷 Título del vídeo: Alquiler[\s\S]*— — —/);
       expect(sent).not.toHaveProperty("draft");
@@ -424,13 +488,36 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
       expect(N("Qué hacer").parameters.numberOutputs).toBe(15);
       expect(w.connections["Qué hacer"].main[14][0].node).toBe("Cargar borrador");
       expect(w.connections["Aplicar borrador"].main[0][0].node).toBe("Qué hacer");
-      const cb = (data: string) => ({ callback_query: { id: "q1", data, from: { id: 777 }, message: { chat: { id: 777 }, message_id: 55, text: GUION } } });
+      const cb = (data: string) => ({
+        callback_query: {
+          id: "q1",
+          data,
+          from: { id: 777 },
+          message: { chat: { id: 777 }, message_id: 55, text: GUION }
+        }
+      });
       const out = await repartir([cb("sc:ok:hyperframes")]);
       expect(out.map((x: any) => x.route)).toEqual([13, 14]);
       expect(out[1]).toMatchObject({ key: "777:55", act: "ok:hyperframes", fb: "uno dos tres", mid: 55 });
       // responder a un guion con texto: mismo camino, con el mensaje al que responde
-      const r = await repartir([{ message: { chat: { id: 777 }, message_id: 60, text: "más corto", reply_to_message: { message_id: 55, text: GUION } } }]);
-      expect(r[0]).toMatchObject({ route: 14, key: "777:55", act: "text", text: "más corto", fb: "uno dos tres", mid: 60 });
+      const r = await repartir([
+        {
+          message: {
+            chat: { id: 777 },
+            message_id: 60,
+            text: "más corto",
+            reply_to_message: { message_id: 55, text: GUION }
+          }
+        }
+      ]);
+      expect(r[0]).toMatchObject({
+        route: 14,
+        key: "777:55",
+        act: "text",
+        text: "más corto",
+        fb: "uno dos tres",
+        mid: 60
+      });
       // sin responder: «ok» o un cambio suelto NO se asignan a «el último guion»; se pide responder al concreto
       for (const t of ["ok", "más corto", "quita la última frase"]) {
         const x = (await repartir([{ message: { chat: { id: 777 }, message_id: 61, text: t } }]))[0];
@@ -438,81 +525,179 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
         expect(x.reply).toMatch(/Responde al mensaje del GUION/);
       }
       // una idea nueva sí es idea, y lleva su mensaje para responder en hilo
-      expect((await repartir([{ message: { chat: { id: 777 }, message_id: 62, text: "el precio del alquiler en Madrid" } }]))[0]).toMatchObject({ route: 3, mid: 62 });
+      expect(
+        (
+          await repartir([{ message: { chat: { id: 777 }, message_id: 62, text: "el precio del alquiler en Madrid" } }])
+        )[0]
+      ).toMatchObject({ route: 3, mid: 62 });
     });
     it(`${label}: dos sondeos solapados no procesan el mismo mensaje dos veces (clave atómica en la API antes de «Qué hacer»)`, async () => {
       expect(w.connections["Repartir"].main[0][0].node).toBe("Visto");
       expect(w.connections["Visto"].main[0][0].node).toBe("Solo nuevos");
       expect(w.connections["Solo nuevos"].main[0][0].node).toBe("Qué hacer");
       expect(N("Visto").parameters.url).toMatch(/\/v1\/auto\/seen$/);
-      const out = await repartir([{ message: { chat: { id: 777 }, message_id: 70, text: "el precio del alquiler" } }, { callback_query: { id: "q9", data: "sc:chg", from: { id: 777 }, message: { chat: { id: 777 }, message_id: 55, text: GUION } } }]);
+      const out = await repartir([
+        { message: { chat: { id: 777 }, message_id: 70, text: "el precio del alquiler" } },
+        {
+          callback_query: {
+            id: "q9",
+            data: "sc:chg",
+            from: { id: 777 },
+            message: { chat: { id: 777 }, message_id: 55, text: GUION }
+          }
+        }
+      ]);
       expect(out.map((x: any) => x.seen)).toEqual(["m:777:70|3", "cb:q9|13", "cb:q9|14"]); // cada salida lleva su clave (un botón da dos rutas)
       // «Solo nuevos»: deja pasar lo fresco y descarta lo ya visto por otra ejecución
       const run = new Function("$", "$input", N("Solo nuevos").parameters.jsCode);
       const orig = out.map((json: any) => ({ json }));
-      const keep = run((n: string) => ({ all: () => orig }), { all: () => [{ json: { fresh: true } }, { json: { fresh: false } }, { json: { fresh: true } }] });
+      const keep = run((n: string) => ({ all: () => orig }), {
+        all: () => [{ json: { fresh: true } }, { json: { fresh: false } }, { json: { fresh: true } }]
+      });
       expect(keep.map((x: any) => x.json.seen)).toEqual(["m:777:70|3", "cb:q9|14"]);
     });
     it(`${label}: repaso final: si el guion completado aún incumple puntos, avisa y lo vuelve a validar solo en esos puntos (máx. 2 veces) antes de enseñarlo`, () => {
       const cond = N("¿Quedan puntos?").parameters.conditions.conditions[0].leftValue.replace(/^=\{\{|\}\}$/g, "");
       const pass = (j: object) => new Function("$json", `return ${cond}`)(j);
-      const base = { ok: false, problems: ["falta explicar el porqué"], script: "guion de más de veinte caracteres.", warn: "" };
+      const base = {
+        ok: false,
+        problems: ["falta explicar el porqué"],
+        script: "guion de más de veinte caracteres.",
+        warn: ""
+      };
       expect(pass(base)).toBe(true);
       expect(pass({ ...base, pass: 1 })).toBe(true);
       expect(pass({ ...base, pass: 2 })).toBe(false); // tras 2 repasos se enseña igualmente, con sus avisos
       expect(pass({ ...base, ok: true, problems: [] })).toBe(false);
       expect(pass({ ...base, warn: "Parado con /stop" })).toBe(false);
       expect(pass({ ...base, script: "" })).toBe(false);
-      expect(N("Aviso: repaso").parameters.jsonBody).toMatch(/Guion completado[\s\S]*Lo vuelvo a validar solo en esos puntos[\s\S]*reply_parameters/);
-      const rp = each("Preparar repaso", { after: "create", origin: "telegram", chat: "777", mid: 9, pass: 0, script: "guion", problems: ["falta X", "sobra Y"], topic: "tema", title: "T" });
-      expect(rp).toMatchObject({ after: "create", pass: 1, mid: 9, req: { script: "guion", fix: true, generated: true, topic: "tema", title: "T" } });
+      expect(N("Aviso: repaso").parameters.jsonBody).toMatch(
+        /Guion completado[\s\S]*Lo vuelvo a validar solo en esos puntos[\s\S]*reply_parameters/
+      );
+      const rp = each("Preparar repaso", {
+        after: "create",
+        origin: "telegram",
+        chat: "777",
+        mid: 9,
+        pass: 0,
+        script: "guion",
+        problems: ["falta X", "sobra Y"],
+        topic: "tema",
+        title: "T"
+      });
+      expect(rp).toMatchObject({
+        after: "create",
+        pass: 1,
+        mid: 9,
+        req: { script: "guion", fix: true, generated: true, topic: "tema", title: "T" }
+      });
       expect(rp.req.change).toMatch(/REPASO FINAL[\s\S]*falta X; sobra Y[\s\S]*Corrige SOLO eso/);
-      expect(each("Leer cambio", { ok: false, script: "g", problems: ["p"] }, { "Preparar cambio": { after: "create", origin: "telegram", chat: "1", pass: 1 } }).pass).toBe(1);
+      expect(
+        each(
+          "Leer cambio",
+          { ok: false, script: "g", problems: ["p"] },
+          { "Preparar cambio": { after: "create", origin: "telegram", chat: "1", pass: 1 } }
+        ).pass
+      ).toBe(1);
     });
     it(`${label}: «Aplicar borrador»: montar con el motor del botón, cambiar, descartar, «ok» a secas y cambios con el tema y el título del borrador`, () => {
-      const d = { found: true, script: "palabra ".repeat(80).trim(), title: "Mi título", topic: "mi tema", brief: { scenes: [{ layout: "hero" }] } };
+      const d = {
+        found: true,
+        script: "palabra ".repeat(80).trim(),
+        title: "Mi título",
+        topic: "mi tema",
+        brief: { scenes: [{ layout: "hero" }] }
+      };
       const q = (o: object) => ({ "Qué hacer": { route: 14, chat: "777", mid: 55, ...o } });
-      expect(each("Aplicar borrador", d, q({ act: "ok:hyperframes" }))).toMatchObject({ route: 10, approved: true, engine: "hyperframes", title: "Mi título", topic: "mi tema", brief: d.brief, mid: 55 });
+      expect(each("Aplicar borrador", d, q({ act: "ok:hyperframes" }))).toMatchObject({
+        route: 10,
+        approved: true,
+        engine: "hyperframes",
+        title: "Mi título",
+        topic: "mi tema",
+        brief: d.brief,
+        mid: 55
+      });
       expect(each("Aplicar borrador", d, q({ act: "ok:native" }))).toMatchObject({ route: 10, engine: "native" });
       expect(each("Aplicar borrador", d, q({ act: "chg" }))).toMatchObject({ route: 6 });
       expect(each("Aplicar borrador", d, q({ act: "del" })).reply).toMatch(/descartado/);
       expect(each("Aplicar borrador", d, q({ act: "text", text: "ok" })).reply).toMatch(/Pulsa ⚡/);
-      expect(each("Aplicar borrador", d, q({ act: "text", text: "ok con hyperframes" }))).toMatchObject({ route: 10, engine: "hyperframes" });
+      expect(each("Aplicar borrador", d, q({ act: "text", text: "ok con hyperframes" }))).toMatchObject({
+        route: 10,
+        engine: "hyperframes"
+      });
       const c = each("Aplicar borrador", d, q({ act: "text", text: "explica también Barcelona" }));
       expect(c).toMatchObject({ route: 11, change: "explica también Barcelona", topic: "mi tema", title: "Mi título" });
-      expect(each("Pedir reescritura (guion)", c).req).toMatchObject({ topic: "mi tema", change: "explica también Barcelona" });
+      expect(each("Pedir reescritura (guion)", c).req).toMatchObject({
+        topic: "mi tema",
+        change: "explica también Barcelona"
+      });
       // borrador no encontrado: se usa el guion del propio mensaje (sin título); sin nada, se avisa
-      expect(each("Aplicar borrador", { found: false }, q({ act: "ok:native", fb: "uno dos tres" }))).toMatchObject({ route: 10, script: "uno dos tres" });
+      expect(each("Aplicar borrador", { found: false }, q({ act: "ok:native", fb: "uno dos tres" }))).toMatchObject({
+        route: 10,
+        script: "uno dos tres"
+      });
       expect(each("Aplicar borrador", { found: false }, q({ act: "ok:native" })).reply).toMatch(/No encuentro/);
       // más de 170 palabras no se monta
-      expect(each("Aplicar borrador", { found: true, script: "palabra ".repeat(200) }, q({ act: "ok:native" })).reply).toMatch(/200 palabras/);
+      expect(
+        each("Aplicar borrador", { found: true, script: "palabra ".repeat(200) }, q({ act: "ok:native" })).reply
+      ).toMatch(/200 palabras/);
     });
     it(`${label}: el cambio y el motor viajan con el guion hasta el vídeo; la confirmación dice el motor elegido`, () => {
-      const pc = each("Preparar creación", { route: 10, script: "g", engine: "hyperframes", title: "T", brief: { a: 1 }, chat: "777" });
+      const pc = each("Preparar creación", {
+        route: 10,
+        script: "g",
+        engine: "hyperframes",
+        title: "T",
+        brief: { a: 1 },
+        chat: "777"
+      });
       expect(pc).toMatchObject({ engine: "hyperframes", title: "T", brief: { a: 1 } });
       expect(String(N("Crear vídeo").parameters.jsonBody)).toContain("engine: $json.engine");
-      const say = (engine: string) => new Function("$json", "$", N("Ver pausa").parameters.jsCode)({ halted: false }, () => ({ item: { json: { route: 10, engine } } })).json.reply;
+      const say = (engine: string) =>
+        new Function("$json", "$", N("Ver pausa").parameters.jsCode)({ halted: false }, () => ({
+          item: { json: { route: 10, engine } }
+        })).json.reply;
       expect(say("hyperframes")).toMatch(/HyperFrames[\s\S]*90 s/);
       expect(say("native")).toMatch(/nativo/);
       // Leer cambio conserva el mensaje y el tema para el borrador del guion nuevo
-      const l = each("Leer cambio", { ok: true, script: "guion", summary: "x", problems: [] }, { "Preparar cambio": { after: "create", origin: "telegram", chat: "777", mid: 60, req: { topic: "mi tema" } } });
+      const l = each(
+        "Leer cambio",
+        { ok: true, script: "guion", summary: "x", problems: [] },
+        { "Preparar cambio": { after: "create", origin: "telegram", chat: "777", mid: 60, req: { topic: "mi tema" } } }
+      );
       expect(l).toMatchObject({ mid: 60, topic: "mi tema" });
-      expect(each("Primera revisión", { chat: "1", mid: 9, script: "guion", topic: "tema X" })).toMatchObject({ mid: 9, req: { topic: "tema X" } });
+      expect(each("Primera revisión", { chat: "1", mid: 9, script: "guion", topic: "tema X" })).toMatchObject({
+        mid: 9,
+        req: { topic: "tema X" }
+      });
     });
   }
 });
 
 describe("el guion llega limpio al chat", () => {
-  for (const [label, raw] of [["nube", text], ["local", localText]] as const) {
+  for (const [label, raw] of [
+    ["nube", text],
+    ["local", localText]
+  ] as const) {
     it(`${label}: una objeción solo del revisor (soft) no se enseña tras los repasos; una regla dura sí`, () => {
       const w = JSON.parse(raw);
       const code = w.nodes.find((x: any) => x.name === "Enviar guion").parameters.jsCode;
-      const send = (j: object) => (new Function("$json", "$getWorkflowStaticData", code) as any)({ chat: "1", script: "palabra ".repeat(80), ...j }, () => ({})).json.reply;
+      const send = (j: object) =>
+        (new Function("$json", "$getWorkflowStaticData", code) as any)(
+          { chat: "1", script: "palabra ".repeat(80), ...j },
+          () => ({})
+        ).json.reply;
       expect(send({ ok: false, problems: ["tono"], soft: true, pass: 2 })).not.toMatch(/No he conseguido cumplir/);
       expect(send({ ok: false, problems: ["tono"], soft: true, pass: 0 })).toMatch(/No he conseguido cumplir/);
-      expect(send({ ok: false, problems: ["cifras que nadie ha dado (9)"], soft: false, pass: 2 })).toMatch(/No he conseguido cumplir/);
+      expect(send({ ok: false, problems: ["cifras que nadie ha dado (9)"], soft: false, pass: 2 })).toMatch(
+        /No he conseguido cumplir/
+      );
       const leer = w.nodes.find((x: any) => x.name === "Leer cambio").parameters.jsCode;
-      const l = (new Function("$json", "$", leer) as any)({ ok: false, script: "g", problems: ["x"], soft: true }, (n: string) => ({ item: { json: { after: "create", chat: "1", pass: 1 } } })).json;
+      const l = (new Function("$json", "$", leer) as any)(
+        { ok: false, script: "g", problems: ["x"], soft: true },
+        (n: string) => ({ item: { json: { after: "create", chat: "1", pass: 1 } } })
+      ).json;
       expect(l).toMatchObject({ soft: true, pass: 1 });
     });
   }

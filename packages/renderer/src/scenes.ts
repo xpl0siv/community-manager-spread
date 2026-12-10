@@ -786,53 +786,174 @@ export function buildScenes(i: SceneBuildInput): SceneBuild {
         const artLeft = wide ? (W - side) / 2 : W * 0.064;
         const artTop = wide ? (H - side) / 2 : H * 0.0115;
         const tok: Record<string, string> = {
-          accent: i.pal.a, accent2: i.pal.b, good: i.pal.good, bad: i.pal.bad, dim: i.pal.dim, light: "#ffffff", dark: "#06120f"
+          accent: i.pal.a,
+          accent2: i.pal.b,
+          good: i.pal.good,
+          bad: i.pal.bad,
+          dim: i.pal.dim,
+          light: "#ffffff",
+          dark: "#06120f"
         };
         let inner = sc.art.inner;
-        for (const k of sc.art.ids) inner = inner.replace(new RegExp(`id="${k}"`, "g"), `id="${c.e(k)}"`).replace(new RegExp(`url\\(#${k}\\)`, "g"), `url(#${c.e(k)})`);
-        inner = inner.replace(/(fill|stroke|stop-color)="(accent2|accent|good|bad|dim|light|dark)"/g, (_m, a: string, t: string) => `${a}="${tok[t]}"`);
+        for (const k of sc.art.ids)
+          inner = inner
+            .replace(new RegExp(`id="${k}"`, "g"), `id="${c.e(k)}"`)
+            .replace(new RegExp(`url\\(#${k}\\)`, "g"), `url(#${c.e(k)})`);
+        inner = inner.replace(
+          /(fill|stroke|stop-color)="(accent2|accent|good|bad|dim|light|dark)"/g,
+          (_m, a: string, t: string) => `${a}="${tok[t]}"`
+        );
         c.body.push(
           `<div id="${c.e("art")}" style="position:absolute;left:${c.px(artLeft)};top:${c.px(artTop)};width:${c.px(side)};height:${c.px(side)};border-radius:${c.px(side * 0.06)};overflow:hidden;background:linear-gradient(180deg,#0e2233,#06120f);box-shadow:0 ${c.px(side * 0.04)} ${c.px(side * 0.12)} rgba(0,0,0,.5),inset 0 0 0 ${c.px(2)} rgba(255,255,255,.09)"><svg id="${c.e("artsvg")}" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" width="${c.px(side)}" height="${c.px(side)}" xmlns="http://www.w3.org/2000/svg" style="display:block">${inner}</svg></div>`
         );
-        c.from("art", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: c.du(0.5), ease: c.mood.ease }, 0.05);
+        c.from(
+          "art",
+          { opacity: 0, scale: 0.96 },
+          { opacity: 1, scale: 1, duration: c.du(0.5), ease: c.mood.ease },
+          0.05
+        );
         const rep = (_n: number, every: number) => Math.max(1, Math.min(14, Math.floor((c.d - 0.3) / every))) * 2 - 1;
         for (const an of sc.art.anims) {
           const sel = c.e(an.id);
           const at = 0.2 + an.delay;
           const O = { transformOrigin: "50% 50%" };
           switch (an.type) {
-            case "rise": c.from(an.id, { y: 60, opacity: 0, ...O }, { y: 0, opacity: 1, duration: c.du(0.9), ease: "expo.out" }, at); break;
-            case "pop": c.from(an.id, { scale: 0.2, opacity: 0, ...O }, { scale: 1, opacity: 1, duration: c.du(0.75), ease: "back.out(1.2)" }, at); break;
-            case "fade": c.from(an.id, { opacity: 0 }, { opacity: 1, duration: c.du(0.8), ease: "power2.out" }, at); break;
-            case "draw": c.from(an.id, { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: c.du(1.1), ease: "power2.inOut" }, at); break;
-            case "slide-l": c.from(an.id, { x: -120, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.9), ease: "power4.out" }, at); break;
-            case "slide-r": c.from(an.id, { x: 120, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.9), ease: "power4.out" }, at); break;
-            case "grow": c.from(an.id, { scaleY: 0, opacity: 0, transformOrigin: "50% 100%" }, { scaleY: 1, opacity: 1, duration: c.du(0.9), ease: "back.out(1.1)" }, at); break;
-            default: break;
+            case "rise":
+              c.from(
+                an.id,
+                { y: 60, opacity: 0, ...O },
+                { y: 0, opacity: 1, duration: c.du(0.9), ease: "expo.out" },
+                at
+              );
+              break;
+            case "pop":
+              c.from(
+                an.id,
+                { scale: 0.2, opacity: 0, ...O },
+                { scale: 1, opacity: 1, duration: c.du(0.75), ease: "back.out(1.2)" },
+                at
+              );
+              break;
+            case "fade":
+              c.from(an.id, { opacity: 0 }, { opacity: 1, duration: c.du(0.8), ease: "power2.out" }, at);
+              break;
+            case "draw":
+              c.from(
+                an.id,
+                { strokeDasharray: 1, strokeDashoffset: 1 },
+                { strokeDashoffset: 0, duration: c.du(1.1), ease: "power2.inOut" },
+                at
+              );
+              break;
+            case "slide-l":
+              c.from(an.id, { x: -120, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.9), ease: "power4.out" }, at);
+              break;
+            case "slide-r":
+              c.from(an.id, { x: 120, opacity: 0 }, { x: 0, opacity: 1, duration: c.du(0.9), ease: "power4.out" }, at);
+              break;
+            case "grow":
+              c.from(
+                an.id,
+                { scaleY: 0, opacity: 0, transformOrigin: "50% 100%" },
+                { scaleY: 1, opacity: 1, duration: c.du(0.9), ease: "back.out(1.1)" },
+                at
+              );
+              break;
+            default:
+              break;
           }
           // movimiento continuo: empieza al terminar la entrada y dura toda la escena (con desfase por elemento para que no vayan al unísono)
           const t0 = at + 0.75 + (an.id.length % 3) * 0.13;
           const k = Number(an.id.slice(1)) % 2 ? -1 : 1;
           switch (an.idle) {
-            case "float": c.to(an.id, { y: -12 * k, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.3) }, t0); break;
-            case "pulse": c.to(an.id, { scale: 1.07, ...O, duration: 0.95, ease: "sine.inOut", yoyo: true, repeat: rep(0, 0.95) }, t0); break;
-            case "spin": c.to(an.id, { rotation: 360 * k, ...O, duration: Math.max(3, c.d), ease: "none" }, t0); break;
-            case "shake": c.to(an.id, { x: 6, duration: 0.08, ease: "none", yoyo: true, repeat: rep(0, 0.08) }, t0); break;
-            case "sway": c.to(an.id, { rotation: 5 * k, transformOrigin: "50% 100%", duration: 1.5, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.5) }, t0); break;
-            case "drift": c.to(an.id, { x: 34 * k, duration: Math.max(3, c.d), ease: "sine.inOut" }, t0); break;
-            case "blink": c.to(an.id, { opacity: 0.25, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: rep(0, 0.5) }, t0); break;
-            case "orbit": c.to(an.id, { x: 16 * k, y: -12, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.1) }, t0); break;
-            case "wave": c.to(an.id, { skewX: 7 * k, x: 10 * k, ...O, duration: 1.2, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.2) }, t0); break;
-            case "twinkle": c.to(an.id, { scale: 1.25, opacity: 0.45, ...O, duration: 0.6, ease: "sine.inOut", yoyo: true, repeat: rep(0, 0.6) }, t0); break;
-            case "zoom": c.to(an.id, { scale: 1.16, ...O, duration: Math.max(3, c.d), ease: "sine.inOut" }, t0); break;
-            default: break;
+            case "float":
+              c.to(an.id, { y: -12 * k, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.3) }, t0);
+              break;
+            case "pulse":
+              c.to(
+                an.id,
+                { scale: 1.07, ...O, duration: 0.95, ease: "sine.inOut", yoyo: true, repeat: rep(0, 0.95) },
+                t0
+              );
+              break;
+            case "spin":
+              c.to(an.id, { rotation: 360 * k, ...O, duration: Math.max(3, c.d), ease: "none" }, t0);
+              break;
+            case "shake":
+              c.to(an.id, { x: 6, duration: 0.08, ease: "none", yoyo: true, repeat: rep(0, 0.08) }, t0);
+              break;
+            case "sway":
+              c.to(
+                an.id,
+                {
+                  rotation: 5 * k,
+                  transformOrigin: "50% 100%",
+                  duration: 1.5,
+                  ease: "sine.inOut",
+                  yoyo: true,
+                  repeat: rep(0, 1.5)
+                },
+                t0
+              );
+              break;
+            case "drift":
+              c.to(an.id, { x: 34 * k, duration: Math.max(3, c.d), ease: "sine.inOut" }, t0);
+              break;
+            case "blink":
+              c.to(an.id, { opacity: 0.25, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: rep(0, 0.5) }, t0);
+              break;
+            case "orbit":
+              c.to(
+                an.id,
+                { x: 16 * k, y: -12, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.1) },
+                t0
+              );
+              break;
+            case "wave":
+              c.to(
+                an.id,
+                { skewX: 7 * k, x: 10 * k, ...O, duration: 1.2, ease: "sine.inOut", yoyo: true, repeat: rep(0, 1.2) },
+                t0
+              );
+              break;
+            case "twinkle":
+              c.to(
+                an.id,
+                {
+                  scale: 1.25,
+                  opacity: 0.45,
+                  ...O,
+                  duration: 0.6,
+                  ease: "sine.inOut",
+                  yoyo: true,
+                  repeat: rep(0, 0.6)
+                },
+                t0
+              );
+              break;
+            case "zoom":
+              c.to(an.id, { scale: 1.16, ...O, duration: Math.max(3, c.d), ease: "sine.inOut" }, t0);
+              break;
+            default:
+              break;
           }
           void sel;
         }
         // cámara: avance lento y suave sobre toda la escena (alterna el sentido entre escenas) para que nada esté nunca quieto
         const dir = Math.floor(sc.start) % 2 ? -1 : 1;
         // la cámara se mueve DENTRO de la tarjeta (esta queda en la zona segura): zoom suave y pequeño desplazamiento
-        c.to("artsvg", { scale: 1.07, x: 10 * dir, y: -6, transformOrigin: "50% 50%", duration: Math.max(2, c.d), ease: "power2.inOut" }, 0.6);
+        c.to(
+          "artsvg",
+          {
+            scale: 1.07,
+            x: 10 * dir,
+            y: -6,
+            transformOrigin: "50% 50%",
+            duration: Math.max(2, c.d),
+            ease: "power2.inOut"
+          },
+          0.6
+        );
         break;
       }
       case "orbit": {

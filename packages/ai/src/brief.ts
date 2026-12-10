@@ -32,7 +32,13 @@ export function parseBrief(raw: unknown): Brief {
   if (Array.isArray(r.imageQueries)) {
     const q = r.imageQueries
       .filter((x): x is string => typeof x === "string")
-      .map((x) => x.replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().toLowerCase())
+      .map((x) =>
+        x
+          .replace(/[^\p{L}\p{N} -]/gu, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase()
+      )
       .filter((x) => x.length >= 2 && x.length <= 60);
     if (q.length) out.imageQueries = [...new Set(q)].slice(0, 3);
   }
@@ -99,14 +105,18 @@ export function checkBrief(raw: unknown, script: string): { brief: Brief; proble
       return;
     }
     if (sc.layout === "place" && !(sc.keyword && text.includes(flat(sc.keyword)))) {
-      problems.push(`${tag}: place solo para un lugar nombrado en el guion: pon en «keyword» ese nombre literal (si no hay lugar, usa otro layout)`);
+      problems.push(
+        `${tag}: place solo para un lugar nombrado en el guion: pon en «keyword» ese nombre literal (si no hay lugar, usa otro layout)`
+      );
       return;
     }
     let items = sc.items ?? undefined;
     if (sc.layout === "steps") {
       items = (sc.items ?? []).filter((it) => text.includes(flat(it.label))).slice(0, 4);
       if (items.length < 2) {
-        problems.push(`${tag}: steps necesita 2-4 items cuyo «label» sea una frase literal del guion (lo que no figura se descarta)`);
+        problems.push(
+          `${tag}: steps necesita 2-4 items cuyo «label» sea una frase literal del guion (lo que no figura se descarta)`
+        );
         return;
       }
     }
@@ -121,7 +131,10 @@ export function checkBrief(raw: unknown, script: string): { brief: Brief; proble
   for (let i = 1; i < scenes.length; i++)
     if (scenes[i]!.layout === scenes[i - 1]!.layout)
       problems.push(`escenas ${i} y ${i + 1}: mismo layout (${scenes[i]!.layout}) seguido; varía`);
-  if (scenes.length && !(first && flat(scenes[0]!.anchor ?? "").length && first.includes(flat(scenes[0]!.anchor ?? "").split(" ")[0]!)))
+  if (
+    scenes.length &&
+    !(first && flat(scenes[0]!.anchor ?? "").length && first.includes(flat(scenes[0]!.anchor ?? "").split(" ")[0]!))
+  )
     problems.push("la primera escena no está sobre la primera frase (el gancho): empieza ahí");
   // reparto: ningún tramo largo (más de ≈ 17 s de voz, unas 45 palabras) sin cambiar de escena; el montaje avisa de «escena de 33 s» si no
   const wordsBetween = (from: number, to: number) => text.slice(from, to).split(" ").filter(Boolean).length;

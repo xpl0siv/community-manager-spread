@@ -13,7 +13,12 @@ const BRIEF = {
   ]
 };
 const opts = { baseUrl: "http://x", model: "m", fetch: (async () => new Response("{}")) as unknown as typeof fetch };
-const art = (content: string) => ({ url: "https://auto.local/x", title: "El mar Muerto se seca", language: "es", content });
+const art = (content: string) => ({
+  url: "https://auto.local/x",
+  title: "El mar Muerto se seca",
+  language: "es",
+  content
+});
 
 describe("dirección propuesta por el LLM para un guion literal", () => {
   it("viaja dentro del texto del guion sin cambiar el guion y se recupera", () => {
@@ -27,7 +32,12 @@ describe("dirección propuesta por el LLM para un guion literal", () => {
     const r = await analyzeArticle(art(literalContent(SCRIPT, undefined, BRIEF)), opts);
     const a = r.analysis;
     expect(a.imageQueries.slice(0, 3)).toEqual(BRIEF.imageQueries);
-    expect(a.direction).toMatchObject({ mood: "somber", palette: "slate", background: "spotlight", transition: "fade" });
+    expect(a.direction).toMatchObject({
+      mood: "somber",
+      palette: "slate",
+      background: "spotlight",
+      transition: "fade"
+    });
     expect(a.scenes.map((s) => s.layout).slice(0, 3)).toEqual(["hero", "place", "crowd"]);
     expect(a.scenes[0]!.anchor).toBe("te acercas al mar Muerto");
     expect(a.script).toBe(SCRIPT);
@@ -36,7 +46,16 @@ describe("dirección propuesta por el LLM para un guion literal", () => {
     const plain = (await analyzeArticle(art(literalContent(SCRIPT)), opts)).analysis;
     expect(plain.direction).toEqual({ palette: "auto", mood: "auto", background: "auto", transition: "auto" });
     const broken = (
-      await analyzeArticle(art(literalContent(SCRIPT, undefined, { scenes: [{ layout: "nope" }], direction: { mood: "feo" }, imageQueries: [3] })), opts)
+      await analyzeArticle(
+        art(
+          literalContent(SCRIPT, undefined, {
+            scenes: [{ layout: "nope" }],
+            direction: { mood: "feo" },
+            imageQueries: [3]
+          })
+        ),
+        opts
+      )
     ).analysis;
     expect(broken.direction).toEqual(plain.direction);
     expect(broken.imageQueries).toEqual(plain.imageQueries);
@@ -65,7 +84,14 @@ describe("dirección propuesta por el LLM para un guion literal", () => {
     expect(bad).toMatch(/ningún icono existe/);
     expect(bad).toMatch(/hacen falta 3 imageQueries|faltan imageQueries/);
     // place solo con un lugar literal del guion; la paleta de bolsa se descarta
-    const pl = checkBrief({ imageQueries: ["a b", "c d"], direction: { palette: "gold", mood: "calm" }, scenes: [{ layout: "place", anchor: "te acercas al mar Muerto", icons: ["pin"], keyword: "la luz" }] }, SCRIPT);
+    const pl = checkBrief(
+      {
+        imageQueries: ["a b", "c d"],
+        direction: { palette: "gold", mood: "calm" },
+        scenes: [{ layout: "place", anchor: "te acercas al mar Muerto", icons: ["pin"], keyword: "la luz" }]
+      },
+      SCRIPT
+    );
     expect(pl.problems.join("|")).toMatch(/place solo para un lugar nombrado/);
     expect(pl.brief.direction).toEqual({ mood: "calm" });
     // steps/orbit/duo/headline: las mismas exigencias que verifyScenes (si no, se descartarían sin decir nada)
@@ -91,14 +117,25 @@ describe("dirección propuesta por el LLM para un guion literal", () => {
         imageQueries: ["a b", "c d", "e f"],
         scenes: [
           { layout: "hero", anchor: "te acercas al mar Muerto", icons: ["water"] },
-          { layout: "steps", anchor: "Una parte es natural", items: [{ label: "Una parte es natural" }, { label: "la otra tiene nombre de hombre" }, { label: "inventado" }] },
+          {
+            layout: "steps",
+            anchor: "Una parte es natural",
+            items: [
+              { label: "Una parte es natural" },
+              { label: "la otra tiene nombre de hombre" },
+              { label: "inventado" }
+            ]
+          },
           { layout: "crowd", anchor: "el mar se retrae", icons: ["user"] }
         ]
       },
       SCRIPT
     );
     expect(good.problems).toEqual([]);
-    expect(good.brief.scenes![1]!.items!.map((i) => i.label)).toEqual(["Una parte es natural", "la otra tiene nombre de hombre"]);
+    expect(good.brief.scenes![1]!.items!.map((i) => i.label)).toEqual([
+      "Una parte es natural",
+      "la otra tiene nombre de hombre"
+    ]);
     expect(parseBrief("x")).toEqual({});
   });
 });
@@ -106,7 +143,11 @@ describe("dirección propuesta por el LLM para un guion literal", () => {
 import { guessCategory } from "../src/fast.js";
 describe("categoría del vídeo", () => {
   it("un huracán o un volcán son ciencia aunque el guion compare con un estadio de fútbol", () => {
-    expect(guessCategory("Cómo se forma un huracán en el Atlántico: tiene más energía que un estadio de fútbol lleno. La tormenta crece.")).toBe("science");
+    expect(
+      guessCategory(
+        "Cómo se forma un huracán en el Atlántico: tiene más energía que un estadio de fútbol lleno. La tormenta crece."
+      )
+    ).toBe("science");
     expect(guessCategory("Por qué los volcanes de Islandia entran en erupción tan seguido")).toBe("science");
     expect(guessCategory("El Real Madrid ganó la liga con un gol en el estadio")).toBe("sports");
   });
@@ -115,10 +156,28 @@ describe("categoría del vídeo", () => {
 describe("reparto de escenas", () => {
   it("una escena que cubre más de ≈ 45 palabras sin cambiar se devuelve al director", () => {
     const script = Array.from({ length: 100 }, (_, k) => `palabra${k}`).join(" ") + " ¿Tú qué opinas?";
-    const mk = (anchors: [string, string][]) => ({ imageQueries: ["a b", "c d", "e f"], scenes: anchors.map(([layout, anchor]) => ({ layout, anchor, icons: ["bicycle"] })) });
-    const pobre = checkBrief(mk([["hero", "palabra0 palabra1"], ["rise", "palabra10 palabra11"], ["crowd", "palabra20 palabra21"]]), script);
+    const mk = (anchors: [string, string][]) => ({
+      imageQueries: ["a b", "c d", "e f"],
+      scenes: anchors.map(([layout, anchor]) => ({ layout, anchor, icons: ["bicycle"] }))
+    });
+    const pobre = checkBrief(
+      mk([
+        ["hero", "palabra0 palabra1"],
+        ["rise", "palabra10 palabra11"],
+        ["crowd", "palabra20 palabra21"]
+      ]),
+      script
+    );
     expect(pobre.problems.join(" ")).toMatch(/la escena 3 \(crowd\) dura unas \d+ palabras/);
-    const bien = checkBrief(mk([["hero", "palabra0 palabra1"], ["rise", "palabra30 palabra31"], ["crowd", "palabra60 palabra61"], ["fall", "palabra85 palabra86"]]), script);
+    const bien = checkBrief(
+      mk([
+        ["hero", "palabra0 palabra1"],
+        ["rise", "palabra30 palabra31"],
+        ["crowd", "palabra60 palabra61"],
+        ["fall", "palabra85 palabra86"]
+      ]),
+      script
+    );
     expect(bien.problems.join(" ")).not.toMatch(/dura unas/);
   });
 });

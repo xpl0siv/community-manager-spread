@@ -2,7 +2,14 @@ import { access, copyFile, mkdir, readFile, rename, rm } from "node:fs/promises"
 import path from "node:path";
 import { UnrecoverableError } from "bullmq";
 import type { Pool } from "pg";
-import { AiError, ensureDataScenes, literalScript, makeEmbedder, type analyzeArticle, type fixScriptWithOllama } from "@cms/ai";
+import {
+  AiError,
+  ensureDataScenes,
+  literalScript,
+  makeEmbedder,
+  type analyzeArticle,
+  type fixScriptWithOllama
+} from "@cms/ai";
 import { reviewScript } from "./script-review.js";
 import { INSTRUMENTS, exampleInstruments, fetchOhlc, fetchSeries, type Instrument, type SeriesFull } from "@cms/market";
 import {
@@ -325,7 +332,12 @@ export async function renderHandler(d0: Deps, data: { articleId: string }): Prom
             scenes: sceneList,
             mood: a?.direction?.mood,
             max: d.config.HYPERFRAMES_ART_MAX,
-            embed: makeEmbedder({ baseUrl: d.config.EMBED_URL, model: d.config.EMBED_MODEL, api: d.config.EMBED_API, cpu: d.config.EMBED_CPU }),
+            embed: makeEmbedder({
+              baseUrl: d.config.EMBED_URL,
+              model: d.config.EMBED_MODEL,
+              api: d.config.EMBED_API,
+              cpu: d.config.EMBED_CPU
+            }),
             log: (m) => d.log.warn({ id }, m)
           }).catch((e) => {
             d.log.warn({ id }, `ilustrador no disponible (${msg(e)}); escenas con plantilla`);
