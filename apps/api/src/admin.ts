@@ -16,6 +16,7 @@ import { registerAdminVideos } from "./admin-videos.js";
 import { registerAdminSources } from "./admin-sources.js";
 import { registerAdminDossier } from "./admin-dossier.js";
 import { registerAdminTopic } from "./admin-topic.js";
+import { registerAdminSportsBrief } from "./admin-sports-brief.js";
 import { registerAdminOAuth } from "./admin-oauth.js";
 import { ollamaErrorKind } from "@cms/ai";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,6 +172,7 @@ export function registerAdmin(app: FastifyInstance, config: Config, pool: Pool) 
   registerAdminSources(app, config, pool);
   registerAdminDossier(app, config, pool);
   registerAdminTopic(app, config, pool);
+  registerAdminSportsBrief(app, config, pool);
   registerAdminOAuth(app, config, pool);
   registerAdminVideos(app, config, pool, (id, exp) => sign(config.API_KEY, id, exp));
   // automatización con n8n + Telegram (ver auto.ts)

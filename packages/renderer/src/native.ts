@@ -6245,7 +6245,8 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     cta: !!viral.cta,
     lang,
     sourceText: i.sourceText,
-    figures: !i.tutorial,
+    // la previa ya muestra TODOS los porcentajes del guion en su escena: no se duplican en escenas de cifras sueltas que la taparían
+    figures: !i.tutorial && !planned.some((x) => x.layout === "preview"),
     text: {
       summary: (CLOSING[lang] ?? CLOSING.es!).summary,
       datum: (CLOSING[lang] ?? CLOSING.es!).datum,
@@ -6281,6 +6282,17 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       return g as Omit<PlannedScene, "start" | "end"> | undefined;
     })
   );
+  // previa y resumen: la tarjeta se queda mientras la voz comenta cada partido (hasta el cierre), en lugar de durar una sola frase
+  for (const hold of ["recap", "preview"] as const) {
+    const k = planned.findIndex((x) => x.layout === hold);
+    if (k < 0) continue;
+    let j = planned.findIndex((x, n) => n > k && ["cta", "summary", "databars"].includes(x.layout));
+    if (j < 0) j = planned.length;
+    if (j - k - 1 < 1) continue;
+    const end = planned[j] ? r3(planned[j]!.start + 0.25) : duration;
+    planned.splice(k + 1, j - k - 1);
+    planned[k]!.end = end;
+  }
   // escenas de solo icono (≥ 4 s) cuya frase nombra algo del catálogo de tecnología: se sustituyen por su esquema (o ejemplo de código); tope de 4 por vídeo
   // (si el vídeo ya lleva código literal de la documentación o de la noticia, no se le añaden ilustraciones: manda lo literal)
   if (!i.tutorial && !i.code && !codeFromArticle(i.sourceText ?? "")) {
