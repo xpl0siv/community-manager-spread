@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { observeTokensPerSec, resetMeasuredTokensPerSec } from "@cms/ai";
 import {
   autoFix,
   cleanScript,
@@ -305,5 +306,23 @@ describe("iconos por significado (BGE-M3)", () => {
     expect(out.scenes[1]!.icons).toEqual(["doctor"]);
     expect(raw.scenes[0]!.icons[1]).toBe("zzqqxx-wvbnm"); // no muta la entrada
     expect(await snapIcons(raw, undefined)).toBe(raw);
+  });
+});
+
+describe("perfil del modelo local lento (ligero)", () => {
+  afterEach(() => resetMeasuredTokensPerSec());
+  it("con un modelo de ~8 tokens/s no hace segunda mirada ni usa el director del LLM", async () => {
+    observeTokensPerSec(8, 300);
+    const m = fake([apply(GOOD, null), check(true)]);
+    const r = await reviseScript({ ...base, change: "más corto" }, m.ask);
+    expect(r.ok).toBe(true);
+    expect(m.seen).toHaveLength(1);
+    expect(m.dir).toHaveLength(0);
+  });
+  it("con un modelo rápido conserva la segunda mirada", async () => {
+    observeTokensPerSec(60, 300);
+    const m = fake([apply(GOOD, null), check(true)]);
+    await reviseScript({ ...base, change: "más corto" }, m.ask);
+    expect(m.seen).toHaveLength(2);
   });
 });

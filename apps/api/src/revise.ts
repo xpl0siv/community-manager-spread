@@ -3,7 +3,7 @@
  * REVISA su propio resultado contra lo pedido, el tema original y las reglas. Si algo no cumple, lo rehace con lo que faltó (hasta
  * `maxRounds` veces). Sin frases clave ni expresiones regulares para interpretar a la persona: eso lo hace el modelo.
  */
-import { DIRECTOR_RULES, checkBrief, nearest, type Brief, type Embedder } from "@cms/ai";
+import { DIRECTOR_RULES, checkBrief, currentProfile, nearest, type Brief, type Embedder } from "@cms/ai";
 import { iconGlossary, resolveIcon } from "@cms/icons";
 import { scriptIssues } from "./auto.js";
 
@@ -276,6 +276,9 @@ export async function directBrief(
   ask: Ask,
   maxRounds = 3
 ): Promise<{ brief?: Brief; problems: string[] }> {
+  // según la velocidad real del modelo en esta máquina: menos reintentos y tope de salida (ver packages/ai/src/profile.ts)
+  const prof = currentProfile();
+  maxRounds = Math.min(maxRounds, prof.directorRounds);
   let feedback = "";
   let best: { brief: Brief; problems: string[] } | undefined;
   for (let round = 1; round <= maxRounds; round++) {
@@ -289,7 +292,7 @@ export async function directBrief(
             content: `TEMA:\n${i.topic?.trim() || i.title || "(el del guion)"}\n\nTÍTULO:\n${i.title ?? "(sin título)"}\n\nGUION:\n${i.script}${feedback ? `\n\nTU PROPUESTA ANTERIOR TENÍA ESTOS PROBLEMAS (corrígelos):\n${feedback}` : ""}`
           }
         ],
-        { json: true, maxTokens: 2500 }
+        { json: true, maxTokens: Math.min(2500, prof.directorCap) }
       );
     } catch {
       break;
@@ -307,6 +310,8 @@ export async function directBrief(
 }
 
 export async function reviseScript(i: ReviseInput, ask: Ask, maxRounds = 3): Promise<ReviseOut> {
+  const prof = currentProfile();
+  maxRounds = Math.max(1, Math.min(maxRounds, prof.rounds));
   let best: ReviseOut | undefined;
   let feedback = "";
   for (let round = 1; round <= maxRounds; round++) {
@@ -318,7 +323,7 @@ export async function reviseScript(i: ReviseInput, ask: Ask, maxRounds = 3): Pro
           content: `${ctx(i)}${feedback ? `\n\nTU INTENTO ANTERIOR NO CUMPLÍA ESTO (corrígelo, sin perder lo que ya estaba bien):\n${feedback}` : ""}`
         }
       ],
-      { json: true, maxTokens: 3000 }
+      { json: true, maxTokens: Math.min(3000, prof.scriptCap) }
     );
     const j = parseJson<{ guion?: unknown; titulo?: unknown; resumen?: unknown }>(raw);
     // si el modelo no devolvió JSON, se toma el texto como guion (y el título queda como estaba)
@@ -335,8 +340,8 @@ export async function reviseScript(i: ReviseInput, ask: Ask, maxRounds = 3): Pro
       hasFacts: !!i.facts
     });
     const hardCount = problems.length;
-    // segunda mirada del modelo sobre SU resultado, contra lo pedido
-    if (!problems.length) {
+    // segunda mirada del modelo sobre SU resultado, contra lo pedido (se omite si la máquina es lenta: cuesta una llamada entera)
+    if (!problems.length && (i.fix ? prof.checkOnFix : prof.check)) {
       const v = parseJson<{ cumple?: unknown; falta?: unknown }>(
         await ask(
           [
@@ -459,6 +464,8 @@ async function fitLength(out: ReviseOut, i: ReviseInput, ask: Ask): Promise<Revi
 /** Tras el guion, la dirección de escenas (si el guion es utilizable). */
 async function withBrief(out: ReviseOut, i: ReviseInput, ask: Ask): Promise<ReviseOut> {
   if (!out.script || words(out.script) < 20) return out;
+  // máquina lenta: sin director del LLM (≈ 60-230 s en CPU); las escenas las reparte el plan determinista del render
+  if (!currentProfile().directorLlm) return out;
   const d = await directBrief({ script: out.script, title: out.title, topic: i.topic, embed: i.embed }, ask);
   return { ...out, brief: d.brief, briefProblems: d.problems };
 }

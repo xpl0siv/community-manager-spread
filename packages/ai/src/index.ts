@@ -643,6 +643,17 @@ export async function warmUpModel(
   }
   return Date.now() - t0;
 }
+export {
+  currentProfile,
+  measuredTokensPerSec,
+  observeTokensPerSec,
+  probeTokensPerSec,
+  profileFor,
+  resetMeasuredTokensPerSec,
+  tierFor,
+  type LlmProfile,
+  type LlmTier
+} from "./profile.js";
 export { planTopic, ModelPlan, PLAN_SYSTEM, type PlanOptions } from "./plan.js";
 export {
   planTopicResearch,

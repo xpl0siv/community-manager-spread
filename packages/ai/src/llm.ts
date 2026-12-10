@@ -1,5 +1,6 @@
 import { AiError, ollamaHttpError, readStats, type OllamaStats } from "./index.js";
 import { thinkField } from "./think.js";
+import { observeTokensPerSec } from "./profile.js";
 
 /**
  * Una sola puerta al modelo local para todas las tareas (plan, guion, revisión, análisis). Dos dialectos:
@@ -77,6 +78,7 @@ export async function chat(r: ChatRequest): Promise<ChatResponse> {
     };
     const t = b.timings;
     const out = t?.predicted_n ?? b.usage?.completion_tokens;
+    observeTokensPerSec(t?.predicted_per_second, out ?? 0);
     return {
       content: b.choices?.[0]?.message?.content ?? "",
       stats: out
@@ -108,5 +110,7 @@ export async function chat(r: ChatRequest): Promise<ChatResponse> {
   });
   if (!res.ok) throw await ollamaHttpError(res, r.model);
   const body = (await res.json()) as { message?: { content?: string } } & Record<string, number | undefined>;
-  return { content: body.message?.content ?? "", stats: readStats(body) };
+  const stats = readStats(body);
+  observeTokensPerSec(stats?.tokensPerSec, stats?.outputTokens ?? 0);
+  return { content: body.message?.content ?? "", stats };
 }
