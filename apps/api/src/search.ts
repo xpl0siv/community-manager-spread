@@ -231,7 +231,7 @@ export function researchBlock(
 }
 
 /** Dos resultados con esta similitud cuentan la misma noticia (agencia replicada en varios sitios). */
-const DUP = 0.88;
+const DUP = 0.66;
 /**
  * Fuentes ordenadas por cercanía de significado al tema, sin las que hablan de otra cosa y SIN DUPLICADOS (BGE-M3, una sola llamada): si dos resultados
  * cuentan lo mismo se queda el más relevante (a igualdad, el más reciente) y se anota cuántos sitios lo repetían (`also`), porque que varios sitios

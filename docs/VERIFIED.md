@@ -1851,3 +1851,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - execution: `es` → `es-ES-AlvaroNeural` por defecto (`packages/tts`), panel con Álvaro primero y preseleccionado (Elvira, secundaria); `WORDS_PER_SECOND=2.8` y `TTS_RATE` por defecto `+17%` (2,4 × 1,17 ≈ 2,8). Topes de guion para 90 s: 252 (tolera 277) palabras en revisión, n8n y reglas del LLM; contadores del panel a 2,8.
 - observed: pruebas unitarias con los nuevos valores.
 - NOT_RUN: medición real de palabras/s de Álvaro a +17 % con Edge TTS (la cifra 2,8 es un cálculo, no una medida); ajustar `TTS_RATE` si la voz real dura más o menos de lo previsto, y comprobar que +17 % sigue siendo natural al oído.
+
+## V-235 · BGE-M3 real en el sandbox: umbral de duplicados
+- execution: Ollama 0.40.21 (binario descargado de ollama.com, CPU) + `ollama pull bge-m3` (registry.ollama.ai alcanzable desde el sandbox, 15 GB RAM, 4 CPU); `embedTexts` del proyecto con 8 titulares de ejemplo en español, 5,6 s la primera llamada (carga del modelo incluida).
+- observed: dimensión 1024. La misma noticia redactada de 3 formas: coseno 0,69-0,80. Misma temática pero otra noticia: 0,53. Tema cercano distinto (apagón vs. luz): 0,40-0,43. Irrelevante: 0,32-0,39. Por eso el umbral de duplicados 0,88 (V-232) no habría descartado NINGUNA copia: `DUP` pasa a 0,66. IA/programación frente a IA/programación redactada distinto: 0,68 (también se fusionaría: es la misma idea).
+- NOT_RUN: muestra de solo 8 titulares inventados; faltan resultados reales de SearXNG (red del sandbox sin buscadores) para afinar 0,66 y el filtro de relevancia max(0,4; mejor−0,22).
