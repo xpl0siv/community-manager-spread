@@ -1841,3 +1841,8 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - observed: pruebas con vectores a mano: tres resultados casi idénticos → uno con `also: 2`; un resultado con otro ángulo del tema (apagón) NO se descarta; sin embeddings devuelve los mismos; 1071 pruebas verdes
 - NOT_RUN: umbral 0,88 con BGE-M3 real sobre resultados reales (se fijó a ojo; ajustar con ejemplos de SearXNG)
 - status: PASS (con lo anterior sin ejecutar)
+
+## V-233 · Vídeos de hasta 1 min 30 s: topes de palabras alineados con 90 s
+- execution: 90 s × 2,4 palabras/s (`WORDS_PER_SECOND`) = 216 palabras (rango del contexto de canal 184-238). Los topes de la revisión/n8n eran 150 (tolera 170) ≈ 62-71 s y avisaban o recortaban un guion de 90 s. Ahora `MAX_WORDS=216`, `SOFT_MAX_WORDS=238` (`revise.ts`), reglas de `/v1/auto/prompt`, avisos de los dos workflows de n8n, reintento de `fast.ts` (>260), aviso de montaje `lintVideo` (>100 s con portada y cierre). El objetivo por defecto sigue en ≈130 palabras (≈ 55 s).
+- observed: tsc limpio; pruebas de revise/auto/n8n/renderer/ai en verde con los nuevos topes.
+- NOT_RUN: render real de un vídeo de 90 s (tiempo de render, memoria, subtítulos a ese ritmo) y su aceptación por cada plataforma.

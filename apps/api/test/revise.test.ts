@@ -72,32 +72,32 @@ describe("revisión de cambios con el modelo (entender → aplicar → comprobar
     expect((await reviseScript({ ...base, change: "más corto" }, m.ask)).title).toBe(base.title);
   });
   it("si el resultado se pasa de palabras, lo rehace con ese motivo (sin gastar la revisión)", async () => {
-    const m = fake([apply(body(260)), apply(GOOD), check(true)]);
+    const m = fake([apply(body(300)), apply(GOOD), check(true)]);
     const r = await reviseScript({ ...base, change: "añade lo del precio por metro" }, m.ask);
     expect(r).toMatchObject({ ok: true, rounds: 2 });
     expect(m.seen).toHaveLength(3);
-    expect(m.seen[1]!.user).toMatch(/NO CUMPLÍA[\s\S]*tiene 260 palabras y el máximo son 150/);
+    expect(m.seen[1]!.user).toMatch(/NO CUMPLÍA[\s\S]*tiene 300 palabras y el máximo son 216/);
   });
-  it("hasta 170 palabras se tolera sin avisos; 181 es un fallo y, si el modelo no lo arregla, se condensa aparte y, si no, se recorta", async () => {
-    expect(hardProblems(body(165))).toEqual([]);
-    expect(hardProblems(body(181)).join(" ")).toMatch(/tiene 181 palabras y el máximo son 150/);
+  it("hasta 238 palabras se tolera sin avisos; 251 es un fallo y, si el modelo no lo arregla, se condensa aparte y, si no, se recorta", async () => {
+    expect(hardProblems(body(230))).toEqual([]);
+    expect(hardProblems(body(251)).join(" ")).toMatch(/tiene 251 palabras y el máximo son 216/);
     // el modelo se pasa en las 3 rondas; la pasada de condensado (recuento exacto) lo deja en 140
-    const m = fake([apply(body(181)), apply(body(181)), apply(body(181)), body(140), check(true)]);
+    const m = fake([apply(body(251)), apply(body(251)), apply(body(251)), body(200), check(true)]);
     const r = await reviseScript({ ...base, change: "añade lo del precio por metro" }, m.ask);
-    expect(r.script.trim().split(/\s+/).length).toBe(140);
+    expect(r.script.trim().split(/\s+/).length).toBe(200);
     expect(r.problems.join(" ")).not.toMatch(/palabras y el máximo/);
-    expect(m.seen[3]!.user).toMatch(/tiene 181 palabras y debe tener 150/);
+    expect(m.seen[3]!.user).toMatch(/tiene 251 palabras y debe tener 216/);
   });
   it("recorte sin modelo: conserva el gancho y la pregunta final", () => {
     const sents = [
       "Gancho inicial aquí.",
-      ...Array.from({ length: 12 }, (_, k) => `${Array.from({ length: 15 + k }, (_, j) => `w${k}x${j}`).join(" ")}.`),
+      ...Array.from({ length: 18 }, (_, k) => `${Array.from({ length: 15 + k }, (_, j) => `w${k}x${j}`).join(" ")}.`),
       "¿Tú qué opinas?"
     ];
     const out = trimToFit(sents.join(" "));
     expect(out.startsWith("Gancho inicial aquí.")).toBe(true);
     expect(out.endsWith("¿Tú qué opinas?")).toBe(true);
-    expect(out.split(/\s+/).length).toBeLessThanOrEqual(170);
+    expect(out.split(/\s+/).length).toBeLessThanOrEqual(238);
   });
   it("si el revisor dice que no cumple, rehace con lo que faltó y avanza cuando cumple", async () => {
     const m = fake([

@@ -44,7 +44,10 @@ export function lintVideo(o: { script: string; duration: number; result: BuildRe
     w.push(
       `${fast.length} subtítulo(s) a más de ${MAX_CPS} caracteres por segundo (desde ${fast[0]!.start.toFixed(1)} s): frases muy densas para leerlas a esa velocidad`
     );
-  if (o.duration > 90) w.push(`dura ${o.duration.toFixed(0)} s: para un vídeo corto conviene ≤ 90 s`);
+  if (o.duration > 100)
+    w.push(
+      `dura ${o.duration.toFixed(0)} s: para un vídeo corto conviene ≤ 90 s de voz (≈ 100 s con portada y cierre)`
+    );
   if (o.duration < 8) w.push(`dura ${o.duration.toFixed(1)} s: demasiado corto para contar algo`);
   // clases: el guion visual de cada concepto (lo que ya revisa la simulación de tutoriales), sin repetir los avisos de duración
   if (r.visual?.length)

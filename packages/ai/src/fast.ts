@@ -605,7 +605,7 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
     stats = r.stats ?? stats;
     const cleaned = cleanScript(stripThink(r.content));
     const words = cleaned.split(/\s+/).filter(Boolean).length;
-    if (words < 12 || words > 220) {
+    if (words < 12 || words > 260) {
       retryErrors.push(`guion de ${words} palabras`);
       continue;
     }
