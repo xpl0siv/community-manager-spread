@@ -68,6 +68,7 @@ const TEXTY = new Set([
   "round",
   "moves",
   "crests",
+  "venue",
   "fact",
   "person",
   "quote",

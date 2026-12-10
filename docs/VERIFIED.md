@@ -2021,3 +2021,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Comportamiento:** `detectMotor` exige deporte (F1/tenis) **y** intención de clasificación; se muestran los 4 primeros + los nombrados en el texto (máx. 8). F1: columnas VIC/EQUIPO/PTS (constructores: PAÍS); tenis: ANT/MOV/PTS (▲/▼). Con dos nombres de pila se abrevia («A. Antonelli»). La escena `table` ensancha la columna central si hay texto o ≥1000 puntos.
 - Renderizadas y revisadas visualmente tablas de F1 pilotos y ATP (sin voz real, solo fotogramas). Mundial de constructores y WTA: datos reales resueltos, **no se revisó el render de esas dos**.
 - **NOT_RUN:** resultados de carreras/partidos de tenis, calendario, vídeo con TTS real.
+
+## V-263 — Escena de recinto: trazado real de circuitos de F1 y esquemas de pista/campo
+
+- **Ejecutado y observado (10-dic-2026):** `raw.githubusercontent.com/bacinger/f1-circuits/master/f1-circuits.geojson` accesible desde el sandbox (116 KB, 40 circuitos `LineString`, p. ej. Mónaco 160 puntos); se proyecta a un cuadro 0..1000 (longitud corregida por cos(lat)) y se dibuja como asfalto tenue + línea de carrera que aparece en 14 tramos + marca de salida. Renderizados y revisados: Mónaco, pista de baloncesto (FIBA 28×15), pista de tenis (dobles 23,77×10,97) y campo de fútbol (105×68), todos con las medidas reglamentarias en código (`packages/renderer/src/court.ts`).
+- **Licencia NO verificada:** el GeoJSON deriva de OpenStreetMap (ODbL) y el repositorio no está bajo nuestro control; por eso **no se versiona**: se descarga a `<DATA_ROOT>/venues` (caché de 30 días). Mismo criterio que los escudos.
+- **Reglas:** el circuito solo se muestra si la noticia es de F1 y nombra el circuito/GP; el título es el fragmento literal del texto; las pistas solo si la noticia habla del recinto o la táctica y el deporte es inequívoco. Ningún modelo escribe el SVG.
+- **Límites:** solo 40 circuitos (los históricos y los actuales del GeoJSON; Madring incluido); sin pistas de otros deportes; la animación del trazado es por tramos, no una vuelta con coche.
+- **NOT_RUN:** vídeo con voz TTS real; trazado sobre mapa real; clips de vídeo (ver decisión: no se incluyen clips de retransmisiones).

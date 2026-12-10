@@ -31,6 +31,7 @@ export type Layout =
   | "round"
   | "moves"
   | "crests"
+  | "venue"
   | "fact"
   | "code"
   | "flow"
@@ -201,6 +202,15 @@ export interface CrestsScene {
   source: string;
   teams: { name: string; badgePath?: string }[];
 }
+/** Trazado real de un circuito de F1 o esquema de una pista/campo con medidas reglamentarias. Solo motor nativo. */
+export interface VenueScene {
+  kind: "circuit" | "football" | "basketball" | "tennis";
+  title: string;
+  subtitle?: string;
+  source: string;
+  track?: [number, number][];
+  aspect?: number;
+}
 /** Tarjeta «dato contrastado» con el resumen literal de Wikipedia (de @cms/facts). Solo motor nativo. */
 export interface FactScene {
   title: string;
@@ -250,6 +260,7 @@ export interface PlannedScene {
   round?: RoundScene;
   moves?: MovesScene;
   crests?: CrestsScene;
+  venue?: VenueScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
   code?: import("./code.js").CodeScene;

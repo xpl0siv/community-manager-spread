@@ -16,6 +16,7 @@ import {
   fetchBadge,
   hasStandingsIntent,
   resolveGroup,
+  resolveVenue,
   resolveMatch,
   resolveMoves,
   resolveRound,
@@ -40,6 +41,7 @@ export interface DataScenes {
   round?: BuildProjectInput["round"];
   moves?: BuildProjectInput["moves"];
   crests?: BuildProjectInput["crests"];
+  venue?: BuildProjectInput["venue"];
   fact?: BuildProjectInput["fact"];
   /** Código literal de la documentación oficial de la herramienta que nombra el guion. */
   code?: BuildProjectInput["code"];
@@ -289,6 +291,20 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     }
   }
 
+  // 2d) recinto: trazado real del circuito de F1 nombrado o esquema de la pista/campo del que habla la noticia
+  if (config.SPORTS_DATA && i.category === "sports") {
+    const v = await resolveVenue(i.title, body, { cacheDir: cache("venues"), fetch: i.fetch, log: warn }).catch(
+      () => undefined
+    );
+    if (v) {
+      out.venue = v;
+      out.notes.push(
+        `Recinto (${v.title}): ${v.kind === "circuit" ? "trazado real" : "esquema con medidas reglamentarias"} según ${v.source}.`
+      );
+      return out;
+    }
+  }
+
   // 3) indicador económico / social
   if (config.INDICATORS_DATA && (i.category === "economy" || i.category === "society")) {
     const r = await resolveIndicator(i.title, body, { cacheDir: cache("indicators"), fetch: i.fetch, log: warn }).catch(
@@ -438,6 +454,7 @@ export async function resolveDataScenes(i: DataSceneInput): Promise<DataScenes> 
     out.round ??
     out.moves ??
     out.crests ??
+    out.venue ??
     out.fact;
   // 8b) código real de la documentación oficial de la herramienta nombrada (Vue, React, Vite, Node.js, Bun…); con su fuente a la vista
   if (config.CODE_DOCS && i.category === "technology" && !taken) {
