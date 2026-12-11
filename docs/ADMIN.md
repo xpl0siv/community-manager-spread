@@ -123,3 +123,18 @@ Si en «Tema» escribes el **guion completo** y pulsas «Usar como guion», ese 
 ## Avisos del montaje
 
 Al renderizar, el worker revisa el vídeo con su línea de tiempo real (`lintVideo`): escenas que no da tiempo a leer, tramos de más de 14 s sin cambios, huecos sin escena, subtítulos de más de 21 caracteres por segundo, un cierre sin tiempo y, en las clases, el guion visual de cada concepto. Salen en «Avisos y datos» como «🎬 Montaje» y no bloquean nada. Para probar un guion antes de crearlo: `npm run video:sim -- --file guion.txt` (o `tutorial:sim` para una clase).
+
+## Demo en línea
+
+`docs/demo/` es una copia **estática y de solo lectura** del panel para GitHub Pages: `https://xpl0siv.github.io/community-manager-spread/demo/`
+(requiere activar Pages sobre la carpeta `docs/` en los ajustes del repositorio; el mismo Pages que usa el relé OAuth de TikTok).
+
+- Sin servidor: `demo-shim.js` sustituye `fetch()` por respuestas grabadas (`fixtures.json`) y rechaza cualquier acción que escriba
+  («Modo demo…»). Entra directo, sin clave.
+- Los datos son **inventados** (cuentas «de ejemplo», sin credenciales). Se graban de la API real sembrando una BD local desechable,
+  así que tienen las mismas formas que en producción: `DEMO_DATABASE_URL=postgresql://…/media_demo_test node --import tsx scripts/demo/build.mts`
+  (la BD debe ser local y acabar en `_test`).
+- `app.js` y `app.css` son copias exactas del panel real; `tests/demo.test.ts` falla si dejan de coincidir (hay que regenerar) y vigila que la demo
+  no incluya claves, rutas privadas ni URL firmadas.
+- Sin vídeos ni miniaturas (no se publican ficheros de medios); las secciones que dependen de un servidor (modelos, conexión de cuentas) se
+  ven vacías o sin conectar.

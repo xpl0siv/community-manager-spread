@@ -2357,3 +2357,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   la voz pasa a otro valor aunque las frases intermedias solo lleven cifras (antes cortaba 2 s antes); tests añadidos.
 - **Observado:** voces dúo, 38,4 s y 30,0 s, sin negros; enviados a Telegram con texto copiable y recuperados idénticos (`cmp`).
   Lint del de Brasil: lista de frases «sueltas» (enumeración), aceptado. **NOT_RUN:** retención real.
+
+## V-290 — Demo estática del panel /admin para GitHub Pages
+
+- **Ejecutado y observado:** `scripts/demo/build.mts` siembra una BD local de pruebas con datos ficticios, graba 29 respuestas GET de la API real
+  (`app.inject`) y genera `docs/demo/`. Servida con un servidor estático y abierta con Chromium (Playwright): las 12 secciones (Revisión,
+  Nueva publicación, Vídeos, Noticias, Guion de producto, Clips, Publicaciones, Cuentas, Feeds, Panorama, Retención, Auditoría) cargan sin
+  pantalla de error ni errores de consola; las acciones de escritura devuelven 403 «Modo demo». `tests/demo.test.ts` (4 tests): paridad
+  con el panel real, rutas relativas, shim de solo lectura, y fixtures sin correos, rutas privadas, firmas ni hashes.
+- **NOT_RUN:** la demo ya publicada en `github.io` (activar Pages no es posible desde esta sesión: la API de Pages está bloqueada por el proxy);
+  la sección de vídeos/miniaturas (se omiten a propósito).

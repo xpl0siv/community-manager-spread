@@ -51,6 +51,7 @@ Generado con el propio software (motor nativo, sin fotos ni servicios externos):
 - **Gráficos de bolsa/cripto con datos reales** (el instrumento se infiere de la noticia, la serie viene de Binance o Twelve Data y se cita en pantalla) y **portadas con el título** para elegir la miniatura de YouTube ([docs/MARKET.md](docs/MARKET.md)).
 - **n8n** propio en Docker y **todo en 1** (`docker-compose.full.yml`: Postgres, Redis, API, workers y n8n) ([docs/n8n.md](docs/n8n.md)).
 - **`/admin`** (9 secciones en 6 grupos, WCAG 2.2 AA; ver [docs/ADMIN.md](docs/ADMIN.md)): **Nueva publicación** (el flujo de la terminal en el navegador: feed, URL, tema o texto propio → noticia → Ollama → render → aprobación → publicar), **Revisión inmersiva** (cola de guiones y vídeos por aprobar, **«Corregir con Ollama»** los avisos, elige en qué redes publicar, atajos de teclado), **editor de vídeos** (ver y cambiar título, texto, categoría, iconos de cada escena y fondos —con búsqueda en Openverse/Pixabay— y mandar a regenerar), gestor de **Feeds** (tabla con búsqueda, filtros, orden, suscripción en bloque y validación), Panorama 360° (embudo SPREAD, rendimiento por plataforma, actividad, fuentes, errores), revisión de guiones y vídeos, publicaciones, cuentas y auditoría.
+  > **[Demo en línea](https://xpl0siv.github.io/community-manager-spread/demo/)** del panel (datos ficticios, solo lectura): se publica con GitHub Pages desde `docs/` y se regenera con `scripts/demo/build.mts` (ver [docs/ADMIN.md](docs/ADMIN.md#demo-en-línea)).
 
 ## Flujo
 
