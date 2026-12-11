@@ -326,17 +326,76 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
   });
   enter(kicker, a, 0.3, -18); // baja desde arriba; todo entra en < 0,4 s: el primer fotograma ya cuenta la historia
   g.kids!.push(kicker);
-  // una línea por nodo («ASML: DE 8,69 €» / «A 1.185 €»): entran escalonadas, con un pequeño «punch» de escala
-  headLines.forEach((ln, k) => {
-    const node = text(W / 2, yHead + k * fsHead * lhHead, ln, fsHead, 900, "#ffffff", {
-      tw: twHead,
-      lh: lhHead,
-      ls: -0.015,
-      tsh: { dx: 0, dy: 4, b: 18, c: "rgba(0,0,0,.6)" }
+  // TITULAR EN ESTILO VIRAL: palabra a palabra (rebote escalonado), blanco con sombra DURA (sin desenfoque) y la cifra de llegada en un
+  // marcador del color de acento con el texto oscuro, ligeramente inclinado como una pegatina
+  const HARD = { dx: 0, dy: 6, b: 0, c: "rgba(0,0,0,.6)" };
+  const isNum = (w: string) => /^[+−-]?\d[\d.,]*$/.test(w);
+  const isUnit = (w: string) => /^(?:€|\$|%|pb)$/i.test(w);
+  const lineToks = headLines.map((ln) => {
+    const ws = ln.split(" ");
+    const out: { t: string; fig: boolean }[] = [];
+    for (let i = 0; i < ws.length; i++) {
+      if (isNum(ws[i]!) && i + 1 < ws.length && isUnit(ws[i + 1]!)) {
+        out.push({ t: `${ws[i]} ${ws[i + 1]}`, fig: true });
+        i++;
+      } else out.push({ t: ws[i]!, fig: isNum(ws[i]!) });
+    }
+    return out;
+  });
+  // solo se marca la ÚLTIMA cifra (la de llegada: «A 1.185 €»); con una sola cifra, esa
+  const figs = lineToks.flatMap((l, li) => l.map((t, ti) => ({ li, ti, fig: t.fig }))).filter((x) => x.fig);
+  const mark = figs.at(-1);
+  let wk = 0;
+  lineToks.forEach((toks, li) => {
+    const kids: N[] = toks.map((tk, ti) => {
+      const at = a + 0.05 + wk++ * 0.06;
+      if (mark && mark.li === li && mark.ti === ti) {
+        const lab: N = {
+          k: "label",
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          ox: 0.5,
+          oy: 0.5,
+          st: {
+            text: tk.t,
+            fs: fsHead,
+            fw: 900,
+            color: pal.bg0,
+            fill: pal.a,
+            rad: 14,
+            px: 18,
+            py: 2,
+            sh: [{ dx: 0, dy: 8, b: 0, c: "rgba(0,0,0,.45)" }]
+          }
+        };
+        tw(lab, "rot", -2.5, -2.5, a, 0.01);
+        tw(lab, "op", 0, 1, at + 0.1, 0.15);
+        tw(lab, "s", 0.5, 1.1, at + 0.1, 0.22, "power3.out");
+        tw(lab, "s", 1.1, 1, at + 0.32, 0.25, "back.out(3)");
+        return lab;
+      }
+      const w: N = {
+        k: "text",
+        x: 0,
+        y: 0,
+        w: 0,
+        st: { text: tk.t, fs: fsHead, fw: 900, lh: lhHead, ls: -0.015, color: "#ffffff", ha: "left", tsh: HARD }
+      };
+      tw(w, "op", 0, 1, at, 0.16, "power2.out");
+      tw(w, "y", 26, 0, at, 0.32, "back.out(2.2)");
+      return w;
     });
-    tw(node, "op", 0.25, 1, a + k * 0.08, 0.25, "power2.out");
-    tw(node, "y", 24, 0, a + k * 0.08, 0.4, "power3.out");
-    g.kids!.push(node);
+    g.kids!.push({
+      k: "hrow",
+      x: W / 2,
+      y: yHead + li * fsHead * lhHead,
+      w: 0,
+      h: fsHead,
+      st: { gap: R(fsHead * 0.27) },
+      kids
+    });
   });
   if (v) {
     // halo detrás de la cifra: se enciende con el golpe y queda como luz de fondo
@@ -495,7 +554,15 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
         x: 0,
         y: 0,
         w: 0,
-        st: { text: t, fs: fsSub, fw: k ? 800 : 600, lh: 1.15, color: k ? pal.a : "#ffffff", ha: "left" }
+        st: {
+          text: t,
+          fs: k ? R(fsSub * 1.12) : fsSub,
+          fw: k ? 900 : 800,
+          lh: 1.15,
+          color: k ? pal.a : "#ffffff",
+          ha: "left",
+          tsh: { dx: 0, dy: 4, b: 0, c: "rgba(0,0,0,.6)" }
+        }
       }));
       const sub: N = { k: "hrow", x: W / 2, y: ySub, w: 0, h: fsSub, st: { gap: 14 }, kids: subKids };
       enter(sub, countEnd - 0.2, 0.4, 20);

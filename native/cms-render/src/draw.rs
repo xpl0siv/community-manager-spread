@@ -256,6 +256,8 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
         "label" => {
             let (sp, lw, lh) = label_sprite(f, n);
             bw = lw; bh = lh;
+            // línea base del texto dentro de la etiqueta: así una «hrow» la alinea con las palabras de al lado
+            base_off = n.f("py", 0.0) + f.baseline(&TStyle { fs: n.f("fs", 32.0), lh: 1.21, ..Default::default() });
             bx = match n.s("ha") { Some("center") => n.x - bw / 2.0, Some("right") => n.x - bw, _ => n.x };
             by = match n.s("va") { Some("bottom") => n.y - bh, Some("middle") => n.y - bh / 2.0, _ => n.y };
             sprite = Some(sp);

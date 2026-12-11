@@ -2247,3 +2247,14 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   SVG malicioso), búsqueda con `fetch` simulado (rechaza http, IP privada y otro dominio), contrato, escena y endpoint con Postgres real.
 - **Límites:** solo logos vectoriales con trazos (`<path>`); un logo hecho con `<rect>`, `<text>` o PNG no se usa (se avisa). La web oficial
   la indica la persona; el sistema no la deduce.
+
+## V-282 — Texto blanco del gancho en estilo viral
+
+- **Cambio:** el titular del gancho se compone por PALABRAS (fila `hrow`), cada una entra escalonada 0,06 s con un pequeño rebote; texto
+  blanco 900 con sombra DURA (sin desenfoque) para despegarlo del fondo; la cifra de llegada («1.185 €», la última cifra con unidad del
+  titular) va en un marcador del color de acento con el texto oscuro, inclinado −2,5° y con un salto de escala al entrar; la frase final
+  pasa a 800 con sombra dura y «¿Cómo?» en 900 y algo mayor.
+- **Motor Rust:** el nodo `label` informa de su línea base, para que una `hrow` lo alinee con las palabras de al lado (antes quedaba
+  desplazado).
+- **Ejecutado y observado (11-dic-2026):** fotogramas a 0,04-3,5 s (entrada palabra a palabra, salto del marcador, reposo), vídeo completo
+  enviado a Telegram y recuperado idéntico; tests del gancho y del e2e actualizados a las filas de palabras.

@@ -231,20 +231,25 @@ describe("plan completo del formato de bolsa", () => {
     const texts = nodes
       .filter((n) => n.k === "text")
       .map((n) => ({ t: String(n.st?.text), y: n.y ?? 0, fs: Number(n.st?.fs) }));
-    // titular en dos líneas sin dejar la «A» colgando ni separar el €
-    expect(texts.filter((t) => t.t.startsWith("ASML") || t.t.startsWith("A 1")).map((t) => t.t)).toEqual([
-      "ASML: DE 8,69 €",
-      "A 1.185 €"
-    ]);
+    // titular en dos filas de palabras sin dejar la «A» colgando ni separar el €; la cifra de llegada en el marcador
+    const rows = nodes.filter((n) => n.k === "hrow" && n.kids?.some((k) => k.st?.text === "ASML:" || k.k === "label"));
+    expect(rows.map((r) => r.kids!.map((k) => String(k.st?.text)).join(" "))).toEqual(["ASML: DE 8,69 €", "A 1.185 €"]);
+    const marker = nodes.find((n) => n.k === "label")!;
+    expect(marker.st).toMatchObject({ text: "1.185 €", fill: PALETTES.pantone.a, color: PALETTES.pantone.bg0 });
+    // palabras con sombra dura (sin desenfoque) y entrada escalonada
+    const words = rows[0]!.kids!;
+    expect(words.every((w) => (w.st?.tsh as { b: number }).b === 0)).toBe(true);
+    expect(words[1]!.tw![0]!.at).toBeGreaterThan(words[0]!.tw![0]!.at);
     const ctr = nodes.find((n) => n.k === "counter")!;
     expect(ctr.st).toMatchObject({ pre: "×", grow: "center", ha: "center" });
     expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 1, t: 136 });
     // de arriba abajo, cada bloque empieza después de acabar el anterior: kicker → titular → cifra → frase
     const kick = texts.find((t) => t.t.startsWith("REPASO"))!;
-    const l1 = texts.find((t) => t.t === "ASML: DE 8,69 €")!,
-      l2 = texts.find((t) => t.t === "A 1.185 €")!;
+    const fsH = Number(words[0]!.st?.fs);
+    const l1 = { y: rows[0]!.y ?? 0, fs: fsH },
+      l2 = { y: rows[1]!.y ?? 0, fs: fsH };
     const box = nodes.find((n) => n.k === "group" && n.kids?.[0]?.k === "counter")!;
-    const sub = nodes.find((n) => n.k === "hrow")!;
+    const sub = nodes.filter((n) => n.k === "hrow").at(-1)!;
     expect(kick.y + kick.fs).toBeLessThan(l1.y);
     expect(l1.y + l1.fs).toBeLessThanOrEqual(l2.y + 1);
     expect(l2.y + l2.fs).toBeLessThan(box.y!);
