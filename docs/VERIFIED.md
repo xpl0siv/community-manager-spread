@@ -2396,3 +2396,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado:** README reescrito (cabecera con insignias, galería de las 3 demos, «Qué hace», APIs, flujo, índice de documentación por
   categorías, instalación, seguridad, estado). Todos los enlaces locales existen (comprobado por script); `prettier --check` OK; `tests/demo.test.ts` 4 OK.
 - **NOT_RUN:** el renderizado en github.com (tabla con GIF, insignias de shields.io, anclas con emoji).
+
+## V-295 — Índice de documentación tipo libro
+
+- **Ejecutado y observado:** nuevo `docs/README.md` generado a partir de los encabezados `##` reales de cada documento (7 partes, 21 capítulos
+  y sus apartados, apéndices). Portada con índice plegable, tabla de partes y enlaces «↑ Volver arriba». Un script comprobó todos los enlaces
+  locales y anclas de `README.md` y `docs/README.md`: 0 errores.
+- **NOT_RUN:** el cálculo de anclas lo imita el script; no se ha comprobado en github.com (emoji y acentos en anclas, `#top`).

@@ -1,3 +1,5 @@
+<a id="top"></a>
+
 <p align="center">
   <img src="docs/assets/logo-readme.png" alt="CommunityManager SPREAD" width="420">
 </p>
@@ -28,13 +30,31 @@
   <a href="#-qué-hace">Qué hace</a> ·
   <a href="#-cómo-funciona">Cómo funciona</a> ·
   <a href="#-puesta-en-marcha">Instalar</a> ·
-  <a href="#-documentación-por-categorías">Documentación</a> ·
+  <a href="#-documentación">Documentación</a> ·
   <a href="#-estado-y-límites">Estado</a>
 </p>
 
 > **Estado: pre-alpha.** El flujo noticia → guion → voz → vídeo → aprobación → publicación está implementado para Telegram, YouTube, Facebook,
 > Instagram, TikTok, LinkedIn y X, pero **solo se ha probado con APIs simuladas** (salvo Telegram, con un bot de pruebas real); nada se ha
 > ejecutado aún contra las demás redes ni en Windows. Detalle honesto en [Estado y límites](#-estado-y-límites) y [docs/STATUS.md](docs/STATUS.md).
+
+<details>
+<summary><b>📑 Índice de esta página</b></summary>
+
+1. [Ver para creer](#-ver-para-creer)
+2. [Qué hace](#-qué-hace) · [Datos reales](#datos-reales-apis-de-confianza)
+3. [Cómo funciona](#-cómo-funciona)
+4. [Documentación](#-documentación)
+5. [Requisitos](#-requisitos-windows-11)
+6. [Puesta en marcha](#-puesta-en-marcha)
+7. [Problemas frecuentes](#-problemas-frecuentes)
+8. [Modos editoriales](#-modos-editoriales)
+9. [Seguridad y privacidad](#-seguridad-y-privacidad)
+10. [Desarrollo y tests](#-desarrollo-y-tests)
+11. [Estado y límites](#-estado-y-límites)
+12. [Contribuir y licencia](#-contribuir-y-licencia)
+
+</details>
 
 ---
 
@@ -55,6 +75,8 @@
   los fotogramas los dibuja `apps/cli/src/tui.ts` con datos ficticios.
 
 </details>
+
+<p align="right"><a href="#top">↑ Volver arriba</a></p>
 
 ---
 
@@ -90,6 +112,8 @@ Los números los pone la API, nunca un modelo, y la fuente se cita en pantalla.
 
 Cobertura por categoría: [docs/APIS.md](docs/APIS.md).
 
+<p align="right"><a href="#top">↑ Volver arriba</a></p>
+
 ---
 
 ## 🔄 Cómo funciona
@@ -106,23 +130,31 @@ n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de v
 
 **S·P·R·E·A·D** = **S**ource → **P**lan → **R**eview → **E**ncode → **A**pprove → **D**istribute.
 
+<p align="right"><a href="#top">↑ Volver arriba</a></p>
+
 ---
 
-## 📚 Documentación por categorías
+## 📚 Documentación
 
-| Categoría | Documentos |
+La documentación está ordenada como un libro, de lo general a lo específico. Índice completo con cada capítulo y sus apartados:
+**[docs/README.md](docs/README.md)**.
+
+| Parte | Capítulos |
 |---|---|
-| 🧭 **Estado y trabajo** | [STATUS](docs/STATUS.md) · [NEXT_STEPS](docs/NEXT_STEPS.md) · [VERIFIED](docs/VERIFIED.md) (registro de lo ejecutado y observado) · [WORKING_PROTOCOL](docs/WORKING_PROTOCOL.md) |
-| 🖥️ **Uso y panel** | [ADMIN](docs/ADMIN.md) (panel y demo en línea) · [n8n](docs/n8n.md) · [FEEDS](docs/FEEDS.md) |
-| 🎞️ **Motor de vídeo** | [NATIVE](docs/NATIVE.md) (render Rust) · [SCENES](docs/SCENES.md) · [CAMERA](docs/CAMERA.md) · [templates](docs/templates.md) · [CLIPS](docs/CLIPS.md) · [iconos](packages/icons/README.md) |
-| 📈 **Datos y contenido** | [APIS](docs/APIS.md) · [MARKET](docs/MARKET.md) · [BOLSA_CONCEPTS](docs/BOLSA_CONCEPTS.md) · [METRICS](docs/METRICS.md) |
-| 🤖 **IA local** | [MODELS](docs/MODELS.md) (elegir y comparar modelos) |
-| 📣 **Redes y publicación** | [PLATFORMS](docs/PLATFORMS.md) · [OAUTH](docs/OAUTH.md) · [TIKTOK_REVIEW](docs/TIKTOK_REVIEW.md) |
-| ⚖️ **Legal** | [Privacidad](docs/privacy.html) · [Términos](docs/terms.html) · [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
+| **I. Primeros pasos** | [Estado y plan](docs/STATUS.md) · [Siguientes pasos](docs/NEXT_STEPS.md) |
+| **II. Uso diario** | [Panel `/admin`](docs/ADMIN.md) · [Catálogo de feeds](docs/FEEDS.md) · [n8n y automatización](docs/n8n.md) |
+| **III. Motor de vídeo** | [Render nativo (Rust)](docs/NATIVE.md) · [Director de escenas](docs/SCENES.md) · [Camarógrafo](docs/CAMERA.md) · [Plantillas](docs/templates.md) · [Clips](docs/CLIPS.md) · [Iconos](packages/icons/README.md) |
+| **IV. Datos y contenido** | [APIs de confianza](docs/APIS.md) · [Bolsa, divisas y cripto](docs/MARKET.md) · [Conceptos de bolsa](docs/BOLSA_CONCEPTS.md) · [Retención real](docs/METRICS.md) |
+| **V. IA local** | [Modelos locales](docs/MODELS.md) |
+| **VI. Redes y publicación** | [Plataformas](docs/PLATFORMS.md) · [Vincular cuentas (OAuth)](docs/OAUTH.md) · [Revisión de TikTok](docs/TIKTOK_REVIEW.md) |
+| **VII. Calidad** | [Registro de verificaciones](docs/VERIFIED.md) · [Protocolo de trabajo](docs/WORKING_PROTOCOL.md) |
+| **Apéndices** | [Privacidad](docs/privacy.html) · [Términos](docs/terms.html) · [Licencias de terceros](THIRD_PARTY_NOTICES.md) · [MIT](LICENSE) |
+
+<p align="right"><a href="#top">↑ Volver arriba</a></p>
 
 ---
 
-## 🛠️ Requisitos (Windows 11)
+## 🧰 Requisitos (Windows 11)
 
 | Herramienta | Para qué | Comprobación |
 |---|---|---|
@@ -280,6 +312,8 @@ Tabla completa y criterios de aceptación: [docs/STATUS.md](docs/STATUS.md). Tod
 
 Límites conocidos: detección de duplicados por `(fuente, id)` y no semántica, sin programación a futuro de publicaciones y sin alta de cuentas
 desde el panel.
+
+<p align="right"><a href="#top">↑ Volver arriba</a></p>
 
 ---
 
