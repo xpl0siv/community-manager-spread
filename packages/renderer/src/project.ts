@@ -254,7 +254,19 @@ export interface BuildProjectInput {
     opacity?: number;
   };
   /** Recursos de retención (solo motor nativo): gancho cinético inicial, zoom punch, efectos de sonido y tarjeta final con pregunta. Por defecto todos activos. */
-  viral?: { hook?: boolean; punch?: boolean; sfx?: boolean; cta?: boolean };
+  viral?: {
+    hook?: boolean;
+    punch?: boolean;
+    sfx?: boolean;
+    cta?: boolean;
+    /**
+     * Cierre propio («Envíaselo a quien…»): sustituye a la pregunta genérica del CTA. Solo si figura LITERALMENTE en el guion.
+     * Un cierre que invita a compartir con alguien concreto cierra el bucle viral (ver docs/VIRALIDAD.md).
+     */
+    ask?: string;
+    /** Siguiente capítulo de la serie: sustituye a «Guárdalo · Compártelo» por «Siguiente: …». Solo si figura literalmente en el guion. */
+    next?: string;
+  };
 }
 
 export interface BuildResult {

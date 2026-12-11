@@ -2493,3 +2493,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Series reescritas con «Zero to One» (gancho contrario y cierre para compartir):** 17 vídeos regenerados; 0 fotogramas negros; 17/17
   idénticos tras ir y volver por Telegram, enviados con sus posts. Suite completa: 137 ficheros, 1279 OK, 3 omitidas; `tsc` y prettier OK.
 - **NOT_RUN:** la zona segura exacta de cada red cambia con su interfaz y no se comprobó subiendo a las apps; el libro no trata de animación.
+
+## V-307 — Palabra remarcada en la portada y cierre «regla → siguiente → compartir»
+
+- **Ejecutado y observado:** `CoverInput.highlight` pinta en el color de acento las palabras pedidas (literal del título) o, si no están, la
+  palabra clave automática; se dibuja con el nodo `flow`, al que el render nativo añade `accentTo` (rango de palabras) y `va` (anclaje abajo).
+  `viral.ask` y `viral.next` cambian la pregunta y la etiqueta del CTA («Siguiente: …») solo si están literalmente en el guion. 5 pruebas
+  nuevas; `cargo test` 33 OK; renderer 322 OK; `tsc` OK.
+- **Series:** 17 vídeos con palabra remarcada y cierre con siguiente capítulo; 0 fotogramas negros; 17/17 idénticos por Telegram, con posts.
+- **NOT_RUN:** efecto real en vistas o compartidos (sin métricas publicadas todavía).

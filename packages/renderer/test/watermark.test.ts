@@ -69,7 +69,11 @@ describe("marca de propiedad (logotipo en pequeño)", () => {
     expect(imgs).toHaveLength(1);
     expect(flat(without.root).some((n) => n.k === "img")).toBe(false);
     const titleW = (p: typeof without) =>
-      flat(p.root).find((n) => n.k === "text" && String(n.st?.text).includes("titular"))!.st!.tw as number;
+      flat(p.root).find(
+        (n) =>
+          (n.k === "text" && String(n.st?.text).includes("titular")) ||
+          (n.k === "flow" && (n.st?.words as string[]).includes("titular"))
+      )!.st!.tw as number;
     expect(titleW(withWm)).toBeLessThan(titleW(without));
   });
 });

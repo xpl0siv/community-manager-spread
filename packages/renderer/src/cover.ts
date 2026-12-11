@@ -7,7 +7,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { pickPalette, type Pal } from "./design.js";
-import { iconSvg, landLayers, type N, type NativePlan } from "./native.js";
+import { iconSvg, keyWords, landLayers, type N, type NativePlan } from "./native.js";
 import { renderNative } from "./native-run.js";
 import { LABELS } from "./project.js";
 import type { ChartSeries, QuakeScene, ScoreData } from "./scenes.js";
@@ -26,6 +26,11 @@ export interface CoverInput {
   variant: CoverVariant;
   format: CoverFormat;
   title: string;
+  /**
+   * Palabra(s) del título que van en el color de acento («remarcar»). Deben estar LITERALMENTE en el título; si no, se ignora y
+   * se usa la palabra clave automática (`keyWords`: cifra, nombre propio o la palabra con más peso). Solo la variante «bold».
+   */
+  highlight?: string;
   category?: string;
   language?: string | null;
   /** Foto de fondo (JPEG/PNG local). Sin ella se usa un fondo de color. */
@@ -121,6 +126,47 @@ function titleNode(
   };
 }
 
+/** Índices [desde, hasta] de las palabras del título que se remarcan (literal de `highlight` o la palabra clave automática). */
+export function highlightRange(title: string, highlight?: string): [number, number] | undefined {
+  const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+  const ws = title.split(/\s+/).filter(Boolean).map(norm);
+  const hs = (highlight ?? "").split(/\s+/).filter(Boolean).map(norm);
+  if (hs.length)
+    for (let k = 0; k + hs.length <= ws.length; k++)
+      if (hs.every((h, j) => ws[k + j] === h)) return [k, k + hs.length - 1];
+  const kw = keyWords(title)[0];
+  return kw ? [kw.from, kw.to] : undefined;
+}
+
+/** Titular de la portada con palabra(s) remarcadas en el color de acento (nodo «flow» estático: sin animación). */
+function highlightTitle(i: CoverInput, x: number, y: number, width: number, fs: number, pal: Pal): N {
+  const words = i.title.replace(/ %/g, "\u00a0%").split(/\s+/).filter(Boolean);
+  const r = highlightRange(i.title, i.highlight);
+  if (!r) return titleNode(i, x, y, width, fs, pal, { va: "bottom" });
+  return {
+    k: "flow",
+    x,
+    y,
+    w: width,
+    st: {
+      words,
+      accentIdx: r[0],
+      accentTo: r[1],
+      accent: pal.a,
+      fs,
+      fw: 900,
+      lh: 1.02,
+      ls: -0.01,
+      color: "#ffffff",
+      upper: true,
+      balance: true,
+      tw: width,
+      va: "bottom",
+      tsh: { dx: R(fs * 0.05), dy: R(fs * 0.06), b: 0, c: "rgba(0,0,0,.95)" }
+    }
+  };
+}
+
 /** Zona segura de una portada vertical (fracciones de alto/ancho que tapa la interfaz de las redes de vídeo corto). */
 export const SAFE_TALL = { top: 0.08, bottom: 0.28, right: 0.14 };
 
@@ -197,7 +243,7 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
         // con fichas de logotipos arriba el titular tiene menos alto: 4 líneas como mucho
         fs = titleFont(i.title, tw, tall ? (hasLogos ? 4 : 5) : 3, tall ? (hasLogos ? 150 : 170) : 150, tall ? 80 : 66);
       kids.push({ k: "rect", x: pad, y: bottom - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
-      kids.push(titleNode(i, pad + R(W * 0.03), bottom, tw, fs, pal, { va: "bottom" }));
+      kids.push(highlightTitle(i, pad + R(W * 0.03), bottom, tw, fs, pal));
       kids.push(badgeNode(pad, tall ? Math.max(pad, R(H * SAFE_TALL.top)) : pad));
       const lg = (i.logos ?? []).slice(0, 3);
       if (lg.length) {

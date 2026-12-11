@@ -63,12 +63,8 @@ describe("portadas (planes)", () => {
     });
     const bar = flat(plan.root).find((n) => n.k === "rect" && n.w === Math.round(W * 0.012))!;
     expect(bar.y! + bar.h!).toBeLessThanOrEqual(Math.round(H * (1 - SAFE_TALL.bottom)));
-    const title = flat(plan.root).find(
-      (n) =>
-        n.st?.text === "Angular 22 rompe tu change detection" ||
-        n.kids?.some((k) => String(k.st?.text ?? "").includes("ANGULAR"))
-    )!;
-    expect(title).toBeTruthy();
+    const title = flat(plan.root).find((n) => n.k === "flow")!;
+    expect(title.y).toBeLessThanOrEqual(Math.round(H * (1 - SAFE_TALL.bottom)));
     const badge = flat(plan.root).find((n) => n.k === "group" && n.kids?.some((k) => k.st?.text === "TECNOLOGÍA"))!;
     expect(badge.y).toBeGreaterThanOrEqual(Math.round(H * SAFE_TALL.top));
   });

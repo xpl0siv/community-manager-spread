@@ -64,7 +64,22 @@ Ser el primero en un tema no importa si otro lo explica mejor después. Importa 
 - Contenido perenne (guías de migración, buenas prácticas) por encima de la noticia del día.
 - Actualiza la serie cuando cambie la versión, en vez de publicar otra desde cero.
 
-## 8. Las siete preguntas, para cada serie
+## 8. El cierre: empieza por el final
+
+El libro cita a Capablanca: estudia el final antes que nada. Un vídeo se diseña desde su última escena.
+
+1. **La regla** en una frase (lo que el espectador debe recordar).
+2. **El siguiente capítulo** (`viral.next`): sustituye al genérico «Guárdalo · Compártelo» por «Siguiente: …». Crea hábito de serie.
+3. **Compartir con alguien concreto** (`viral.ask`): «Envíaselo a quien…». La mejor venta no parece venta: ayuda a quien la recibe.
+
+Ambos textos solo se muestran si están **literalmente en el guion**; si no, se usa el cierre genérico.
+
+## 9. Remarcar una palabra del título
+
+La portada «bold» pinta en el color de acento la palabra que concentra la idea (`highlight`, literal del título; si no se da,
+la palabra clave automática). El ojo lee primero esa palabra.
+
+## 10. Las siete preguntas, para cada serie
 
 | Pregunta del libro | Versión para un vídeo |
 | ------------------ | --------------------- |

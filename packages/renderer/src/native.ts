@@ -5756,6 +5756,14 @@ export function withScene(specs: SceneBase[], base: SceneBase): SceneBase[] {
   return specs.map((x, j) => (j === (h >= 0 ? h : 1) ? base : x));
 }
 
+/** Etiqueta del siguiente capítulo en el cierre. */
+const NEXT_LABEL: Record<string, string> = { es: "Siguiente", ca: "Següent", en: "Next" };
+/** Devuelve `t` (recortado) solo si aparece literalmente en el guion (sin distinguir mayúsculas ni espacios repetidos). */
+export function literalIn(script: string, t: string | undefined): string | undefined {
+  const n = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+  return t && n(t) && n(script).includes(n(t)) ? t.replace(/\s+/g, " ").trim() : undefined;
+}
+
 export function hookPhrase(script: string): string {
   const first = (script
     .replace(/\s+/g, " ")
@@ -6394,8 +6402,10 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     text: {
       summary: (CLOSING[lang] ?? CLOSING.es!).summary,
       datum: (CLOSING[lang] ?? CLOSING.es!).datum,
-      question: ctaTxt.q[cat as string] ?? ctaTxt.q.other!,
-      save: ctaTxt.save
+      question: literalIn(i.script, viral.ask) ?? ctaTxt.q[cat as string] ?? ctaTxt.q.other!,
+      save: literalIn(i.script, viral.next)
+        ? `${NEXT_LABEL[lang] ?? NEXT_LABEL.es}: ${viral.next!.trim()}`
+        : ctaTxt.save
     }
   });
   // esquemas y ejemplos de código que ya lleva el vídeo: un tramo nuevo no los repite y, en total, como mucho 3 escenas de este tipo

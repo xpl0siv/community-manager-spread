@@ -269,9 +269,11 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             let lay = f.layout(&words.join(" "), &st);
             let lh = st.lh * st.fs;
             let acc_i = n.f("accentIdx", -1.0) as i32;
+            // rango de palabras resaltadas [accentIdx, accentTo] (p. ej. «CHANGE DETECTION»); sin accentTo, solo una
+            let acc_to = n.f("accentTo", acc_i as f32) as i32;
             let mut ks = vec![];
             for (i, wb) in lay.words.iter().enumerate() {
-                let color = if i as i32 == acc_i { n.s("accent").unwrap_or(&st.color).to_string() } else { st.color.clone() };
+                let color = if i as i32 >= acc_i && i as i32 <= acc_to && acc_i >= 0 { n.s("accent").unwrap_or(&st.color).to_string() } else { st.color.clone() };
                 let mut tn = Node { k: "text".into(), ..Default::default() };
                 tn.x = 8.0;
                 tn.st = serde_json::json!({ "text": wb.text, "fs": st.fs, "fw": st.fw, "lh": st.lh, "ls": st.ls, "color": color, "tsh": n.st.get("tsh").cloned().unwrap_or(serde_json::Value::Null) });
@@ -281,6 +283,7 @@ pub fn prepare(n: &Node, f: &Fonts, fps: u32, dur: f32, w: u32, h: u32) -> Prep 
             }
             flow_kids = Some(ks);
             bw = n.w; bh = lay.h;
+            by = match n.s("va") { Some("bottom") => n.y - bh, Some("middle") => n.y - bh / 2.0, _ => n.y };
         }
         "hrow" => {
             // fila horizontal alineada por la línea base y centrada en x (o anclada a la izquierda con `left`)
