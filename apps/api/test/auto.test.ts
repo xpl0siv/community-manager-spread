@@ -134,9 +134,9 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
     writeFileSync(path.join(ROOT, "renders", `${id}.mp4`), "x");
     const pend = (await req("GET", "/v1/auto/pending")).json().items.find((x: { id: string }) => x.id === id);
     expect(pend).toMatchObject({ state: "ready", chat: "12345", origin: "telegram", script: SCRIPT });
-    // sin análisis editorial: el texto para publicar es el título (nunca vacío) y ≤ 200 caracteres
+    // sin análisis editorial: el texto para publicar es el título (nunca vacío) y ≤ 100 caracteres
     expect(pend.social).toBe(row.title);
-    // con análisis: descripción + hashtags del análisis, ≤ 200 en total
+    // con análisis: descripción + hashtags del análisis, ≤ 100 en total (límite del título de YouTube)
     await pool.query(
       "INSERT INTO editorial_reviews (article_id, model, analysis, needs_human_review) VALUES ($1, 'test', $2, false)",
       [
@@ -151,7 +151,7 @@ describe.skipIf(!DB)("API de automatización (n8n + Telegram)", () => {
       ]
     );
     const pend2 = (await req("GET", "/v1/auto/pending")).json().items.find((x: { id: string }) => x.id === id);
-    expect([...pend2.social].length).toBeLessThanOrEqual(200);
+    expect([...pend2.social].length).toBeLessThanOrEqual(100);
     expect(pend2.social).toMatch(/^El carril bici de Valencia ya mide 4,5 kilómetros/);
     expect(pend2.social.split("\n")[1]).toBe("#Valencia #carrilbici #movilidad"); // sin repetir (mayúsculas aparte)
     expect(pend.video).toMatch(new RegExp(`^/media/${id}\\.mp4\\?exp=\\d+&sig=[0-9a-f]{64}$`));

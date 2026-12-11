@@ -423,8 +423,8 @@ export function registerAuto(
             ? signed(`${id}-thumb.jpg`, `${id}-thumb`)
             : null,
           warnings: lint?.warnings ?? [],
-          // descripción + hashtags para posicionar el vídeo (≤ 200 caracteres en total), lista para copiar al publicar
-          social: seoText({ title: a.title, description: a.description ?? "", hashtags: a.hashtags ?? [] }, 200)
+          // descripción + hashtags para posicionar el vídeo (≤ 100 caracteres en total: el título de YouTube), lista para copiar al publicar
+          social: seoText({ title: a.title, description: a.description ?? "", hashtags: a.hashtags ?? [] }, 100)
         });
       } else if (a.status === "FAILED")
         out.push({

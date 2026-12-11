@@ -404,7 +404,7 @@ describe("pie del vídeo", () => {
       expect(cap).toContain(`ID: ${v.id}`);
     }
   });
-  it("lleva la descripción + hashtags para publicar en un bloque copiable (<code>, ≤ 200), en HTML escapado y sin pasar de 1024", () => {
+  it("lleva la descripción + hashtags para publicar en un bloque copiable (<code>, ≤ 100: título de YouTube), en HTML escapado y sin pasar de 1024", () => {
     for (const w of [wf, JSON.parse(localText) as typeof wf]) {
       const node = byName2(w, "Enviar vídeo");
       expect(node.parameters.additionalFields.parse_mode).toBe("HTML");
@@ -422,7 +422,7 @@ describe("pie del vídeo", () => {
       const block = /<code>([\s\S]*)<\/code>/.exec(cap)![1]!;
       const plain = block.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
       expect(plain).toBe(social);
-      expect([...plain].length).toBeLessThanOrEqual(200);
+      expect([...plain].length).toBeLessThanOrEqual(100);
       expect(cap).toContain("ASML &lt;b&gt;"); // el resto del texto también se escapa
       // longitud que cuenta Telegram: el texto sin etiquetas y con las entidades resueltas
       const visible = cap.replace(/<\/?code>/g, "").replace(/&lt;|&gt;|&amp;/g, "x");

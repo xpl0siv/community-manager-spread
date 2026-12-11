@@ -112,11 +112,11 @@ export function buildCaption(
 }
 
 /**
- * Texto para posicionar el vídeo: descripción + hashtags, en TOTAL ≤ `max` caracteres (por defecto 200; se cuentan caracteres reales, un
- * emoji es uno). Los hashtags van en una línea aparte, normalizados y sin repetir; caben tantos como se pueda dejando ≥ 90 caracteres a la
- * descripción, que se corta en una frase o una palabra completa (nunca a mitad de palabra).
+ * Texto para posicionar el vídeo: descripción + hashtags, en TOTAL ≤ `max` caracteres (por defecto 100, el límite del título de YouTube;
+ * se cuentan caracteres reales, un emoji es uno). Los hashtags van en una línea aparte, normalizados y sin repetir: como mucho 3 (los que
+ * YouTube destaca) y siempre dejando ≥ 55 % a la descripción, que se corta en una frase o una palabra completa (nunca a mitad de palabra).
  */
-export function seoText(i: { title: string; description?: string; hashtags?: string[] }, max = 200): string {
+export function seoText(i: { title: string; description?: string; hashtags?: string[] }, max = 100): string {
   const len = (s: string) => [...s].length;
   const clean = (s: string) =>
     s
@@ -128,9 +128,10 @@ export function seoText(i: { title: string; description?: string; hashtags?: str
     .map((t) => "#" + t.replace(/[^\p{L}\p{N}_]/gu, ""))
     .filter((t) => t.length > 2 && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
   let tagLine = "";
-  for (const t of tags) {
+  const minDesc = Math.ceil(max * 0.55);
+  for (const t of tags.slice(0, 3)) {
     const next = tagLine ? `${tagLine} ${t}` : t;
-    if (len(next) > max - 90 - 1) break;
+    if (len(next) > max - minDesc - 1) break;
     tagLine = next;
   }
   const room = max - (tagLine ? len(tagLine) + 1 : 0);

@@ -2291,3 +2291,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado:** render 63 s con voz dúo Edge TTS (alternancia medida por tono), `lintVideo` sin avisos tras reescribir el
   guion con hilo (la primera versión daba «6 frases sueltas» y 72,6 s); enviado a Telegram con el bloque copiable (entidad `code`, 189
   caracteres) y recuperado idéntico; sin negros.
+
+## V-285 — Texto copiable para publicar: 100 caracteres (título de YouTube), no 200
+
+- **Corrección de la persona propietaria:** en YouTube el campo limitado es el TÍTULO, de 100 caracteres (la descripción admite 5.000).
+  `seoText` pasa a 100 por defecto; como mucho 3 hashtags (los que YouTube destaca) y ≥ 55 % del espacio para la descripción. La API
+  (`social`) y el pie de n8n («Título para publicar, máx. 100») usan 100.
+- **Ejecutado y observado (11-dic-2026):** textos de ASML (89) y Musk (90) enviados a Telegram en bloques `code` (dos entidades); tests de
+  `seoText`, `/v1/auto/pending` y la expresión de n8n con el nuevo límite.
