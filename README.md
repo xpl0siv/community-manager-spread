@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="community-manager-spread: noticias RSS → IA local → vídeo → redes sociales" width="100%">
+  <img src="docs/assets/banner-pixel.png" alt="community-manager-spread: noticia → IA local → vídeo → redes" width="100%">
 </p>
 
 <h1 align="center">community-manager-spread</h1>
@@ -118,48 +118,14 @@ Cobertura por categoría: [docs/APIS.md](docs/APIS.md).
 
 ## 🔄 Cómo funciona
 
-```mermaid
-flowchart LR
-    S["<b>S</b> · Source<br/>RSS · URL · tema · guion"] --> P["<b>P</b> · Plan<br/>investiga y contrasta<br/>con APIs reales"]
-    P --> R{"<b>R</b> · Review<br/>¿guion?"}
-    R -- sí --> E["<b>E</b> · Encode<br/>voz + escenas<br/>+ render Rust"]
-    R -. corregir .-> P
-    E --> A{"<b>A</b> · Approve<br/>¿vídeo?"}
-    A -. regenerar .-> E
-    A -- sí --> D["<b>D</b> · Distribute<br/>7 redes, sin duplicados"]
-    D --> M["📈 Retención<br/>real"]
-    M -. guía el próximo tema .-> S
-```
+<p align="center"><img src="docs/assets/flujo-spread.png" alt="Ciclo S·P·R·E·A·D: Source, Plan, Review, Encode, Approve, Distribute, con bucles de corrección, regeneración y retención" width="100%"></p>
 
 ### Producción: quién infiere y quién decide
 
 Durante la producción trabajan varios «oficios». El modelo (🟣) solo redacta; el código determinista (🔷) comprueba, ordena y dibuja, y
 devuelve al modelo lo que no está respaldado. Nada bloquea el vídeo: lo que no se arregla queda como aviso para la persona (🟢).
 
-```mermaid
-flowchart TB
-    subgraph T["① Texto"]
-        direction LR
-        G["🟣 Guionista<br/>guion + plan JSON"] --> RG["🔷 Revisor<br/>cifras sin respaldo"]
-        RG -. "reescribe ×2 u omite" .-> G
-    end
-    subgraph I["② Imagen y sonido"]
-        direction LR
-        V["🔷 Voz<br/>tiempos por palabra"] --> DI["🔷 Director<br/>escena por frase"] --> C["🔷 Camarógrafo<br/>plano y movimiento"] --> MO["🔷 Motor Rust<br/>≈ 4 s"]
-    end
-    subgraph Q["③ Control"]
-        direction LR
-        RV["🔷 Revisor del vídeo<br/>simula al espectador"] --> H["🟢 Persona<br/>aprueba o corrige"]
-    end
-    T --> I --> Q
-
-    classDef ia fill:#efe4ff,stroke:#8a2be2,color:#222
-    classDef det fill:#e3f2ff,stroke:#1f6feb,color:#222
-    classDef hum fill:#e6ffed,stroke:#2da44e,color:#222
-    class G ia
-    class RG,V,DI,C,MO,RV det
-    class H hum
-```
+<p align="center"><img src="docs/assets/produccion-pixel.png" alt="Producción: guionista (modelo) y revisor; voz, director, camarógrafo y motor Rust; revisor del vídeo y persona" width="100%"></p>
 
 > Con el motor HyperFrames (respaldo) hay un tercer oficio con modelo, el **ilustrador**, que dibuja escenas SVG desde una lista cerrada de
 > etiquetas y movimientos; si falla, la escena conserva su plantilla. Detalle: [SCENES](docs/SCENES.md) · [CAMERA](docs/CAMERA.md) ·

@@ -2417,3 +2417,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   fila y «quién infiere y quién decide» en tres bloques (texto, imagen y sonido, control). Los papeles se tomaron de los comentarios del código
   (`script-review.ts`: reescritura hasta 2 rondas u omisión; `illustrate.ts`: ilustrador con modelo solo en HyperFrames; `video-lint.ts`).
 - **NOT_RUN:** el renderizado de Mermaid en github.com.
+
+## V-298 — Diagramas pixel en lugar de Mermaid
+
+- **Observado por el usuario:** los bloques Mermaid no se renderizaban en el README y el banner no seguía el estilo pixel del logotipo.
+- **Ejecutado y observado:** `scripts/demo/pixel-diagrams.py` (Pillow, fuente monoespaciada sin suavizado, escalado ×3 sin interpolación)
+  genera `banner-pixel.png`, `flujo-spread.png` y `produccion-pixel.png` en `docs/assets/`; revisados a la vista (se corrigieron glifos
+  sin soporte: ①②③, ≈). El README ya no usa Mermaid y se retiró `banner.svg`.
+- **NOT_RUN:** vista en github.com.
