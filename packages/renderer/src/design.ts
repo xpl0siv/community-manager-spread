@@ -1,6 +1,17 @@
 /** Sistema de diseño de las composiciones: paletas, estados de ánimo (movimiento) y transiciones. Todo son constantes fijas. */
 
-export type PaletteName = "teal" | "amber" | "crimson" | "azure" | "violet" | "emerald" | "slate" | "gold" | "pantone";
+export type PaletteName =
+  | "teal"
+  | "amber"
+  | "crimson"
+  | "azure"
+  | "violet"
+  | "emerald"
+  | "slate"
+  | "gold"
+  | "pantone"
+  | "angular"
+  | "typescript";
 export type MoodName = "serious" | "urgent" | "calm" | "energetic" | "positive" | "somber";
 export type TransitionName = "fade" | "push" | "zoom" | "wipe";
 export type BackdropName = "aurora" | "grid" | "rays" | "dots" | "waves" | "spotlight";
@@ -44,6 +55,9 @@ export const PALETTES: Record<PaletteName, Pal> = {
    * acento: Illuminating 13-0647 (2021, el ámbar/amarillo de los terminales); secundario: Aqua Splash 14-4812 (2027).
    * Contraste sobre bg0: Emerald ≈ 5:1; Viva Magenta ≈ 3:1 (solo cifras y etiquetas grandes/negrita, como se usa).
    */
+  // paletas de tutoriales de tecnología: fondo y acentos tomados del color de marca del logotipo
+  angular: { name: "angular", a: "#fb43e4", b: "#f31445", bg0: "#1a0614", bg1: "#3d0a2e", ...BASE },
+  typescript: { name: "typescript", a: "#6aa8ee", b: "#3178c6", bg0: "#06122a", bg1: "#0f2d5c", ...BASE },
   pantone: {
     name: "pantone",
     a: "#F5DF4D",

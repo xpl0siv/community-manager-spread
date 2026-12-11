@@ -114,7 +114,9 @@ export const Palette = z.enum([
   "emerald",
   "slate",
   "gold",
-  "pantone"
+  "pantone",
+  "angular",
+  "typescript"
 ]);
 export const Mood = z.enum(["auto", "serious", "urgent", "calm", "energetic", "positive", "somber"]);
 export const Backdrop = z.enum(["auto", "aurora", "grid", "rays", "dots", "waves", "spotlight"]);

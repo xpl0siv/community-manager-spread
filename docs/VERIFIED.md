@@ -2464,3 +2464,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Series regeneradas:** 17 vídeos; 0 fotogramas negros; enviados a Telegram y devueltos idénticos (`cmp` 17/17).
 - **Sin cambios de código en el repo:** el ayudante de logos vive fuera del repositorio; no se versiona ningún SVG de terceros.
 - **NOT_RUN:** validación legal del uso de las marcas; fidelidad exacta del degradado de Angular.
+
+## V-304 — Paletas de marca (`angular`, `typescript`) para fondo y acentos
+
+- **Ejecutado y observado:** nuevas paletas en `design.ts` y en el enum de `contracts`: `angular` (fondo ciruela oscuro `#1a0614`→`#3d0a2e`,
+  acentos `#fb43e4`/`#f31445`) y `typescript` (fondo azul marino `#06122a`→`#0f2d5c`, acentos `#6aa8ee`/`#3178c6`). Se aplican a la portada
+  (`palette`) y a todas las escenas del vídeo (`direction.palette`), de modo que fondo, insignia y acentos concuerdan con el logotipo.
+- **Series regeneradas:** 17 vídeos; 0 fotogramas negros; 17/17 idénticos tras ir y volver por Telegram (ng03 tras un reintento por respuesta vacía).
+- **NOT_RUN:** contraste medido de cada acento sobre su fondo (solo revisión visual de la portada de Angular y muestras).
