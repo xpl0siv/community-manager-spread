@@ -69,7 +69,32 @@ export function scenesToNodesImpl(
     {
       // cada tipo de escena la dibuja su estrategia (composition/layouts/*): el registro sustituye al antiguo switch
       const layout = SCENE_LAYOUTS[sc.clip && CLIPABLE.has(sc.layout) ? "hero" : sc.layout];
-      layout?.({ scenes, stage, pal, mood, tr, lang, captionFs, shots, fxs, clipLayer, W, H, wide, S, out, sc, n, t0, d, last, c, K, K2, cx });
+      layout?.({
+        scenes,
+        stage,
+        pal,
+        mood,
+        tr,
+        lang,
+        captionFs,
+        shots,
+        fxs,
+        clipLayer,
+        W,
+        H,
+        wide,
+        S,
+        out,
+        sc,
+        n,
+        t0,
+        d,
+        last,
+        c,
+        K,
+        K2,
+        cx
+      });
     }
     c.ambient();
     // cambios de la voz en una escena larga: una frase corta que entra con un rebote cuando la voz llega a ella y sale antes de la siguiente

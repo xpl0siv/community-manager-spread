@@ -1,6 +1,5 @@
 /** Modelo del plan nativo (lo que dibuja cms-render): nodos, animaciones y redondeos. Sin dependencias. */
 
-
 export const r3 = (n: number) => +n.toFixed(3);
 
 export const R = Math.round;

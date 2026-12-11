@@ -23,8 +23,13 @@ guion + escenas ─▶ buildNativePlan (TypeScript: diseño, tiempos, animacione
 | `composition/` | Cómo se dibuja: lienzo de escena `C`, pintura, efectos, apertura/portada, gráfico y `layouts/` | `domain/`, `composition/` |
 | `application/` | Casos de uso: `scenesToNodes`, `buildNativePlan`, dossier, `writeNativePlan` | todas |
 
+**`buildNativePlan` = tubería de etapas** (`application/build/`): `index.ts` encadena 14 etapas con una responsabilidad cada una
+(`context`, `direction`, `backdrop`, `captions`, `scene-specs`, `timeline`, `sound`, `camera`, `data-chart`, `badge`, `narrator`,
+`text-layers`, `footer`, `assemble`). Cada etapa recibe lo que producen las anteriores (`c`) y devuelve solo lo que usan las siguientes;
+ninguna reasigna lo de otra. El orden importa: cada etapa añade sus capas encima de las anteriores.
+
 **Escenas = estrategias.** Cada tipo de escena es una función `SceneLayout` registrada en `composition/layouts/index.ts`
-(`SCENE_LAYOUTS`), agrupadas por familia: `narrative`, `figures`, `sports`, `geo`, `tech` y `closing`. Para añadir una escena:
+(`SCENE_LAYOUTS`), una por fichero (`layouts/<familia>/<escena>.ts`), en las familias `narrative`, `figures`, `sports`, `geo`, `tech` y `closing`. Para añadir una escena:
 escribe la función en su familia, regístrala y añade su prueba; `scenesToNodes` no cambia.
 
 **Refactorizar sin cambiar el vídeo.** Con `CMS_GOLDEN_DIR=<dir>`, cada plan que generan los tests se guarda como huella

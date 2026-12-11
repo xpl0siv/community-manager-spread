@@ -1,6 +1,5 @@
 /** Recursos estáticos del render (capas de tierra del mapa). */
 
-
 /**
  * Capas SVG de tierra firme para una ventana de mapa que puede cruzar la línea de fecha: dibuja el contorno una vez más desplazado
  * ±360° cuando la ventana [x0, x0 + span] se sale de [0, 360], así el Pacífico no se corta.

@@ -7,7 +7,7 @@ export const SQ2 = Math.SQRT2;
 
 export const alpha = (hex: string, a: string) => `${hex}${a}`;
 
- // "#rrggbb" + "66" → #rrggbb66
+// "#rrggbb" + "66" → #rrggbb66
 
 export const css = (c: string, a: number) => {
   // "#rrggbb" → rgba
@@ -19,7 +19,7 @@ export const grad = (a: number, ...s: [number, string][]) => ({ lin: { a, s } })
 
 export const radial = (...s: [number, string][]) => ({ rad: { s: s.map(([p, c]) => [p / SQ2, c]) } });
 
- // elipse «farthest-corner» de CSS
+// elipse «farthest-corner» de CSS
 
 /** Círculo con degradado radial CSS (`circle at cx cy, color, transparent stop%`): radio ya resuelto. */
 export const circ = (cx: number, cy: number, r: number, color: string, op = 1): N => ({

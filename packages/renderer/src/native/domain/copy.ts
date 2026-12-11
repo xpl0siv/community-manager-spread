@@ -1,6 +1,5 @@
 /** Textos fijos del vídeo por idioma (cierre, llamada a la acción, «siguiente»). */
 
-
 /** Textos fijos del cierre (resumen → comparación → llamada a la acción). */
 export const CLOSING: Record<string, { summary: string; datum: string }> = {
   es: { summary: "EN RESUMEN", datum: "Dato" },

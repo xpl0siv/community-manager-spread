@@ -1,6 +1,5 @@
 /** Formato de cifras, separadores por idioma, horas de terremoto e iniciales. */
 
-
 export const numOf = (s?: string) => {
   const m = s?.match(/-?\d+(?:[.,]\d+)?/);
   return m ? Number(m[0].replace(",", ".")) : undefined;
