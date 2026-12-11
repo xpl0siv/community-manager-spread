@@ -2390,3 +2390,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   distribución). Solo datos ficticios.
 - **Alcance:** es una sesión **simulada**, no una ejecución real. **NOT_RUN:** `dev.ps1` real, Windows PowerShell 5.1, Ollama/n8n y la
   reproducción del mp4 desde GitHub.
+
+## V-294 — README principal reorganizado
+
+- **Ejecutado y observado:** README reescrito (cabecera con insignias, galería de las 3 demos, «Qué hace», APIs, flujo, índice de documentación por
+  categorías, instalación, seguridad, estado). Todos los enlaces locales existen (comprobado por script); `prettier --check` OK; `tests/demo.test.ts` 4 OK.
+- **NOT_RUN:** el renderizado en github.com (tabla con GIF, insignias de shields.io, anclas con emoji).
