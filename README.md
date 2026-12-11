@@ -43,6 +43,17 @@ Generado con el propio software (motor nativo, sin fotos ni servicios externos):
 > y efectos de sonido sintéticos; necesita `cms-render` y `edge-tts`). Más detalle: [docs/NATIVE.md](docs/NATIVE.md). El panel también tiene una
 > [demo en línea](docs/ADMIN.md#demo-en-línea).
 
+## Demo del panel `/admin`
+
+Recorrido de 49 s por el panel (Revisión, Vídeos, Noticias, Publicaciones, Cuentas, Panorama 360°, Retención real y Feeds) grabado sobre la
+[demo estática](docs/ADMIN.md#demo-en-línea) con datos ficticios. Pulsa la imagen para ver el vídeo.
+
+<p align="center">
+  <a href="docs/media/admin-demo.mp4"><img src="docs/media/admin-demo-preview.gif" width="560" alt="Recorrido por el panel /admin: revisión de vídeos, publicaciones, cuentas, panorama y retención"></a>
+</p>
+
+> Se regenera con `node scripts/demo/record.cjs` (Chromium de Playwright y ffmpeg).
+
 ## Qué incluye
 
 - **`dev.ps1`**: una sola pantalla de terminal fija (sin scroll) con API, workers y el flujo **S·P·R·E·A·D** (Source → Plan → Review → Encode → Approve → Distribute); tablas ASCII para elegir país/tema, feed y titular; opción de **texto propio** y un resumen compacto de todo lo que activa tu `.env` (tecla `e`).

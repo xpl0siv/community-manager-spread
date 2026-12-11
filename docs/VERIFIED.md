@@ -2374,3 +2374,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   36,0 s, 9 escenas, pistas h264 + aac, sin fotogramas negros (`blackdetect`), revisadas 8 muestras. Sustituye al ejemplo mudo del 4-dic en
   `docs/media/` (mp4, GIF de vista previa de 20 s y póster) y el README lo indica. Sin datos de terceros: todo es del propio motor.
 - **No cambia:** la versión en inglés sigue siendo la muda anterior. **NOT_RUN:** reproducción del mp4 desde la página de GitHub.
+
+## V-292 — Vídeo del recorrido por /admin (demo) en el README
+
+- **Ejecutado y observado:** `scripts/demo/record.cjs` graba con Chromium (Playwright, `recordVideo`) un recorrido de 48,8 s por la demo estática:
+  8 secciones con cursor visible y rótulos; sin fotogramas negros; 8 muestras revisadas. Salida `docs/media/admin-demo.mp4` (2,1 MB), GIF de
+  20 s y póster. Solo datos ficticios de la demo.
+- **NOT_RUN:** reproducción del mp4 desde la página de GitHub; el vídeo es mudo (sin narración).
