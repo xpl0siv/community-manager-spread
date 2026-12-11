@@ -2439,3 +2439,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado:** con `flows: false` el plan nativo no añade esquemas genéricos de tecnología (prueba nueva; renderer 312 OK,
   `tsc` OK). Los 10 vídeos de la serie de LinkedIn regenerados sin esquemas: 0 escenas `flow`, rótulo «Ejemplo · <lenguaje>» y cierre
   «¿Y tú qué opinas? Te leo en comentarios» (cambio aplicado al plan en el script de la serie, no en el motor).
+
+## V-301 — Ventanas de código consecutivas: la anterior termina de escribirse
+
+- **Ejecutado y observado:** un bloque de código extra no empieza hasta que la ventana anterior ha tenido tiempo de escribirse (≈ 34
+  caracteres/s + entrada). Comprobado en la serie «TypeScript con criterio» (10 vídeos, ventanas «Antes» y «Mejor»): la ventana «Antes»
+  se ve completa antes de pasar a la siguiente (fotogramas a 7,0–8,8 s del #3). Renderer 312 OK; `tsc` OK.

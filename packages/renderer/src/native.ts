@@ -6477,6 +6477,11 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       if (after < 0) break;
       // deja al menos una escena entre dos ventanas: la anterior necesita tiempo para escribirse (la absorbe si le falta)
       let k = after + 2;
+      // la ventana anterior necesita escribirse entera: la siguiente no empieza antes de que termine (≈ 34 caracteres/s)
+      const prev = planned[after]!.code!;
+      const prevChars = prev.lines.reduce((a, ln) => a + ln.reduce((b, t) => b + t.t.length, 0), 0);
+      const readyAt = planned[after]!.start + Math.min(10, 1.6 + prevChars / 34 + prev.lines.length * 0.12);
+      while (k < planned.length - 1 && planned[k]!.start < readyAt) k++;
       while (k < planned.length - 1 && !(ICONS.has(planned[k]!.layout) && planned[k]!.end - planned[k]!.start >= 3))
         k++;
       if (k >= planned.length - 1) {
