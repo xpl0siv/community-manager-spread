@@ -104,7 +104,18 @@ export const SceneSpec = z.object({
 export type SceneSpec = z.infer<typeof SceneSpec>;
 
 /** Dirección de arte del vídeo. «auto» deja que decida la plantilla según la categoría y la urgencia. */
-export const Palette = z.enum(["auto", "teal", "amber", "crimson", "azure", "violet", "emerald", "slate", "gold", "pantone"]);
+export const Palette = z.enum([
+  "auto",
+  "teal",
+  "amber",
+  "crimson",
+  "azure",
+  "violet",
+  "emerald",
+  "slate",
+  "gold",
+  "pantone"
+]);
 export const Mood = z.enum(["auto", "serious", "urgent", "calm", "energetic", "positive", "somber"]);
 export const Backdrop = z.enum(["auto", "aurora", "grid", "rays", "dots", "waves", "spotlight"]);
 export const Transition = z.enum(["auto", "fade", "push", "zoom", "wipe"]);
