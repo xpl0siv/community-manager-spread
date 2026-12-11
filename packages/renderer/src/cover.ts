@@ -121,6 +121,9 @@ function titleNode(
   };
 }
 
+/** Zona segura de una portada vertical (fracciones de alto/ancho que tapa la interfaz de las redes de vídeo corto). */
+export const SAFE_TALL = { top: 0.08, bottom: 0.28, right: 0.14 };
+
 export function buildCoverPlan(i: CoverInput): NativePlan {
   const { w: W, h: H } = COVER_SIZE[i.format],
     tall = i.format === "tall";
@@ -171,18 +174,31 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
         w: W,
         h: H,
         st: {
-          stops: [
-            [0, 0.35],
-            [0.4, 0.2],
-            [1, 0.9]
-          ]
+          stops: tall
+            ? [
+                [0, 0.35],
+                [0.3, 0.2],
+                [0.7, 0.85],
+                [1, 0.9]
+              ]
+            : [
+                [0, 0.35],
+                [0.4, 0.2],
+                [1, 0.9]
+              ]
         }
       });
-      const tw = W - 2 * pad - R(W * 0.03) - reserve,
-        fs = titleFont(i.title, tw, tall ? 5 : 3, tall ? 190 : 150, tall ? 90 : 66);
-      kids.push({ k: "rect", x: pad, y: H - pad - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
-      kids.push(titleNode(i, pad + R(W * 0.03), H - pad, tw, fs, pal, { va: "bottom" }));
-      kids.push(badgeNode(pad, pad));
+      // vertical: zona segura de Reels/TikTok/Shorts (la descripción y los botones tapan el 28 % inferior y el 14 % derecho;
+      // la barra de arriba, el 8 % superior). El titular acaba encima de esa franja y deja libre la columna de botones.
+      const bottom = tall ? R(H * (1 - SAFE_TALL.bottom)) : H - pad,
+        right = tall ? Math.max(pad, R(W * SAFE_TALL.right)) : pad;
+      const tw = W - pad - right - R(W * 0.03) - (tall ? 0 : reserve),
+        hasLogos = !!i.logos?.length,
+        // con fichas de logotipos arriba el titular tiene menos alto: 4 líneas como mucho
+        fs = titleFont(i.title, tw, tall ? (hasLogos ? 4 : 5) : 3, tall ? (hasLogos ? 150 : 170) : 150, tall ? 80 : 66);
+      kids.push({ k: "rect", x: pad, y: bottom - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
+      kids.push(titleNode(i, pad + R(W * 0.03), bottom, tw, fs, pal, { va: "bottom" }));
+      kids.push(badgeNode(pad, tall ? Math.max(pad, R(H * SAFE_TALL.top)) : pad));
       const lg = (i.logos ?? []).slice(0, 3);
       if (lg.length) {
         // fila de fichas con los logotipos, centrada en el tercio superior (cada una con su fondo translúcido y borde de acento)

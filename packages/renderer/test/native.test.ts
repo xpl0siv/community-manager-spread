@@ -473,6 +473,8 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
   it("elige las palabras principales del titular: cifra (con su %), sigla+cifra, nombre propio o palabra larga; la de más peso primero", () => {
     expect(keyWords("El paro juvenil baja un 11,9 % pero la calidad del empleo no")[0]!.text).toBe("11,9 %");
     expect(keyWords("Bolsa: el IBEX 35 se dispara").map((k) => k.text)[0]).toBe("IBEX 35");
+    // mayúscula tras «:» = inicio de frase, no nombre propio
+    expect(keyWords("Serie 4: Deja de usar enum").map((k) => k.text)).not.toContain("Deja");
     expect(keyWords("El Gobierno aprueba el mayor plan de vivienda en Valencia").map((k) => k.text)).toContain(
       "Valencia"
     );

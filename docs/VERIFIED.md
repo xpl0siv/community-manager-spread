@@ -2481,3 +2481,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   el panel lo muestra bajo «Ley de potencia». 3 pruebas nuevas OK; `tests` de retención de la API OK; `tsc` OK.
 - **Guía:** `docs/VIRALIDAD.md` resume con palabras propias las ideas del libro (sin copiar texto con derechos) y las aplica a las series.
 - **NOT_RUN:** el análisis con métricas reales (aún no hay 5 publicaciones medidas) y vista del panel en el navegador; que la guía aumente vistas.
+
+## V-306 — Portada vertical en zona segura, cierre de 3 líneas y palabras clave tras «:»
+
+- **Ejecutado y observado:** la portada «bold» vertical deja libres las zonas que tapan Reels/TikTok/Shorts (`SAFE_TALL`: 28 % inferior,
+  14 % derecho y 8 % superior). El titular acaba en el 72 % del alto y, con fichas de logotipos, usa 4 líneas como mucho. Revisado a ojo con
+  las zonas marcadas en 4 portadas; prueba nueva. Los subtítulos del vídeo ya acababan a 1480 px de 1920 (sin cambios).
+- **Cierre (CTA):** la etiqueta «Guárdalo · Compártelo» se coloca según las líneas del texto, así que un cierre de 3 líneas ya no la pisa
+  (revisado en ts01 y ng02).
+- **Palabras clave:** una mayúscula tras «:», «.», «!», «?» o «·» es inicio de frase, no nombre propio (antes «Serie 4: Deja…» destacaba «Deja»).
+- **Series reescritas con «Zero to One» (gancho contrario y cierre para compartir):** 17 vídeos regenerados; 0 fotogramas negros; 17/17
+  idénticos tras ir y volver por Telegram, enviados con sus posts. Suite completa: 137 ficheros, 1279 OK, 3 omitidas; `tsc` y prettier OK.
+- **NOT_RUN:** la zona segura exacta de cada red cambia con su interfaz y no se comprobó subiendo a las apps; el libro no trata de animación.

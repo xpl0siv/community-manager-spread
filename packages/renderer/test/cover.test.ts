@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCoverPlan, COVER_SIZE, COVER_VARIANTS, titleFont } from "../src/cover.js";
+import { buildCoverPlan, COVER_SIZE, COVER_VARIANTS, SAFE_TALL, titleFont } from "../src/cover.js";
 import { landLayers, type N } from "../src/native.js";
 
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
@@ -51,6 +51,26 @@ describe("portadas (planes)", () => {
     expect(fs).toBeLessThan(56);
     expect(19 * fs * 0.72).toBeLessThanOrEqual(589);
     expect(titleFont("x".repeat(200), 1000, 3, 150, 60)).toBe(24);
+  });
+
+  it("bold vertical: titular e insignia fuera de la zona que tapan Reels/TikTok/Shorts", () => {
+    const { w: W, h: H } = COVER_SIZE.tall;
+    const plan = buildCoverPlan({
+      variant: "bold",
+      format: "tall",
+      title: "Angular 22 rompe tu change detection",
+      category: "technology"
+    });
+    const bar = flat(plan.root).find((n) => n.k === "rect" && n.w === Math.round(W * 0.012))!;
+    expect(bar.y! + bar.h!).toBeLessThanOrEqual(Math.round(H * (1 - SAFE_TALL.bottom)));
+    const title = flat(plan.root).find(
+      (n) =>
+        n.st?.text === "Angular 22 rompe tu change detection" ||
+        n.kids?.some((k) => String(k.st?.text ?? "").includes("ANGULAR"))
+    )!;
+    expect(title).toBeTruthy();
+    const badge = flat(plan.root).find((n) => n.k === "group" && n.kids?.some((k) => k.st?.text === "TECNOLOGÍA"))!;
+    expect(badge.y).toBeGreaterThanOrEqual(Math.round(H * SAFE_TALL.top));
   });
 
   it("marcador: goles, nombres, iniciales sin escudo, ganador resaltado y título superpuesto", () => {

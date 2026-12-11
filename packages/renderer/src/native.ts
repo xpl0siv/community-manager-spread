@@ -4109,10 +4109,14 @@ export function scenesToNodes(
             sh: [{ dx: 0, dy: 18, b: 40, c: "rgba(0,0,0,.45)" }]
           }
         });
+        // la etiqueta va bajo la caja según sus líneas (≈ 0,55 del cuerpo por carácter): un cierre de 3 líneas no la pisa
+        const qFs = c.fs(0.075),
+          perLine = Math.max(8, Math.floor((W * 0.94 - 80) / (qFs * 0.55))),
+          qLines = Math.max(2, Math.ceil((sc.text ?? "").length / perLine));
         const sv = c.add({
           k: "label",
           x: cx,
-          y: H * 0.3 + c.fs(0.3),
+          y: H * 0.3 + Math.max(c.fs(0.3), R((qLines + 0.9) * qFs * 1.25 + 52 + c.fs(0.06))),
           w: 0,
           st: {
             text: sc.label ?? "",
@@ -5808,7 +5812,9 @@ export function keyWords(title: string): CoverKey[] {
     }
     if (COVER_STOP.has(w.toLowerCase()) || w.length < 3) continue;
     if (/^[A-ZÁÉÍÓÚÑÜ]{2,}$/.test(w) && /\d/.test(ws[k + 1] ?? "")) continue; // la sigla va con su cifra
-    const proper = k > 0 && /^[A-ZÁÉÍÓÚÑÜ]/.test(w);
+    // mayúscula tras «:», «.», «!», «?» o «·» = inicio de frase, no nombre propio («Serie 4: Deja de usar enum»)
+    const sentenceStart = k === 0 || /[:.!?…·]$/.test(ws[k - 1]!);
+    const proper = !sentenceStart && /^[A-ZÁÉÍÓÚÑÜ]/.test(w);
     cand.push({ text: w, from: k, to: k, score: (proper ? 40 : 0) + w.length });
   }
   if (!cand.length) return [];
