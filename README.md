@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="CommunityManager SPREAD" width="320">
+  <img src="docs/assets/logo-readme.png" alt="CommunityManager SPREAD" width="420">
 </p>
 
 <p align="center">
