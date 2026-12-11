@@ -1,6 +1,6 @@
 /** Sistema de diseño de las composiciones: paletas, estados de ánimo (movimiento) y transiciones. Todo son constantes fijas. */
 
-export type PaletteName = "teal" | "amber" | "crimson" | "azure" | "violet" | "emerald" | "slate" | "gold";
+export type PaletteName = "teal" | "amber" | "crimson" | "azure" | "violet" | "emerald" | "slate" | "gold" | "pantone";
 export type MoodName = "serious" | "urgent" | "calm" | "energetic" | "positive" | "somber";
 export type TransitionName = "fade" | "push" | "zoom" | "wipe";
 export type BackdropName = "aurora" | "grid" | "rays" | "dots" | "waves" | "spotlight";
@@ -37,6 +37,23 @@ export const PALETTES: Record<PaletteName, Pal> = {
     dim: "#9aa6bd",
     good: "#22d17a",
     bad: "#ff4d5e"
+  },
+  /**
+   * «Pantone bolsa»: colores del año de Pantone con lectura de mercado (valores de pantalla aproximados, ver V-280).
+   * Fondo: Classic Blue 19-4052 (2020) en profundidad; sube: Emerald 17-5641 (2013); baja: Viva Magenta 18-1750 (2023);
+   * acento: Illuminating 13-0647 (2021, el ámbar/amarillo de los terminales); secundario: Aqua Splash 14-4812 (2027).
+   * Contraste sobre bg0: Emerald ≈ 5:1; Viva Magenta ≈ 3:1 (solo cifras y etiquetas grandes/negrita, como se usa).
+   */
+  pantone: {
+    name: "pantone",
+    a: "#F5DF4D",
+    b: "#85CED1",
+    bg0: "#040E1F",
+    bg1: "#0B2A4D",
+    ink: "#f8fafc",
+    dim: "#a9b8cf",
+    good: "#009B77",
+    bad: "#BB2649"
   }
 };
 

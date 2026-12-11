@@ -200,12 +200,12 @@ describe("plan completo del formato de bolsa", () => {
     audioDurationSec: 30,
     dossier: d
   };
-  it("usa la paleta dorada, subtítulos, la barra de progreso dorada, el pie de datos y el aviso de voz sintética", () => {
+  it("usa la paleta Pantone de bolsa, subtítulos, la barra de progreso dorada, el pie de datos y el aviso de voz sintética", () => {
     const { plan, result } = buildNativePlan({
       ...base,
       dataLine: "Datos: Twelve Data · No es asesoramiento financiero"
     });
-    expect(result.palette).toBe("gold");
+    expect(result.palette).toBe("pantone");
     expect(result.sceneLayouts[0]).toBe("hook");
     const nodes = flat(plan.root);
     expect(nodes.some((n) => n.k === "words")).toBe(true);
@@ -214,7 +214,7 @@ describe("plan completo del formato de bolsa", () => {
     expect(texts).toContain("Voz sintética generada por IA");
     const kids = plan.root.kids!;
     expect(kids[kids.length - 1]).toMatchObject({ k: "rect", h: 12 });
-    expect(kids[kids.length - 1]!.st?.fill).toBe(PALETTES.gold.a);
+    expect(kids[kids.length - 1]!.st?.fill).toBe(PALETTES.pantone.a);
     // los subtítulos quedan por encima de la zona que tapan las redes (bottom ≈ 1480 de 1920)
     const cap = nodes.find((n) => n.k === "words")!;
     expect(cap.y).toBe(1920 - 440);
@@ -256,6 +256,24 @@ describe("plan completo del formato de bolsa", () => {
     expect(caps.length).toBeGreaterThan(0);
     expect(caps.every((c) => c.vis![0] >= hookEnd - 0.15)).toBe(true);
   });
+  it("paleta «Pantone bolsa»: colores del año (Classic Blue, Emerald, Viva Magenta, Illuminating, Aqua Splash)", () => {
+    expect(PALETTES.pantone).toMatchObject({ a: "#F5DF4D", b: "#85CED1", good: "#009B77", bad: "#BB2649" });
+  });
+  it("intro de impacto: cinta con cifras de la serie, serie real debajo, destello breve y barrido tras el golpe", () => {
+    const { plan } = buildNativePlan({ ...base, dossier: d });
+    const hookScene = plan.root.kids![1]!;
+    const nodes = flat(hookScene);
+    const tape = nodes.find((n) => n.k === "text" && String(n.st?.text).includes("DESDE EL MÁXIMO"))!;
+    // solo datos del dossier: último precio, cambio desde el primer punto, máximo y caída desde el máximo
+    expect(String(tape.st?.text)).toContain("NVDA 41,00 $");
+    expect(String(tape.st?.text)).toContain("MÁX. 46,00 $");
+    expect(tape.tw!.find((t) => t.p === "x")!.t).toBeLessThan(0); // desfila hacia la izquierda
+    const flash = nodes.find((n) => n.k === "rect" && n.st?.fill === "#ffffff" && n.w === 1080 && n.h === 1920)!;
+    const ops = flash.tw!.filter((t) => t.p === "op");
+    expect(Math.max(...ops.map((t) => t.t))).toBeLessThanOrEqual(0.2); // golpe, no velo
+    expect(ops.reduce((x, t) => x + t.d, 0)).toBeLessThan(0.3);
+    expect(hookScene.tw!.filter((t) => t.p === "x").length).toBeGreaterThanOrEqual(4); // sacudida de cámara
+  });
   it("hookLines y splitHookValue", () => {
     expect(hookLines("ASML: DE 8,69 € A 1.185 €", 16)).toEqual(["ASML: DE 8,69 €", "A 1.185 €"]);
     expect(hookLines("IBERDROLA", 16)).toEqual(["IBERDROLA"]);
@@ -282,7 +300,7 @@ describe("plan completo del formato de bolsa", () => {
     for (const c of cards) expect((c.y ?? 0) + (c.h ?? 0)).toBeLessThanOrEqual(1920 * 0.66 + 1);
   });
   it("sin dossier el formato de siempre; en horizontal no se usa el dossier", () => {
-    expect(buildNativePlan({ ...base, dossier: undefined }).result.palette).not.toBe("gold");
+    expect(buildNativePlan({ ...base, dossier: undefined }).result.palette).not.toBe("pantone");
     expect(buildNativePlan({ ...base, template: "news-horizontal" }).result.backdrop).not.toBe("dossier");
   });
 });

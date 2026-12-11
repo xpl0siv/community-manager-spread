@@ -2210,3 +2210,23 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   render completo enviado a Telegram y recuperado idéntico; tests nuevos (bloque sin solapes, contador, sin subtítulos en el gancho,
   `hookLines`, `splitHookValue`); 33 tests de Rust en verde.
 - **Límites:** con cifras tabulares el «1» deja algo de aire tras el «×»; retención real NOT_RUN.
+
+## V-280 — Formato de bolsa con colores del año de Pantone y una introducción de impacto
+
+- **Colores (búsqueda web, 11-dic-2026):** Pantone eligió **Cloud Dancer 11-4201** para 2026 (anuncio 4-dic-2025) y **Aqua Splash 14-4812**
+  para 2027 (anuncio 1-dic-2026). Valores de pantalla aproximados citados por varias fuentes (Pantone avisa de que en pantalla son
+  simulaciones): Aqua Splash #85CED1, Classic Blue 19-4052 (2020) #0F4C81, Illuminating 13-0647 (2021) #F5DF4D, Viva Magenta 18-1750 (2023)
+  #BB2649, Emerald 17-5641 (2013) #009B77 (una fuente asociaba ese hex a otro código: aproximación). Convenciones de mercado: verde = sube,
+  rojo = baja; el ámbar sobre negro es la firma del terminal de Bloomberg (blog técnico de Bloomberg).
+- **Paleta «pantone» (por defecto en el formato de bolsa):** fondo Classic Blue en profundidad (#040E1F → #0B2A4D), sube Emerald, baja Viva
+  Magenta, acento Illuminating, secundario Aqua Splash. Contraste calculado sobre el fondo: Emerald ≈ 5:1; Viva Magenta ≈ 3:1 (válido
+  solo para texto grande/negrita, que es como se usa: cifras y etiquetas ≥ 28 px en 800). La paleta dorada sigue disponible.
+- **Introducción:** de lo que repiten las guías de vídeo corto (gancho en 0-3 s, nada de cartela lenta; fuentes de marketing, sin estudio
+  primario) más técnica de motion: cinta de cotizaciones tipo terminal con SOLO cifras de la serie (precio, cambio desde el inicio, máximo y
+  caída desde el máximo), la cifra cuenta ×1 → ×136 y remata con golpe, destello breve (≤ 0,16 de opacidad, ≈ 0,2 s: el primer intento
+  dejaba la pantalla lavada 0,3 s y se corrigió), sacudida de cámara, barrido de luz y la serie real dibujándose como gráfico de área bajo la
+  frase, con punto vivo en el precio de hoy. Fallos encontrados al revisar y corregidos: la silueta de la serie cruzaba los dígitos (se movió
+  al hueco inferior), la cinta quedaba bajo las pestañas de TikTok/Reels (bajada al 9 % de la altura) y el `viewBox` sin la proporción de la
+  caja hacía que la serie no llegase al borde (el punto vivo quedaba suelto). La línea del gráfico principal pasa a Aqua Splash.
+- **Ejecutado y observado:** fotogramas a 0,04-3,5 s y el vídeo completo; enviado a Telegram y recuperado idéntico, sin negros; tests (30 del
+  formato de bolsa). **Límites:** «impacto» medido solo con criterio visual; la retención real sigue NOT_RUN.

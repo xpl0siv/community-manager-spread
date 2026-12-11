@@ -7240,7 +7240,7 @@ function buildDossierNativePlan(
   const pal =
     i.direction?.palette && i.direction.palette !== "auto"
       ? pickPalette(i.direction.palette, "economy", false)
-      : PALETTES.gold;
+      : PALETTES.pantone; // formato de bolsa: colores del año de Pantone (ver design.ts)
   const mood = pickMood(i.direction?.mood, "economy", 0);
   const duration = r3(i.audioDurationSec + 1);
   const root: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };

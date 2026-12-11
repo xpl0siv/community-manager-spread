@@ -281,12 +281,43 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     hSub = d.hook.text ? fsSub * 1.15 : 0;
   const block = hKick + GAP_K + hHead + (v ? GAP_V + hVal + (hSub ? GAP_S + hSub : 0) : 0);
   // zona segura: debajo de la barra de progreso y por encima de la interfaz de las redes (≈ 74 %; durante el gancho no hay subtítulo)
-  const top = Math.max(H * 0.12, H * 0.46 - block / 2);
+  // con serie, el bloque sube para dejar debajo el gráfico de la subida; sin ella, centrado
+  const top = Math.max(H * 0.15, (d.tickers[0] ? H * 0.4 : H * 0.46) - block / 2);
   const yKick = top,
     yHead = yKick + hKick + GAP_K,
     yVal = yHead + hHead + GAP_V,
     ySub = yVal + hVal + GAP_S;
 
+  const t0 = d.tickers[0];
+  // cinta de cotizaciones arriba (estilo terminal): SOLO cifras de la serie del dossier, desfilando de derecha a izquierda
+  if (t0) {
+    const peak = Math.max(...t0.points);
+    const pd = t0.dates[t0.points.indexOf(peak)]!;
+    const items = [
+      `${t0.ticker} ${numFmt(t0.last, t0.last >= 100 ? 0 : 2)} ${cur(t0.currency)}`,
+      `${sgn(t0.sincePct)} DESDE ${MES[Number(t0.dates[0]!.slice(5, 7)) - 1]!.toUpperCase()} ${t0.dates[0]!.slice(0, 4)}`,
+      `MÁX. ${numFmt(peak, peak >= 100 ? 0 : 2)} ${cur(t0.currency)} (${MES[Number(pd.slice(5, 7)) - 1]!.toUpperCase()} ${pd.slice(0, 4)})`,
+      `${sgn(t0.fromPeakPct)} DESDE EL MÁXIMO`
+    ];
+    const line = `${items.join("   •   ")}   •   `;
+    const fsT = 30,
+      bandH = 64,
+      bandY = H * 0.09; // por debajo de las pestañas de TikTok/Reels
+    const approxW = line.length * fsT * 0.62;
+    const tape = text(0, (bandH - fsT * 1.12) / 2, line + line + line, fsT, 800, pal.a, { ha: "left", ls: 0.06 });
+    tw(tape, "x", 0, -approxW, a, Math.max(1, b - a), "none"); // desfile continuo durante todo el gancho
+    const band: N = {
+      k: "group",
+      x: 0,
+      y: bandY,
+      w: W,
+      h: bandH,
+      st: { clip: true },
+      kids: [{ k: "rect", x: 0, y: 0, w: W, h: bandH, st: { fill: "rgba(0,0,0,.55)" } }, tape]
+    };
+    tw(band, "op", 0, 1, a, 0.2);
+    g.kids!.push(band);
+  }
   const kicker = text(W / 2, yKick, d.kicker, fsKick, 800, pal.a, {
     ls: 0.16,
     tsh: { dx: 0, dy: 0, b: 20, c: `${pal.a}44` }
@@ -329,7 +360,7 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     tw(halo, "op", 0, 1, a + 0.2, 0.5, "power2.out");
     tw(halo, "s", 0.4, 1, a + 0.2, 1.3, "power3.out");
     g.kids!.push(halo);
-    const st = { fs: valFs, fw: 900, lh: 1, ls: -0.03, color: col, tsh: { dx: 0, dy: 0, b: 36, c: `${col}77` } };
+    const st = { fs: valFs, fw: 900, lh: 1, ls: -0.03, color: col, tsh: { dx: 0, dy: 0, b: 54, c: `${col}cc` } };
     let countEnd = a + 0.25;
     let valNode: N;
     if (v.num !== undefined) {
@@ -346,6 +377,57 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
       countEnd = a + 0.2 + 1.05;
       tw(valNode, "val", from, v.num, a + 0.2, 1.05, "power3.out"); // cuenta rápido al principio y frena al llegar
     } else valNode = { k: "text", x: 560, y: 0, w: 0, st: { ...st, text: d.hook.value, ha: "center" } };
+    // la serie REAL en el hueco de abajo, dibujándose como gráfico de área (línea en el color secundario y punto vivo en el precio de hoy):
+    // el gancho ya «es» bolsa y enseña la subida sin tapar la cifra
+    const cTop = ySub + hSub + 70,
+      cBot = H * 0.8;
+    if (t0 && t0.points.length >= 3 && cBot - cTop >= 200) {
+      const cw0 = W - 120;
+      // el viewBox con la MISMA proporción que la caja (el motor respeta la proporción y, si no, la serie no llega al borde)
+      const VW = 1000,
+        VH = R((VW * (cBot - cTop)) / cw0),
+        lo = Math.min(...t0.points),
+        hi = Math.max(...t0.points),
+        n = t0.points.length;
+      const P = t0.points.map(
+        (p, k) => [(k / (n - 1)) * VW, 16 + (1 - (p - lo) / (hi - lo || 1)) * (VH - 32)] as const
+      );
+      const pts = P.map(([x, y]) => `${R(x)},${R(y)}`).join(" ");
+      const defs = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.b}" stop-opacity=".38"/><stop offset="1" stop-color="${pal.b}" stop-opacity="0"/></linearGradient></defs>`;
+      const svgOf = (inner: string) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${defs}${inner}</svg>`;
+      const cw = W - 120,
+        chh = cBot - cTop;
+      const layer = (inner: string): N => ({
+        k: "group",
+        x: 60,
+        y: cTop,
+        w: cw,
+        h: chh,
+        st: { clip: true },
+        kids: [{ k: "svg", x: 0, y: 0, w: cw, h: chh, st: { svg: svgOf(inner) } }]
+      });
+      const area = layer(`<polygon points="${pts} ${VW},${VH} 0,${VH}" fill="url(#g)"/>`);
+      const line = layer(
+        `<polyline points="${pts}" fill="none" stroke="${pal.b}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`
+      );
+      for (const l of [area, line]) {
+        tw(l, "op", 0, 1, a + 0.1, 0.25);
+        tw(l, "clipR", 100, 0, a + 0.1, 1.15, "power2.inOut"); // se dibuja a la vez que cuenta la cifra
+      }
+      const [lx, ly] = P[n - 1]!;
+      const dot: N = {
+        k: "rect",
+        x: 60 + (lx / VW) * cw - 12,
+        y: cTop + (ly / VH) * chh - 12,
+        w: 24,
+        h: 24,
+        st: { fill: pal.b, bw: 4, bc: "#ffffff", radp: 50 }
+      };
+      tw(dot, "op", 0, 1, a + 1.25, 0.2);
+      pulse(dot, a + 1.5, b - 0.3, 1.5, 0.8);
+      g.kids!.push(area, line, dot);
+    }
     const box: N = { k: "group", x: W / 2 - 560, y: yVal, w: 1120, h: valFs, ox: 0.5, oy: 0.5, kids: [valNode] };
     tw(box, "op", 0.35, 1, a + 0.05, 0.2, "power2.out");
     tw(box, "s", 0.8, 1, a + 0.05, 0.5, "back.out(2)");
@@ -354,6 +436,54 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     tw(box, "s", 1.12, 1, countEnd + 0.12, 0.35, "back.out(3)");
     pulse(box, countEnd + 0.6, b - 0.3, 1.035, 1.2); // respira mientras se lee
     g.kids!.push(box);
+    // barrido de luz sobre la cifra justo después del golpe
+    const sweep: N = {
+      k: "group",
+      x: W / 2 - 560,
+      y: yVal - 20,
+      w: 1120,
+      h: valFs + 40,
+      st: { clip: true },
+      kids: [
+        {
+          k: "rect",
+          x: -260,
+          y: -valFs * 0.3,
+          w: 150,
+          h: valFs * 1.6,
+          st: {
+            fill: {
+              lin: {
+                a: 90,
+                s: [
+                  [0, "rgba(255,255,255,0)"],
+                  [0.5, "rgba(255,255,255,.38)"],
+                  [1, "rgba(255,255,255,0)"]
+                ]
+              }
+            }
+          },
+          tw: [
+            { p: "rot", f: 18, t: 18, at: 0, d: 0.01, e: "none" },
+            { p: "x", f: 0, t: 1500, at: +(countEnd + 0.12).toFixed(3), d: 0.55, e: "power2.inOut" }
+          ]
+        }
+      ]
+    };
+    g.kids!.push(sweep);
+    // destello y sacudida de cámara al llegar a la cifra final («slam»)
+    const flash: N = { k: "rect", x: 0, y: 0, w: W, h: H, st: { fill: "#ffffff" } };
+    tw(flash, "op", 0, 0, a, 0.01);
+    tw(flash, "op", 0, 0.16, countEnd, 0.04, "power2.out");
+    tw(flash, "op", 0.16, 0, countEnd + 0.04, 0.16, "power2.out");
+    g.kids!.push(flash);
+    for (const [f, t, at, du] of [
+      [0, 14, 0, 0.04],
+      [14, -10, 0.04, 0.05],
+      [-10, 6, 0.09, 0.05],
+      [6, 0, 0.14, 0.08]
+    ] as const)
+      tw(g, "x", f, t, countEnd + at, du, "power1.out");
     if (d.hook.text) {
       // la pregunta final («¿Cómo?») en el color de acento, el resto en blanco
       const q = d.hook.text.lastIndexOf("¿");
@@ -377,7 +507,8 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
 function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: number, b: number): Scene {
   const { W, H, pal } = o;
   const g = sceneGroup(W, H, a, b);
-  const color = SERIES_COLORS[idx % SERIES_COLORS.length]!;
+  // con la paleta Pantone, el primer valor va en su color secundario (Aqua Splash): la misma serie que se dibujó en la portada
+  const color = idx === 0 && pal.name === "pantone" ? pal.b : SERIES_COLORS[idx % SERIES_COLORS.length]!;
   const title = text(W / 2, H * 0.135, `${t.name} (${t.ticker})${t.proxy ? ` · ${t.proxy}` : ""}`, 46, 800, "#ffffff", {
     tw: W - 120
   });
