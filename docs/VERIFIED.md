@@ -2258,3 +2258,17 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   desplazado).
 - **Ejecutado y observado (11-dic-2026):** fotogramas a 0,04-3,5 s (entrada palabra a palabra, salto del marcador, reposo), vídeo completo
   enviado a Telegram y recuperado idéntico; tests del gancho y del e2e actualizados a las filas de palabras.
+
+## V-283 — Telegram: descripción + hashtags para publicar, copiables y ≤ 200 caracteres
+
+- **Qué hace:** `seoText` (publisher-core) monta «descripción\nhashtags» en ≤ 200 caracteres reales (un emoji cuenta uno): hashtags
+  normalizados y sin repetir (sin distinguir mayúsculas), tantos como quepan dejando ≥ 90 a la descripción; la descripción se corta en una
+  frase completa o en una palabra con «…», nunca a mitad. `/v1/auto/pending` devuelve `social` con la descripción y los hashtags del último
+  análisis editorial (sin análisis, el título). El nodo «Enviar vídeo» de n8n (nube y local) usa `parse_mode: HTML`, escapa TODO el texto y
+  pone el bloque dentro de `<code>` (en el móvil se copia con un toque); el guion se acorta para que el pie no pase de 1.024 y la línea
+  «ID: …» se conserva (el bot la usa para saber a qué vídeo respondes).
+- **Ejecutado y observado (11-dic-2026):** envío real a Telegram del vídeo de ASML con el pie en HTML: la API lo aceptó y devolvió una
+  entidad `code`; el texto de ASML mide 181 caracteres. Tests: `seoText` (4), `/v1/auto/pending` con y sin análisis (Postgres real) y la
+  expresión de n8n evaluada con un vídeo simulado (escapado, ≤ 200 en el bloque, ≤ 1024 visibles, ID presente).
+- **NOT_RUN:** el flujo de n8n completo enviando el vídeo (no hay n8n en este entorno); la descripción es la primera frase del guion
+  (≤ 120), sin reescritura específica para buscadores.

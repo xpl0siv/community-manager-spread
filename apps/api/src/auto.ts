@@ -18,6 +18,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
 import { LITERAL_WORDS, chat, literalContent, makeEmbedder } from "@cms/ai";
+import { seoText } from "@cms/publisher-core";
 import { reviseScript, warmIcons, type Ask } from "./revise.js";
 import { research } from "./search.js";
 import {
@@ -390,8 +391,19 @@ export function registerAuto(
       const id = row.key.slice(5);
       if (!UUID.test(id)) continue;
       const a = (
-        await pool.query<{ status: string; title: string; error: string | null; script: string | null }>(
-          "SELECT a.status, a.title, a.error, s.body AS script FROM articles a LEFT JOIN scripts s ON s.article_id=a.id WHERE a.id=$1",
+        await pool.query<{
+          status: string;
+          title: string;
+          error: string | null;
+          script: string | null;
+          description: string | null;
+          hashtags: string[] | null;
+        }>(
+          `SELECT a.status, a.title, a.error, s.body AS script, r.analysis->>'description' AS description,
+                  ARRAY(SELECT jsonb_array_elements_text(COALESCE(r.analysis->'hashtags', '[]'::jsonb))) AS hashtags
+           FROM articles a LEFT JOIN scripts s ON s.article_id=a.id
+           LEFT JOIN LATERAL (SELECT analysis FROM editorial_reviews WHERE article_id=a.id ORDER BY created_at DESC LIMIT 1) r ON true
+           WHERE a.id=$1`,
           [id]
         )
       ).rows[0];
@@ -410,7 +422,9 @@ export function registerAuto(
           thumb: existsSync(path.join(root, "renders", `${id}-thumb.jpg`))
             ? signed(`${id}-thumb.jpg`, `${id}-thumb`)
             : null,
-          warnings: lint?.warnings ?? []
+          warnings: lint?.warnings ?? [],
+          // descripción + hashtags para posicionar el vídeo (≤ 200 caracteres en total), lista para copiar al publicar
+          social: seoText({ title: a.title, description: a.description ?? "", hashtags: a.hashtags ?? [] }, 200)
         });
       } else if (a.status === "FAILED")
         out.push({

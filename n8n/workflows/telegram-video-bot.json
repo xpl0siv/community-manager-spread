@@ -819,7 +819,8 @@
           ]
         },
         "additionalFields": {
-          "caption": "={{ (() => { const v = $('¿Listo o fallido?').item.json; const w = v.warnings && v.warnings.length ? `\\n\\n🔎 Montaje: ${v.warnings.slice(0, 3).join(' · ')}`.slice(0, 200) : ''; return `🎬 ${String(v.title).slice(0, 100)}${v.rounds ? ` (versión ${v.rounds + 1})` : ''}\\n\\n${String(v.script).slice(0, 550)}` + w + `\\n\\nID: ${v.id}`; })() }}"
+          "caption": "={{ (() => { const v = $('¿Listo o fallido?').item.json; const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); const head = `🎬 ${String(v.title).slice(0, 100)}${v.rounds ? ` (versión ${v.rounds + 1})` : ''}`; const w = v.warnings && v.warnings.length ? `🔎 Montaje: ${v.warnings.slice(0, 3).join(' · ')}`.slice(0, 200) : ''; const soc = String(v.social || '').slice(0, 200); const label = '📋 Descripción y hashtags para publicar (toca para copiar):'; const fixed = [head, w, soc ? label + '\\n' + soc : '', `ID: ${v.id}`].filter(Boolean).join('\\n\\n').length; const script = String(v.script).slice(0, Math.max(0, Math.min(550, 1000 - fixed - 4))); return [esc(head), esc(script), w ? esc(w) : '', soc ? `${label}\\n<code>${esc(soc)}</code>` : '', `ID: ${v.id}`].filter(Boolean).join('\\n\\n'); })() }}",
+          "parse_mode": "HTML"
         }
       },
       "id": "b2000000-0000-4000-8000-000000000038",

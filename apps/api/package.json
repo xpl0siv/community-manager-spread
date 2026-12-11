@@ -13,6 +13,7 @@
     "@cms/icons": "*",
     "@cms/market": "*",
     "@cms/media-search": "*",
+    "@cms/publisher-core": "*",
     "@cms/publisher-tiktok": "*",
     "@cms/quakes": "*",
     "@cms/renderer": "*",

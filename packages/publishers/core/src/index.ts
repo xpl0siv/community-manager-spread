@@ -110,3 +110,36 @@ export function buildCaption(
   const text = body.length <= room ? body : body.slice(0, Math.max(0, room - 1)) + "…";
   return [text, source].filter(Boolean).join("\n\n");
 }
+
+/**
+ * Texto para posicionar el vídeo: descripción + hashtags, en TOTAL ≤ `max` caracteres (por defecto 200; se cuentan caracteres reales, un
+ * emoji es uno). Los hashtags van en una línea aparte, normalizados y sin repetir; caben tantos como se pueda dejando ≥ 90 caracteres a la
+ * descripción, que se corta en una frase o una palabra completa (nunca a mitad de palabra).
+ */
+export function seoText(i: { title: string; description?: string; hashtags?: string[] }, max = 200): string {
+  const len = (s: string) => [...s].length;
+  const clean = (s: string) =>
+    s
+      .replace(/#[\p{L}\p{N}_]+/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const seen = new Set<string>();
+  const tags = (i.hashtags ?? [])
+    .map((t) => "#" + t.replace(/[^\p{L}\p{N}_]/gu, ""))
+    .filter((t) => t.length > 2 && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
+  let tagLine = "";
+  for (const t of tags) {
+    const next = tagLine ? `${tagLine} ${t}` : t;
+    if (len(next) > max - 90 - 1) break;
+    tagLine = next;
+  }
+  const room = max - (tagLine ? len(tagLine) + 1 : 0);
+  let desc = clean(i.description || "") || clean(i.title);
+  if (len(desc) > room) {
+    const cut = [...desc].slice(0, room - 1).join("");
+    const sentence = cut.match(/^[\s\S]*[.!?…](?=\s|$)/)?.[0];
+    desc =
+      sentence && len(sentence) >= room * 0.5 ? sentence : `${cut.replace(/\s+\S*$/, "").replace(/[\s,;:.-]+$/, "")}…`;
+  }
+  return tagLine ? `${desc}\n${tagLine}` : desc;
+}
