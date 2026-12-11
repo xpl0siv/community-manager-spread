@@ -71,7 +71,7 @@ describe("escena de código en el plan nativo", () => {
   });
 });
 
-import { codeFromArticle, fitBlock, parseFences, sceneFromFence } from "../src/code.js";
+import { codeFromArticle, codesFromArticle, fitBlock, parseFences, sceneFromFence } from "../src/code.js";
 describe("código literal de una fuente (documentación o noticia)", () => {
   it("extrae las vallas y el nombre de fichero declarado, sin tocar el código", () => {
     const md =
@@ -125,5 +125,39 @@ describe("código literal de una fuente (documentación o noticia)", () => {
         "Python se usa mucho para analizar datos. Un script corto calcula la media de los precios. Merece la pena probarlo."
     });
     expect(flat(py.plan.root).some((n) => String(n.st?.text) === "› media: 12.0")).toBe(true);
+  });
+});
+
+describe("codesFromArticle", () => {
+  it("devuelve todos los bloques literales en orden", () => {
+    const all = codesFromArticle("a\n```ts\nconst a = 1;\nconst b = 2;\n```\nb\n```css\n:root {\n  --c: red;\n}\n```");
+    expect(all.map((c) => c.lines.map((l) => l.map((t) => t.t).join("")).join("\n"))).toEqual([
+      "const a = 1;\nconst b = 2;",
+      ":root {\n  --c: red;\n}"
+    ]);
+    expect(all.every((c) => c.kind === "article" && !c.example)).toBe(true);
+  });
+});
+
+describe("plan nativo con varios bloques de código en la fuente", () => {
+  it("cada bloque literal tiene su ventana de código", async () => {
+    const { buildNativePlan } = await import("../src/native.js");
+    const script =
+      "Partir un frontend no resuelve problemas técnicos. Resuelve problemas de organización entre equipos. " +
+      "Tienen sentido cuando varios equipos tocan la misma aplicación. Probablemente no los necesitas si hay un solo equipo. " +
+      "Define el contrato entre aplicaciones antes de escribir código. Un shell pequeño y aburrido es una virtud.";
+    const { plan } = buildNativePlan({
+      template: "news-vertical",
+      projectDir: "/tmp",
+      title: "Microfrontends",
+      script,
+      language: "es",
+      audioPath: "/tmp/x.mp3",
+      audioDurationSec: 30,
+      category: "technology",
+      sourceText: script + "\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n\n```css\n:root {\n  --c: red;\n}\n```"
+    } as Parameters<typeof buildNativePlan>[0]);
+    const codes = JSON.stringify(plan).match(/ejemplo\.(ts|css)/g) ?? [];
+    expect(new Set(codes).size).toBe(2);
   });
 });

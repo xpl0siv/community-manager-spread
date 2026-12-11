@@ -167,6 +167,13 @@ export function codeFromArticle(text: string): CodeScene | undefined {
   return undefined;
 }
 
+/** Todos los bloques de código literales de la fuente, en orden (el primero es el de `codeFromArticle`). */
+export function codesFromArticle(text: string): CodeScene[] {
+  return parseFences(text)
+    .map((f) => sceneFromFence(f, "article", f.lang || "código"))
+    .filter((x): x is CodeScene => !!x);
+}
+
 interface Snippet {
   id: string;
   lang: string;

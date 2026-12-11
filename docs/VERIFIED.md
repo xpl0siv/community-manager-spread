@@ -2425,3 +2425,11 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   genera `banner-pixel.png`, `flujo-spread.png` y `produccion-pixel.png` en `docs/assets/`; revisados a la vista (se corrigieron glifos
   sin soporte: ①②③, ≈). El README ya no usa Mermaid y se retiró `banner.svg`.
 - **NOT_RUN:** vista en github.com.
+
+## V-299 — Varias ventanas de código literal por vídeo
+
+- **Ejecutado y observado:** `codesFromArticle` devuelve todos los bloques con valla de la fuente; el plan nativo da a cada bloque extra
+  su ventana de código en una escena de icono (≥ 3 s, ni portada ni cierre), con una escena de separación o, si no hay hueco detrás, antes de
+  la primera. Sigue siendo texto LITERAL de la fuente. 10 vídeos de prueba (serie de LinkedIn): 9 con 2 ventanas, 1 con una; revisados
+  por muestras, sin fotogramas negros. Pruebas del renderer: 311 OK; `tsc` OK.
+- **Limitación:** el rótulo de esas ventanas es «CÓDIGO DE LA NOTICIA» aunque la fuente sea un post.

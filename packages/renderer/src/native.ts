@@ -6,7 +6,7 @@ import { courtSvg } from "./court.js";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { iconAsset, iconFacing, inferScenes } from "@cms/icons";
-import { codeFromArticle, detectCode } from "./code.js";
+import { codeFromArticle, codesFromArticle, detectCode } from "./code.js";
 import { detectFlow } from "./techflow.js";
 import {
   PALETTES,
@@ -6465,6 +6465,30 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
           break;
         }
       }
+    }
+  }
+  // varios bloques de código literales en la fuente: el primero ya tiene su escena; los demás sustituyen, en orden, a escenas de solo icono
+  // (≥ 3 s, nunca la portada ni el cierre) posteriores a la anterior ventana de código. Sigue siendo texto LITERAL de la fuente.
+  if (!i.tutorial && !i.code) {
+    const extra = codesFromArticle(i.sourceText ?? "").slice(1);
+    const ICONS = new Set(["hero", "duo", "crowd", "orbit", "travel", "place", "rise", "fall"]);
+    let after = planned.findIndex((s) => s.layout === "code");
+    for (const cs of extra) {
+      if (after < 0) break;
+      // deja al menos una escena entre dos ventanas: la anterior necesita tiempo para escribirse (la absorbe si le falta)
+      let k = after + 2;
+      while (k < planned.length - 1 && !(ICONS.has(planned[k]!.layout) && planned[k]!.end - planned[k]!.start >= 3))
+        k++;
+      if (k >= planned.length - 1) {
+        // sin hueco detrás: la más temprana escena de icono ANTES de la primera ventana, con una escena de separación
+        const first = planned.findIndex((s) => s.layout === "code");
+        const b = planned.findIndex((s, n) => n >= 1 && n <= first - 2 && ICONS.has(s.layout) && s.end - s.start >= 3);
+        if (b < 0) break;
+        planned[b] = { ...planned[b]!, layout: "code", icons: [], code: cs };
+        continue;
+      }
+      planned[k] = { ...planned[k]!, layout: "code", icons: [], code: cs };
+      after = k;
     }
   }
   // la ventana de código necesita tiempo para escribirse (≈ 34 caracteres/s + 1,4 s de entrada y lectura): si su escena es más corta,
