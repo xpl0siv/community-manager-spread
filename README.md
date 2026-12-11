@@ -32,15 +32,16 @@ Qué se puede contrastar y qué visual dibujar **por categoría**, con el estado
 
 ## Vídeo de ejemplo
 
-Generado con el propio software (motor nativo, sin fotos ni servicios externos): explica el flujo en 39 s. Pulsa la imagen para verlo
-(también en inglés: [`como-funciona-en.mp4`](docs/media/como-funciona-en.mp4)).
+Generado con el propio software (motor nativo, sin fotos ni servicios externos): explica el flujo en 36 s, **con voz** (Edge TTS). Pulsa la imagen para verlo
+(versión en inglés, muda: [`como-funciona-en.mp4`](docs/media/como-funciona-en.mp4)).
 
 <p align="center">
   <a href="docs/media/como-funciona-es.mp4"><img src="docs/media/como-funciona-es-preview.gif" width="270" alt="Vídeo «Cómo funciona SPREAD»: subtítulos, iconos animados, cifra y tarjeta final"></a>
 </p>
 
-> Este ejemplo es **mudo** (subtítulos y efectos de sonido sintéticos): el sandbox donde se generó no tiene acceso a Edge TTS. Con voz y en tu equipo:
-> `node --import tsx tools/make-demo-video.ts --voice` (`--lang en` para inglés; necesita `cms-render` y `edge-tts`). Más detalle: [docs/NATIVE.md](docs/NATIVE.md).
+> Para regenerarlo en tu equipo: `node --import tsx tools/make-demo-video.ts --voice` (`--lang en` para inglés; sin `--voice` sale mudo, con subtítulos
+> y efectos de sonido sintéticos; necesita `cms-render` y `edge-tts`). Más detalle: [docs/NATIVE.md](docs/NATIVE.md). El panel también tiene una
+> [demo en línea](docs/ADMIN.md#demo-en-línea).
 
 ## Qué incluye
 

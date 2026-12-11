@@ -2367,3 +2367,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   con el panel real, rutas relativas, shim de solo lectura, y fixtures sin correos, rutas privadas, firmas ni hashes.
 - **NOT_RUN:** la demo ya publicada en `github.io` (activar Pages no es posible desde esta sesión: la API de Pages está bloqueada por el proxy);
   la sección de vídeos/miniaturas (se omiten a propósito).
+
+## V-291 — Vídeo de ejemplo del README, ahora con voz
+
+- **Ejecutado y observado:** `tools/make-demo-video.ts --voice` (Edge TTS disponible en este entorno) generó «Cómo funciona SPREAD» en español:
+  36,0 s, 9 escenas, pistas h264 + aac, sin fotogramas negros (`blackdetect`), revisadas 8 muestras. Sustituye al ejemplo mudo del 4-dic en
+  `docs/media/` (mp4, GIF de vista previa de 20 s y póster) y el README lo indica. Sin datos de terceros: todo es del propio motor.
+- **No cambia:** la versión en inglés sigue siendo la muda anterior. **NOT_RUN:** reproducción del mp4 desde la página de GitHub.
