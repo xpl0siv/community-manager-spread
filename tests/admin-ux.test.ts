@@ -6,8 +6,8 @@ import { GUIDES } from "../apps/api/src/oauth/guides.js";
 // Comprobaciones estáticas de dos arreglos de usabilidad (el comportamiento real se probó con Chromium, ver docs/VERIFIED.md V-128).
 // el panel son módulos ES por dominio (core/, shell/, features/): se comprueba todo su JS junto
 // Las piezas extraídas de una vista reciben el contexto de esa vista como primer parámetro (NV = Nueva publicación, SB = paso de fuente,
-// TB = modo Tema, RV = Revisión) y leen su estado como `NV.W`, `RV.S`…: para estas comprobaciones de texto se leen como el código de la vista.
-const CTX = "(?:NV|SB|TB|RV)";
+// TB = modo Tema, RV = Revisión; VS = Vídeos, ED = editor, PT/PS/PC/PI = piezas del pintado del editor) y leen su estado como `NV.W`, `RV.S`…: para estas comprobaciones de texto se leen como el código de la vista.
+const CTX = "(?:NV|SB|TB|RV|VS|ED|PT|PS|PC|PI)";
 const js = panelSource()
   .replace(new RegExp(`export const (\\w+) = (async )?\\(${CTX}(?:, ${CTX})*(?:, )?`, "g"), "const $1 = $2(")
   .replace(new RegExp(`\\b${CTX}\\.`, "g"), "");

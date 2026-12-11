@@ -88,6 +88,17 @@ const TABS = [
       main: document.querySelector("#main")?.innerHTML ?? null
     }));
   }
+  // editor de vídeo: abrir cada tarjeta del listado (como mucho 3)
+  await p.evaluate((h) => (location.hash = h), "#/videos");
+  await settle();
+  const cards = Math.min(3, await p.locator("#main .vm-card").count());
+  for (let k = 0; k < cards; k++) {
+    await p.evaluate((h) => (location.hash = h), "#/videos");
+    await settle();
+    await p.locator("#main .vm-card").nth(k).click();
+    await settle();
+    snap[`video-editor-${k}`] = await p.evaluate(() => document.querySelector("#main")?.innerHTML ?? null);
+  }
   // «Nueva publicación»: cada modo de entrada (pestañas del primer paso)
   await p.evaluate((h) => (location.hash = h), "#/nueva");
   await settle();

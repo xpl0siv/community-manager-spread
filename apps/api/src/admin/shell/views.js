@@ -2,7 +2,7 @@
 import { nueva, revision } from "../features/editorial/index.js";
 import { feeds } from "../features/sources.js";
 import { panorama } from "../features/dashboard.js";
-import { videos } from "../features/videos.js";
+import { videos } from "../features/videos/index.js";
 import { noticias } from "../features/articles.js";
 import { publicaciones } from "../features/publishing.js";
 import { cuentas } from "../features/accounts.js";

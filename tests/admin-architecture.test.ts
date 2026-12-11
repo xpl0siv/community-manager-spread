@@ -41,9 +41,9 @@ describe("arquitectura del panel (capas DDD)", () => {
           bad.push(`${f} → ${imp}`);
     expect(bad).toEqual([]);
   });
-  it("el contexto editorial está troceado por responsabilidades (ningún módulo supera 300 líneas)", () => {
-    const ed = files.filter((f) => f.startsWith("features/editorial/"));
-    expect(ed.length).toBeGreaterThanOrEqual(20);
+  it("los contextos troceados (editorial, vídeos) no tienen módulos de más de 300 líneas", () => {
+    const ed = files.filter((f) => f.startsWith("features/editorial/") || f.startsWith("features/videos/"));
+    expect(ed.length).toBeGreaterThanOrEqual(35);
     for (const f of ed)
       expect(readFileSync(path.join(ADMIN_DIR, f), "utf8").split("\n").length, f).toBeLessThanOrEqual(300);
   });
