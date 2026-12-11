@@ -2403,3 +2403,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   y sus apartados, apéndices). Portada con índice plegable, tabla de partes y enlaces «↑ Volver arriba». Un script comprobó todos los enlaces
   locales y anclas de `README.md` y `docs/README.md`: 0 errores.
 - **NOT_RUN:** el cálculo de anclas lo imita el script; no se ha comprobado en github.com (emoji y acentos en anclas, `#top`).
+
+## V-296 — «Cómo funciona» como diagrama Mermaid
+
+- **Ejecutado y observado:** el diagrama del README se renderizó con `@mermaid-js/mermaid-cli` 11.4.2 (Chromium local) sin errores y se revisó la
+  imagen: S·P·R·E·A·D con investigación, contraste con APIs, informe verificado, autorrevisión, simulación visual, aprobaciones y retención.
+  La flecha de retención es discontinua: el panel la muestra, pero el siguiente guion lo decide una persona (no hay bucle automático).
+- **NOT_RUN:** el renderizado de Mermaid en github.com.

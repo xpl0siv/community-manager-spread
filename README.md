@@ -118,15 +118,72 @@ Cobertura por categoría: [docs/APIS.md](docs/APIS.md).
 
 ## 🔄 Cómo funciona
 
+```mermaid
+flowchart TD
+    subgraph S["🟦 S · Source: de dónde sale"]
+        RSS["Feeds RSS vía n8n"]
+        URL["URL de una noticia"]
+        TEMA["Tema libre o tema de bolsa"]
+        TXT["Guion o texto propio"]
+    end
+
+    subgraph P["🟪 P · Plan: entender y contrastar"]
+        INV["Investigación: noticias recientes del tema"]
+        API[("APIs de confianza<br/>Yahoo · BCE · Binance · Eurostat…")]
+        CON["Contraste: cada cifra frente a la serie real"]
+        INF["Informe verificado<br/>lo no contrastable se omite"]
+        GUI["Guion con Ollama local<br/>solo texto literal de la fuente"]
+        AUTO["Autorrevisión del modelo<br/>y linter del guion"]
+    end
+
+    subgraph R["🟨 R · Review"]
+        R1{"¿Aprobar guion?<br/>panel · terminal · Telegram"}
+    end
+
+    subgraph E["🟧 E · Encode: vídeo"]
+        TTS["Edge TTS: voz y tiempos por palabra"]
+        PLAN["Plan JSON validado<br/>la IA nunca escribe código"]
+        DIR["Director de escenas + camarógrafo<br/>ritmo marcado por la voz"]
+        SIM["Simulación y revisión del guion visual"]
+        REN["cms-render nativo en Rust<br/>gráficos · mapas · clips · iconos"]
+        FFP["FFprobe valida el MP4"]
+    end
+
+    subgraph A["🟩 A · Approve"]
+        A1{"¿Aprobar vídeo?"}
+    end
+
+    subgraph D["🟥 D · Distribute"]
+        PUB["Publicadores por red<br/>YouTube · TikTok · Instagram · Facebook · X · LinkedIn · Telegram"]
+        EST["PUBLISHED · FAILED · UNKNOWN<br/>con reconciliación, sin duplicados"]
+    end
+
+    MET["📈 Retención real<br/>curva de audiencia × línea de tiempo"]
+
+    TEMA --> INV
+    RSS & URL --> CON
+    TXT --> GUI
+    INV --> CON
+    API --> CON
+    CON --> INF --> GUI --> AUTO --> R1
+    R1 -- "corregir" --> GUI
+    R1 -- "sí" --> TTS --> PLAN --> DIR --> SIM --> REN --> FFP --> A1
+    A1 -- "regenerar" --> PLAN
+    A1 -- "sí" --> PUB --> EST
+    EST --> MET
+    MET -. "panel: qué escena retiene y cuál pierde audiencia<br/>guía el siguiente guion (decisión humana)" .-> TEMA
 ```
-n8n (RSS) ──POST /v1/articles──▶ API ──▶ PostgreSQL (fuente de verdad) + outbox
-                                            │ BullMQ/Redis
-        editorial worker: Ollama → JSON validado + verificación de hechos
-                  │  (review_all: espera aprobación humana)
-        render worker:    Edge TTS (voz + tiempos por palabra) → escenas dirigidas por la IA + imágenes → cms-render nativo (o HyperFrames) → FFprobe (valida) → data/renders/<id>.mp4
-                  │  (review_all: aprobación del VÍDEO antes de publicar)
-        publish worker:   adaptador por red → PUBLISHED | FAILED | UNKNOWN (+ reconciliación)
+
+<details>
+<summary>Infraestructura por debajo</summary>
+
 ```
+API Fastify ──▶ PostgreSQL (fuente de verdad) + outbox ──▶ BullMQ/Redis
+  workers: editorial (Ollama) · render (Edge TTS + cms-render) · publish (adaptadores) · métricas (retención)
+  EDITORIAL_MODE=review_all: nada avanza sin aprobación humana del guion y del vídeo
+```
+
+</details>
 
 **S·P·R·E·A·D** = **S**ource → **P**lan → **R**eview → **E**ncode → **A**pprove → **D**istribute.
 
