@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { panelSource } from "../apps/api/src/admin-files.js";
 import { GUIDES } from "../apps/api/src/oauth/guides.js";
 
 // Comprobaciones estáticas de dos arreglos de usabilidad (el comportamiento real se probó con Chromium, ver docs/VERIFIED.md V-128).
-const js = readFileSync(new URL("../apps/api/src/admin/app.js", import.meta.url), "utf8");
+// el panel son módulos ES por dominio (core/, shell/, features/): se comprueba todo su JS junto
+const js = panelSource();
 const flat = js.replace(/\s+/g, " ");
 const css = readFileSync(new URL("../apps/api/src/admin/app.css", import.meta.url), "utf8");
 
@@ -42,7 +44,7 @@ describe("panel: del editor completo a la revisión", () => {
   it("el editor ofrece volver a la revisión de ese mismo vídeo y la revisión lo recibe enfocado", () => {
     expect(flat).toContain("← Volver a la revisión");
     expect(flat).toContain("deepLink.review = id;");
-    expect(flat).toContain("views[tab](review ? { focus: review } : undefined)");
+    expect(flat).toContain("views[ui.tab](review ? { focus: review } : undefined)");
   });
 });
 
@@ -80,7 +82,7 @@ describe("panel: menú en pantallas estrechas y aviso de versión nueva", () => 
     expect(css.slice(at, at + 400)).toContain("grid-template-rows: auto auto 1fr;");
   });
   it("si el servidor se actualiza con la pestaña abierta, se avisa una sola vez de que hay que recargar", () => {
-    expect(flat).toContain("nb !== loadedBuild && !staleWarned");
+    expect(flat).toContain("nb !== ui.loadedBuild && !ui.staleWarned");
     expect(flat).toContain("recarga la página (Ctrl+F5)");
   });
 });

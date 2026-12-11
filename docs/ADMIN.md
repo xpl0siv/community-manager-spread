@@ -19,6 +19,26 @@
 
 **Qué se sintetizó respecto a la fase 1:** «Resumen» se eliminó (lo cubre Panorama), «Guiones» también (era una copia de Revisión, que además permite editar y corregir) y «Calendario» pasó a ser una vista de Publicaciones. De 12 secciones a 9, agrupadas por intención. Las que requieren acción llevan un contador (Revisión: pendientes; Publicaciones: fallidas o en duda).
 
+## Arquitectura del código (módulos ES por dominio)
+
+El panel ya no es un único `app.js`: son módulos ES en `apps/api/src/admin/`, cargados desde `index.html` con
+`<script type="module" src="/admin/main.js">` (la CSP sigue siendo `script-src 'self'`; el servidor solo sirve los módulos que
+lista al arrancar). Las dependencias van hacia dentro y lo exige `tests/admin-architecture.test.ts`:
+
+| Capa | Ficheros | Qué hace |
+| ---- | -------- | -------- |
+| `core/` | `dom`, `format`, `state`, `api`, `net`, `prefs`, `router` | DOM seguro (solo `textContent`), formato, estado de la sesión (`ui`), cliente de la API, red, preferencias y rutas |
+| `features/` | `editorial`, `sources`, `dashboard`, `videos`, `articles`, `product`, `clips`, `publishing`, `accounts`, `analytics`, `audit`, `shared` | Una sección (contexto) por fichero; lo que usan varias, en `shared` |
+| `shell/` | `navigation`, `views` | Menú, paleta, ayuda, pintado de la sección y registro de vistas |
+| `main.js` | | Arranque (avisos de red, ruta inicial, atajos y primer pintado) |
+
+- **Estado:** lo que antes eran variables globales (clave, sección, ruta…) vive en `ui` (`core/state.js`).
+- **Sin ciclos hacia `shell`:** `core/router.js` exporta `render`, que delega en la función que registra `shell/navigation.js` al cargar;
+  así `core` y `features` navegan sin depender de `shell`.
+- **Una sección no importa otra** (solo `features/shared`).
+- **Refactorizar sin cambiar la interfaz:** `node scripts/dev/panel-snapshot.cjs . antes.json` (y lo mismo después) guarda el DOM de las
+  12 secciones, la paleta y la ayuda con la API simulada de la demo y el reloj fijo, y los errores de consola; `cmp` debe dar igual.
+
 ## Teclado
 
 `Ctrl K` paleta «Ir a…» · `?` ayuda · `/` buscar (Feeds) · `A` `R` `E` `→` en Revisión · `Esc` cierra diálogos y paneles · `Tab` / `Mayús+Tab` navegan · «Saltar al contenido» con el primer `Tab`.
@@ -134,7 +154,7 @@ Al renderizar, el worker revisa el vídeo con su línea de tiempo real (`lintVid
 - Los datos son **inventados** (cuentas «de ejemplo», sin credenciales). Se graban de la API real sembrando una BD local desechable,
   así que tienen las mismas formas que en producción: `DEMO_DATABASE_URL=postgresql://…/media_demo_test node --import tsx scripts/demo/build.mts`
   (la BD debe ser local y acabar en `_test`).
-- `app.js` y `app.css` son copias exactas del panel real; `tests/demo.test.ts` falla si dejan de coincidir (hay que regenerar) y vigila que la demo
+- los módulos del panel (`main.js`, `core/`, `shell/`, `features/`) y `app.css` son copias exactas del panel real; `tests/demo.test.ts` falla si dejan de coincidir (hay que regenerar) y vigila que la demo
   no incluya claves, rutas privadas ni URL firmadas.
 - Sin vídeos ni miniaturas (no se publican ficheros de medios); las secciones que dependen de un servidor (modelos, conexión de cuentas) se
   ven vacías o sin conectar.

@@ -2561,3 +2561,22 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   lo exige. Suite completa: 141 ficheros, 1296 OK, 3 omitidas; `tsc` 6.0 y 7.0 OK.
 - **Pendiente:** `application/build.ts` (1140 líneas; `buildNativePlan` ≈ 950) y `layouts/sports.ts` (1419) siguen siendo grandes; trocear
   `buildNativePlan` en etapas sí cambia código y se hará aparte, con la misma comprobación de huellas.
+
+## V-312 — Panel `/admin` en módulos ES por dominio (DDD) con el mismo DOM
+
+- **Ejecutado y observado:** `app.js` (8422 líneas, script clásico) pasa a 22 módulos ES en `core/` (7), `features/` (12), `shell/` (2) y
+  `main.js`, con una transformación automática: las 9 variables globales mutables pasan a `ui` (75 referencias reescritas con el servicio de
+  lenguaje de TypeScript, que respeta las variables locales homónimas); las 12 vistas del objeto `views` pasan a funciones de su contexto; cada
+  auxiliar va a la única sección que lo usa o a `features/shared`; el código de arranque va a `main.js` en su orden. `core/router` exporta un
+  `render` delegado (inversión de dependencias), así que `core` y `features` no dependen de `shell`, y una sección no importa otra.
+- **Equivalencia:**
+  1. Foto de comportamiento (`scripts/dev/panel-snapshot.cjs`: DOM de las 12 secciones, paleta y ayuda, API simulada de la demo, reloj fijo,
+     determinista en dos pasadas): **idéntica** antes y después, con 0 errores de consola. La primera versión tenía un fallo (`$ is not
+     defined`, un import omitido) y la foto lo detectó antes de publicarlo.
+  2. Comprobación estática con `checkJs`: 0 nombres sin definir; los mismos 7 avisos de tipos del DOM que el `app.js` original.
+  3. Servidor real con CSP estricta en Chromium: se cargan los 22 módulos, funcionan las 12 secciones tras entrar con la clave y el único
+     error es el mismo 404 de un vídeo de la BD de test que ya daba el panel original.
+- Pruebas actualizadas a los módulos (las estáticas leen todo el JS del panel; `/admin/app.js` ya da 401) y nuevo
+  `tests/admin-architecture.test.ts`. Demo de `docs/demo` regenerada con la misma estructura.
+- **NOT_RUN:** clics dentro de cada sección (crear, editar, publicar) en un navegador; la foto cubre el primer pintado y la comprobación
+  estática cubre que no falte ningún nombre.

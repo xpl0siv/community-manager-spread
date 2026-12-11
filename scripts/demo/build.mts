@@ -9,12 +9,13 @@
  * Uso: DEMO_DATABASE_URL=postgresql://…/media_demo_test node --import tsx scripts/demo/build.mts
  * No toca claves, cuentas ni datos reales: todo lo sembrado es inventado y la BD debe ser local y de pruebas.
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "@cms/config";
 import { assertTestDatabase, createPool, migrate, receiveArticle, saveMetrics } from "@cms/database";
 import { buildServer } from "../../apps/api/src/server.js";
+import { panelScripts } from "../../apps/api/src/admin-files.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const out = path.join(root, "docs/demo");
@@ -179,7 +180,12 @@ await pool.end();
 
 mkdirSync(out, { recursive: true });
 const adm = path.join(root, "apps/api/src/admin");
-for (const f of ["app.js", "app.css", "logo.png"]) cpSync(path.join(adm, f), path.join(out, f));
+// el panel son módulos ES por dominio (core/, shell/, features/, main.js): se copian todos con su estructura
+for (const d of ["core", "shell", "features", "app.js"]) rmSync(path.join(out, d), { recursive: true, force: true });
+for (const f of ["app.css", "logo.png", ...panelScripts(adm)]) {
+  mkdirSync(path.dirname(path.join(out, f)), { recursive: true });
+  cpSync(path.join(adm, f), path.join(out, f));
+}
 // URL firmadas de /media (apuntan a ficheros que no existen aquí y llevan una firma): fuera
 const noMedia = (v: unknown): unknown =>
   typeof v === "string"
@@ -200,8 +206,8 @@ const html = readFileSync(path.join(adm, "index.html"), "utf8")
     "<title>Demo · Community Manager Spread</title>"
   )
   .replace(
-    '<script src="./app.js"></script>',
-    '<script src="./demo-shim.js"></script>\n    <script src="./app.js"></script>'
+    '<script type="module" src="./main.js"></script>',
+    '<script src="./demo-shim.js"></script>\n    <script type="module" src="./main.js"></script>'
   );
 writeFileSync(path.join(out, "index.html"), html);
 console.log("demo escrita en docs/demo con", Object.keys(fx).length, "respuestas");

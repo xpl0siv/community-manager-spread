@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { panelSource } from "../apps/api/src/admin-files.js";
 
 /**
  * Accesibilidad estática del panel /admin (no necesita navegador). Lo dinámico (foco, diálogos, contraste real renderizado, tamaño de
@@ -16,7 +17,8 @@ const compact = (text: string) =>
     .replace(/;}/g, "}");
 const css = compact(readFileSync(path.join(dir, "app.css"), "utf8"));
 const html = readFileSync(path.join(dir, "index.html"), "utf8");
-const js = readFileSync(path.join(dir, "app.js"), "utf8");
+// el panel son módulos ES por dominio: se comprueba todo su JS junto
+const js = panelSource(dir);
 
 const lum = (hex: string) => {
   const c = [1, 3, 5]
@@ -92,7 +94,7 @@ describe("estructura y semántica", () => {
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
   });
   it("hay 9 secciones sin duplicados y las tablas llevan título y scope", () => {
-    const nav = js.match(/const NAV = \[([\s\S]*?)\];\nconst LABEL/)![1]!;
+    const nav = js.match(/const NAV = \[([\s\S]*?)\];\s*export const LABEL/)![1]!;
     const ids = [...nav.matchAll(/\["([a-z]+)", "[^"]+"\]/g)].map((m) => m[1]!).filter((i) => !["Trabajo"].includes(i));
     expect(new Set(ids).size).toBe(ids.length);
     for (const gone of ["resumen", "guiones", "calendario"]) expect(ids).not.toContain(gone);

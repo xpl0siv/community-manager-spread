@@ -25,18 +25,20 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 import { registerAdminNet } from "./admin-net.js";
 import { registerAdminOllama } from "./admin-ollama.js";
 import { registerAdminProduct } from "./admin-product.js";
+import { ADMIN_DIR, panelScripts } from "./admin-files.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "admin");
+const DIR = ADMIN_DIR;
+// el panel son módulos ES por dominio (core/, shell/, features/, main.js): se listan al arrancar, así que solo se sirve lo que hay en disco
 const STATIC: Record<string, [string, string]> = {
   "/admin": ["index.html", "text/html; charset=utf-8"],
-  "/admin/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/admin/app.css": ["app.css", "text/css; charset=utf-8"],
-  "/admin/logo.png": ["logo.png", "image/png"]
+  "/admin/logo.png": ["logo.png", "image/png"],
+  ...Object.fromEntries(panelScripts().map((f) => [`/admin/${f}`, [f, "text/javascript; charset=utf-8"]]))
 };
 /** Huella del panel que sirve ESTE servidor (HTML+JS+CSS): permite saber si el contenedor está al día tras actualizar el repositorio. */
 export const PANEL_BUILD = createHash("sha1")
-  .update(["index.html", "app.js", "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n"))
+  .update(["index.html", ...panelScripts(), "app.css"].map((f) => readFileSync(path.join(DIR, f))).join("\n"))
   .digest("hex")
   .slice(0, 7);
 /** Rutas que no llevan x-api-key: el HTML/JS/CSS (inertes, sin datos) y los vídeos con enlace firmado y caducable. */

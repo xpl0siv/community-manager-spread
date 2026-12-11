@@ -1,3 +1,4 @@
+import { panelScripts } from "../src/admin-files.js";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -65,7 +66,10 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect(r.headers["content-security-policy"]).toContain("default-src 'none'");
     expect(r.headers["content-security-policy"]).not.toContain("unsafe-inline");
     expect(r.body).not.toMatch(/<script>[^<]/);
-    expect((await app.inject("/admin/app.js")).headers["content-type"]).toContain("javascript");
+    for (const f of panelScripts())
+      expect((await app.inject(`/admin/${f}`)).headers["content-type"], f).toContain("javascript");
+    expect((await app.inject("/admin/app.js")).statusCode).toBe(401); // ya no existe: solo se sirven los módulos que hay en disco
+    expect((await app.inject("/admin/../admin.ts")).statusCode).not.toBe(200);
     expect((await app.inject("/admin/otra.js")).statusCode).toBe(401);
   });
   it("la analítica 360° devuelve embudo, plataformas, serie diaria y atención, sin secretos", async () => {
@@ -897,8 +901,11 @@ describe.skipIf(!DB)("panel de administración", () => {
     expect((await call("GET", `/v1/admin/videos/${U}`)).json().uploads).toEqual([]);
   });
   it("el JS del panel no usa innerHTML ni eval", async () => {
-    const js = (await app.inject("/admin/app.js")).body;
-    expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
+    for (const f of panelScripts()) {
+      const js = (await app.inject(`/admin/${f}`)).body;
+      expect(js.length, f).toBeGreaterThan(0);
+      expect(js, f).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/);
+    }
   });
   it("los endpoints de datos exigen API key", async () => {
     for (const u of [
