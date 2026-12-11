@@ -379,3 +379,14 @@ describe("panel: indicador del estado de los modelos", () => {
     expect(c).toMatch(/#mchip-t \{ max-width: 38vw; overflow: hidden; text-overflow: ellipsis/);
   });
 });
+
+describe("editor de vídeo: respuesta de portadas", () => {
+  it("se normaliza al recibirla (una respuesta incompleta no rompe el editor: antes fallaba en la demo con «reading 'map'»)", () => {
+    expect(flat).toContain(
+      "const NO_COVERS = Object.freeze({ items: [], selected: null, backgrounds: [], engineReady: false });"
+    );
+    expect(flat).toContain(
+      "ED.CV.data = { ...NO_COVERS, ...(await api(`/v1/admin/videos/${id}/covers`)) };".replace("ED.", "")
+    );
+  });
+});

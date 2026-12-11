@@ -1,11 +1,14 @@
 import { api, post } from "../../../core/api.js";
 import { el, previewImg, toast } from "../../../core/dom.js";
 
+/** Forma completa de la respuesta de portadas: se normaliza al recibirla, así el resto del editor no comprueba cada campo. */
+const NO_COVERS = Object.freeze({ items: [], selected: null, backgrounds: [], engineReady: false });
+
 export const loadCovers = async (ED, id) => {
   try {
-    ED.CV.data = await api(`/v1/admin/videos/${id}/covers`);
+    ED.CV.data = { ...NO_COVERS, ...(await api(`/v1/admin/videos/${id}/covers`)) };
   } catch {
-    ED.CV.data = { items: [], selected: null, backgrounds: [], engineReady: false };
+    ED.CV.data = { ...NO_COVERS };
   }
   ED.paint();
 };

@@ -173,7 +173,10 @@ for (const p of [
 ])
   await get(p);
 const vids = fx["/v1/admin/videos"] as { items: { id: string }[] } | undefined;
-for (const v of vids?.items ?? []) await get(`/v1/admin/videos/${v.id}`);
+for (const v of vids?.items ?? []) {
+  await get(`/v1/admin/videos/${v.id}`);
+  await get(`/v1/admin/videos/${v.id}/covers`); // el editor la pide al abrir un vídeo
+}
 for (const v of (fx["/v1/admin/queue"] as { items: { id: string }[] }).items) await get(`/v1/admin/videos/${v.id}`);
 await app.close();
 await pool.end();
