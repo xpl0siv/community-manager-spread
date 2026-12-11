@@ -17,6 +17,7 @@
     "dev:api": "tsx watch apps/api/src/main.ts",
     "start:api": "tsx apps/api/src/main.ts",
     "typecheck": "tsc --noEmit",
+    "typecheck:ts7": "npx -y -p typescript@7.0.2 tsc --noEmit",
     "test": "vitest run",
     "cms": "tsx apps/cli/src/main.ts",
     "start:workers": "tsx apps/workers/src/main.ts",
@@ -37,7 +38,7 @@
     "@types/pg": "^8.11.0",
     "prettier": "^3.10.2",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
+    "typescript": "~6.0.2",
     "vitest": "^5.1.2"
   }
 }

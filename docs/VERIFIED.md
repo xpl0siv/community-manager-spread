@@ -2515,3 +2515,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Consecuencia:** el consejo «activa strict» está desfasado desde la 6.0; el vídeo 1 pasa a «no lo apagues». Nuevo especial «TypeScript 7 no
   es para tu Angular (aún)». 5 vídeos regenerados; 0 fotogramas negros; 5/5 idénticos por Telegram.
 - **NOT_RUN:** compilar un proyecto Angular 22 real con TS 7 (se da por la `peerDependency`, no se forzó la instalación).
+
+## V-309 — El repo pasa a TypeScript 6.0 (y compila con la 7.0)
+
+- **Ejecutado y observado:** `typescript` ~6.0.2 (instalada 6.0.3). `tsc --noEmit` sin errores ni avisos de opciones obsoletas: el
+  `tsconfig.json` ya fijaba `strict`, `types: ["node"]`, `module/moduleResolution: NodeNext` y no usa `baseUrl`. Con TypeScript 7.0.2 también
+  compila limpio (2,6 s frente a 8,0 s con la 6.0 en este contenedor). Ningún código importa la API de `typescript` (la 7.0 no la trae).
+  Suite completa: 138 ficheros, 1284 OK, 3 omitidas; prettier OK.
+- **CI:** nuevo paso `npm run typecheck:ts7` (compila con `typescript@7.0.2` vía `npx`) para detectar antes de migrar lo que rompería la 7.
+- **NOT_RUN:** el paso nuevo en GitHub Actions hasta el próximo push.
