@@ -148,6 +148,7 @@ _Los números los pone una API, nunca un modelo._
    - [Qué se mide y de dónde sale](METRICS.md#qué-se-mide-y-de-dónde-sale)
    - [Cómo funciona](METRICS.md#cómo-funciona)
    - [Límites](METRICS.md#límites)
+   - [Viralidad con criterio («Zero to One» aplicado): nicho, gancho contrario, ley de potencia y canal único](VIRALIDAD.md)
 
 <p align="right"><a href="#contenido">↑ Contenido</a></p>
 

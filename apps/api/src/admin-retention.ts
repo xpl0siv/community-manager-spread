@@ -1,7 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { latestMetrics } from "@cms/database";
-import { aggregateRetention, analyzeRetention, type RetentionReport, type VideoTimeline } from "@cms/renderer";
+import {
+  aggregateRetention,
+  analyzeRetention,
+  powerLaw,
+  type RetentionReport,
+  type VideoTimeline
+} from "@cms/renderer";
 
 const num = (v: string | number | null) => (v === null || v === undefined ? undefined : Number(v));
 
@@ -39,7 +45,12 @@ export async function retention(pool: Pool, days = 30) {
       report
     };
   });
-  return { days, items, insights: aggregateRetention(reports) };
+  return {
+    days,
+    items,
+    insights: aggregateRetention(reports),
+    powerLaw: powerLaw(items.map((i) => ({ title: i.title, platform: i.platform, views: i.views, shares: i.shares })))
+  };
 }
 
 export function registerAdminRetention(app: FastifyInstance, pool: Pool) {

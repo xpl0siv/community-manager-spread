@@ -7377,6 +7377,8 @@ const views = {
         { class: "ret-notes" },
         ...(ins.notes.length ? ins.notes : ["Sin conclusiones todavía."]).map((n) => el("li", {}, n))
       ),
+      el("h3", {}, "Ley de potencia (qué tema y qué canal traen las vistas)"),
+      el("ul", { class: "ret-notes" }, ...(r.powerLaw?.notes ?? []).map((n) => el("li", {}, n))),
       ins.byLayout.length
         ? table(
             ["Escena", "Fuga relativa (1 = media)", "Escenas"],

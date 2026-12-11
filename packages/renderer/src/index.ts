@@ -41,3 +41,4 @@ export * from "./depth.js";
 export { PALETTES, pickPalette, type Pal } from "./design.js";
 export { lintVideo, lintCoherence } from "./video-lint.js";
 export * from "./retention.js";
+export * from "./powerlaw.js";

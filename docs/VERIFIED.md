@@ -2472,3 +2472,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   (`palette`) y a todas las escenas del vídeo (`direction.palette`), de modo que fondo, insignia y acentos concuerdan con el logotipo.
 - **Series regeneradas:** 17 vídeos; 0 fotogramas negros; 17/17 idénticos tras ir y volver por Telegram (ng03 tras un reintento por respuesta vacía).
 - **NOT_RUN:** contraste medido de cada acento sobre su fondo (solo revisión visual de la portada de Angular y muestras).
+
+## V-305 — Ley de potencia de la audiencia y guía de viralidad («Zero to One»)
+
+- **Ejecutado y observado:** `powerLaw()` (`packages/renderer/src/powerlaw.ts`) calcula sobre las métricas reales la fracción de vistas del
+  mejor vídeo y del 20 % mejor, si el mejor supera a todos los demás juntos, el reparto por red (canal dominante ≥ 60 %) y el vídeo más
+  compartido por cada 1000 vistas; con menos de 5 vídeos con vistas solo dice «pocos datos». Se sirve en `/v1/admin/retention` (`powerLaw`) y
+  el panel lo muestra bajo «Ley de potencia». 3 pruebas nuevas OK; `tests` de retención de la API OK; `tsc` OK.
+- **Guía:** `docs/VIRALIDAD.md` resume con palabras propias las ideas del libro (sin copiar texto con derechos) y las aplica a las series.
+- **NOT_RUN:** el análisis con métricas reales (aún no hay 5 publicaciones medidas) y vista del panel en el navegador; que la guía aumente vistas.
