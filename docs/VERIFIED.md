@@ -2445,3 +2445,13 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado:** un bloque de código extra no empieza hasta que la ventana anterior ha tenido tiempo de escribirse (≈ 34
   caracteres/s + entrada). Comprobado en la serie «TypeScript con criterio» (10 vídeos, ventanas «Antes» y «Mejor»): la ventana «Antes»
   se ve completa antes de pasar a la siguiente (fotogramas a 7,0–8,8 s del #3). Renderer 312 OK; `tsc` OK.
+
+## V-302 — Logotipos de tecnologías en la portada viral («bold»)
+
+- **Ejecutado y observado:** `CoverInput.logos` dibuja hasta 3 fichas con logotipos SVG (más crédito) bajo la insignia de la portada «bold»; se usa
+  como apertura (`opener`) de los vídeos. Prueba nueva (renderer: portadas 9 OK; `tsc` OK).
+- **Hallazgo:** `fetchSiteLogo` NO sirve para webs de documentación: en typescriptlang.org devolvió el logo de **Slack** (un patrocinador con
+  «logo» en el SVG) y en angular.dev un cuadrado en blanco. Se descartó; los logos de esta serie salen de **Simple Icons** (datos CC0; las marcas
+  son de sus titulares), descargados en tiempo de ejecución y **no versionados** (CLAUDE.md: no se suben logos de terceros).
+- **Series regeneradas:** 7 vídeos «Angular 21 → 22» y 10 «TypeScript con criterio» con portada viral y logos; 0 fotogramas negros; revisadas muestras.
+- **NOT_RUN:** mostrar el crédito legible en pantallas pequeñas (el texto «Logotipos: Simple Icons» es pequeño).

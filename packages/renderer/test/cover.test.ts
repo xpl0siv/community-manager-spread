@@ -104,6 +104,30 @@ describe("portadas (planes)", () => {
   });
 });
 
+describe("logotipos de tecnologías en la portada «bold»", () => {
+  const logo = (c: string) => ({
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="${c}"/></svg>`,
+    aspect: 1,
+    source: "Simple Icons"
+  });
+  it("dibuja una ficha por logotipo (máximo 3) y el crédito de la fuente", () => {
+    const base = {
+      variant: "bold",
+      format: "tall",
+      title: "Angular 22",
+      category: "technology",
+      language: "es"
+    } as const;
+    const sin = JSON.stringify(buildCoverPlan(base).root);
+    const con = JSON.stringify(
+      buildCoverPlan({ ...base, logos: [logo("#fff"), logo("#3178C6"), logo("#fff"), logo("#fff")] }).root
+    );
+    expect(sin).not.toContain('"k":"svg"');
+    expect(con.match(/"k":"svg"/g)).toHaveLength(3);
+    expect(con).toContain("Logotipos: Simple Icons");
+  });
+});
+
 describe("mapa que cruza la línea de fecha", () => {
   it("dibuja la tierra desplazada ±360° solo cuando la ventana se sale de [0, 360]", () => {
     const style = 'fill="red"';

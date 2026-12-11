@@ -36,6 +36,11 @@ export interface CoverInput {
   watermark?: { path: string; width: number; height: number };
   quake?: QuakeScene;
   palette?: string;
+  /**
+   * Logotipos de las tecnologías de las que habla el vídeo (SVG monocromo de su web oficial, descargado al generar; NO se guarda en el repositorio).
+   * Solo la variante «bold»: una fila de fichas grandes bajo la insignia, con el crédito de la fuente.
+   */
+  logos?: { svg: string; aspect: number; source: string }[];
 }
 
 const grad = (a: number, ...s: [number, string][]) => ({ lin: { a, s } });
@@ -178,6 +183,59 @@ export function buildCoverPlan(i: CoverInput): NativePlan {
       kids.push({ k: "rect", x: pad, y: H - pad - R(fs * 3.4), w: R(W * 0.012), h: R(fs * 3.4), st: { fill: pal.a } });
       kids.push(titleNode(i, pad + R(W * 0.03), H - pad, tw, fs, pal, { va: "bottom" }));
       kids.push(badgeNode(pad, pad));
+      const lg = (i.logos ?? []).slice(0, 3);
+      if (lg.length) {
+        // fila de fichas con los logotipos, centrada en el tercio superior (cada una con su fondo translúcido y borde de acento)
+        const chipH = R(H * (tall ? 0.17 : 0.3)),
+          gap = R(W * 0.03),
+          padC = R(chipH * 0.22),
+          widths = lg.map((l) =>
+            Math.min(R(W * 0.5), R((chipH - 2 * padC) * Math.max(0.6, Math.min(l.aspect, 4))) + 2 * padC)
+          );
+        const total = widths.reduce((a, b) => a + b, 0) + gap * (lg.length - 1);
+        let x = R((W - total) / 2);
+        const y = R(H * (tall ? 0.2 : 0.16));
+        lg.forEach((l, k) => {
+          const cw = widths[k]!,
+            iw = cw - 2 * padC,
+            ih = R(iw / Math.max(0.6, Math.min(l.aspect, 4)));
+          kids.push({
+            k: "group",
+            x,
+            y,
+            w: cw,
+            h: chipH,
+            kids: [
+              {
+                k: "rect",
+                x: 0,
+                y: 0,
+                w: cw,
+                h: chipH,
+                st: { fill: "rgba(7,16,26,0.78)", radp: 18 }
+              },
+              { k: "svg", x: padC, y: R((chipH - ih) / 2), w: iw, h: ih, st: { svg: l.svg } }
+            ]
+          });
+          x += cw + gap;
+        });
+        const credit = [...new Set(lg.map((l) => l.source))].join(" · ");
+        kids.push({
+          k: "text",
+          x: W / 2,
+          y: y + chipH + R(H * 0.012),
+          w: 0,
+          st: {
+            text: `Logotipos: ${credit}`,
+            fs: R(Math.min(W, H) * 0.024),
+            fw: 600,
+            color: "rgba(255,255,255,0.7)",
+            ha: "center",
+            va: "top",
+            lh: 1
+          }
+        });
+      }
       break;
     }
     case "split": {
