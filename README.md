@@ -54,6 +54,19 @@ Recorrido de 49 s por el panel (Revisión, Vídeos, Noticias, Publicaciones, Cue
 
 > Se regenera con `node scripts/demo/record.cjs` (Chromium de Playwright y ffmpeg).
 
+## Demo de la terminal (`dev.ps1`)
+
+Sesión de 35 s de la interfaz de terminal: arranque de API y workers, catálogo de feeds y el flujo **S·P·R·E·A·D** completo (guion, revisión,
+render, aprobación y publicación). Pulsa la imagen para ver el vídeo.
+
+<p align="center">
+  <a href="docs/media/dev-terminal-demo.mp4"><img src="docs/media/dev-terminal-demo-preview.gif" width="560" alt="Terminal de dev.ps1: arranque, catálogo de feeds y flujo SPREAD"></a>
+</p>
+
+> Es una sesión **simulada y guionizada**: los fotogramas los dibuja el renderizador real de la terminal (`apps/cli/src/tui.ts`) con datos
+> ficticios; no es una grabación de una ejecución real en Windows. Se regenera con
+> `node --import tsx scripts/demo/terminal.mts && node scripts/demo/record-terminal.cjs`.
+
 ## Qué incluye
 
 - **`dev.ps1`**: una sola pantalla de terminal fija (sin scroll) con API, workers y el flujo **S·P·R·E·A·D** (Source → Plan → Review → Encode → Approve → Distribute); tablas ASCII para elegir país/tema, feed y titular; opción de **texto propio** y un resumen compacto de todo lo que activa tu `.env` (tecla `e`).

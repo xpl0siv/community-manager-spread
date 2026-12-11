@@ -2381,3 +2381,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   8 secciones con cursor visible y rótulos; sin fotogramas negros; 8 muestras revisadas. Salida `docs/media/admin-demo.mp4` (2,1 MB), GIF de
   20 s y póster. Solo datos ficticios de la demo.
 - **NOT_RUN:** reproducción del mp4 desde la página de GitHub; el vídeo es mudo (sin narración).
+
+## V-293 — Demo de la terminal de `dev.ps1` en el README
+
+- **Ejecutado y observado:** `scripts/demo/terminal.mts` compone 342 fotogramas (112×30, 10 fps) con los renderizadores reales de
+  `apps/cli/src/tui.ts` y `devlog.ts`; `scripts/demo/record-terminal.cjs` los reproduce en Chromium y genera `docs/media/dev-terminal-demo.mp4`
+  (35,4 s), GIF de 22 s y póster. Sin fotogramas negros (`blackdetect`); 6 muestras revisadas (arranque, catálogo, plan, revisión, aprobación,
+  distribución). Solo datos ficticios.
+- **Alcance:** es una sesión **simulada**, no una ejecución real. **NOT_RUN:** `dev.ps1` real, Windows PowerShell 5.1, Ollama/n8n y la
+  reproducción del mp4 desde GitHub.

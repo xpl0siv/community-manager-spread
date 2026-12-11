@@ -18,3 +18,4 @@ dump.rdb
 # Datos de máquina de Strata (rutas internas, claves de API de la instancia): nunca al repositorio (/data/ ya está ignorado arriba)
 **/native-instances/
 .strata/
+docs/media/.dev-terminal.json
