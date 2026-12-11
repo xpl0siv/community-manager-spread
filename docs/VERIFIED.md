@@ -2433,3 +2433,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   la primera. Sigue siendo texto LITERAL de la fuente. 10 vídeos de prueba (serie de LinkedIn): 9 con 2 ventanas, 1 con una; revisados
   por muestras, sin fotogramas negros. Pruebas del renderer: 311 OK; `tsc` OK.
 - **Limitación:** el rótulo de esas ventanas es «CÓDIGO DE LA NOTICIA» aunque la fuente sea un post.
+
+## V-300 — Opción `flows: false` (sin esquemas genéricos)
+
+- **Ejecutado y observado:** con `flows: false` el plan nativo no añade esquemas genéricos de tecnología (prueba nueva; renderer 312 OK,
+  `tsc` OK). Los 10 vídeos de la serie de LinkedIn regenerados sin esquemas: 0 escenas `flow`, rótulo «Ejemplo · <lenguaje>» y cierre
+  «¿Y tú qué opinas? Te leo en comentarios» (cambio aplicado al plan en el script de la serie, no en el motor).

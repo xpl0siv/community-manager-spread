@@ -6325,7 +6325,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-    const fl = !lit ? detectFlow(i.script, cat) : undefined;
+    const fl = !lit && i.flows !== false ? detectFlow(i.script, cat) : undefined;
     let eg = !lit && cat === "technology" ? detectCode(i.script) : undefined;
     // el ejemplo de servidor (TypeScript/Fastify) y el esquema de la petición hablan de lo mismo: si hay esquema, no se repite en código
     if (fl && eg?.file === "server.ts") eg = undefined;
@@ -6402,7 +6402,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
     ...densifyScenes(directed.scenes, sentences, timeline, (sentence, span) => {
       // una frase larga que nombra algo del catálogo de tecnología recibe su esquema o su ejemplo en lugar de otro icono (≥ 4,5 s para que se entienda)
       if (!i.tutorial && span >= 4.5 && usedVis.size < 3) {
-        const f = detectFlow(sentence, cat);
+        const f = i.flows !== false ? detectFlow(sentence, cat) : undefined;
         if (f && !usedVis.has(`f:${f.id}`)) {
           usedVis.add(`f:${f.id}`);
           return { layout: "flow", icons: [], flow: f };
@@ -6451,7 +6451,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
       if (!ICONS.has(s.layout) || s.end - s.start < 4) continue;
       const here = sentStarts.filter((m) => m.t >= s.start - 0.3 && m.t < s.end - 1);
       for (const m of here) {
-        const f = detectFlow(m.text, cat);
+        const f = i.flows !== false ? detectFlow(m.text, cat) : undefined;
         if (f && !used.has(`f:${f.id}`)) {
           used.add(`f:${f.id}`);
           planned[k] = { ...s, layout: "flow", icons: [], flow: f };

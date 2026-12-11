@@ -174,6 +174,8 @@ export interface BuildProjectInput {
   realExample?: import("./concepts.js").RealCandles;
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
   sourceText?: string;
+  /** false: sin esquemas genéricos de tecnología («Cómo viaja una petición», «login con token»…); se quedan los iconos. */
+  flows?: boolean;
   /** Escenas y dirección de arte propuestas por la IA. Si faltan o no son válidas, las escenas se infieren del guion. */
   scenes?: SceneInput[];
   direction?: DirectionInput;

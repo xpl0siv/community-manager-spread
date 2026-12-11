@@ -161,3 +161,23 @@ describe("plan nativo con varios bloques de código en la fuente", () => {
     expect(new Set(codes).size).toBe(2);
   });
 });
+
+describe("flows: false", () => {
+  it("no añade esquemas genéricos de tecnología", async () => {
+    const { buildNativePlan } = await import("../src/native.js");
+    const script =
+      "Con backend, acordar el contrato de la API antes de programar. El cliente pide al servidor y el servidor a la base de datos. " +
+      "Con diseño, revisar pronto. Con producto, traducir lo técnico a impacto. Y con todos, escribir las decisiones.";
+    const base = {
+      template: "news-vertical",
+      projectDir: "/tmp",
+      title: "Frontend",
+      script,
+      language: "es",
+      audioPath: "/tmp/x.mp3",
+      audioDurationSec: 30,
+      category: "technology"
+    } as Parameters<typeof buildNativePlan>[0];
+    expect(buildNativePlan({ ...base, flows: false }).result.sceneLayouts).not.toContain("flow");
+  });
+});
