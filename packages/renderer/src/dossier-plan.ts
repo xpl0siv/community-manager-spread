@@ -619,9 +619,17 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
   const g = sceneGroup(W, H, a, b);
   // con la paleta Pantone, el primer valor va en su color secundario (Aqua Splash): la misma serie que se dibujó en la portada
   const color = idx === 0 && pal.name === "pantone" ? pal.b : SERIES_COLORS[idx % SERIES_COLORS.length]!;
-  const title = text(W / 2, H * 0.135, `${t.name} (${t.ticker})${t.proxy ? ` · ${t.proxy}` : ""}`, 46, 800, "#ffffff", {
-    tw: W - 120
-  });
+  const title = text(
+    W / 2,
+    H * 0.135,
+    `${t.name}${t.ticker && t.ticker !== t.name ? ` (${t.ticker})` : ""}${t.proxy ? ` · ${t.proxy}` : ""}`,
+    46,
+    800,
+    "#ffffff",
+    {
+      tw: W - 120
+    }
+  );
   enter(title, a + 0.1);
   g.kids!.push(title);
   // área del gráfico
@@ -636,13 +644,16 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
   const lo = Math.min(...t.points),
     hi = Math.max(...t.points),
     span = hi - lo || 1;
+  // franja libre arriba para las etiquetas de los hechos (una fila de 42 px por hecho), así no pisan la serie
+  const nEv = t.events.filter((e) => t.dates.includes(e.date)).length;
+  const padTop = nEv ? R(((44 + (Math.min(nEv, 4) + 1) * 42) * VH) / ah) : pad;
   const X = (k: number) => R((k / (n - 1)) * VW);
-  const Y = (v: number) => R(pad + (1 - (v - lo) / span) * (VH - 2 * pad));
+  const Y = (v: number) => R(padTop + (1 - (v - lo) / span) * (VH - padTop - pad));
   const svg = (inner: string, defs = "") =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none">${defs}${inner}</svg>`;
   const grid = [0, 1, 2, 3]
     .map((k) => {
-      const yy = R(pad + (k * (VH - 2 * pad)) / 3);
+      const yy = R(padTop + (k * (VH - padTop - pad)) / 3);
       return `<line x1="0" y1="${yy}" x2="${VW}" y2="${yy}" stroke="#ffffff" stroke-opacity=".09" stroke-width="2" stroke-dasharray="8 10"/>`;
     })
     .join("");
@@ -678,8 +689,9 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
   // ejes: precio mínimo/máximo a la derecha y fechas extremas debajo
   const axis = (s: string, x: number, y: number, ha: "left" | "right" | "center") =>
     text(x, y, s, 24, 600, pal.dim, { ha });
+  const hiY = nEv ? ay + (padTop / VH) * ah - 36 : ay - 12;
   g.kids!.push(
-    axis(`${numFmt(hi, hi >= 100 ? 0 : 2)} ${cur(t.currency)}`, ax + aw - 6, ay - 12, "right"),
+    axis(`${numFmt(hi, hi >= 100 ? 0 : 2)} ${cur(t.currency)}`, ax + aw - 6, hiY, "right"),
     axis(`${numFmt(lo, lo >= 100 ? 0 : 2)} ${cur(t.currency)}`, ax + aw - 6, ay + ah - 30, "right")
   );
   g.kids!.push(
@@ -687,6 +699,36 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
     axis(mdate(t.dates[n - 1]!), ax + aw, ay + ah + 32, "right")
   );
   // marcas de los hechos: línea vertical discontinua, punto y etiqueta (aparecen cuando la línea llega)
+  const evDots = t.events
+    .map((e) => t.dates.indexOf(e.date))
+    .filter((i) => i >= 0)
+    .map((i) => ({ x: ax + (X(i) / VW) * aw, y: ay + (Y(t.points[i]!) / VH) * ah }));
+  // la etiqueta del máximo del eje (arriba a la derecha) también es un obstáculo para las etiquetas
+  const evPlaced: { x0: number; x1: number; y: number }[] = [{ x0: ax + aw - 190, x1: ax + aw, y: hiY }];
+  /** Fila de la etiqueta de un hecho: la primera que no pisa otra etiqueta ni un punto y queda por encima de la serie en
+   *  su ancho; si ninguna queda libre de la serie, la primera sin choques. */
+  const evRow = (cx: number, label: string): { x: number; y: number } => {
+    const half = (label.length * 28 * 0.56) / 2 + 8;
+    const x = Math.min(Math.max(cx, ax + half), ax + aw - half);
+    const lineTop = (x0: number, x1: number) => {
+      let m = Infinity;
+      for (let j = 0; j < n; j++) {
+        const xj = ax + (X(j) / VW) * aw;
+        if (xj >= x0 && xj <= x1) m = Math.min(m, ay + (Y(t.points[j]!) / VH) * ah);
+      }
+      return m;
+    };
+    const free = (y: number) =>
+      !evPlaced.some((q) => q.x0 < x + half && q.x1 > x - half && Math.abs(q.y - y) < 40) &&
+      !evDots.some((d) => d.x > x - half - 14 && d.x < x + half + 14 && d.y > y - 14 && d.y < y + 44);
+    const rows = Array.from({ length: 6 }, (_, r) => ay + 18 + r * 42);
+    const y =
+      rows.find((y) => free(y) && y + 40 < lineTop(x - half, x + half)) ??
+      rows.find(free) ??
+      rows[evPlaced.length % 3]!;
+    evPlaced.push({ x0: x - half, x1: x + half, y });
+    return { x, y };
+  };
   t.events.forEach((e, k) => {
     const i = t.dates.indexOf(e.date);
     if (i < 0) return;
@@ -703,7 +745,8 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
       h: 22,
       st: { fill: col, bw: 4, bc: "#ffffff", radp: 50 }
     };
-    const lab = text(Math.min(Math.max(px, ax + 150), ax + aw - 150), ay + 18 + (k % 3) * 40, e.label, 28, 800, col, {
+    const pos = evRow(px, e.label);
+    const lab = text(pos.x, pos.y, e.label, 28, 800, col, {
       tsh: { dx: 0, dy: 2, b: 10, c: "rgba(0,0,0,.85)" }
     });
     for (const nn of [v, dot, lab]) tw(nn, "op", 0, 1, at, 0.3);
@@ -718,7 +761,7 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
       t,
       (o.phrases ?? []).filter((p) => p.start < b - 0.3 && p.end > a)
     ).filter((x) => x.at < b - 0.4);
-    const placed: { x: number; y: number }[] = [];
+    const placed: { x: number; y: number }[] = evPlaced.map((q) => ({ x: (q.x0 + q.x1) / 2, y: q.y }));
     said.slice(0, 8).forEach(({ i, at: when }) => {
       const px = ax + (X(i) / VW) * aw,
         py = ay + (Y(t.points[i]!) / VH) * ah;
@@ -787,8 +830,13 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
     pulse(live, a + 0.4 + draw + 0.3, b - 0.3, 1.6, 0.8);
     g.kids!.push(live);
   }
-  // precio actual y cambio desde el primer hecho
-  const up = t.sincePct >= 0,
+  // precio actual y cambio: desde el máximo de la serie mostrada si cae ≥5 % desde él y eso pesa más que el cambio desde el
+  // primer punto (lo que se narra en una caída); si no, desde el primer punto
+  const peak = Math.max(...t.points),
+    fromPeak = (t.last / peak - 1) * 100,
+    usePeak = fromPeak <= -5 && Math.abs(fromPeak) > Math.abs(t.sincePct),
+    pct = usePeak ? fromPeak : t.sincePct,
+    up = pct >= 0,
     col = up ? pal.good : pal.bad;
   const price = text(
     W * 0.28,
@@ -800,10 +848,10 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
     { tsh: { dx: 0, dy: 0, b: 30, c: `${color}66` } }
   );
   const pl = text(W * 0.28, ay + ah + 192, "precio actual", 26, 600, pal.dim);
-  const chg = text(W * 0.72, ay + ah + 100, sgn(t.sincePct), 76, 900, col, {
+  const chg = text(W * 0.72, ay + ah + 100, sgn(pct), 76, 900, col, {
     tsh: { dx: 0, dy: 0, b: 30, c: `${col}66` }
   });
-  const cl = text(W * 0.72, ay + ah + 192, "desde el primer hecho", 26, 600, pal.dim);
+  const cl = text(W * 0.72, ay + ah + 192, usePeak ? "desde el máximo" : "desde el primer hecho", 26, 600, pal.dim);
   for (const nn of [price, pl, chg, cl]) enter(nn, a + 0.4 + draw * 0.6, 0.5, 20);
   g.kids!.push(price, pl, chg, cl);
   return { group: g, start: a, end: b };
@@ -834,7 +882,8 @@ function compareScene(d: DossierIn, o: DossierSceneOpts, a: number, b: number): 
   const ax = 50,
     aw = W - 100,
     ay = H * 0.24,
-    ah = H * 0.3;
+    // la leyenda (una fila por valor) debe acabar antes de la zona de subtítulos (≤0.66H)
+    ah = Math.min(H * 0.3, H * 0.66 - H * 0.24 - 60 - ts.length * 84);
   const VW = 1000,
     VH = R((VW * ah) / aw),
     pad = 30;
@@ -903,10 +952,10 @@ function compareScene(d: DossierIn, o: DossierSceneOpts, a: number, b: number): 
   const order = ts.map((t, k) => ({ t, k, pct: lines[k]![lines[k]!.length - 1]! - 100 })).sort((x, y) => y.pct - x.pct);
   order.forEach(({ t, k, pct }, row) => {
     const color = SERIES_COLORS[k % SERIES_COLORS.length]!;
-    const y = ay + ah + 90 + row * 92;
-    const chip: N = { k: "rect", x: 90, y: y + 14, w: 26, h: 26, st: { fill: color, radp: 50 } };
-    const name = text(140, y, t.name.length > 16 ? t.ticker : t.name, 46, 800, "#ffffff", { ha: "left", tw: 520 });
-    const val = text(W - 90, y, sgn(pct, 1), 56, 900, pct >= 0 ? pal.good : pal.bad, { ha: "right", tw: 360 });
+    const y = ay + ah + 60 + row * 84;
+    const chip: N = { k: "rect", x: 90, y: y + 12, w: 26, h: 26, st: { fill: color, radp: 50 } };
+    const name = text(140, y, t.name.length > 16 ? t.ticker : t.name, 44, 800, "#ffffff", { ha: "left", tw: 520 });
+    const val = text(W - 90, y, sgn(pct, 1), 52, 900, pct >= 0 ? pal.good : pal.bad, { ha: "right", tw: 360 });
     for (const nn of [chip, name, val]) enter(nn, a + 0.5 + draw * 0.55 + row * 0.3, 0.45, 24);
     g.kids!.push(chip, name, val);
   });
@@ -1207,6 +1256,12 @@ function addLogo(g: N, logo: NonNullable<DossierIn["logo"]>, o: DossierSceneOpts
  *    del veredicto, que siempre es lo último).
  * Cada subescena tiene entre 3 y 9,5 s; el total no cambia.
  */
+/** ¿El texto nombra este valor (por su nombre o su símbolo)? */
+function names(t: DossierTickerIn, text: string): boolean {
+  const s = text.toLowerCase();
+  return [t.name, t.ticker].some((x) => x && x.length >= 3 && s.includes(x.toLowerCase()));
+}
+
 export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts): { parts: Part[]; spans: number[] } {
   const max = o.maxScene ?? 9.5;
   const base = allocate(
@@ -1223,12 +1278,17 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
     const start = base.slice(0, k).reduce((x, y) => x + y, 0),
       end = start + base[k]!;
     const limit = o.duration - 3 * (parts.length - 1 - k);
-    const lastEnd = Math.max(
-      -Infinity,
-      ...(o.phrases ?? [])
-        .filter((p) => p.start >= start - 0.2 && p.end <= limit && spokenDates(tick, [p]).length)
-        .map((p) => p.end)
-    );
+    // también mientras la voz lo nombra; se corta en cuanto nombra OTRO valor del dossier (le toca a su gráfico)
+    let lastEnd = -Infinity,
+      open = false;
+    for (const p of [...(o.phrases ?? [])].sort((x, y) => x.start - y.start)) {
+      if (p.start < start - 0.2 || p.end > limit) continue;
+      const own = names(tick, p.text);
+      if (!own && d.tickers.some((t) => t !== tick && names(t, p.text))) break;
+      // la frase que siguió a una que lo nombraba sin cerrar la oración («…el S&P 500 cayó un» + «2,9 %.») también cuenta
+      if (own || spokenDates(tick, [p]).length || (open && lastEnd >= p.start - 0.3)) lastEnd = p.end;
+      open = lastEnd === p.end && !/[.!?…]\s*$/.test(p.text.trim());
+    }
     if (!(lastEnd > end)) continue;
     const newEnd = Math.min(limit, lastEnd + 0.4);
     base[k] = r3(newEnd - start);
@@ -1267,6 +1327,7 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
     const fill = rest / nf;
     const mk = (name: string, build: (a2: number, b2: number) => Scene): Part => ({ name, weight: 1, build });
     const fillers: { part: Part; span: number }[] = [];
+    const cards = { n: 0 };
     let cursor = isLast ? a : a + own;
     let ownExtra = 0;
     for (let f = 0; f < nf; f++) {
@@ -1289,14 +1350,14 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
         else fillers.push({ part: mk(`${p.name}:sigue`, (x, y) => tickerScene(tick!, 0, o, x, y)), span: fill });
         continue;
       } else if (txt) {
-        const total = nf - (zoom ? 1 : 0),
-          idx = f + 1 - (zoom ? 1 : 0);
+        // numeración «n/total» solo entre las tarjetas de frase que de verdad salen (la escena se construye después)
+        const idx = ++cards.n;
         fillers.push({
-          part: mk(`${p.name}:frase`, (x, y) => phraseScene(o, x, y, txt, idx, total)),
+          part: mk(`${p.name}:frase`, (x, y) => phraseScene(o, x, y, txt, idx, cards.n)),
           span: fill
         });
       } else {
-        fillers.length = 0; // sin narración ni vista ampliada que mostrar no se parte: repetir el mismo cuadro no ayudaría
+        fillers.length = cards.n = 0; // sin narración ni vista ampliada que mostrar no se parte: repetir el mismo cuadro no ayudaría
         break;
       }
     }

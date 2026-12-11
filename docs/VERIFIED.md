@@ -2299,3 +2299,23 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   (`social`) y el pie de n8n («Título para publicar, máx. 100») usan 100.
 - **Ejecutado y observado (11-dic-2026):** textos de ASML (89) y Musk (90) enviados a Telegram en bloques `code` (dos entidades); tests de
   `seoText`, `/v1/auto/pending` y la expresión de n8n con el nuevo límite.
+
+## V-286 — Vídeo «¿Gran rally en bolsa?»: el gráfico sigue a la voz, etiquetas sin solapes y leyenda sobre los subtítulos
+
+- **Datos (11-dic-2026):** cierres diarios de Yahoo del 31-dic-2025 al 10-dic-2026. S&P 500: 7.046,57, récord 7.818,93 el
+  6-oct-2026 (−9,88 %), +2,94 % en el año, −4,06 % en diciembre, −2,91 % el 10-dic. Nasdaq Composite: 23.334,34, −15,45 % desde su
+  máximo del 6-oct, +0,40 % en el año (Yahoo = API de Nasdaq, sin discrepancias). IBEX 35: 19.242,70, +11,18 % en el año, coherente
+  con los cierres de prensa del 2-dic y el 8-dic. Fed: nota oficial de la Reserva Federal del 9-dic-2026 (subida de ¼ de punto al
+  4–4¼ %). Todas las cifras del guion se comprueban automáticamente contra las series («cifras OK»).
+- **Defectos observados en el render y corregidos de forma genérica (`dossier-plan.ts`):**
+  - el gráfico de un valor se queda mientras la voz lo **nombra** (más la frase que cierra esa oración) y cede en cuanto nombra otro
+    valor del dossier: antes el Nasdaq y el IBEX salían mientras se hablaba de la Fed y del S&P;
+  - franja libre encima de la serie para las etiquetas de los hechos (una fila por hecho, sin pisar puntos, la etiqueta del máximo ni
+    la línea); antes «10 dic 2026 · −2,9 %» se dibujaba sobre la serie;
+  - la leyenda de la comparativa acaba ≤ 0,66·H (antes la tercera fila quedaba bajo los subtítulos);
+  - el cambio del gráfico es «desde el máximo» si cae ≥ 5 % desde él y pesa más que el cambio total (antes «+3 %» o «−5 % desde el
+    primer hecho» mientras la voz decía 9,9 % por debajo del récord); el título no repite el símbolo si es igual al nombre;
+  - las tarjetas «EN CORTO n/total» se numeran solo entre las que salen (antes «2/2» sin un 1/2).
+- **Ejecutado y observado:** voz dúo (tono por ventanas de 3 s: ≈110–140 Hz y ≈180–210 Hz alternando), 56,2 s, `blackdetect` sin
+  negros; enviado a Telegram con el texto copiable (79 caracteres) en bloque `code`, recuperado con `getFile` e idéntico (`cmp`).
+- **NOT_RUN:** retención real del vídeo (sin publicar).

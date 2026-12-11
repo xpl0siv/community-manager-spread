@@ -127,6 +127,39 @@ describe("varios valores: comparativa base 100 y movimiento continuo", () => {
     expect(cmp.some((t) => /^\+36,7%$/.test(t))).toBe(true); // NVIDIA 30 → 41
     expect(cmp.indexOf("NVIDIA")).toBeLessThan(cmp.indexOf("Fluidra")); // leyenda de mejor a peor
   });
+  it("el gráfico de un valor sigue mientras la voz lo nombra (con la frase que acaba su oración) y cede al nombrar otro", () => {
+    const phrases = [
+      { start: 8, end: 12, text: "NVIDIA se disparó en julio" },
+      { start: 12, end: 20, text: "y hoy NVIDIA cotiza" },
+      { start: 20, end: 24, text: "a 41 dólares." },
+      { start: 24, end: 28, text: "Fluidra, en cambio, sube." },
+      { start: 28, end: 33, text: "NVIDIA no vuelve a salir aquí." }
+    ];
+    const { times } = dossierScenes(two, { ...opts, phrases });
+    const fdr = times.find((t) => t.name.startsWith("ticker:FDR"))!;
+    expect(fdr.start).toBeCloseTo(24.4, 1);
+    expect(times.filter((t) => t.name.startsWith("ticker:NVDA")).every((t) => t.end <= 24.5)).toBe(true);
+  });
+  it("comparativa con 4 valores: la leyenda acaba antes de la zona de subtítulos (≤ 0,66·H)", () => {
+    const four = {
+      ...two,
+      tickers: [0, 1, 2, 3].map((k) => ({ ...two.tickers[1]!, ticker: `T${k}`, name: `Valor ${k}` }))
+    };
+    const { times, scenes } = dossierScenes(four, opts);
+    const k = times.findIndex((t) => t.name === "compare");
+    const texts = flat(scenes[k]!).filter((n) => n.k === "text");
+    expect(Math.max(...texts.map((n) => (n.y ?? 0) + Number(n.st?.fs)))).toBeLessThanOrEqual(1920 * 0.66);
+  });
+  it("gráfico: si cae ≥ 5 % desde su máximo y pesa más que el cambio total lo dice («desde el máximo») y no repite el símbolo si es igual al nombre", () => {
+    const one = { ...d, tickers: [{ ...d.tickers[0]!, ticker: "NVIDIA", points: [40, 45, 46, 41], sincePct: 2.5 }] };
+    const { times, scenes } = dossierScenes(one, opts);
+    const texts = flat(scenes[times.findIndex((t) => t.name === "ticker:NVIDIA")]!)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toContain("desde el máximo");
+    expect(texts).toContain("−11%"); // 46 → 41
+    expect(texts.some((t) => t.startsWith("NVIDIA (NVIDIA)"))).toBe(false);
+  });
   it("con un solo valor no hay comparación", () => {
     expect(dossierScenes(d, opts).times.some((t) => t.name === "compare")).toBe(false);
   });
