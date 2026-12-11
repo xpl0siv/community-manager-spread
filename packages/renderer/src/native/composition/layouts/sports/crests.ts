@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «crests». */
 export const sceneCrests: SceneLayout = (x) => {
-  const { pal, mood, W, H, sc, c, cx } = x;
+  const { pal, mood, W, H, sc, c } = x;
   {
     {
       // escudos de los equipos que nombra la noticia, en rejilla y por orden de aparición; cada uno «salta» a su sitio

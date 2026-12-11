@@ -12,8 +12,7 @@ export function uploadKit(
   app: FastifyInstance,
   config: Config,
   pool: Pool,
-  signUrl: (id: string, exp: number) => string,
-  c: object
+  signUrl: (id: string, exp: number) => string
 ) {
   const root = config.DATA_ROOT;
   const upDir = (id: string) => resolveInside(root, "uploads", id);

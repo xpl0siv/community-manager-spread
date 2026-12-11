@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «recap». */
 export const sceneRecap: SceneLayout = (x) => {
-  const { pal, mood, W, H, sc, c, cx } = x;
+  const { pal, mood, W, H, sc, c } = x;
   {
     {
       const m = sc.recap;

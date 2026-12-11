@@ -119,7 +119,7 @@ describe("workflow de n8n (feeds → vídeos)", () => {
     expect(new Date(out[0].publishedAt).toISOString()).toBe(out[0].publishedAt);
   });
   it("limita las noticias nuevas por feed (las más recientes) para no desbordar el pipeline", () => {
-    const items = [5, 1, 3, 2, 4].map((h, i) => ({
+    const items = [5, 1, 3, 2, 4].map((h, _i) => ({
       json: { title: `T${h}`, link: `https://e/${h}`, isoDate: iso(h), content: long },
       pairedItem: { item: 0 }
     }));

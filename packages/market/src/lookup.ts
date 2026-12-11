@@ -27,7 +27,7 @@ export const normName = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const SYMBOL = /^[A-Z0-9][A-Z0-9.\-]{0,11}$/;
+const SYMBOL = /^[A-Z0-9][A-Z0-9.-]{0,11}$/;
 
 /** El resultado de la búsqueda que corresponde EXACTAMENTE al nombre citado, o undefined. Prefiere la Bolsa de Madrid si hay varios. */
 export function matchQuote(name: string, quotes: YahooQuote[]): YahooQuote | undefined {

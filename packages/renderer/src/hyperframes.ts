@@ -129,7 +129,7 @@ export async function lintProject(projectDir: string, cli = "local", timeoutMs =
   } catch (e) {
     const err = e as { stdout?: string; message: string };
     out = err.stdout ?? "";
-    if (!out.includes("{")) throw new Error(`hyperframes lint falló: ${err.message}`);
+    if (!out.includes("{")) throw new Error(`hyperframes lint falló: ${err.message}`, { cause: e });
   }
   const j = JSON.parse(out.slice(out.indexOf("{"))) as {
     errorCount?: number;

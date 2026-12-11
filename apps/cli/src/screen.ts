@@ -193,6 +193,7 @@ export class Screen {
     }
     let buf = "";
     const show = () => {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- buf es un string: el spread lo parte en caracteres (sin él no hay .map)
       const tail = [...buf.slice(-38)].map((c) => (c === "\n" ? "¶" : c)).join("");
       this.s.prompt = `${label} (${buf.length} car.) …`;
       this.s.input = tail;

@@ -265,7 +265,6 @@ export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions
     return (await import("./fast.js")).analyzeFast(article, opts);
   if (!opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
-  const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ url: article.url, title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
   const tr = opts.targetLanguage
     ? `\nIdioma de publicación: ${languageName(opts.targetLanguage)} (${opts.targetLanguage}). Escribe title, description, script y avisos en ese idioma${needsTranslation(article, opts.targetLanguage) ? "; si el artículo está en otro idioma, TRADUCE conservando nombres propios, cifras y citas. Los excerpt de facts siguen siendo copia literal del original" : ""}. Pon language="${opts.targetLanguage}".`
@@ -395,7 +394,7 @@ export function verify(a: EditorialAnalysis, article: ArticleInput): AnalysisRes
       a.imageQueries
         .map((q) =>
           q
-            .replace(/[^\p{L}\p{N} \-]/gu, " ")
+            .replace(/[^\p{L}\p{N} -]/gu, " ")
             .replace(/\s+/g, " ")
             .trim()
         )

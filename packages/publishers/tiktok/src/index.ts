@@ -270,7 +270,8 @@ export class TikTokPublisher implements Publisher {
       return { status: "FAILED", error: `No se pudo iniciar la publicación: ${(e as Error).message}` };
     }
     const d = init.json as
-      { data?: { publish_id?: string; upload_url?: string }; error?: { code?: string; message?: string } } | undefined;
+      | { data?: { publish_id?: string; upload_url?: string }; error?: { code?: string; message?: string } }
+      | undefined;
     if (!init.ok || (d?.error?.code && d.error.code !== "ok") || !d?.data?.publish_id || !d.data.upload_url) {
       return {
         status: "FAILED",

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { CONCEPT_MAP, LONG_TAIL } from "./icon-manifest.mjs";
 const require = createRequire(import.meta.url);

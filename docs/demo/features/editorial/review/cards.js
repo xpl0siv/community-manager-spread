@@ -1,3 +1,4 @@
+import { toggleIn } from "../../../core/state.js";
 import { post } from "../../../core/api.js";
 import { el, player, toast } from "../../../core/dom.js";
 import { tag } from "../../../core/format.js";
@@ -199,7 +200,7 @@ export const fixBox = (RV) => {
   );
 };
 
-export const videoCard = (RV, it) => {
+export const videoCard = (RV, _it) => {
   const des = el("textarea", { rows: 3, maxlength: 500 });
   des.value = RV.S.draft.description;
   des.addEventListener("input", () => {
@@ -257,7 +258,7 @@ export const videoCard = (RV, it) => {
               const cb = el("input", { type: "checkbox", id: `t-${t.accountId}` });
               cb.checked = RV.S.targets.has(t.accountId);
               cb.addEventListener("change", () => {
-                cb.checked ? RV.S.targets.add(t.accountId) : RV.S.targets.delete(t.accountId);
+                toggleIn(RV.S.targets, t.accountId, cb.checked);
                 if (cb.checked && t.platform === "tiktok") RV.S.tt.loadCreator(t.accountId);
                 RV.S.tt.refresh();
                 RV.paintBody();

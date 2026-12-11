@@ -62,8 +62,8 @@ export function extractEntities(text: string, max = 6): string[] {
   for (const m of text.matchAll(/\b[A-ZÁÉÍÓÚÑ]{2,}(?:\s\d{1,4})?\b/g))
     add(m[0], m.index ?? 0, viaSource(m.index ?? 0) ? 0.3 : 1);
   // nombres propios de 1-3 palabras
-  for (const m of text.matchAll(/\p{Lu}[\p{L}&\-]{2,}(?:[ \t]+\p{Lu}[\p{L}&\-]{2,}){0,2}/gu)) {
-    let shown = m[0].replace(/[.\-]+$/, "");
+  for (const m of text.matchAll(/\p{Lu}[\p{L}&-]{2,}(?:[ \t]+\p{Lu}[\p{L}&-]{2,}){0,2}/gu)) {
+    let shown = m[0].replace(/[.-]+$/, "");
     let at = m.index ?? 0;
     // «Según Cinco Días» → «Cinco Días» (y se marca como fuente)
     const parts = shown.split(/\s+/);

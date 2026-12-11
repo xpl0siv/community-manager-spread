@@ -56,7 +56,7 @@ interface Ev {
   strHomeTeamBadge?: string;
   strAwayTeamBadge?: string;
 }
-const https = (u?: string) => (u && /^https:\/\//.test(u) ? u.replace(/\/tiny$/, "") : undefined);
+const https = (u?: string) => (u && u.startsWith("https://") ? u.replace(/\/tiny$/, "") : undefined);
 const score = (v?: string | null) => (v != null && /^\d{1,2}$/.test(v) ? Number(v) : undefined);
 
 /** Partidos de una jornada con resultado (terminados) o, en `fixtures`, sin jugar con fecha válida. */

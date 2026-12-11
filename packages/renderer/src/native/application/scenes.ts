@@ -7,15 +7,9 @@ import type { Mood, Pal, TransitionName } from "../../design.js";
 import { settlePoses } from "../../camera.js";
 import type { Shot, TransitionFx } from "../../camera.js";
 import { C } from "../composition/canvas.js";
-import { anim, enter, enterStagger, pulse } from "../../motion.js";
+import { anim, enter } from "../../motion.js";
 import { CLIPABLE } from "../domain/clips.js";
-import { particles, revealWords, transition, transitionFx } from "../composition/effects.js";
-import { iconFacing } from "@cms/icons";
-import { alpha, grad, mixHex, radial } from "../composition/paint.js";
-import { SEP, decOf, fmtQuakeTime, initials, numOf } from "../domain/format.js";
-import { landLayers } from "../composition/assets.js";
-import { conceptScene } from "../../concepts.js";
-import { courtSvg } from "../../court.js";
+import { transition, transitionFx } from "../composition/effects.js";
 import { SCENE_LAYOUTS } from "./../composition/layouts/index.js";
 
 export function scenesToNodes(...a: Parameters<typeof scenesToNodesImpl>): N[] {

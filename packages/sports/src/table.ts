@@ -111,7 +111,7 @@ export function toStandings(rows: Row[], season: string, leagueName: string): St
       gd = int(r.intGoalDifference),
       pts = int(r.intPoints);
     if (!r.strTeam || pos === undefined || played === undefined || gd === undefined || pts === undefined) continue;
-    const badge = r.strBadge && /^https:\/\//.test(r.strBadge) ? r.strBadge.replace(/\/tiny$/, "") : undefined;
+    const badge = r.strBadge && r.strBadge.startsWith("https://") ? r.strBadge.replace(/\/tiny$/, "") : undefined;
     out.push({ pos, team: r.strTeam, played, gd, pts, badge, main: false });
   }
   if (out.length < 3) return undefined;

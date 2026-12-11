@@ -48,7 +48,7 @@ export const header = (PS, ED, VS, id) =>
   );
 
 /** Aviso de error del render (con diagnóstico de red). */
-export const errorNotice = (PS, ED, VS, id) =>
+export const errorNotice = (PS, ED) =>
   ED.d.error
     ? el(
         "div",
@@ -78,7 +78,7 @@ export const errorNotice = (PS, ED, VS, id) =>
     : null;
 
 /** Motivos de revisión. */
-export const reasonsNotice = (PS, ED, VS, id) =>
+export const reasonsNotice = (PS, ED) =>
   ED.d.reasons.length ||
   ED.d.notes.length ||
   (ED.d.visualNotes && ED.d.visualNotes.length) ||

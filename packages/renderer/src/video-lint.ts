@@ -143,7 +143,7 @@ export function lintVideo(o: { script: string; duration: number; result: BuildRe
   // clases: el guion visual de cada concepto (lo que ya revisa la simulación de tutoriales), sin repetir los avisos de duración
   if (r.visual?.length)
     for (const x of lintVisualScript({ script: o.script, duration: o.duration, visual: r.visual }))
-      if (!/^dura /.test(x) && !w.includes(x)) w.push(x);
+      if (!x.startsWith("dura ") && !w.includes(x)) w.push(x);
   for (const x of lintCoherence({ script: o.script, result: r })) if (!w.includes(x)) w.push(x);
   return w;
 }

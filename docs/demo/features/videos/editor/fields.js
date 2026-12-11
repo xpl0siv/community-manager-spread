@@ -1,6 +1,5 @@
 import { api, post } from "../../../core/api.js";
 import { el, previewImg, toast } from "../../../core/dom.js";
-import { go } from "../../../core/router.js";
 
 export const field = (ED, label, node, hint) =>
   el(

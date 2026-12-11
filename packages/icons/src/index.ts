@@ -49,7 +49,8 @@ export function iconCategory(k: string): IconCategory | undefined {
 }
 
 export type IconAsset =
-  { style: "pro"; key: string; viewBox: string; body: string } | { style: "emoji"; key: string; file: string };
+  | { style: "pro"; key: string; viewBox: string; body: string }
+  | { style: "emoji"; key: string; file: string };
 
 const proCache = new Map<string, IconAsset>();
 /** Datos para dibujar el icono. Solo para claves del catálogo (nunca derivado de texto externo). */

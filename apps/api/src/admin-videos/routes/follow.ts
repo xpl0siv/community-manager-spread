@@ -6,13 +6,7 @@ import { ollamaErrorKind } from "@cms/ai";
 import { getSetting, listReviewQueue } from "@cms/database";
 import { cachedAverages, computeProgress, phaseViews } from "../../progress.js";
 
-export function registerFollowRoutes(
-  app: FastifyInstance,
-  config: Config,
-  pool: Pool,
-  signUrl: (id: string, exp: number) => string,
-  c: object
-) {
+export function registerFollowRoutes(app: FastifyInstance, config: Config, pool: Pool) {
   app.get("/v1/admin/queue", async () => listReviewQueue(pool));
   // Seguimiento de UNA publicación en una sola petición (antes: cola + noticia + …) con su progreso estimado.
   const averages = cachedAverages(async () => {

@@ -1,5 +1,3 @@
-/** DOM seguro (solo textContent, nunca HTML a partir de datos), avisos, diálogos y gráficos pequeños. */
-import { tag } from "./format.js";
 import { ui } from "./state.js";
 
 // Todo el contenido dinámico se inserta con textContent (nodos de texto); no se genera HTML a partir de datos.

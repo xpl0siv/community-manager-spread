@@ -1150,7 +1150,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     expect(texts.some((t) => /Datos: Twelve Data · No es asesoramiento financiero/.test(t))).toBe(true);
     expect(imagesAsked).toBe(0); // no se buscan fotos
     // ninguna foto: la única imagen permitida es la portada de apertura (la miniatura, generada por nosotros)
-    expect(flat(seen.root).some((n) => n.k === "img" && !/\/opener\.jpg$/.test(String(n.st?.path)))).toBe(false);
+    expect(flat(seen.root).some((n) => n.k === "img" && !String(n.st?.path).endsWith("/opener.jpg"))).toBe(false);
   });
   it("tutorial de conceptos (tema libre): sin fotos de fondo, sin sticker, sin contraste ni datos de mercado y con una escena ilustrada por concepto", async () => {
     const id = (

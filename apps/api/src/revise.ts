@@ -189,7 +189,7 @@ export function hardProblems(
 ): string[] {
   const chk = scriptIssues(script);
   const n = words(chk.script);
-  const out = [...chk.errors.filter((e) => !/demasiado (corto|largo)/.test(e))];
+  const out = chk.errors.filter((e) => !/demasiado (corto|largo)/.test(e));
   if (n < MIN_WORDS) out.push(`es demasiado corto (${n} palabras; mínimo ${MIN_WORDS})`);
   if (n > SOFT_MAX_WORDS)
     out.push(

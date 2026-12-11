@@ -294,7 +294,7 @@ describe("plan completo del formato de bolsa", () => {
     expect(marker.st).toMatchObject({ text: "1.185 €", fill: PALETTES.pantone.a, color: PALETTES.pantone.bg0 });
     // palabras con sombra dura (sin desenfoque) y entrada escalonada
     const words = rows[0]!.kids!;
-    expect(words.every((w) => (w.st?.tsh as { b: number }).b === 0)).toBe(true);
+    expect(words.every((w) => (w.st!.tsh as { b: number }).b === 0)).toBe(true);
     expect(words[1]!.tw![0]!.at).toBeGreaterThan(words[0]!.tw![0]!.at);
     const ctr = nodes.find((n) => n.k === "counter")!;
     expect(ctr.st).toMatchObject({ pre: "×", grow: "center", ha: "center" });

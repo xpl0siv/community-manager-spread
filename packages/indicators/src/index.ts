@@ -138,7 +138,8 @@ async function worldBank(ind: IndicatorDef, c: Country, f: typeof fetch): Promis
     `https://api.worldbank.org/v2/country/${codes.join(";")}/indicator/${ind.wb}?format=json&mrnev=1&per_page=20`
   );
   const items = (Array.isArray(j) ? j[1] : undefined) as
-    { country: { id: string }; countryiso3code: string; date: string; value: number | null }[] | undefined;
+    | { country: { id: string }; countryiso3code: string; date: string; value: number | null }[]
+    | undefined;
   if (!items) return undefined;
   const by = (code: string) =>
     items.find((x) => x.country.id === code || (code === "WLD" && x.countryiso3code === "WLD"));

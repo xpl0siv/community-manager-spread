@@ -15,7 +15,7 @@ export function tutorialNames(content: string): string[] {
   for (const line of content.slice(i + 10).split("\n")) {
     const m = /^- ([^:[]{2,60})(?:\s*\[[a-z_]+\])?:/.exec(line);
     if (m) out.push(m[1]!.trim());
-    else if (/^REGLAS:/.test(line)) break;
+    else if (line.startsWith("REGLAS:")) break;
   }
   return out;
 }
@@ -28,7 +28,7 @@ export function tutorialDefs(content: string): { name: string; id?: string; def:
   for (const line of content.slice(i + 10).split("\n")) {
     const m = /^- ([^:[]{2,60})(?:\s*\[([a-z_]+)\])?:\s*(.*)$/.exec(line);
     if (m) out.push({ name: m[1]!.trim(), id: m[2], def: m[3]!.trim(), spec: "" });
-    else if (/^REGLAS:/.test(line)) break;
+    else if (line.startsWith("REGLAS:")) break;
     else if (/^\s+·\s/.test(line) && out.length) out[out.length - 1]!.spec += `${line.replace(/^\s+·\s/, "").trim()} `;
   }
   return out.map((d) => ({ ...d, spec: d.spec.trim() }));

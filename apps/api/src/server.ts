@@ -272,7 +272,7 @@ export function buildServer(config: Config, pool: Pool) {
     const n = maxItems === undefined ? cur.maxItems : Number(maxItems);
     if (!Number.isInteger(n) || n < 1 || n > 20) return reply.code(400).send({ error: "maxItems_must_be_1_to_20" });
     await saveFeedSubscriptions(pool, { ids: [...new Set(ids as string[])], maxItems: n }, "api");
-    return { saved: [...new Set(ids as string[])].length, maxItems: n };
+    return { saved: new Set(ids as string[]).size, maxItems: n };
   });
 
   registerAdmin(app, config, pool);

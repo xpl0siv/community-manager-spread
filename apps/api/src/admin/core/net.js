@@ -1,6 +1,6 @@
 /** Estado de la conexión y comprobación de red. */
 import { api } from "./api.js";
-import { bar, dialog, el } from "./dom.js";
+import { dialog, el } from "./dom.js";
 import { render } from "./router.js";
 
 /**

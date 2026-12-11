@@ -1,6 +1,6 @@
+import { toggleIn } from "../../../core/state.js";
 import { api, post } from "../../../core/api.js";
 import { el, toast } from "../../../core/dom.js";
-import { go } from "../../../core/router.js";
 import { ttKit } from "../../shared.js";
 
 /** Publicar un vídeo ya aprobado en las cuentas que elijas (también las conectadas después). */
@@ -39,7 +39,7 @@ export const publishCard = (ED, id) => {
     // todavía sin aprobar: se muestran marcadas (y atenuadas) las cuentas que se publicarán al aprobar
     if (!can && a.enabled && st === "PENDING") cb.checked = true;
     cb.addEventListener("change", () => {
-      cb.checked ? pick.add(a.id) : pick.delete(a.id);
+      toggleIn(pick, a.id, cb.checked);
       if (cb.checked && a.platform === "tiktok") tt.loadCreator(a.id);
       tt.refresh();
     });

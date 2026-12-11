@@ -4,7 +4,15 @@
  * Los pasos en los que espera una persona (revisar el guion, aprobar el vídeo) no tienen tiempo estimado.
  */
 export type Stage =
-  "script" | "script_review" | "render" | "video_review" | "publish" | "done" | "failed" | "rejected" | "unknown";
+  | "script"
+  | "script_review"
+  | "render"
+  | "video_review"
+  | "publish"
+  | "done"
+  | "failed"
+  | "rejected"
+  | "unknown";
 
 export interface Progress {
   stage: Stage;

@@ -10,7 +10,14 @@
  * textos); nada se anima vela a vela.
  */
 export type ConceptFamily =
-  "tendencia" | "niveles" | "figuras" | "velas" | "medias" | "osciladores" | "gestion" | "volatilidad";
+  | "tendencia"
+  | "niveles"
+  | "figuras"
+  | "velas"
+  | "medias"
+  | "osciladores"
+  | "gestion"
+  | "volatilidad";
 
 export const FAMILY_LABEL: Record<ConceptFamily, string> = {
   tendencia: "Tendencia",

@@ -255,7 +255,10 @@ export interface FeedCheck {
   fullText?: number;
   /** Días desde la entrada más reciente (si el feed trae fechas). */ newestDays?: number;
   /** Tratamiento del texto (solo con `deep`): full = el feed trae el texto; page = se lee la web; summary = solo resumen; none = nada utilizable. */ text?:
-    "full" | "page" | "summary" | "none";
+    | "full"
+    | "page"
+    | "summary"
+    | "none";
   grade?: FeedGrade;
   error?: string;
   /** Host al que redirige el feed si es OTRO sitio (n8n sigue redirecciones sin validarlas: esos feeds no se suscriben solos). */

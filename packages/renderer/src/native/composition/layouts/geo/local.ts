@@ -7,7 +7,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «local». */
 export const sceneLocal: SceneLayout = (x) => {
-  const { pal, mood, lang, W, H, sc, d, c } = x;
+  const { pal, mood, lang, W, H, sc, c } = x;
   {
     {
       // tiempo o calidad del aire REAL (Open-Meteo) de la ciudad de la noticia

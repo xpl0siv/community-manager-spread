@@ -2609,3 +2609,22 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - Suite completa: 142 ficheros, 1301 OK, 3 omitidas; `tsc` (7.0) OK; prettier OK. Nuevo test: ningún módulo de `features/editorial/` supera
   300 líneas.
 - **NOT_RUN:** clics que crean o aprueban de verdad (la foto cubre el pintado de cada vista y modo); `features/videos.js` (1617) sigue entero.
+
+## V-315 — Formato y lint con la cadena Oxc (oxfmt 0.82, oxlint 1.97); prettier retirado
+
+- **Ejecutado y observado:** `oxfmt --migrate=prettier` generó `.oxfmtrc.json` con las mismas opciones (ancho 120, comillas dobles, sin coma
+  final…) e ignorados. Comprobación del repo: **0,4 s con oxfmt frente a 9,0 s con prettier**; solo 12 ficheros diferían (cortes de línea de
+  uniones de tipos). `oxlint` revisa todo en **0,3 s**. Scripts `format`, `format:check` y `lint`; la CI ejecuta los tres.
+- **Reglas:** `correctness` como error y `suspicious` como aviso. Desactivadas con motivo: `no-async-endpoint-handlers` (en Fastify los
+  manejadores `async` son lo correcto), `no-underscore-dangle` (`_thumbs` es un export para tests), `no-control-regex` (se limpian
+  caracteres de control a propósito), `no-array-sort`/`no-array-reverse` y `no-new-array` (ordenar arrays locales y reservar memoria
+  de antemano es intencionado). Se dejan como métrica `consistent-function-scoping` y `no-shadow`.
+- **Resultado:** de 235 avisos y 54 errores a **0 errores** y 0 variables sin usar: 114 `import` sobrantes (restos de las extracciones),
+  firmas de etapas que recibían parámetros que no usan (ahora cada función recibe solo lo que usa), código muerto (`spoken`) y un patrón
+  repetido 4 veces en el panel convertido en `toggleIn(set, valor, activo)`.
+- **Una corrección automática de oxlint era incorrecta** (`[...buf.slice(-38)].map` → `buf.slice(-38).map`: `buf` es un string); `tsc`
+  la detectó, se revirtió y se documentó en la línea.
+- **Hallazgo en los tests:** `apps/workers/test/data-scenes.test.ts` usaba cachés en disco con rutas fijas (`/tmp/cms-ds-*`) que
+  sobrevivían entre ejecuciones; las pruebas podían pasar con datos de otra ejecución sin usar su `fetch` simulado. Ahora cada ejecución
+  usa una carpeta nueva, y el test de cultura comprueba lo que promete su nombre (sí consulta MusicBrainz en cultura, no fuera).
+- Suite completa: 142 ficheros, 1302 OK, 3 omitidas; `tsc` OK; 337 planes y foto del panel idénticos.

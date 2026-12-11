@@ -1,9 +1,8 @@
 /** Contexto de fuentes: feeds RSS, catálogo e importación. */
-import { act, api, post } from "../core/api.js";
-import { bar, dialog, el, svg, toast } from "../core/dom.js";
-import { pct } from "../core/format.js";
+import { toggleIn } from "../core/state.js";
+import { api, post } from "../core/api.js";
+import { dialog, el, svg, toast } from "../core/dom.js";
 import { keysOn } from "../core/prefs.js";
-import { go } from "../core/router.js";
 
 /**
  * Importar una lista de feeds (OPML o una URL por línea): vista previa sin red → comprobación de calidad en el SERVIDOR (de 20 en 20, con las
@@ -729,7 +728,7 @@ export async function feeds() {
     const master = el("input", { type: "checkbox", "aria-label": "Seleccionar la página" });
     master.checked = !!allSel;
     master.addEventListener("change", () => {
-      for (const i of pageIds) master.checked ? S.selected.add(i) : S.selected.delete(i);
+      for (const i of pageIds) toggleIn(S.selected, i, master.checked);
       paint();
     });
     const rows = d.items.map((r) => {
@@ -737,7 +736,7 @@ export async function feeds() {
       cb.checked = S.selected.has(r.id);
       cb.addEventListener("click", (e) => e.stopPropagation());
       cb.addEventListener("change", () => {
-        cb.checked ? S.selected.add(r.id) : S.selected.delete(r.id);
+        toggleIn(S.selected, r.id, cb.checked);
         paintSel();
       });
       const star = el(

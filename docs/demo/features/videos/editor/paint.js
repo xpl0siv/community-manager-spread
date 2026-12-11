@@ -88,8 +88,8 @@ export const paint = (ED, VS, id) => {
               : " Regenerando el vídeo… (voz + render). Esta pantalla se actualiza sola."
           )
         : null,
-      sectionMod.errorNotice(PS, ED, VS, id),
-      sectionMod.reasonsNotice(PS, ED, VS, id),
+      sectionMod.errorNotice(PS, ED),
+      sectionMod.reasonsNotice(PS, ED),
       sectionMod.editorBody(PS, ED, VS, id),
       ED.bar
     ].filter((x) => x != null)

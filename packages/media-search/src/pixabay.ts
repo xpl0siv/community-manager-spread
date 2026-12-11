@@ -56,7 +56,7 @@ const keyOf = (q: string, orientation: string) =>
 
 export async function searchPixabay(query: string, o: PixabayOptions): Promise<ImageCandidate[]> {
   const q = query
-    .replace(/[^\p{L}\p{N} \-]/gu, " ")
+    .replace(/[^\p{L}\p{N} -]/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 100);

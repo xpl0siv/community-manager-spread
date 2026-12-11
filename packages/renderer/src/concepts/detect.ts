@@ -1,5 +1,3 @@
-/** Detección de conceptos y movimientos en el texto. */
-import { text } from "./scene.js";
 import { CONCEPTS, CONCEPT_BY_ID, W } from "./catalog.js";
 import type { ConceptId } from "./catalog.js";
 

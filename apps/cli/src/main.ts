@@ -39,7 +39,6 @@ import {
   fetchArticle,
   fetchFeed,
   fetchIllustrations,
-  httpsUrl,
   listFeeds,
   loadCatalog,
   toOpml,

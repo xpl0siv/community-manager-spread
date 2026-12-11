@@ -2,7 +2,7 @@
 import { LABELS, LAYOUT, TEMPLATE_VARIANTS } from "../../../project.js";
 import type { BuildProjectInput } from "../../../project.js";
 
-export function resolveContext(i: BuildProjectInput, c: Record<string, never>) {
+export function resolveContext(i: BuildProjectInput) {
   const { width, height } = TEMPLATE_VARIANTS[i.template];
   const P = LAYOUT[i.template];
   const lang = (i.language ?? "es").slice(0, 2).toLowerCase();

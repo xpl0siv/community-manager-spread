@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "@cms/config";
 import { resolveDataScenes, type DataSceneInput } from "../src/data-scenes.js";
@@ -14,12 +17,14 @@ const config = (env: Record<string, string> = {}) =>
   });
 
 const warnings: string[] = [];
+const ROOT = mkdtempSync(path.join(os.tmpdir(), "cms-ds-"));
 const base = (over: Partial<DataSceneInput>): DataSceneInput => ({
   config: config(),
   log: { warn: (_o, m) => void warnings.push(String(m ?? "")) },
   id: "a",
-  root: "/tmp/cms-ds",
-  imageDir: "/tmp/cms-ds/img",
+  // carpeta nueva por ejecución: la caché en disco de una ejecución anterior no debe responder por el fetch simulado
+  root: ROOT,
+  imageDir: path.join(ROOT, "img"),
   nativeReady: true,
   title: "",
   script: "",
@@ -130,7 +135,7 @@ describe("escenas de datos reales del worker", () => {
           })
         : json({ results: [event] })) as unknown as typeof globalThis.fetch;
     const r = await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-badges", category: "sports", title: "El Barça gana 2-1 al Atlético" })
+      base({ fetch, root: path.join(ROOT, "badges"), category: "sports", title: "El Barça gana 2-1 al Atlético" })
     );
     expect(r.score?.homeColor).toBe("#a50044");
     expect(r.score?.homeBadgePath).toBeUndefined(); // el mismo fetch simulado no sirve imágenes
@@ -161,7 +166,7 @@ describe("escenas de datos reales del worker", () => {
     const air = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-local",
+        root: path.join(ROOT, "local"),
         category: "local",
         place: "Valencia",
         title: "Mala calidad del aire en Valencia"
@@ -172,7 +177,7 @@ describe("escenas de datos reales del worker", () => {
     const hot = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-local2",
+        root: path.join(ROOT, "local2"),
         category: "local",
         place: "Valencia",
         title: "Ola de calor en Valencia con 40 grados"
@@ -215,7 +220,7 @@ describe("escenas de datos reales del worker", () => {
     const ok = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-pol",
+        root: path.join(ROOT, "pol"),
         category: "politics",
         title: "Pedro Sánchez anuncia medidas",
         script: "El presidente Pedro Sánchez habló."
@@ -226,7 +231,7 @@ describe("escenas de datos reales del worker", () => {
     const bad = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-pol2",
+        root: path.join(ROOT, "pol2"),
         category: "politics",
         title: "Pedro Sánchez anuncia medidas",
         script: "El alcalde Pedro Sánchez habló."
@@ -246,15 +251,15 @@ describe("escenas de datos reales del worker", () => {
   });
 
   it("cultura: la ficha del artista sale de MusicBrainz y no se pide si la categoría no es cultura", async () => {
-    let calls = 0;
+    const urls: string[] = [];
     const fetch = (async (url: string) => {
-      calls++;
+      urls.push(String(url));
       return url.includes("/artist/")
         ? json({ artists: [{ id: "m1", name: "Rosalía", score: 100, type: "Person", country: "ES" }] })
         : json({ "release-groups": [{ title: "Lux", "first-release-date": "2025-11-07", "secondary-types": [] }] });
     }) as unknown as typeof globalThis.fetch;
     const r = await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-cul", category: "culture", title: "Nuevo disco de Rosalía" })
+      base({ fetch, root: path.join(ROOT, "cul"), category: "culture", title: "Nuevo disco de Rosalía" })
     );
     expect(r.person).toMatchObject({
       name: "Rosalía",
@@ -262,9 +267,12 @@ describe("escenas de datos reales del worker", () => {
       office: { label: "Lux", sinceYear: 2025 }
     });
     expect(r.notes[0]).toMatch(/último álbum «Lux» \(2025\)/);
-    calls = 0;
+    expect(urls.some((u) => u.includes("musicbrainz"))).toBe(true); // en cultura sí se consulta
+    urls.length = 0;
     const other = await resolveDataScenes(base({ fetch, category: "sports", title: "Nuevo disco de Rosalía" }));
     expect(other.person).toBeUndefined();
+    // lo que promete el nombre del test (antes no se comprobaba): fuera de cultura no se consulta MusicBrainz
+    expect(urls.filter((u) => u.includes("musicbrainz"))).toEqual([]);
   });
 
   it("tecnología: sin paquete de npm, la historia de la portada de Hacker News da un ranking real", async () => {
@@ -276,12 +284,17 @@ describe("escenas de datos reales del worker", () => {
         ]
       })) as unknown as typeof globalThis.fetch;
     const r = await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-hn", category: "technology", title: "Rust 2.0 llega con nuevo borrow checker" })
+      base({
+        fetch,
+        root: path.join(ROOT, "hn"),
+        category: "technology",
+        title: "Rust 2.0 llega con nuevo borrow checker"
+      })
     );
     expect(r.rank?.rows[0]).toMatchObject({ rank: 1, points: 900, main: true });
     expect(r.notes[0]).toMatch(/Portada de Hacker News .* puesto 1 con 900 puntos y 410 comentarios/);
     const none = await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-hn2", category: "technology", title: "Cocina de otoño" })
+      base({ fetch, root: path.join(ROOT, "hn2"), category: "technology", title: "Cocina de otoño" })
     );
     expect(none.rank).toBeUndefined();
   });
@@ -302,7 +315,7 @@ describe("escenas de datos reales del worker", () => {
     const ok = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-tab",
+        root: path.join(ROOT, "tab"),
         category: "sports",
         title: "El Barcelona lidera la clasificación",
         script: "El Barcelona suma 42 puntos."
@@ -315,7 +328,7 @@ describe("escenas de datos reales del worker", () => {
     const bad = await resolveDataScenes(
       base({
         fetch,
-        root: "/tmp/cms-ds-tab2",
+        root: path.join(ROOT, "tab2"),
         category: "sports",
         title: "El Real Madrid lidera la clasificación",
         script: "El Real Madrid manda."
@@ -336,11 +349,11 @@ describe("escenas de datos reales del worker", () => {
         content_urls: { desktop: { page: "https://es.wikipedia.org/wiki/Banco_Central_Europeo" } }
       })) as unknown as typeof globalThis.fetch;
     const title = "Lagarde habla en el Banco Central Europeo";
-    const r = await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-fact", category: "other", title }));
+    const r = await resolveDataScenes(base({ fetch, root: path.join(ROOT, "fact"), category: "other", title }));
     expect(r.fact).toMatchObject({ title: "Banco Central Europeo", source: "Wikipedia" });
     expect(r.notes[0]).toMatch(/Dato contrastado de Wikipedia sobre «Banco Central Europeo»/);
     expect(
-      (await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-fact2", category: "sports", title }))).fact
+      (await resolveDataScenes(base({ fetch, root: path.join(ROOT, "fact2"), category: "sports", title }))).fact
     ).toBeUndefined();
     expect(
       (await resolveDataScenes(base({ fetch, config: config({ FACTS_DATA: "false" }), category: "other", title }))).fact
@@ -358,7 +371,7 @@ describe("escenas de datos reales del worker", () => {
       return url.includes("api.npmjs.org") ? json({ downloads: days }) : json({ version: "19.3.1" });
     }) as unknown as typeof globalThis.fetch;
     const t = await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-tech", category: "technology", title: "React lanza una nueva versión" })
+      base({ fetch, root: path.join(ROOT, "tech"), category: "technology", title: "React lanza una nueva versión" })
     );
     expect(t.market?.ticker).toBe("REACT");
     expect(t.notes[0]).toMatch(
@@ -366,7 +379,7 @@ describe("escenas de datos reales del worker", () => {
     );
     const before = calls;
     await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-tech2", category: "culture", title: "React lanza una nueva versión" })
+      base({ fetch, root: path.join(ROOT, "tech2"), category: "culture", title: "React lanza una nueva versión" })
     );
     expect(calls).toBe(before);
   });
@@ -416,14 +429,20 @@ describe("escenas de datos reales del worker", () => {
       );
     }) as unknown as typeof globalThis.fetch;
     const title = "Vite y su configuración del servidor";
-    const t = await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-docs", category: "technology", title }));
+    const t = await resolveDataScenes(base({ fetch, root: path.join(ROOT, "docs"), category: "technology", title }));
     expect(t.code).toMatchObject({ kind: "docs", source: { url: "https://vite.dev/config.md" } });
     expect(t.notes.join(" ")).toMatch(/documentación de Vite/);
     const docsCalls = () => urls.filter((u) => u.startsWith("https://vite.dev/")).length;
     const before = docsCalls();
-    await resolveDataScenes(base({ fetch, root: "/tmp/cms-ds-docs2", category: "culture", title }));
+    await resolveDataScenes(base({ fetch, root: path.join(ROOT, "docs2"), category: "culture", title }));
     await resolveDataScenes(
-      base({ fetch, root: "/tmp/cms-ds-docs3", category: "technology", title, config: config({ CODE_DOCS: "false" }) })
+      base({
+        fetch,
+        root: path.join(ROOT, "docs3"),
+        category: "technology",
+        title,
+        config: config({ CODE_DOCS: "false" })
+      })
     );
     expect(docsCalls()).toBe(before);
   });

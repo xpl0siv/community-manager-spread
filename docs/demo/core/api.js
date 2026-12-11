@@ -14,7 +14,9 @@ export async function api(path, opts = {}) {
   } catch (e) {
     // sin respuesta del servidor del panel: corte o microcorte de la conexión (no un error de la aplicación)
     netUi.offline();
-    throw new Error("Sin conexión con el servidor del panel (¿microcorte?). Pulsa «Reintentar» cuando vuelva.");
+    throw new Error("Sin conexión con el servidor del panel (¿microcorte?). Pulsa «Reintentar» cuando vuelva.", {
+      cause: e
+    });
   }
   netUi.ok();
   if (r.status === 401) {

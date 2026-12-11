@@ -13,7 +13,16 @@ export const TEMPLATE_VARIANTS = {
 export type TemplateId = keyof typeof TEMPLATE_VARIANTS;
 
 export type Cat =
-  "economy" | "politics" | "society" | "local" | "sports" | "technology" | "world" | "culture" | "science" | "other";
+  | "economy"
+  | "politics"
+  | "society"
+  | "local"
+  | "sports"
+  | "technology"
+  | "world"
+  | "culture"
+  | "science"
+  | "other";
 
 export const CATS = new Set<string>([
   "economy",

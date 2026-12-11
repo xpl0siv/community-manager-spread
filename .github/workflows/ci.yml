@@ -29,5 +29,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci
       - run: npm run typecheck
+      # formato y lint con la cadena Oxc (oxfmt, oxlint): rápidos y sin configuración de plugins
+      - run: npm run format:check
+      - run: npm run lint
       - run: npm test
       - run: npm audit --audit-level=high

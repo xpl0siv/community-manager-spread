@@ -18,7 +18,6 @@ import {
   fetchFeed,
   htmlToText,
   httpsUrl,
-  isSafeFeedUrl,
   loadCatalog,
   looksLikeHtml,
   researchNews,

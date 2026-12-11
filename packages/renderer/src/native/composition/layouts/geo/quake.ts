@@ -8,7 +8,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «quake». */
 export const sceneQuake: SceneLayout = (x) => {
-  const { pal, mood, lang, W, H, S, sc, d, c } = x;
+  const { pal, mood, lang, W, H, S, sc, c } = x;
   {
     {
       // terremoto REAL (USGS): mapa con el contorno del mundo centrado en el epicentro, ondas que se expanden y sismos recientes del entorno

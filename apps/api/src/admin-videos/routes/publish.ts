@@ -7,13 +7,7 @@ import { publishVideoNow } from "@cms/database";
 import { checkTikTokPublish, registerAdminTikTok } from "../../admin-tiktok.js";
 import { UUID } from "../schema.js";
 
-export function registerPublishRoutes(
-  app: FastifyInstance,
-  config: Config,
-  pool: Pool,
-  signUrl: (id: string, exp: number) => string,
-  c: object
-) {
+export function registerPublishRoutes(app: FastifyInstance, config: Config, pool: Pool) {
   // Publicar un vídeo ya aprobado en las cuentas elegidas (también las conectadas o activadas después del render).
   registerAdminTikTok(app, config, pool);
   const PublishBody = z

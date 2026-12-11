@@ -1,6 +1,5 @@
 import { api } from "../../../core/api.js";
 import { el } from "../../../core/dom.js";
-import { go } from "../../../core/router.js";
 import { ollamaPanel } from "../widgets.js";
 import * as feedMod from "./feeds.js";
 import * as ctxMod from "./context.js";

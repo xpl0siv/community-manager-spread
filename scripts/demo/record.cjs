@@ -5,7 +5,7 @@
  */
 const { chromium } = require("playwright");
 const { execFileSync } = require("node:child_process");
-const { mkdirSync, readdirSync, renameSync, rmSync } = require("node:fs");
+const { mkdirSync, readdirSync, rmSync } = require("node:fs");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");

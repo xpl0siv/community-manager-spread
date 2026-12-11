@@ -1,5 +1,5 @@
 import { api } from "../../../core/api.js";
-import { bar, el } from "../../../core/dom.js";
+import { el } from "../../../core/dom.js";
 import { setRoute } from "../../../core/router.js";
 import * as stateMod from "./state.js";
 import * as syncMod from "./sync.js";

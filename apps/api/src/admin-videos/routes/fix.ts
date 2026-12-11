@@ -8,13 +8,7 @@ import { getArticleSource, getVideoEditRow } from "@cms/database";
 import { UUID } from "../schema.js";
 import { ollamaFetch } from "../thumbs.js";
 
-export function registerFixRoutes(
-  app: FastifyInstance,
-  config: Config,
-  pool: Pool,
-  signUrl: (id: string, exp: number) => string,
-  c: object
-) {
+export function registerFixRoutes(app: FastifyInstance, config: Config, pool: Pool) {
   // Pide a Ollama una PROPUESTA de guion que resuelva los avisos actuales. No guarda nada: la persona la acepta (PATCH) o la descarta.
   const fixing = new Set<string>();
   app.post<{ Params: { id: string }; Body: { script?: unknown; hint?: unknown } }>(

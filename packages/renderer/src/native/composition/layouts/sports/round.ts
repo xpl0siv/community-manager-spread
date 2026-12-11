@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «round». */
 export const sceneRound: SceneLayout = (x) => {
-  const { pal, mood, W, H, sc, d, c, cx } = x;
+  const { pal, mood, W, H, sc, c } = x;
   {
     {
       // jornada REAL de una liga: escudo, marcador (o fecha si está por jugar) y escudo; los partidos de los clubes de la noticia, resaltados

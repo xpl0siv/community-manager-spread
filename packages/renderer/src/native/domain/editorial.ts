@@ -45,7 +45,10 @@ export function clauses(sentence: string): string[] {
       acc = "";
     }
   }
-  if (acc) out.length ? (out[out.length - 1] += ` ${acc}`) : out.push(acc);
+  if (acc) {
+    if (out.length) out[out.length - 1] += ` ${acc}`;
+    else out.push(acc);
+  }
   // la frase completa va primero: marca el inicio de la frase; las cláusulas siguientes (salvo la primera, que coincide) marcan sus propios cambios
   return out.length > 1 ? [out[0]!, ...out.slice(1)] : [sentence];
 }
@@ -233,10 +236,12 @@ export function keyWords(title: string): CoverKey[] {
 }
 
 export function hookPhrase(script: string): string {
-  const first = (script
-    .replace(/\s+/g, " ")
-    .trim()
-    .match(/[^.!?…]+/) ?? [""])[0]!.trim();
+  const first = (
+    script
+      .replace(/\s+/g, " ")
+      .trim()
+      .match(/[^.!?…]+/) ?? [""]
+  )[0]!.trim();
   const w = first.split(" ").filter(Boolean);
   return (w.length <= 14 ? w : w.slice(0, 12)).join(" ");
 }

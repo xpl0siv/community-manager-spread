@@ -72,7 +72,7 @@ export async function resolveGroup(title: string, body: string, o: GroupOptions 
             teams?: { strTeam: string; strSport?: string; strBadge?: string }[] | null;
           };
           const b = pickTeam(j.teams ?? [], c.name, sport)?.strBadge;
-          badge = b && /^https:\/\//.test(b) ? b : undefined;
+          badge = b && b.startsWith("https://") ? b : undefined;
         }
       } catch (e) {
         o.log?.(`grupo: escudo de ${c.name} omitido (${(e as Error).message})`);

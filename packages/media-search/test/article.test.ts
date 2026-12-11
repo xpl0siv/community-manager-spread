@@ -48,7 +48,7 @@ describe("noticia desde una URL", () => {
       /Tipo no permitido/
     );
     let n = 0;
-    const redir = (async (u: URL) =>
+    const redir = (async (_u: URL) =>
       n++ === 0
         ? new Response("", { status: 302, headers: { location: "http://127.0.0.1/admin" } })
         : new Response(html(), { status: 200, headers: { "content-type": "text/html" } })) as unknown as typeof fetch;

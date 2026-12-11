@@ -10,7 +10,8 @@ export const store = {
   },
   set: (v) => {
     try {
-      v ? sessionStorage.setItem("cms-key", v) : sessionStorage.removeItem("cms-key");
+      if (v) sessionStorage.setItem("cms-key", v);
+      else sessionStorage.removeItem("cms-key");
     } catch {
       /* sin almacenamiento */
     }
@@ -29,3 +30,9 @@ export const ui = {
   lastShown: "",
   firstRender: true
 };
+
+/** Añade o quita `value` de `set` según `on` (casillas de selección múltiple). */
+export function toggleIn(set, value, on) {
+  if (on) set.add(value);
+  else set.delete(value);
+}

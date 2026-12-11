@@ -154,10 +154,8 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
       if (f === 0 && zoom && zoomFits(zoom))
         fillers.push({ part: mk(`${p.name}:zoom`, (x, y) => tickerScene(zoom, 0, o, x, y)), span: fill });
       else if ((f === 0 && zoom) || namesChart) {
-        if (!fillers.length)
-          ownExtra += fill; // contiguo a la escena: se alarga el gráfico completo, que sí incluye esas fechas
-        else if (fillers.at(-1)!.part.name.endsWith(":sigue"))
-          fillers.at(-1)!.span += fill; // un solo tramo: no vuelve a dibujar la línea
+        if (!fillers.length) ownExtra += fill; // contiguo a la escena: se alarga el gráfico completo, que sí incluye esas fechas
+        else if (fillers.at(-1)!.part.name.endsWith(":sigue")) fillers.at(-1)!.span += fill; // un solo tramo: no vuelve a dibujar la línea
         else fillers.push({ part: mk(`${p.name}:sigue`, (x, y) => tickerScene(tick!, 0, o, x, y)), span: fill });
         continue;
       } else if (txt) {

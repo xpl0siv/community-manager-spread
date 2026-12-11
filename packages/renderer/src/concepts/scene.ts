@@ -5,7 +5,6 @@ import { bollinger, ema, macdSeries, rsiSeries, sma, stochSeries } from "./indic
 import type { Candle } from "./indicators.js";
 import { empty } from "./shapes.js";
 import type { ConceptShape } from "./shapes.js";
-import { W } from "./catalog.js";
 import type { ConceptId } from "./catalog.js";
 import { firstStepAt, revealSec, scheduleSteps } from "./steps.js";
 import type { ConceptSteps } from "./steps.js";

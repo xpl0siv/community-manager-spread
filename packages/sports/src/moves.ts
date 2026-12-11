@@ -48,7 +48,7 @@ async function getJson(f: typeof fetch, url: string): Promise<unknown> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
-const https = (u?: string) => (u && /^https:\/\//.test(u) ? u.replace(/\/tiny$/, "") : undefined);
+const https = (u?: string) => (u && u.startsWith("https://") ? u.replace(/\/tiny$/, "") : undefined);
 
 /** Equipos nombrados en unas jornadas (nombre → escudo). */
 export function teamsOf(rounds: Ev[][]): Map<string, MoveTeam> {

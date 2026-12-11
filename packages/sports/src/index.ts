@@ -1,7 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { downloadImage } from "@cms/media-search";
-import { BASKET_LEAGUES, CLUBS, clubsOf, type Club, type Sport } from "./catalog.js";
+import { BASKET_LEAGUES, clubsOf, type Club, type Sport } from "./catalog.js";
 import { loadClubIndex, pickTeam } from "./clubindex.js";
 import { retrying } from "./http.js";
 import { LEAGUES, seasonOf } from "./table.js";
@@ -151,7 +151,7 @@ export function toMatch(e: Ev, now: Date, maxAgeDays: number): MatchResult | und
     d.getTime() - now.getTime() > 86_400_000
   )
     return undefined;
-  const https = (u?: string) => (u && /^https:\/\//.test(u) ? u : undefined);
+  const https = (u?: string) => (u && u.startsWith("https://") ? u : undefined);
   return {
     league: leagueName(e.strLeague ?? ""),
     date: e.dateEvent,
@@ -302,7 +302,8 @@ async function completeTeamInfo(
         (
           (await getJson(f, `${base}/searchteams.php?t=${encodeURIComponent(name)}`)) as {
             teams?:
-              { strTeam: string; strSport?: string; idTeam: string; strBadge?: string; strColour1?: string }[] | null;
+              | { strTeam: string; strSport?: string; idTeam: string; strBadge?: string; strColour1?: string }[]
+              | null;
           }
         ).teams ?? [];
       return pickTeam(teams, name, sport);
@@ -310,7 +311,7 @@ async function completeTeamInfo(
       return undefined;
     }
   };
-  const https = (u?: string) => (u && /^https:\/\//.test(u) ? u : undefined);
+  const https = (u?: string) => (u && u.startsWith("https://") ? u : undefined);
   const color = (c?: string) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : undefined);
   const home = await look(m.home);
   const away = await look(m.away);

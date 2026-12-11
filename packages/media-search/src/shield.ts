@@ -187,7 +187,7 @@ export function createPinnedFetch(p: PinnedOptions = {}): typeof fetch {
           port: u.port || 443,
           path: `${u.pathname}${u.search}`,
           method: "GET",
-          headers: { ...(init?.headers ?? {}), "accept-encoding": "identity", host: u.host },
+          headers: { ...init?.headers, "accept-encoding": "identity", host: u.host },
           ...(createConnection ? { createConnection } : { lookup: lookup as never, ca: p.ca }),
           signal: init?.signal
         },

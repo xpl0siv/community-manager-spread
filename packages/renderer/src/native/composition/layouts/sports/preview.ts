@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «preview». */
 export const scenePreview: SceneLayout = (x) => {
-  const { pal, mood, W, H, sc, d, c, cx } = x;
+  const { pal, mood, W, H, sc, c } = x;
   {
     {
       const m = sc.preview;

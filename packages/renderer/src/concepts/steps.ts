@@ -236,7 +236,7 @@ export function lintVisualScript(o: {
     const c = CONCEPT_BY_ID.get(v.kind);
     if (c) {
       const first = sents.find(
-        (s) => sNorm(s).includes(sNorm(c.label)) && !/\?$/.test(s.trim()) && sents.indexOf(s) > 0
+        (s) => sNorm(s).includes(sNorm(c.label)) && !s.trim().endsWith("?") && sents.indexOf(s) > 0
       );
       if (
         first &&

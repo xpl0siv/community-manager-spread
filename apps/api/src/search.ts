@@ -108,7 +108,7 @@ const yearOf = (s: string): number | undefined => {
 };
 
 /** Cifras con unidad que aparecen en los textos de la búsqueda, agrupadas por valor+unidad con los sitios distintos que las dan. */
-export function extractFigures(hits: WebHitD[], now = new Date()): Figure[] {
+export function extractFigures(hits: WebHitD[], _now = new Date()): Figure[] {
   const map = new Map<string, Figure>();
   for (const h of hits) {
     let host = "";
@@ -308,7 +308,12 @@ export async function research(
   let hits: WebHitD[] = [];
   const settled = await Promise.allSettled(queries.map((q) => webSearchD(q, { ...o, timeRange: "year", limit: 8 })));
   for (const s of settled)
-    if (s.status === "fulfilled") for (const h of s.value) if (!seen.has(h.url)) (seen.add(h.url), hits.push(h));
+    if (s.status === "fulfilled")
+      for (const h of s.value)
+        if (!seen.has(h.url)) {
+          seen.add(h.url);
+          hits.push(h);
+        }
   if (!hits.length && settled.every((s) => s.status === "rejected")) throw new Error("búsqueda no disponible");
   hits = await rankHits(t, hits, o.embed);
   const cls = classifyFigures(await refineFigures(t, extractFigures(hits, now), o.embed), now);

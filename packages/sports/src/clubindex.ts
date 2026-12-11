@@ -71,7 +71,7 @@ export async function loadClubIndex(dir: string | undefined): Promise<ClubIndex>
         name: String(v.name),
         idTeam: String(v.idTeam),
         idLeague: v.idLeague && /^\d{1,9}$/.test(v.idLeague) ? v.idLeague : undefined,
-        strBadge: v.strBadge && /^https:\/\//.test(v.strBadge) ? v.strBadge : undefined,
+        strBadge: v.strBadge && v.strBadge.startsWith("https://") ? v.strBadge : undefined,
         strColour1: v.strColour1 && /^#[0-9a-fA-F]{6}$/.test(v.strColour1) ? v.strColour1 : undefined,
         region: typeof v.region === "string" ? v.region : "europa"
       });

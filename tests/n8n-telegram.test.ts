@@ -613,7 +613,7 @@ describe("avisos, botones por mensaje y respuestas en hilo", () => {
       // «Solo nuevos»: deja pasar lo fresco y descarta lo ya visto por otra ejecución
       const run = new Function("$", "$input", N("Solo nuevos").parameters.jsCode);
       const orig = out.map((json: any) => ({ json }));
-      const keep = run((n: string) => ({ all: () => orig }), {
+      const keep = run((_n: string) => ({ all: () => orig }), {
         all: () => [{ json: { fresh: true } }, { json: { fresh: false } }, { json: { fresh: true } }]
       });
       expect(keep.map((x: any) => x.json.seen)).toEqual(["m:777:70|3", "cb:q9|14"]);
@@ -758,7 +758,7 @@ describe("el guion llega limpio al chat", () => {
       const leer = w.nodes.find((x: any) => x.name === "Leer cambio").parameters.jsCode;
       const l = (new Function("$json", "$", leer) as any)(
         { ok: false, script: "g", problems: ["x"], soft: true },
-        (n: string) => ({ item: { json: { after: "create", chat: "1", pass: 1 } } })
+        (_n: string) => ({ item: { json: { after: "create", chat: "1", pass: 1 } } })
       ).json;
       expect(l).toMatchObject({ soft: true, pass: 1 });
     });

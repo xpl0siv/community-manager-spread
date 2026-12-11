@@ -45,7 +45,7 @@ describe("mapas fuera del catálogo con OpenStreetMap (Nominatim)", () => {
   let clock: number;
   const fakeFetch = (async (u: URL | string, init?: RequestInit) => {
     const url = new URL(String(u));
-    calls.push({ url, ua: String((init?.headers as Record<string, string>)["user-agent"]), at: clock });
+    calls.push({ url, ua: String((init!.headers as Record<string, string>)["user-agent"]), at: clock });
     return new Response(JSON.stringify(rows[strip(url.searchParams.get("q") ?? "")] ?? []), { status: 200 });
   }) as typeof fetch;
   const opts = () => ({

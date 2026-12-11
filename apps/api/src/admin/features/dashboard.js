@@ -2,7 +2,7 @@
 import { api, post } from "../core/api.js";
 import { bar, el, ring, sparkbars, table, toast } from "../core/dom.js";
 import { mins, pct, tag, when } from "../core/format.js";
-import { deepLink, go, render } from "../core/router.js";
+import { deepLink, render } from "../core/router.js";
 import { ui } from "../core/state.js";
 
 export const SPREAD = [

@@ -36,7 +36,7 @@ export function buildNativePlan(i: BuildProjectInput): NativeBuildOut {
 export function buildNativePlanImpl(i: BuildProjectInput): NativeBuildOut {
   // tutorial de conceptos (tema libre): los números del texto son parámetros, no datos, y no hay lugar que localizar
   if (i.tutorial) i = { ...i, dataPoints: [], location: undefined, sourceText: undefined };
-  const c0 = resolveContext(i, {});
+  const c0 = resolveContext(i);
   if (i.dossier && c0.width < c0.height)
     return buildDossierNativePlan(i, { width: c0.width, height: c0.height, lang: c0.lang });
   const c1 = { ...c0, ...artDirection(i, c0) };

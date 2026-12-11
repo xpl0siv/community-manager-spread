@@ -14,8 +14,7 @@ export function applyKeys(buf: string, chunk: string): KeyResult {
     if (ch === "\u0003") return { buf: "", cancel: true }; // Ctrl+C
     if (ch === "\u0004") return { buf: b, done: true }; // Ctrl+D
     if (ch === "\u007f" || ch === "\b") b = [...b].slice(0, -1).join("");
-    else if (ch === "\u0015")
-      b = ""; // Ctrl+U: borra la línea
+    else if (ch === "\u0015") b = ""; // Ctrl+U: borra la línea
     else if (ch >= " ") b += ch;
   }
   return { buf: b };

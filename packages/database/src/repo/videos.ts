@@ -223,7 +223,7 @@ export async function publishVideoNow(
     const videoId = m.rows[0].id,
       corr = a.rows[0].correlation_id;
     const res: PublishNowResult = { queued: [], skipped: [] };
-    for (const accountId of [...new Set(accountIds)]) {
+    for (const accountId of new Set(accountIds)) {
       const acc = await c.query<{ platform: Platform; enabled: boolean }>(
         "SELECT platform, enabled FROM social_accounts WHERE id=$1",
         [accountId]

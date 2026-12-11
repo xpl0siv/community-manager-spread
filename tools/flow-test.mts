@@ -130,7 +130,10 @@ for (const [i, topic] of TOPICS.entries()) {
       for (const s of sents) {
         const a = await laya(s, { rec: QJ.rec });
         const p = a?.rec?.noul ?? 0;
-        if (p > maxRec.p) ((maxRec.p = p), (maxRec.s = s));
+        if (p > maxRec.p) {
+          maxRec.p = p;
+          maxRec.s = s;
+        }
       }
       return maxRec;
     });

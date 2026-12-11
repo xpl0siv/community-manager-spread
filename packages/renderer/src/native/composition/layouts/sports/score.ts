@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «score». */
 export const sceneScore: SceneLayout = (x) => {
-  const { pal, mood, lang, W, H, wide, S, sc, n, c, cx } = x;
+  const { pal, mood, lang, W, H, wide, S, sc, c, cx } = x;
   {
     {
       // marcador REAL de un partido terminado (de @cms/sports): escudos, nombres, goles que cuentan y el ganador resaltado

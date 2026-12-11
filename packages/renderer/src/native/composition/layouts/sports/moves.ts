@@ -6,7 +6,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «moves». */
 export const sceneMoves: SceneLayout = (x) => {
-  const { pal, mood, W, H, sc, n, c, cx } = x;
+  const { pal, mood, W, H, sc, c } = x;
   {
     {
       // ascensos y descensos REALES: dos bandas (suben en verde, bajan en rojo) con el escudo y el nombre de cada equipo

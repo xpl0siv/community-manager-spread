@@ -27,7 +27,7 @@ export function registerSearchRoutes(
     const q =
       typeof req.body?.q === "string"
         ? req.body.q
-            .replace(/[^\p{L}\p{N} \-]/gu, " ")
+            .replace(/[^\p{L}\p{N} -]/gu, " ")
             .replace(/\s+/g, " ")
             .trim()
             .slice(0, 60)

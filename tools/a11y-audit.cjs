@@ -98,7 +98,7 @@ const inPage = () => {
     const m = s.match(/rgba?\(([^)]+)\)/);
     if (!m) return null;
     const p = m[1]
-      .split(/[ ,\/]+/)
+      .split(/[ ,/]+/)
       .filter(Boolean)
       .map(Number);
     return { c: p.slice(0, 3), a: p[3] === undefined ? 1 : p[3] };
@@ -181,7 +181,7 @@ const inPage = () => {
     : [];
   let total = 0;
   const byRule = {};
-  for (const [sec, list] of Object.entries(all)) {
+  for (const list of Object.values(all)) {
     for (const f of list) {
       total++;
       byRule[f.rule] = (byRule[f.rule] || 0) + 1;

@@ -7,7 +7,7 @@ import type { SceneLayout } from "../context.js";
 
 /** Escena «chart». */
 export const sceneChart: SceneLayout = (x) => {
-  const { pal, mood, lang, W, H, S, sc, n, d, c } = x;
+  const { pal, mood, lang, W, H, S, sc, c } = x;
   {
     {
       // gráfico de precios REAL (serie de @cms/market): línea que se dibuja, precio que cuenta del primero al último valor y variación del periodo

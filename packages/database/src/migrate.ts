@@ -27,7 +27,7 @@ export async function migrate(pool: Pool, dir: string): Promise<string[]> {
         await client.query("COMMIT");
       } catch (e) {
         await client.query("ROLLBACK");
-        throw new Error(`Migración ${f} fallida: ${(e as Error).message}`);
+        throw new Error(`Migración ${f} fallida: ${(e as Error).message}`, { cause: e });
       }
       applied.push(f);
     }
@@ -45,7 +45,7 @@ export async function migrate(pool: Pool, dir: string): Promise<string[]> {
 export function assertTestDatabase(url: string): string {
   const u = new URL(url);
   const name = decodeURIComponent(u.pathname.replace(/^\//, ""));
-  if (!/_test$/.test(name))
+  if (!name.endsWith("_test"))
     throw new Error(`TEST_DATABASE_URL debe apuntar a una BD que acabe en "_test" (recibido: "${name}")`);
   const host = u.hostname.replace(/^\[|\]$/g, "");
   if (!["127.0.0.1", "::1", "localhost"].includes(host))

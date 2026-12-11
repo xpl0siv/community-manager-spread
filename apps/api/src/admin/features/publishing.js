@@ -1,6 +1,6 @@
 /** Contexto de distribución: publicaciones, reintentos, reconciliación y TikTok. */
 import { act, api, post } from "../core/api.js";
-import { bar, dialog, el, table, toast } from "../core/dom.js";
+import { dialog, el, table, toast } from "../core/dom.js";
 import { ago, tag, when } from "../core/format.js";
 import { deepLink, render, setBadge } from "../core/router.js";
 import { ui } from "../core/state.js";

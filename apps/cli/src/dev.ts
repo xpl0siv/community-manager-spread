@@ -95,7 +95,7 @@ export async function devSession(config: Config, o: DevOptions): Promise<void> {
   const api = async (p: string, init?: RequestInit) => {
     const r = await fetch(`${base}${p}`, {
       ...init,
-      headers: { ...headers, ...(init?.headers ?? {}) },
+      headers: { ...headers, ...init?.headers },
       signal: AbortSignal.timeout(15_000)
     });
     const j = await r.json().catch(() => ({}));

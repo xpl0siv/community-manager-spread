@@ -1,11 +1,10 @@
 import { alpha } from "../../paint.js";
-import type { N } from "../../../domain/plan.js";
 import { courtSvg } from "../../../../court.js";
 import type { SceneLayout } from "../context.js";
 
 /** Escena «venue». */
 export const sceneVenue: SceneLayout = (x) => {
-  const { pal, mood, W, H, S, sc, d, c } = x;
+  const { pal, mood, W, H, S, sc, c } = x;
   {
     {
       const v = sc.venue;

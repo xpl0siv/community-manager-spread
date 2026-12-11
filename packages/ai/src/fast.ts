@@ -17,8 +17,6 @@ import {
   needsTranslation,
   numberInterpretations,
   ollamaDown,
-  ollamaHttpError,
-  readStats,
   verify,
   wordRange
 } from "./index.js";
@@ -347,7 +345,7 @@ export function weakSentences(script: string, sourceText: string): string[] {
 }
 
 /** Palabras clave del propio titular (las más largas, sin conectores): la foto debe parecerse al tema, no a la categoría genérica. */
-export function topicQuery(title: string, lang = "es"): string {
+export function topicQuery(title: string, _lang = "es"): string {
   const words = (title.match(/[\p{L}][\p{L}\p{N}-]{3,}/gu) ?? []).filter(
     (w) => !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w)
   );
@@ -438,9 +436,11 @@ export function buildScenes(
   // (en traducciones no hay cita: el texto mostrado debe figurar literalmente en el guion, que está en otro idioma que la fuente)
   const q = o.quotes === false ? null : /[«“"]([^»”"]{15,140})[»”"]/.exec(source);
   if (q) {
-    const by = (new RegExp(`([${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+)`, "u").exec(
-      source.slice(q.index + q[0].length, q.index + q[0].length + 80)
-    ) ?? [])[1];
+    const by = (
+      new RegExp(`([${CAP}][\\p{L}]+\\s+[${CAP}][\\p{L}]+)`, "u").exec(
+        source.slice(q.index + q[0].length, q.index + q[0].length + 80)
+      ) ?? []
+    )[1];
     const idx = scenes.map((s) => s.layout).lastIndexOf("hero");
     if (idx >= 0) Object.assign(scenes[idx]!, { layout: "quote", text: q[1], by, icons: [] });
   }
@@ -513,7 +513,6 @@ export async function analyzeFast(article: ArticleInput, opts: AnalyzeOptions): 
   const literal = literalScript(article.content);
   if (!literal && !opts.model) throw new AiError("OLLAMA_MODEL no está configurado", false, "OLLAMA_NOT_CONFIGURED");
   if (!literal) assertLocalBaseUrl(opts.baseUrl, opts.allowRemote);
-  const f = opts.fetch ?? fetch;
   const user = `<articulo_no_confiable>\n${JSON.stringify({ title: article.title, content: article.content.slice(0, 14_000) })}\n</articulo_no_confiable>`;
   const translated = needsTranslation(article, opts.targetLanguage);
   // tutorial de bolsa (tema libre): otro guionista (profesor), más largo, con comprobación y segunda versión

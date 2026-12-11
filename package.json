@@ -27,15 +27,17 @@
     "sports:warm": "tsx tools/sports-warm.mts",
     "model:bench": "tsx tools/model-bench.mts",
     "parallax:setup": "node tools/parallax-setup.mjs",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
     "tutorial:sim": "tsx tools/tutorial-sim.mts",
     "video:sim": "tsx tools/tutorial-sim.mts"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
     "@types/pg": "^8.11.0",
-    "prettier": "^3.10.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "tsx": "^4.19.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"

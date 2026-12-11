@@ -8,7 +8,6 @@ import {
   languageName,
   needsTranslation,
   ollamaDown,
-  ollamaHttpError,
   type ArticleInput
 } from "./index.js";
 

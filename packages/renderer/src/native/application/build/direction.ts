@@ -15,6 +15,6 @@ export function artDirection(i: BuildProjectInput, c: ReturnType<typeof resolveC
   const duration = r3(i.audioDurationSec + 1);
   const root: N = { k: "group", x: 0, y: 0, w: width, h: height, kids: [] };
   const K = root.kids!;
-  const viral = { hook: true, punch: true, sfx: true, cta: true, ...(i.viral ?? {}) };
+  const viral = { hook: true, punch: true, sfx: true, cta: true, ...i.viral };
   return { breaking, pal, mood, tr, backdropName, duration, root, K, viral };
 }

@@ -537,7 +537,7 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
     const xs = (key.tw ?? []).filter((t) => t.p === "x");
     expect(xs.length).toBe(4);
     expect(xs.at(-1)!.t).toBe(0);
-    expect(xs.map((t) => t.at)).toEqual([...xs.map((t) => t.at)].sort((a, b) => a - b));
+    expect(xs.map((t) => t.at)).toEqual(xs.map((t) => t.at).sort((a, b) => a - b));
     expect(Math.max(...xs.map((t) => t.at + t.d))).toBeLessThan(0.3);
   });
 });
@@ -737,7 +737,7 @@ describe("escena «change»: la punta de la flecha sigue la tangente de la curva
       const svg = arrowSvg(build(script))!;
       expect(svg).toBeTruthy();
       const [curve, head] = svg.match(/d="([^"]+)"/g)!.map((d) => d.slice(3, -1));
-      const [ax, ay, qx, qy, bx, by] = nums(curve!.replace(/[MQ]/g, ""));
+      const [ax, _ay, qx, qy, bx, by] = nums(curve!.replace(/[MQ]/g, ""));
       const [h1x, h1y, tx, ty, h2x, h2y] = nums(head!.replace(/[ML]/g, ""));
       expect([tx, ty]).toEqual([bx, by]); // la punta está en el extremo de la curva
       const tangent = angle(bx! - qx!, by! - qy!);

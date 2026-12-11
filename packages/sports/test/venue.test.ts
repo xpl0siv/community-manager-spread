@@ -14,8 +14,8 @@ const geo = {
     }
   ]
 };
-let calls = 0;
-const fake = (async () => (++calls, new Response(JSON.stringify(geo)))) as unknown as typeof fetch;
+let _calls = 0;
+const fake = (async () => (++_calls, new Response(JSON.stringify(geo)))) as unknown as typeof fetch;
 
 describe("recintos", () => {
   it("proyecta el trazado a 0..1000 sin deformar", () => {

@@ -78,7 +78,7 @@ describe("downloadImage", () => {
   });
 });
 
-const results = (rs: object[]) => (async () => new Response(JSON.stringify({ results: rs }))) as typeof fetch;
+const _results = (rs: object[]) => (async () => new Response(JSON.stringify({ results: rs }))) as typeof fetch;
 const r = (over: object = {}) => ({
   url: "https://img.example/a.jpg",
   license: "cc0",

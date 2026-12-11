@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeArticle, channelContextPrompt, cleanContext, wordRange } from "../src/index.js";
 import {
-  buildScenes,
   poorlyGrounded,
   cleanScript,
   extractDataPoints,

@@ -1,6 +1,6 @@
 import { R } from "../../../domain/plan.js";
 import type { N } from "../../../domain/plan.js";
-import { anim, pulse } from "../../../../motion.js";
+import { anim } from "../../../../motion.js";
 import type { SceneLayout } from "../context.js";
 
 /** Escena «duo». */
