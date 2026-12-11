@@ -2272,3 +2272,22 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   expresión de n8n evaluada con un vídeo simulado (escapado, ≤ 200 en el bloque, ≤ 1024 visibles, ID presente).
 - **NOT_RUN:** el flujo de n8n completo enviando el vídeo (no hay n8n en este entorno); la descripción es la primera frase del guion
   (≤ 120), sin reescritura específica para buscadores.
+
+## V-284 — Vídeo «Musk 2025–2026» (Tesla, xAI, SpaceX) y mejoras del gancho y del director
+
+- **Datos (11-dic-2026):** cierres diarios de TSLA (487 sesiones, 2-ene-2025 → 10-dic-2026) y SPCX (126 sesiones desde 12-jun-2026) de
+  Yahoo, contrastados con la API de Nasdaq: TSLA coincide en todas (≤ 0,0013 %); SPCX discrepa un día (16-jun-2026: Yahoo 211,39 $ vs
+  Nasdaq 201,80 $) → se usa el de Nasdaq (su bolsa) y ese máximo no se cita. Cifras del guion comprobadas por el script contra la serie:
+  −14,26 % el 5-jun-2025; 379,28 $ → 347,87 $ (−8,3 %); mínimo 221,86 $ (8-abr-2025) y máximo 489,88 $ (16-dic-2025); SPCX 160,95 $ el primer
+  día (+19 % sobre 135 $) y 139,22 $ hoy.
+- **Hechos verificados en medios generalistas:** xAI adquiere X (28-mar-2025, CNBC); Musk deja la Casa Blanca a finales de mayo de 2025 y
+  pelea con Trump el 5-jun-2025, Tesla −14 % (CNBC); accionistas de Tesla aprueban el paquete de hasta 1 billón $ (6-nov-2025; NBC, CBS,
+  Axios); SpaceX compra xAI (2-feb-2026, CNBC; «all-stock» no confirmado y no se dice); SpaceX sale a bolsa en Nasdaq a 135 $ y sube un 19 %
+  el primer día (12-jun-2026; NPR, CBS; la cifra recaudada difiere entre fuentes y no se cita). A Musk no se le retrata (regla del
+  proyecto). Logo: tesla.com responde 403 a peticiones automáticas → sin logo (no se toma de otras webs).
+- **Mejoras genéricas encontradas al hacerlo:** fechas narradas con día («el 5 de junio de 2025» → esa sesión, no el final de mes); el
+  director ya no redibuja el gráfico en tramos `:sigue` consecutivos (los une); el titular del gancho prueba 2 líneas (bajando el tamaño)
+  antes que 3; la frase del gancho se parte en líneas centradas si no cabe en una fila (antes se salía por los lados).
+- **Ejecutado y observado:** render 63 s con voz dúo Edge TTS (alternancia medida por tono), `lintVideo` sin avisos tras reescribir el
+  guion con hilo (la primera versión daba «6 frases sueltas» y 72,6 s); enviado a Telegram con el bloque copiable (entidad `code`, 189
+  caracteres) y recuperado idéntico; sin negros.

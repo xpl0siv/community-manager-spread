@@ -459,6 +459,16 @@ describe("director de bolsa: ninguna escena se queda quieta", () => {
     expect(got[0]!.at).toBeGreaterThanOrEqual(10);
     expect(got.at(-1)!.at).toBeGreaterThan(30); // momento aproximado dentro de su frase
   });
+  it("un día concreto («el 5 de junio de 2025») marca ESA sesión, no el final del mes", () => {
+    const t = {
+      dates: ["2025-06-02", "2025-06-04", "2025-06-05", "2025-06-30", "2025-07-01"],
+      points: [1, 2, 3, 4, 5]
+    };
+    const got = spokenDates(t, [
+      { start: 0, end: 4, text: "El 5 de junio de 2025 cayó y el 3 de junio de 2025 no hubo sesión." }
+    ]);
+    expect(got.map((g) => t.dates[g.i])).toEqual(["2025-06-05", "2025-06-04"]); // sin sesión ese día: la siguiente del mismo mes
+  });
   it("el gráfico se queda (con una marca por fecha dicha) mientras la voz habla de sus años, en vez de tarjetas de texto", () => {
     const months = Array.from(
       { length: 120 },

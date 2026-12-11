@@ -141,7 +141,7 @@ const MESES = [
   "diciembre"
 ];
 const DATE_RE = new RegExp(
-  `\\b(?:(${MESES.join("|")})\\s+(?:de\\s+)?((?:19|20)\\d{2})|(?:a\\s+|al\\s+)?(final(?:es)?|cierre|principios?|comienzos?)\\s+de\\s+((?:19|20)\\d{2})|((?:19|20)\\d{2}))\\b`,
+  `\\b(?:(\\d{1,2})\\s+de\\s+(${MESES.join("|")})\\s+(?:de\\s+|del\\s+)?((?:19|20)\\d{2})|(${MESES.join("|")})\\s+(?:de\\s+)?((?:19|20)\\d{2})|(?:a\\s+|al\\s+)?(final(?:es)?|cierre|principios?|comienzos?)\\s+de\\s+((?:19|20)\\d{2})|((?:19|20)\\d{2}))\\b`,
   "gi"
 );
 
@@ -163,10 +163,16 @@ export function spokenDates(
     const txt = ph.text;
     for (const m of txt.matchAll(DATE_RE)) {
       let i = -1;
-      if (m[1] && m[2]) i = last(`${m[2]}-${String(MESES.indexOf(m[1].toLowerCase()) + 1).padStart(2, "0")}`);
-      else if (m[3] && m[4])
-        i = /^(principio|comienzo)/i.test(m[3]) ? t.dates.findIndex((d) => d.startsWith(m[4]!)) : last(m[4]);
-      else if (m[5]) i = last(m[5]);
+      const mm = (name: string) => String(MESES.indexOf(name.toLowerCase()) + 1).padStart(2, "0");
+      if (m[1] && m[2] && m[3]) {
+        // día concreto: la primera sesión de ese día en adelante, dentro del mismo mes (con series mensuales, el punto de ese mes)
+        const day = `${m[3]}-${mm(m[2])}-${m[1].padStart(2, "0")}`;
+        const k = t.dates.findIndex((d) => d >= day);
+        i = k >= 0 && t.dates[k]!.slice(0, 7) === day.slice(0, 7) ? k : last(day.slice(0, 7));
+      } else if (m[4] && m[5]) i = last(`${m[5]}-${mm(m[4])}`);
+      else if (m[6] && m[7])
+        i = /^(principio|comienzo)/i.test(m[6]) ? t.dates.findIndex((d) => d.startsWith(m[7]!)) : last(m[7]);
+      else if (m[8]) i = last(m[8]);
       if (i < 0 || out.some((x) => x.i === i)) continue;
       const frac = (m.index ?? 0) / Math.max(1, txt.length);
       out.push({ i, at: +(ph.start + frac * (ph.end - ph.start)).toFixed(3) });
@@ -268,19 +274,34 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
     const ls = hookLines(d.headline, cpl);
     return { fs, ls, ok: ls.length <= 3 && ls.every((l) => l.length <= cpl) };
   };
-  const pick = [92, 84, 76, 68, 60].map(fit).find((x) => x.ok) ?? fit(60);
+  // primero DOS líneas (bajando el tamaño si hace falta) y solo si no caben, tres: «MUSK 2025–2026: / TESLA, XAI Y SPACEX», no «… / TESLA, / …»
+  const sizes = [92, 84, 76, 68, 60].map(fit);
+  const pick = sizes.find((x) => x.ok && x.ls.length <= 2) ?? sizes.find((x) => x.ok) ?? fit(60);
   const fsHead = pick.fs,
     headLines = pick.ls;
   const lines = headLines.length;
   const v = d.hook.value ? splitHookValue(d.hook.value) : undefined;
   const valFs = v ? (d.hook.value.length <= 4 ? 330 : d.hook.value.length <= 6 ? 290 : 230) : 0;
+  // la frase final en UNA fila si cabe; si no, partida en líneas centradas (la pregunta, en su propia línea)
+  const qAt = d.hook.text.lastIndexOf("¿");
+  const subParts = qAt > 0 ? [d.hook.text.slice(0, qAt).trim(), d.hook.text.slice(qAt)] : [d.hook.text];
+  const subW = (t: string, k: number) => [...t].length * (k ? fsSub * 1.12 : fsSub) * 0.55;
+  const subStack = subParts.reduce((x, t, k) => x + subW(t, k), 0) + 14 > W - 140;
+  const subLines: { t: string; k: number }[] = subStack
+    ? subParts.flatMap((t, k) =>
+        hookLines(t, Math.max(10, Math.floor((W - 140) / ((k ? fsSub * 1.12 : fsSub) * 0.55)))).map((l) => ({
+          t: l,
+          k
+        }))
+      )
+    : [];
   const GAP_K = 26,
     GAP_V = 64,
     GAP_S = 30;
   const hKick = fsKick * 1.12,
     hHead = lines * fsHead * lhHead,
     hVal = valFs,
-    hSub = d.hook.text ? fsSub * 1.15 : 0;
+    hSub = !d.hook.text ? 0 : subStack ? fsSub * 1.15 * (subLines.length + 0.12) + 10 : fsSub * 1.15;
   const block = hKick + GAP_K + hHead + (v ? GAP_V + hVal + (hSub ? GAP_S + hSub : 0) : 0);
   // zona segura: debajo de la barra de progreso y por encima de la interfaz de las redes (≈ 74 %; durante el gancho no hay subtítulo)
   // con serie, el bloque sube para dejar debajo el gráfico de la subida; sin ella, centrado
@@ -547,9 +568,29 @@ function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): Scene {
       tw(g, "x", f, t, countEnd + at, du, "power1.out");
     if (d.hook.text) {
       // la pregunta final («¿Cómo?») en el color de acento, el resto en blanco
-      const q = d.hook.text.lastIndexOf("¿");
-      const parts = q > 0 ? [d.hook.text.slice(0, q).trim(), d.hook.text.slice(q)] : [d.hook.text];
-      const subKids: N[] = parts.map((t, k) => ({
+      const subSt = (t: string, k: number) => ({
+        text: t,
+        fs: k ? R(fsSub * 1.12) : fsSub,
+        fw: k ? 900 : 800,
+        lh: 1.15,
+        color: k ? pal.a : "#ffffff",
+        tsh: { dx: 0, dy: 4, b: 0, c: "rgba(0,0,0,.6)" }
+      });
+      if (subStack) {
+        let yy = ySub;
+        subLines.forEach(({ t, k }, j) => {
+          const node = text(W / 2, yy, t, Number(subSt(t, k).fs), k ? 900 : 800, k ? pal.a : "#ffffff", {
+            tw: W - 140,
+            lh: 1.15,
+            tsh: { dx: 0, dy: 4, b: 0, c: "rgba(0,0,0,.6)" }
+          });
+          enter(node, countEnd - 0.2 + j * 0.12, 0.4, 20);
+          g.kids!.push(node);
+          yy += Number(subSt(t, k).fs) * 1.15 + (subLines[j + 1] && subLines[j + 1]!.k !== k ? 10 : 0);
+        });
+        return { group: g, start: a, end: b };
+      }
+      const subKids: N[] = subParts.map((t, k) => ({
         k: "text",
         x: 0,
         y: 0,
@@ -1243,6 +1284,8 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
       else if ((f === 0 && zoom) || namesChart) {
         if (!fillers.length)
           ownExtra += fill; // contiguo a la escena: se alarga el gráfico completo, que sí incluye esas fechas
+        else if (fillers.at(-1)!.part.name.endsWith(":sigue"))
+          fillers.at(-1)!.span += fill; // un solo tramo: no vuelve a dibujar la línea
         else fillers.push({ part: mk(`${p.name}:sigue`, (x, y) => tickerScene(tick!, 0, o, x, y)), span: fill });
         continue;
       } else if (txt) {
