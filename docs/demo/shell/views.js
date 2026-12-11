@@ -1,5 +1,5 @@
 /** Registro de secciones del panel: nombre de la ruta → vista (cada una vive en su contexto de features/). */
-import { nueva, revision } from "../features/editorial.js";
+import { nueva, revision } from "../features/editorial/index.js";
 import { feeds } from "../features/sources.js";
 import { panorama } from "../features/dashboard.js";
 import { videos } from "../features/videos.js";

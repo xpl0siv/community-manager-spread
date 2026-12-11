@@ -32,11 +32,20 @@ describe("arquitectura del panel (capas DDD)", () => {
     expect(bad).toEqual([]);
   });
   it("una sección no importa otra sección (salvo las piezas comunes de features/shared)", () => {
+    // contexto = features/<nombre> (fichero o carpeta): dentro de un mismo contexto los módulos sí se importan entre sí
+    const ctxOf = (x: string) => x.split("/")[1]!.replace(/\.js$/, "");
     const bad: string[] = [];
     for (const f of files.filter((x) => x.startsWith("features/") && x !== "features/shared.js"))
       for (const imp of importsOf(f))
-        if (imp.startsWith("features/") && imp !== "features/shared.js") bad.push(`${f} → ${imp}`);
+        if (imp.startsWith("features/") && imp !== "features/shared.js" && ctxOf(imp) !== ctxOf(f))
+          bad.push(`${f} → ${imp}`);
     expect(bad).toEqual([]);
+  });
+  it("el contexto editorial está troceado por responsabilidades (ningún módulo supera 300 líneas)", () => {
+    const ed = files.filter((f) => f.startsWith("features/editorial/"));
+    expect(ed.length).toBeGreaterThanOrEqual(20);
+    for (const f of ed)
+      expect(readFileSync(path.join(ADMIN_DIR, f), "utf8").split("\n").length, f).toBeLessThanOrEqual(300);
   });
   it("index.html carga solo main.js como módulo", () => {
     const html = readFileSync(path.join(ADMIN_DIR, "index.html"), "utf8");

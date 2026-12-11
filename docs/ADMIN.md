@@ -35,7 +35,12 @@ lista al arrancar). Las dependencias van hacia dentro y lo exige `tests/admin-ar
 - **Estado:** lo que antes eran variables globales (clave, sección, ruta…) vive en `ui` (`core/state.js`).
 - **Sin ciclos hacia `shell`:** `core/router.js` exporta `render`, que delega en la función que registra `shell/navigation.js` al cargar;
   así `core` y `features` navegan sin depender de `shell`.
-- **Una sección no importa otra** (solo `features/shared`).
+- **Una sección no importa otra** (solo `features/shared`); dentro de una sección grande sus módulos sí se importan entre sí.
+- **Secciones grandes, por responsabilidades:** `features/editorial/` = `create/` («Nueva publicación»: `view`, pasos `source-step`,
+  `pick-step`, `confirm-step`, `feeds`, `context` y `modes/` con una estrategia por modo de entrada: `feeds`, `url`, `sports`, `text`
+  y `topic` con `topic-literal`, `topic-dossier`, `topic-verify`, `topic-tutorial`) y `review/` («Revisión»: `view`, `queue`, `head`,
+  `actions`, `cards`, `body`, `keys`). Cada pieza recibe el **contexto de su vista** como primer parámetro (`NV`, `SB`, `TB`, `RV`): lo
+  que usa de la vista, explícito; las `let` compartidas van con *getter/setter*.
 - **Refactorizar sin cambiar la interfaz:** `node scripts/dev/panel-snapshot.cjs . antes.json` (y lo mismo después) guarda el DOM de las
   12 secciones, la paleta y la ayuda con la API simulada de la demo y el reloj fijo, y los errores de consola; `cmp` debe dar igual.
 

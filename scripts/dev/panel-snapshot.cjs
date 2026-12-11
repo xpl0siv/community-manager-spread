@@ -88,6 +88,15 @@ const TABS = [
       main: document.querySelector("#main")?.innerHTML ?? null
     }));
   }
+  // «Nueva publicación»: cada modo de entrada (pestañas del primer paso)
+  await p.evaluate((h) => (location.hash = h), "#/nueva");
+  await settle();
+  const modes = await p.locator("#main .fm-chips .chip").count();
+  for (let k = 0; k < modes; k++) {
+    await p.locator("#main .fm-chips .chip").nth(k).click();
+    await settle();
+    snap[`nueva-modo-${k}`] = await p.evaluate(() => document.querySelector("#main")?.innerHTML ?? null);
+  }
   // paleta de comandos y ayuda
   await p.keyboard.press("Control+k");
   await p.waitForTimeout(300);

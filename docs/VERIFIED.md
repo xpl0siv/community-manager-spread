@@ -2589,3 +2589,23 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   `package-lock.json` incluye los binarios nativos de 20 plataformas (entre ellos `@typescript/typescript-win32-x64` para Windows).
   Suite completa: 142 ficheros, 1300 OK, 3 omitidas; `cargo test` 33 OK; prettier OK. Se retira el paso extra `typecheck:ts7` de la CI.
 - **NOT_RUN:** `npm ci` y `tsc` en Windows real (se da por el binario win32-x64 del lockfile).
+
+## V-314 — Ficheros grandes troceados por responsabilidades (escenas, `buildNativePlan`, sección editorial)
+
+- **Escenas:** `layouts/<familia>.ts` → `layouts/<familia>/<escena>.ts` (36 ficheros + índices; `sports.ts` tenía 1419 líneas, ahora 8
+  ficheros de 153–240). 337 planes idénticos.
+- **`buildNativePlan`:** ~950 líneas → orquestador de 54 y 14 etapas en `application/build/` (la mayor, `timeline`, 210). Entradas y
+  salidas de cada etapa calculadas con el comprobador de tipos; la herramienta abortaba si una `let` se reasignaba entre etapas y la
+  capturaba una closure, y no hubo ninguna (ninguna etapa reasigna valores de otra). 337 planes idénticos.
+- **Hallazgo:** `.prettierignore` tenía `native`, que excluía también `packages/renderer/src/native/`; ahora `/native` (solo Rust) y se
+  formatearon los 59 ficheros afectados, con los planes idénticos.
+- **`features/editorial.js`** (2368 líneas) → 25 módulos en `features/editorial/` (el mayor, `review/cards.js`, 298): las piezas reciben el
+  contexto de su vista (`NV`, `SB`, `TB`, `RV`), las 5 ramas del paso 1 son estrategias por modo y el modo Tema se reparte en tutorial,
+  literal, verificación y dossier. La herramienta abortó una vez, con razón: `looksScript` se llamaba al construir el modo Tema, antes de
+  que existiera el contexto; se dejó en su sitio.
+- **Equivalencia del panel:** foto ampliada a 18 vistas (12 secciones + los 6 modos de «Nueva publicación»), determinista, **idéntica** antes
+  y después y con 0 errores de consola; `checkJs`: 0 nombres sin definir, 0 errores de número de argumentos y los mismos 7 avisos de tipos que
+  el original. Las comprobaciones de texto de `admin-ux` leen el código quitando los prefijos de contexto (documentado en el test).
+- Suite completa: 142 ficheros, 1301 OK, 3 omitidas; `tsc` (7.0) OK; prettier OK. Nuevo test: ningún módulo de `features/editorial/` supera
+  300 líneas.
+- **NOT_RUN:** clics que crean o aprueban de verdad (la foto cubre el pintado de cada vista y modo); `features/videos.js` (1617) sigue entero.
