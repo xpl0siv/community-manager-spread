@@ -39,6 +39,7 @@ ya no marca FAILED ante 404/410 en reconcile, cuentas desactivadas cancelan sus 
 tokens rotados, firma `sig` fuera de los logs, `uninstall.ps1` valida rutas antes de borrar y avisa de `backups\`,
 `dump.rdb` fuera del repositorio.
 
-Pendiente (riesgo bajo/medio, anotado): refresh tokens de un solo uso con renovaciones simultáneas de la misma cuenta
-(falta bloqueo por cuenta), objetos temporales en S3/R2 tras un UNKNOWN, y los secretos de `accounts:add` se ven al teclearlos
-(usa las variables `CMS_<CAMPO>` para evitarlo).
+Corregido el 11/12/2026 (V-310): candado por cuenta al renovar refresh tokens de un solo uso (publicar, reconciliar y métricas
+releen las credenciales bajo el candado), borrado del vídeo temporal de S3/R2 al reconciliar un UNKNOWN, secretos de `accounts:add` y
+del token de Telegram sin eco en la terminal, y SSRF en la búsqueda de logotipos (las redirecciones se revalidan). SVG hostil probado en
+Chromium real: lo saneado no ejecuta ni pide nada a la red.
