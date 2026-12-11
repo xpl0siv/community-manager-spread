@@ -2331,3 +2331,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   recuperado idéntico (`cmp`).
 - **Limitación conocida:** la cinta del gancho muestra «−10 % desde el máximo» (dato real de hoy) junto a la cifra «+23,3 %» del rally.
 - **NOT_RUN:** retención real (sin publicar).
+
+## V-288 — Short de divisas latinoamericanas frente al dólar (2026)
+
+- **Datos (11-dic-2026, Yahoo, cierres diarios, 31-dic-2025 → 10-dic-2026), valor del peso en dólares:** CLP −12,0 %, ARS (cambio oficial)
+  −10,6 %, MXN −9,0 %, COP +6,8 % (BRL −3,5 % y PEN −2,9 % calculados, no incluidos en el vídeo). Contraste con la API de datos del BCE
+  (cruce EUR/MXN y EUR/BRL ÷ EUR/USD): MXN 19,82 vs 19,77 (0,3 %) y BRL 5,71 vs 5,68 (0,6 %), diferencias de hora de cierre.
+  CLP, COP y ARS **no** se pudieron contrastar con una segunda fuente (el BCE no los publica).
+- **Corregido:** el gráfico mostraba «−17 % desde el máximo» mientras la voz decía −12 %; `DossierTickerIn.basis = "start"` fuerza el
+  cambio de todo el periodo (test añadido).
+- **Observado:** voz dúo, 32,9 s, sin negros; enviado a Telegram con texto copiable y recuperado idéntico (`cmp`). El lint avisa de que
+  las frases de la lista de países «no conectan» (es una enumeración; se aceptó).
+- **NOT_RUN:** retención real; efecto de la duración corta sobre ella.

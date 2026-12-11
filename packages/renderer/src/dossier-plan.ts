@@ -24,6 +24,8 @@ export interface DossierTickerIn {
   events: DossierEventIn[];
   sincePct: number;
   fromPeakPct: number;
+  /** Con "start" el cambio mostrado es siempre el de todo el periodo (series sin «máximo» con sentido, p. ej. el valor de una moneda). */
+  basis?: "start";
 }
 export interface DossierIn {
   /** Logotipo de la empresa (SVG ya saneado: solo trazos; ver fetchSiteLogo) con la proporción y el sitio de donde sale (crédito). */
@@ -834,7 +836,7 @@ function tickerScene(t: DossierTickerIn, idx: number, o: DossierSceneOpts, a: nu
   // primer punto (lo que se narra en una caída); si no, desde el primer punto
   const peak = Math.max(...t.points),
     fromPeak = (t.last / peak - 1) * 100,
-    usePeak = fromPeak <= -5 && Math.abs(fromPeak) > Math.abs(t.sincePct),
+    usePeak = t.basis !== "start" && fromPeak <= -5 && Math.abs(fromPeak) > Math.abs(t.sincePct),
     pct = usePeak ? fromPeak : t.sincePct,
     up = pct >= 0,
     col = up ? pal.good : pal.bad;

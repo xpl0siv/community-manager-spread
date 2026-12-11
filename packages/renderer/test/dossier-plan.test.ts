@@ -140,6 +140,18 @@ describe("varios valores: comparativa base 100 y movimiento continuo", () => {
     expect(fdr.start).toBeCloseTo(24.4, 1);
     expect(times.filter((t) => t.name.startsWith("ticker:NVDA")).every((t) => t.end <= 24.5)).toBe(true);
   });
+  it("con basis «start» el gráfico muestra el cambio de todo el periodo aunque haya caído desde su máximo", () => {
+    const one = {
+      ...d,
+      tickers: [{ ...d.tickers[0]!, points: [40, 46, 46, 41], sincePct: 2.5, basis: "start" as const }]
+    };
+    const { times, scenes } = dossierScenes(one, opts);
+    const texts = flat(scenes[times.findIndex((t) => t.name === "ticker:NVDA")]!)
+      .filter((n) => n.k === "text")
+      .map((n) => String(n.st?.text));
+    expect(texts).toContain("desde el primer hecho");
+    expect(texts).not.toContain("desde el máximo");
+  });
   it("comparativa con 4 valores: la leyenda acaba antes de la zona de subtítulos (≤ 0,66·H)", () => {
     const four = {
       ...two,
