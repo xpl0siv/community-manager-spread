@@ -2580,3 +2580,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   `tests/admin-architecture.test.ts`. Demo de `docs/demo` regenerada con la misma estructura.
 - **NOT_RUN:** clics dentro de cada sección (crear, editar, publicar) en un navegador; la foto cubre el primer pintado y la comprobación
   estática cubre que no falte ningún nombre.
+
+## V-313 — El repo pasa a TypeScript 7.0 (compilador nativo)
+
+- **Ejecutado y observado:** `typescript` ~7.0.2. `tsc --noEmit` sin errores en 1,6 s (8,0 s con la 6.0 en este contenedor). Control negativo:
+  un error de tipos y un posible `null` puestos a propósito dan TS2322 y TS18047 (el compilador comprueba de verdad). Ningún código, test ni
+  script del repo usa la API de `typescript` (la 7.0 no la trae); vitest y tsx transpilan con esbuild. `npm ci` limpio OK; el
+  `package-lock.json` incluye los binarios nativos de 20 plataformas (entre ellos `@typescript/typescript-win32-x64` para Windows).
+  Suite completa: 142 ficheros, 1300 OK, 3 omitidas; `cargo test` 33 OK; prettier OK. Se retira el paso extra `typecheck:ts7` de la CI.
+- **NOT_RUN:** `npm ci` y `tsc` en Windows real (se da por el binario win32-x64 del lockfile).

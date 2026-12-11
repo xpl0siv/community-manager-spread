@@ -29,7 +29,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci
       - run: npm run typecheck
-      # TypeScript 7 (compilador nativo): el repo debe compilar también con la 7 antes de migrar a ella
-      - run: npm run typecheck:ts7
       - run: npm test
       - run: npm audit --audit-level=high
