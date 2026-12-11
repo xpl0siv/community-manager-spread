@@ -1,10 +1,10 @@
 /** Registro de estrategias: tipo de escena → función que la dibuja. Una escena sin estrategia no dibuja nada (como el antiguo switch). */
-import { sceneHero, sceneTravel, sceneDuo, sceneCrowd, scenePerson, sceneFact, scenePlace, sceneSteps, sceneQuote, sceneHeadline, sceneOrbit, sceneAlert } from "./narrative.js";
-import { sceneRise, sceneChart, sceneIndic, sceneChange, sceneStat, sceneCompare } from "./figures.js";
-import { sceneScore, sceneTable, sceneCrests, sceneVenue, sceneRecap, scenePreview, sceneMoves, sceneRound } from "./sports.js";
-import { sceneQuake, sceneMap, sceneLocal } from "./geo.js";
-import { sceneConcept, sceneRank, sceneFlow, sceneCode } from "./tech.js";
-import { sceneSummary, sceneDatabars, sceneCta } from "./closing.js";
+import { sceneHero, sceneTravel, sceneDuo, sceneCrowd, scenePerson, sceneFact, scenePlace, sceneSteps, sceneQuote, sceneHeadline, sceneOrbit, sceneAlert } from "./narrative/index.js";
+import { sceneRise, sceneChart, sceneIndic, sceneChange, sceneStat, sceneCompare } from "./figures/index.js";
+import { sceneScore, sceneTable, sceneCrests, sceneVenue, sceneRecap, scenePreview, sceneMoves, sceneRound } from "./sports/index.js";
+import { sceneQuake, sceneMap, sceneLocal } from "./geo/index.js";
+import { sceneConcept, sceneRank, sceneFlow, sceneCode } from "./tech/index.js";
+import { sceneSummary, sceneDatabars, sceneCta } from "./closing/index.js";
 import type { SceneLayout } from "./context.js";
 export type { SceneCtx, SceneLayout } from "./context.js";
 
