@@ -119,60 +119,51 @@ Cobertura por categoría: [docs/APIS.md](docs/APIS.md).
 ## 🔄 Cómo funciona
 
 ```mermaid
-flowchart TD
-    subgraph S["🟦 S · Source: de dónde sale"]
-        RSS["Feeds RSS vía n8n"]
-        URL["URL de una noticia"]
-        TEMA["Tema libre o tema de bolsa"]
-        TXT["Guion o texto propio"]
-    end
-
-    subgraph P["🟪 P · Plan: entender y contrastar"]
-        INV["Investigación: noticias recientes del tema"]
-        API[("APIs de confianza<br/>Yahoo · BCE · Binance · Eurostat…")]
-        CON["Contraste: cada cifra frente a la serie real"]
-        INF["Informe verificado<br/>lo no contrastable se omite"]
-        GUI["Guion con Ollama local<br/>solo texto literal de la fuente"]
-        AUTO["Autorrevisión del modelo<br/>y linter del guion"]
-    end
-
-    subgraph R["🟨 R · Review"]
-        R1{"¿Aprobar guion?<br/>panel · terminal · Telegram"}
-    end
-
-    subgraph E["🟧 E · Encode: vídeo"]
-        TTS["Edge TTS: voz y tiempos por palabra"]
-        PLAN["Plan JSON validado<br/>la IA nunca escribe código"]
-        DIR["Director de escenas + camarógrafo<br/>ritmo marcado por la voz"]
-        SIM["Simulación y revisión del guion visual"]
-        REN["cms-render nativo en Rust<br/>gráficos · mapas · clips · iconos"]
-        FFP["FFprobe valida el MP4"]
-    end
-
-    subgraph A["🟩 A · Approve"]
-        A1{"¿Aprobar vídeo?"}
-    end
-
-    subgraph D["🟥 D · Distribute"]
-        PUB["Publicadores por red<br/>YouTube · TikTok · Instagram · Facebook · X · LinkedIn · Telegram"]
-        EST["PUBLISHED · FAILED · UNKNOWN<br/>con reconciliación, sin duplicados"]
-    end
-
-    MET["📈 Retención real<br/>curva de audiencia × línea de tiempo"]
-
-    TEMA --> INV
-    RSS & URL --> CON
-    TXT --> GUI
-    INV --> CON
-    API --> CON
-    CON --> INF --> GUI --> AUTO --> R1
-    R1 -- "corregir" --> GUI
-    R1 -- "sí" --> TTS --> PLAN --> DIR --> SIM --> REN --> FFP --> A1
-    A1 -- "regenerar" --> PLAN
-    A1 -- "sí" --> PUB --> EST
-    EST --> MET
-    MET -. "panel: qué escena retiene y cuál pierde audiencia<br/>guía el siguiente guion (decisión humana)" .-> TEMA
+flowchart LR
+    S["<b>S</b> · Source<br/>RSS · URL · tema · guion"] --> P["<b>P</b> · Plan<br/>investiga y contrasta<br/>con APIs reales"]
+    P --> R{"<b>R</b> · Review<br/>¿guion?"}
+    R -- sí --> E["<b>E</b> · Encode<br/>voz + escenas<br/>+ render Rust"]
+    R -. corregir .-> P
+    E --> A{"<b>A</b> · Approve<br/>¿vídeo?"}
+    A -. regenerar .-> E
+    A -- sí --> D["<b>D</b> · Distribute<br/>7 redes, sin duplicados"]
+    D --> M["📈 Retención<br/>real"]
+    M -. guía el próximo tema .-> S
 ```
+
+### Producción: quién infiere y quién decide
+
+Durante la producción trabajan varios «oficios». El modelo (🟣) solo redacta; el código determinista (🔷) comprueba, ordena y dibuja, y
+devuelve al modelo lo que no está respaldado. Nada bloquea el vídeo: lo que no se arregla queda como aviso para la persona (🟢).
+
+```mermaid
+flowchart TB
+    subgraph T["① Texto"]
+        direction LR
+        G["🟣 Guionista<br/>guion + plan JSON"] --> RG["🔷 Revisor<br/>cifras sin respaldo"]
+        RG -. "reescribe ×2 u omite" .-> G
+    end
+    subgraph I["② Imagen y sonido"]
+        direction LR
+        V["🔷 Voz<br/>tiempos por palabra"] --> DI["🔷 Director<br/>escena por frase"] --> C["🔷 Camarógrafo<br/>plano y movimiento"] --> MO["🔷 Motor Rust<br/>≈ 4 s"]
+    end
+    subgraph Q["③ Control"]
+        direction LR
+        RV["🔷 Revisor del vídeo<br/>simula al espectador"] --> H["🟢 Persona<br/>aprueba o corrige"]
+    end
+    T --> I --> Q
+
+    classDef ia fill:#efe4ff,stroke:#8a2be2,color:#222
+    classDef det fill:#e3f2ff,stroke:#1f6feb,color:#222
+    classDef hum fill:#e6ffed,stroke:#2da44e,color:#222
+    class G ia
+    class RG,V,DI,C,MO,RV det
+    class H hum
+```
+
+> Con el motor HyperFrames (respaldo) hay un tercer oficio con modelo, el **ilustrador**, que dibuja escenas SVG desde una lista cerrada de
+> etiquetas y movimientos; si falla, la escena conserva su plantilla. Detalle: [SCENES](docs/SCENES.md) · [CAMERA](docs/CAMERA.md) ·
+> [NATIVE](docs/NATIVE.md).
 
 <details>
 <summary>Infraestructura por debajo</summary>

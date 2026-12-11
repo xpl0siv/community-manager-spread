@@ -2410,3 +2410,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   imagen: S·P·R·E·A·D con investigación, contraste con APIs, informe verificado, autorrevisión, simulación visual, aprobaciones y retención.
   La flecha de retención es discontinua: el panel la muestra, pero el siguiente guion lo decide una persona (no hay bucle automático).
 - **NOT_RUN:** el renderizado de Mermaid en github.com.
+
+## V-297 — Diagramas condensados: S·P·R·E·A·D y oficios de producción
+
+- **Ejecutado y observado:** dos diagramas Mermaid renderizados con `mermaid-cli` 11.4.2 sin errores y revisados: el ciclo S·P·R·E·A·D en una
+  fila y «quién infiere y quién decide» en tres bloques (texto, imagen y sonido, control). Los papeles se tomaron de los comentarios del código
+  (`script-review.ts`: reescritura hasta 2 rondas u omisión; `illustrate.ts`: ilustrador con modelo solo en HyperFrames; `video-lint.ts`).
+- **NOT_RUN:** el renderizado de Mermaid en github.com.
