@@ -2319,3 +2319,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Ejecutado y observado:** voz dúo (tono por ventanas de 3 s: ≈110–140 Hz y ≈180–210 Hz alternando), 56,2 s, `blackdetect` sin
   negros; enviado a Telegram con el texto copiable (79 caracteres) en bloque `code`, recuperado con `getFile` e idéntico (`cmp`).
 - **NOT_RUN:** retención real del vídeo (sin publicar).
+
+## V-287 — Vídeo explicativo «¿Qué es un rally en bolsa?» con un caso real
+
+- **Datos (11-dic-2026, Yahoo, cierres diarios del S&P 500):** mínimo del año 6.343,72 el 30-mar-2026; récord 7.818,93 el 6-oct-2026;
+  subida del 23,3 % en poco más de seis meses. El script comprueba automáticamente cifras y fecha del mínimo contra la serie
+  («cifras OK»). Definiciones (rally = subida fuerte y sostenida tras una caída; rally de alivio; rally de Navidad = últimas cinco
+  sesiones del año y primeras dos de enero) son convenciones del análisis bursátil, no datos de mercado.
+- **Observado:** el término «mercado bajista» activaba una escena de concepto («TENDENCIA BAJISTA») al inicio, antes de nombrarse;
+  se evitó en el guion (rally de alivio). Voz dúo, 56,7 s, sin fotogramas negros; enviado a Telegram con texto copiable (78 car.) y
+  recuperado idéntico (`cmp`).
+- **Limitación conocida:** la cinta del gancho muestra «−10 % desde el máximo» (dato real de hoy) junto a la cifra «+23,3 %» del rally.
+- **NOT_RUN:** retención real (sin publicar).
