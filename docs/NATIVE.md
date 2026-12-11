@@ -11,6 +11,26 @@ guion + escenas ─▶ buildNativePlan (TypeScript: diseño, tiempos, animacione
 - **Selección** con `RENDER_ENGINE` (`auto` = nativo si hay binario y, si falla, HyperFrames; `native`; `hyperframes`) y `RENDER_NATIVE_ENCODER` (`x264` | `nvenc`).
 - **Binario**: `native/bin/cms-render(.exe)` (lo descarga `install.ps1`/`update.ps1` de la pre-versión `native-latest` y comprueba su SHA-256) o `native/cms-render/target/release/` si lo compilas (`cargo build --release`), o `CMS_RENDER_BIN`.
 
+## Arquitectura del compositor (TypeScript, por dominios)
+
+`packages/renderer/src/native.ts` es solo una **fachada**: re-exporta la API pública. El código que construye el plan vive en
+`packages/renderer/src/native/`, en tres capas cuyas dependencias van siempre hacia dentro (lo comprueba
+`packages/renderer/test/architecture.test.ts`):
+
+| Capa | Qué contiene | Puede importar de |
+| ---- | ------------ | ----------------- |
+| `domain/` | Modelo del plan (`N`, `Tw`, `NativePlan`) y reglas puras: editorial (gancho, palabras clave, literalidad, densificado), clips, formato y textos del cierre | solo `domain/` |
+| `composition/` | Cómo se dibuja: lienzo de escena `C`, pintura, efectos, apertura/portada, gráfico y `layouts/` | `domain/`, `composition/` |
+| `application/` | Casos de uso: `scenesToNodes`, `buildNativePlan`, dossier, `writeNativePlan` | todas |
+
+**Escenas = estrategias.** Cada tipo de escena es una función `SceneLayout` registrada en `composition/layouts/index.ts`
+(`SCENE_LAYOUTS`), agrupadas por familia: `narrative`, `figures`, `sports`, `geo`, `tech` y `closing`. Para añadir una escena:
+escribe la función en su familia, regístrala y añade su prueba; `scenesToNodes` no cambia.
+
+**Refactorizar sin cambiar el vídeo.** Con `CMS_GOLDEN_DIR=<dir>`, cada plan que generan los tests se guarda como huella
+(`golden.ts`, rutas temporales y UUID normalizados). Ejecuta la suite antes y después y compara con `diff -r`: si todo coincide,
+el plan de cada vídeo es idéntico byte a byte.
+
 ## Qué cambia respecto a HyperFrames
 
 | | HyperFrames | Nativo |

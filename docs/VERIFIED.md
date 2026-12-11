@@ -2547,3 +2547,17 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   `evil.example`, así que la prueba detecta ataques.
 - Suite completa: 140 ficheros, 1292 OK, 3 omitidas; `tsc` 6.0 y 7.0 OK; prettier OK.
 - **NOT_RUN:** límite de intentos fallidos de `x-api-key` (riesgo bajo: escucha en local); pentest externo.
+
+## V-311 — `native.ts` reorganizado por dominios (DDD) sin cambiar ningún plan
+
+- **Ejecutado y observado:** `native.ts` (7420 líneas) pasa a ser una fachada de 28 líneas con la misma API pública (26 exportaciones y
+  `Layout`). El código se movió con una transformación sobre el árbol sintáctico de TypeScript (no a mano) a 22 módulos en
+  `native/{domain,composition,application}`; el `switch` de 37 tipos de escena pasa a 36 estrategias `SceneLayout` (rise y fall comparten
+  una) registradas en `SCENE_LAYOUTS` y agrupadas en 6 familias. La transformación comprobó que ningún caso tenía `return` ni `break` con
+  etiqueta (los `break` del switch pasan a `return`; los de bucles internos no se tocan).
+- **Equivalencia:** antes de mover nada se grabaron las huellas de los 337 planes que generan los tests (`CMS_GOLDEN_DIR`, deterministas en
+  dos ejecuciones tras normalizar rutas temporales y UUID). Después del cambio, los 337 coinciden **byte a byte**.
+- **Capas:** `domain` solo depende de `domain`; `composition` de `domain`; `application` de todo; sin ciclos. Nuevo test de arquitectura que
+  lo exige. Suite completa: 141 ficheros, 1296 OK, 3 omitidas; `tsc` 6.0 y 7.0 OK.
+- **Pendiente:** `application/build.ts` (1140 líneas; `buildNativePlan` ≈ 950) y `layouts/sports.ts` (1419) siguen siendo grandes; trocear
+  `buildNativePlan` en etapas sí cambia código y se hará aparte, con la misma comprobación de huellas.

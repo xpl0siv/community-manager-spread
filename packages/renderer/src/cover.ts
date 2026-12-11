@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { pickPalette, type Pal } from "./design.js";
 import { iconSvg, keyWords, landLayers, type N, type NativePlan } from "./native.js";
 import { renderNative } from "./native-run.js";
+import { goldenTap } from "./golden.js";
 import { LABELS } from "./project.js";
 import type { ChartSeries, QuakeScene, ScoreData } from "./scenes.js";
 
@@ -171,6 +172,9 @@ function highlightTitle(i: CoverInput, x: number, y: number, width: number, fs: 
 export const SAFE_TALL = { top: 0.08, bottom: 0.28, right: 0.14 };
 
 export function buildCoverPlan(i: CoverInput): NativePlan {
+  return goldenTap("buildCoverPlan", buildCoverPlanImpl(i));
+}
+function buildCoverPlanImpl(i: CoverInput): NativePlan {
   const { w: W, h: H } = COVER_SIZE[i.format],
     tall = i.format === "tall";
   const pal = pickPalette(i.palette, i.category, false),
