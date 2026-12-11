@@ -151,6 +151,8 @@ npm run cms -- setup:tts                               # instala Edge TTS (pip -
 npm run cms -- doctor                                  # diagnóstico: debe salir todo [OK]
 ```
 
+### Atajo: todo en una terminal
+
 **Atajo (Windows):** `.\scripts\dev.ps1` aplica las migraciones y deja **todo en una sola terminal**: API y workers con logs legibles y un asistente
 de demostración que inserta una noticia de ejemplo, espera su análisis, te pide aprobarla y abre el vídeo al terminar. Teclas: `d` otra demo, `a` panel, `l` pendientes, `q` salir. (`npm run cms -- dev` hace lo mismo.)
 Si PowerShell bloquea el script: `powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1`.
@@ -162,7 +164,7 @@ npm run start:api        # http://127.0.0.1:3100
 npm run start:workers    # editorial + render + publicación
 ```
 
-**Con una noticia real (sin el ejemplo):**
+### Con una noticia real
 
 ```powershell
 .\scripts\dev.ps1                 # abre el menú; escribe  n  y pulsa Enter
@@ -174,6 +176,8 @@ npm run cms -- article:add --title "Mi titular" --file noticia.txt   # o con tu 
 ```
 
 Si la web de un diario bloquea la descarga (403) o no tiene texto extraíble, **no se intenta saltar el bloqueo**: la búsqueda por tema usa el resumen que da el RSS (fuente limitada, con revisión humana obligatoria), y puedes pegar la URL del **feed RSS/Atom** del medio (`news:feed <url>` o `n` en `dev`; muchos incluyen el texto completo) o guardar el texto en un `.txt` y darle la ruta.
+
+### Feeds y automatización
 
 **Catálogo de ≈ 830 feeds RSS** por país, tema, categoría e idioma ([docs/FEEDS.md](docs/FEEDS.md)): `npm run cms -- feeds:groups`, `feeds:list`, `feeds:check`, `feeds:export`, o `n` → `f` en `dev`.
 
@@ -197,6 +201,8 @@ npm run cms -- accounts:add-telegram --label mi-canal --chat-id @micanal   # pid
 ```
 
 Otras redes (cuentas desactivadas por defecto, publicación privada al empezar): [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+### Panel, pruebas e instalador
 
 **Panel de administración:** con la API en marcha, abre `http://127.0.0.1:3100/admin` e introduce tu `API_KEY`. Permite
 aprobar guiones y vídeos (con reproductor), ver publicaciones, reintentar o reconciliar, activar/desactivar cuentas y revisar la auditoría.
