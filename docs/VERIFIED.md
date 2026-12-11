@@ -2455,3 +2455,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   son de sus titulares), descargados en tiempo de ejecución y **no versionados** (CLAUDE.md: no se suben logos de terceros).
 - **Series regeneradas:** 7 vídeos «Angular 21 → 22» y 10 «TypeScript con criterio» con portada viral y logos; 0 fotogramas negros; revisadas muestras.
 - **NOT_RUN:** mostrar el crédito legible en pantallas pequeñas (el texto «Logotipos: Simple Icons» es pequeño).
+
+## V-303 — Logotipos de la portada con el color corporativo
+
+- **Ejecutado y observado:** los logos de las portadas usan su color de marca: TypeScript azul `#3178C6` con las letras «TS» en blanco
+  (hex de Simple Icons); Angular con degradado rojo `#F31445` → magenta `#FB43E4` (colores **muestreados** del PNG del press-kit de angular.dev,
+  no un hex oficial publicado). El renderizador nativo soporta `<linearGradient>` (comprobado a ojo en la portada).
+- **Series regeneradas:** 17 vídeos; 0 fotogramas negros; enviados a Telegram y devueltos idénticos (`cmp` 17/17).
+- **Sin cambios de código en el repo:** el ayudante de logos vive fuera del repositorio; no se versiona ningún SVG de terceros.
+- **NOT_RUN:** validación legal del uso de las marcas; fidelidad exacta del degradado de Angular.
