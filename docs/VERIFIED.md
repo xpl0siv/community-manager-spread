@@ -2343,3 +2343,17 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Observado:** voz dúo, 32,9 s, sin negros; enviado a Telegram con texto copiable y recuperado idéntico (`cmp`). El lint avisa de que
   las frases de la lista de países «no conectan» (es una enumeración; se aceptó).
 - **NOT_RUN:** retención real; efecto de la duración corta sobre ella.
+
+## V-289 — Dos Shorts para público latinoamericano: bolsas de Brasil/México y Bitcoin 2026
+
+- **Brasil/México (Yahoo, cierres, hasta 10-dic-2026):** Ibovespa récord 209.067 el 9-oct-2026 (cierre récord 209.066,90 confirmado por prensa
+  brasileña), 165.566 el 10-dic (−20,8 %). IPC de México: récord 72.078 el 2-dic (confirmado por prensa mexicana), 69.502 (−3,6 %),
+  +8,4 % desde el 2-ene (base común con el Ibovespa, que empieza el 2-ene). Cierres del 8-dic del Ibovespa (167.726) idénticos a la
+  prensa; el del 9-dic difiere 0,07 % (168.112 Yahoo vs 167.989 prensa) y el del 10-dic no se encontró en prensa.
+- **Bitcoin (Yahoo BTC-USD):** 87.509 al inicio, máximo de 2026 96.929 el 14-ene, 46.877 el 10-dic (−46,4 %; −51,6 % desde el máximo).
+  Precio actual de Coinbase (46.645) coherente con el de Yahoo del 11-dic (46.644); la prensa (feb-2026, ≈67.000, −24 %) coherente con
+  Yahoo (68.005 el 20-feb). El cierre del 10-dic no tiene fuente de prensa. El oro se descartó (no hay fuente para diciembre).
+- **Código:** `names()` reconoce el valor por partes de su nombre («IPC» en «IPC (México)», «México») y el gráfico se mantiene hasta que
+  la voz pasa a otro valor aunque las frases intermedias solo lleven cifras (antes cortaba 2 s antes); tests añadidos.
+- **Observado:** voces dúo, 38,4 s y 30,0 s, sin negros; enviados a Telegram con texto copiable y recuperados idénticos (`cmp`).
+  Lint del de Brasil: lista de frases «sueltas» (enumeración), aceptado. **NOT_RUN:** retención real.

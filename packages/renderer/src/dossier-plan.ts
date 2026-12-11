@@ -1261,7 +1261,16 @@ function addLogo(g: N, logo: NonNullable<DossierIn["logo"]>, o: DossierSceneOpts
 /** ¿El texto nombra este valor (por su nombre o su símbolo)? */
 function names(t: DossierTickerIn, text: string): boolean {
   const s = text.toLowerCase();
-  return [t.name, t.ticker].some((x) => x && x.length >= 3 && s.includes(x.toLowerCase()));
+  // nombre, símbolo, nombre sin paréntesis («IPC (México)» → «IPC») y lo que va entre paréntesis («México»)
+  const forms = [
+    t.name,
+    t.ticker,
+    ...[t.name, t.ticker].flatMap((x) => [
+      x.replace(/\s*\(.*?\)/g, ""),
+      ...[...x.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]!)
+    ])
+  ];
+  return forms.some((x) => x && x.length >= 3 && s.includes(x.trim().toLowerCase()));
 }
 
 export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts): { parts: Part[]; spans: number[] } {
@@ -1283,10 +1292,21 @@ export function directDossier(parts: Part[], d: DossierIn, o: DossierSceneOpts):
     // también mientras la voz lo nombra; se corta en cuanto nombra OTRO valor del dossier (le toca a su gráfico)
     let lastEnd = -Infinity,
       open = false;
-    for (const p of [...(o.phrases ?? [])].sort((x, y) => x.start - y.start)) {
-      if (p.start < start - 0.2 || p.end > limit) continue;
+    const ordered = [...(o.phrases ?? [])]
+      .sort((x, y) => x.start - y.start)
+      .filter((p) => p.start >= start - 0.2 && p.end <= limit);
+    // si más adelante la voz pasa a OTRO valor, todo lo que se dice hasta entonces sigue siendo de este (frases con cifras sin su nombre)
+    const handOver = ordered.findIndex(
+      (p) => !names(tick, p.text) && d.tickers.some((t) => t !== tick && names(t, p.text))
+    );
+    for (const [i, p] of ordered.entries()) {
       const own = names(tick, p.text);
       if (!own && d.tickers.some((t) => t !== tick && names(t, p.text))) break;
+      if (handOver >= 0 && i < handOver && lastEnd > -Infinity) {
+        lastEnd = p.end;
+        open = !/[.!?…]\s*$/.test(p.text.trim());
+        continue;
+      }
       // la frase que siguió a una que lo nombraba sin cerrar la oración («…el S&P 500 cayó un» + «2,9 %.») también cuenta
       if (own || spokenDates(tick, [p]).length || (open && lastEnd >= p.start - 0.3)) lastEnd = p.end;
       open = lastEnd === p.end && !/[.!?…]\s*$/.test(p.text.trim());

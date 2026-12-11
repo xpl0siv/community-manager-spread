@@ -152,6 +152,17 @@ describe("varios valores: comparativa base 100 y movimiento continuo", () => {
     expect(texts).toContain("desde el primer hecho");
     expect(texts).not.toContain("desde el máximo");
   });
+  it("el gráfico cede al nombrar el otro valor aunque solo se cite una parte de su nombre («IPC» de «IPC (México)»)", () => {
+    const mk = (ticker: string, name: string) => ({ ...two.tickers[0]!, ticker, name });
+    const dd = { ...two, tickers: [mk("Ibovespa (Brasil)", "Ibovespa (Brasil)"), mk("IPC (México)", "IPC (México)")] };
+    const phrases = [
+      { start: 8, end: 16, text: "El Ibovespa marcó su récord en octubre." },
+      { start: 16, end: 24, text: "Su índice IPC marcó su récord en diciembre." }
+    ];
+    const { times } = dossierScenes(dd, { ...opts, phrases });
+    const ipc = times.find((t) => t.name.startsWith("ticker:IPC"))!;
+    expect(ipc.start).toBeLessThan(18);
+  });
   it("comparativa con 4 valores: la leyenda acaba antes de la zona de subtítulos (≤ 0,66·H)", () => {
     const four = {
       ...two,
