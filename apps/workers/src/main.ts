@@ -18,7 +18,7 @@ import { createConnection, createQueues } from "@cms/queue";
 import { warmUpModel } from "@cms/ai";
 import { createPublisher } from "@cms/publishers";
 import { nativeBinary, renderNative } from "@cms/renderer";
-import { uploadForPublicUrl } from "@cms/storage";
+import { deleteObject, uploadForPublicUrl } from "@cms/storage";
 import { lintProject, probeMedia, renderProject } from "@cms/renderer";
 import { parseKey } from "@cms/secrets";
 import { ensureDataDirs } from "@cms/storage";
@@ -112,6 +112,21 @@ const deps: Deps = {
               virtualHost: config.S3_VIRTUAL_HOST
             },
             file,
+            key
+          )
+      : undefined,
+  removePublic:
+    config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY
+      ? (key) =>
+          deleteObject(
+            {
+              endpoint: config.S3_ENDPOINT,
+              region: config.S3_REGION,
+              bucket: config.S3_BUCKET,
+              accessKeyId: config.S3_ACCESS_KEY_ID,
+              secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+              virtualHost: config.S3_VIRTUAL_HOST
+            },
             key
           )
       : undefined

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import readline from "node:readline/promises";
+import { askHidden } from "./secret-input.js";
 import { loadConfig, loadDotEnv } from "@cms/config";
 import { Platform } from "@cms/contracts";
 import {
@@ -346,12 +347,7 @@ async function doctor() {
 
 async function readToken(): Promise<string> {
   if (process.env.TELEGRAM_BOT_TOKEN) return process.env.TELEGRAM_BOT_TOKEN;
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return (await rl.question("Token del bot de Telegram: ")).trim();
-  } finally {
-    rl.close();
-  }
+  return askHidden("Token del bot de Telegram (no se muestra): ");
 }
 
 async function main() {
@@ -411,13 +407,9 @@ async function main() {
           cfgv[k] = flags[k]!;
         }
         const secret: Record<string, string> = {};
-        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-        try {
-          for (const k of spec.secret) {
-            secret[k] = (process.env[`CMS_${k.toUpperCase()}`] ?? (await rl.question(`${k}: `))).trim();
-          }
-        } finally {
-          rl.close();
+        // los secretos no se ven al teclearlos (ni quedan en el historial del terminal); también valen las variables CMS_<CAMPO>
+        for (const k of spec.secret) {
+          secret[k] = (process.env[`CMS_${k.toUpperCase()}`] ?? (await askHidden(`${k} (no se muestra): `))).trim();
         }
         const pub = createPublisher(platform.data, cfgv, secret);
         const v = await pub!.validate();

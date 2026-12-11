@@ -2524,3 +2524,26 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   Suite completa: 138 ficheros, 1284 OK, 3 omitidas; prettier OK.
 - **CI:** nuevo paso `npm run typecheck:ts7` (compila con `typescript@7.0.2` vía `npx`) para detectar antes de migrar lo que rompería la 7.
 - **NOT_RUN:** el paso nuevo en GitHub Actions hasta el próximo push.
+
+## V-310 — Revisión de seguridad: historial, API, SSRF, OAuth, S3, CLI y SVG en Chromium real
+
+- **Historial de git completo** (`git log --all -p`, 17,5 MB): 0 tokens de Telegram, GitHub, Google, Slack o JWT, 0 claves privadas. Las dos
+  coincidencias son ficticias (`AKIAIOSF…`, la clave de ejemplo de la documentación de AWS, y un `sk-…` de un test). IPs: solo privadas, de
+  ejemplo (`93.184.216.34`) o la de metadatos usada en tests de SSRF. Autores con correo `noreply`.
+- **API (revisado, sin cambios):** `x-api-key` con comparación de tiempo constante en todo salvo HTML/JS/CSS, `/media/` firmado y
+  `/oauth/callback/`; clave de 32+ caracteres; escucha en `127.0.0.1` por defecto; CSP estricta en el panel; `/media/` solo acepta nombres
+  de patrón cerrado (sin salida de carpeta); SQL siempre parametrizado (la única interpolación usa valores de una lista cerrada); comandos
+  con `execFile` (sin shell).
+- **Corregido:**
+  1. **Refresh tokens de un solo uso:** `withAccountLock` (pg_advisory_lock por cuenta) en publicar, reconciliar y métricas; las
+     credenciales se releen bajo el candado. Prueba con Postgres real: misma cuenta en serie, distintas en paralelo, `AccountBusyError`
+     al agotar la espera y liberación aunque falle.
+  2. **S3/R2:** al reconciliar un UNKNOWN (a PUBLISHED o FAILED) se borra `cms/<id>.mp4`; mientras siga UNKNOWN, no (prueba e2e).
+  3. **CLI:** `accounts:add` y el token de Telegram se leen sin eco (`•` por carácter; con pipe, línea normal). Pruebas con terminal simulada.
+  4. **SSRF (nuevo hallazgo):** `fetchSiteLogo` usaba `redirect: "follow"` tras validar solo la primera URL; ahora usa `fetchFollowing`
+     (cada salto revalidado). Prueba: redirección a `http://169.254.169.254/` y a un host con IP privada → error sin pedirlos.
+- **SVG hostil en Chromium real** (`scripts/security/`): 12 payloads de evasión contra `sanitizeArt`; los aceptados (sin `style`, sin el
+  texto con entidades) no ejecutan nada ni hacen peticiones. Control positivo: los SVG sin sanear sí ejecutan (`onerror`, `<script>`) y piden
+  `evil.example`, así que la prueba detecta ataques.
+- Suite completa: 140 ficheros, 1292 OK, 3 omitidas; `tsc` 6.0 y 7.0 OK; prettier OK.
+- **NOT_RUN:** límite de intentos fallidos de `x-api-key` (riesgo bajo: escucha en local); pentest externo.

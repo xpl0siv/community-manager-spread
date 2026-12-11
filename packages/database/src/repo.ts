@@ -716,6 +716,56 @@ export async function updateAccountCredentials(
   });
 }
 
+/** Credenciales cifradas ACTUALES de una cuenta (tras un posible token rotado por otro trabajo). */
+export async function loadAccountCredentials(pool: Pool, accountId: string): Promise<Buffer | undefined> {
+  return (
+    await pool.query<{ credentials_encrypted: Buffer }>(
+      "SELECT credentials_encrypted FROM social_accounts WHERE id=$1",
+      [accountId]
+    )
+  ).rows[0]?.credentials_encrypted;
+}
+
+/** No se pudo tomar el candado de la cuenta a tiempo: otro trabajo la está usando (reintentable). */
+export class AccountBusyError extends Error {
+  constructor(accountId: string) {
+    super(`La cuenta ${accountId} está ocupada por otro trabajo; se reintentará`);
+    this.name = "AccountBusyError";
+  }
+}
+
+/**
+ * Ejecuta `fn` con un candado de Postgres EXCLUSIVO por cuenta (pg_advisory_lock de sesión). Los refresh tokens de un solo uso (X, TikTok…)
+ * no pueden renovarse a la vez desde dos trabajos: el segundo usaría un token ya gastado. Quien espera más de `waitMs` recibe AccountBusyError.
+ */
+export async function withAccountLock<T>(
+  pool: Pool,
+  accountId: string,
+  fn: () => Promise<T>,
+  waitMs = 300_000
+): Promise<T> {
+  const c = await pool.connect();
+  let locked = false;
+  try {
+    await c.query(`SET lock_timeout = ${Math.max(1, Math.floor(waitMs))}`);
+    try {
+      await c.query("SELECT pg_advisory_lock(hashtextextended('cms:account:' || $1, 0))", [accountId]);
+      locked = true;
+    } catch (e) {
+      if ((e as { code?: string }).code === "55P03") throw new AccountBusyError(accountId);
+      throw e;
+    }
+    return await fn();
+  } finally {
+    if (locked)
+      await c
+        .query("SELECT pg_advisory_unlock(hashtextextended('cms:account:' || $1, 0))", [accountId])
+        .catch(() => undefined);
+    await c.query("RESET lock_timeout").catch(() => undefined);
+    c.release();
+  }
+}
+
 export async function getAccountSecrets(pool: Pool, id: string) {
   return (
     await pool.query<{

@@ -30,6 +30,8 @@ import {
   addReviewFlags,
   claimArticle,
   claimPublication,
+  loadAccountCredentials,
+  withAccountLock,
   completePublication,
   getArticle,
   resolveArticleContext,
@@ -135,6 +137,8 @@ export interface Deps {
   ): Publisher | undefined;
   /** Sube el vídeo y devuelve una URL pública temporal (solo si hay S3/R2 configurado). */
   uploadPublic?(file: string, key: string): Promise<{ url: string; remove: () => Promise<void> }>;
+  /** Borra un objeto temporal del almacén público (vídeo de un UNKNOWN ya resuelto). */
+  removePublic?(key: string): Promise<void>;
 }
 
 import { illustrateScenes } from "./illustrate.js";
@@ -1073,80 +1077,83 @@ export async function publishHandler(d: Deps, data: { jobId: string; reconcile?:
     d.log.warn(ctx, "publish: UNKNOWN, resolver con POST /v1/publications/:id/reconcile o /resolve");
     return;
   }
-  if (!(await claimPublication(d.pool, id))) return;
-  // el publicador se construye ANTES de la zona «ambigua»: si falla (sin clave de cifrado, credenciales ilegibles…) no se ha enviado nada a
-  // la plataforma, así que es un FAILED reintentable y no un UNKNOWN que exigiría reconciliar a mano
-  let publisher: Awaited<ReturnType<typeof buildPublisher>>;
-  try {
-    publisher = await buildPublisher(d, job);
-  } catch (e) {
-    await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `No se pudo preparar la publicación: ${msg(e)}`);
-    d.log.warn(ctx, `publish: preparación fallida (${msg(e)})`);
-    return;
-  }
-  let cleanup: (() => Promise<void>) | undefined;
-  try {
-    if (!publisher) {
-      await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `Plataforma no implementada: ${job.platform}`);
+  // un candado por cuenta: dos publicaciones a la vez en la misma cuenta renovarían el mismo refresh token de un solo uso
+  await withAccountLock(d.pool, job.account_id, async () => {
+    if (!(await claimPublication(d.pool, id))) return;
+    // el publicador se construye ANTES de la zona «ambigua»: si falla (sin clave de cifrado, credenciales ilegibles…) no se ha enviado nada a
+    // la plataforma, así que es un FAILED reintentable y no un UNKNOWN que exigiría reconciliar a mano
+    let publisher: Awaited<ReturnType<typeof buildPublisher>>;
+    try {
+      publisher = await buildPublisher(d, job);
+    } catch (e) {
+      await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `No se pudo preparar la publicación: ${msg(e)}`);
+      d.log.warn(ctx, `publish: preparación fallida (${msg(e)})`);
       return;
     }
-    let publicUrl: string | undefined;
-    if (publisher.needsPublicUrl) {
-      if (!d.uploadPublic) {
+    let cleanup: (() => Promise<void>) | undefined;
+    try {
+      if (!publisher) {
+        await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", `Plataforma no implementada: ${job.platform}`);
+        return;
+      }
+      let publicUrl: string | undefined;
+      if (publisher.needsPublicUrl) {
+        if (!d.uploadPublic) {
+          await setPublicationStatus(
+            d.pool,
+            id,
+            ["PROCESSING"],
+            "FAILED",
+            `${job.platform} exige una URL pública del vídeo: configura S3_ENDPOINT, S3_BUCKET y las claves S3_*`
+          );
+          return;
+        }
+        try {
+          const up = await d.uploadPublic(job.media_path, `cms/${id}.mp4`);
+          publicUrl = up.url;
+          cleanup = up.remove;
+        } catch (e) {
+          await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", msg(e));
+          return;
+        }
+      }
+      const r = await publisher.publish({
+        videoPath: job.media_path,
+        title: job.article_title,
+        description: job.description,
+        hashtags: job.hashtags,
+        sourceUrl: job.source_url,
+        idempotencyKey: job.idempotency_key,
+        publicUrl,
+        thumbnailPath: job.thumbnail_path ?? undefined,
+        platformOptions: job.options ?? undefined
+      });
+      if (r.status === "PUBLISHED") {
+        await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id);
+        d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado");
+        if (r.note) d.log.warn({ ...ctx }, `publish: ${r.note}`);
+      } else {
         await setPublicationStatus(
           d.pool,
           id,
           ["PROCESSING"],
-          "FAILED",
-          `${job.platform} exige una URL pública del vídeo: configura S3_ENDPOINT, S3_BUCKET y las claves S3_*`
+          r.status,
+          r.error,
+          r.status === "UNKNOWN" ? r.hint : undefined
         );
-        return;
+        d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado");
       }
-      try {
-        const up = await d.uploadPublic(job.media_path, `cms/${id}.mp4`);
-        publicUrl = up.url;
-        cleanup = up.remove;
-      } catch (e) {
-        await setPublicationStatus(d.pool, id, ["PROCESSING"], "FAILED", msg(e));
-        return;
-      }
+    } catch (e) {
+      // Error inesperado tras reclamar el trabajo: el resultado remoto es ambiguo.
+      await setPublicationStatus(d.pool, id, ["PROCESSING"], "UNKNOWN", msg(e));
+      d.log.error({ ...ctx, error: msg(e) }, "publish: error inesperado, marcado UNKNOWN");
+    } finally {
+      // El vídeo temporal solo se borra si el resultado ya no depende de él (no UNKNOWN: Instagram aún podría estar descargándolo).
+      const after = await loadPublicationJob(d.pool, id).catch(() => undefined);
+      if (cleanup && after && after.status !== "UNKNOWN" && after.status !== "PROCESSING")
+        await cleanup().catch(() => undefined);
     }
-    const r = await publisher.publish({
-      videoPath: job.media_path,
-      title: job.article_title,
-      description: job.description,
-      hashtags: job.hashtags,
-      sourceUrl: job.source_url,
-      idempotencyKey: job.idempotency_key,
-      publicUrl,
-      thumbnailPath: job.thumbnail_path ?? undefined,
-      platformOptions: job.options ?? undefined
-    });
-    if (r.status === "PUBLISHED") {
-      await completePublication(d.pool, id, r.remoteId, r.remoteUrl, job.correlation_id);
-      d.log.info({ ...ctx, remoteId: r.remoteId }, "publish: publicado");
-      if (r.note) d.log.warn({ ...ctx }, `publish: ${r.note}`);
-    } else {
-      await setPublicationStatus(
-        d.pool,
-        id,
-        ["PROCESSING"],
-        r.status,
-        r.error,
-        r.status === "UNKNOWN" ? r.hint : undefined
-      );
-      d.log.warn({ ...ctx, status: r.status, error: r.error }, "publish: no publicado");
-    }
-  } catch (e) {
-    // Error inesperado tras reclamar el trabajo: el resultado remoto es ambiguo.
-    await setPublicationStatus(d.pool, id, ["PROCESSING"], "UNKNOWN", msg(e));
-    d.log.error({ ...ctx, error: msg(e) }, "publish: error inesperado, marcado UNKNOWN");
-  } finally {
-    // El vídeo temporal solo se borra si el resultado ya no depende de él (no UNKNOWN: Instagram aún podría estar descargándolo).
-    const after = await loadPublicationJob(d.pool, id).catch(() => undefined);
-    if (cleanup && after && after.status !== "UNKNOWN" && after.status !== "PROCESSING")
-      await cleanup().catch(() => undefined);
-  }
+  });
 }
 
 async function buildPublisher(
@@ -1158,7 +1165,9 @@ async function buildPublisher(
 ): Promise<Publisher | undefined> {
   if (!d.encryptionKey) throw new Error("CREDENTIALS_ENCRYPTION_KEY no configurada");
   const key = d.encryptionKey;
-  const creds = JSON.parse(decrypt(key, job.credentials_encrypted)) as Record<string, string>;
+  // se leen de nuevo: otro trabajo de la misma cuenta pudo rotar el refresh token mientras este esperaba el candado
+  const current = (await loadAccountCredentials(d.pool, job.account_id)) ?? job.credentials_encrypted;
+  const creds = JSON.parse(decrypt(key, current)) as Record<string, string>;
   const save = (patch: Record<string, string>) =>
     updateAccountCredentials(d.pool, job.account_id, (cur) => ({ ...cur, ...patch }), {
       decrypt: (b) => decrypt(key, b),
@@ -1204,12 +1213,22 @@ async function reconcileHandler(
   }
   let r: PublishResult = { status: "UNKNOWN", error: "Reconciliación interrumpida" };
   try {
-    const publisher = await buildPublisher(d, job);
-    if (!publisher?.reconcile) r = { status: "UNKNOWN", error: "La plataforma no admite reconciliación" };
-    else r = await publisher.reconcile(job.remote_hint);
+    r = await withAccountLock(d.pool, job.account_id, async () => {
+      const publisher = await buildPublisher(d, job);
+      if (!publisher?.reconcile)
+        return { status: "UNKNOWN", error: "La plataforma no admite reconciliación" } as PublishResult;
+      return publisher.reconcile(job.remote_hint!);
+    });
   } catch (e) {
     r = { status: "UNKNOWN", error: `Reconciliación fallida: ${msg(e)}` };
   }
+  // resuelto (publicado o no): el vídeo temporal que se dejó en S3/R2 por si la plataforma aún lo descargaba ya no hace falta
+  if ((r.status === "PUBLISHED" || r.status === "FAILED") && d.removePublic)
+    await d
+      .removePublic(`cms/${job.id}.mp4`)
+      .catch((e) =>
+        d.log.warn({ ...ctx, error: msg(e) }, "reconcile: no se pudo borrar el vídeo temporal del almacén")
+      );
   if (r.status === "PUBLISHED") await completePublication(d.pool, job.id, r.remoteId, r.remoteUrl, job.correlation_id);
   else if (r.status === "FAILED")
     await setPublicationStatus(d.pool, job.id, ["PROCESSING"], "FAILED", `Reconciliado: no se publicó (${r.error})`);
@@ -1240,9 +1259,16 @@ export async function collectMetrics(
         failed = 0;
       for (const row of rows) {
         try {
-          const pub = await buildPublisher(d, row);
-          if (!pub?.getMetrics) continue;
-          const m = await pub.getMetrics(row.remote_id, new Date(row.published_at));
+          const m = await withAccountLock(
+            d.pool,
+            row.account_id,
+            async () => {
+              const pub = await buildPublisher(d, row);
+              return pub?.getMetrics ? pub.getMetrics(row.remote_id, new Date(row.published_at)) : undefined;
+            },
+            30_000
+          );
+          if (!m) continue;
           await saveMetrics(d.pool, row.publication_id, m);
           measured++;
         } catch (e) {

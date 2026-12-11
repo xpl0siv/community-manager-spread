@@ -74,3 +74,10 @@ export async function uploadForPublicUrl(
     }
   };
 }
+
+/** Borra un objeto (p. ej. el vídeo temporal de una publicación que quedó UNKNOWN y ya se reconcilió). Un 404 no es error. */
+export async function deleteObject(o: S3Options, key: string): Promise<void> {
+  const f = o.fetch ?? fetch;
+  const res = await f(presign(o, "DELETE", key, 300), { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(`No se pudo borrar ${key} del almacén (HTTP ${res.status})`);
+}

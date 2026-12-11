@@ -1,4 +1,5 @@
 import { assertPublicUrl, outboundUserAgent, type FetchDeps } from "./index.js";
+import { fetchFollowing } from "./shield.js";
 
 /**
  * Logotipo de una empresa sacado de SU WEB OFICIAL en el momento de crear el vídeo (nunca se guarda en el repositorio: es una marca de
@@ -44,10 +45,13 @@ export function sanitizeLogoSvg(raw: string, color = "#ffffff"): { svg: string; 
 }
 
 async function getText(url: URL, o: FetchDeps): Promise<string> {
-  const r = await (o.fetch ?? fetch)(url, {
+  // cada redirección se revalida (https, puerto 443, DNS público): una web no puede mandarnos a la red interna ni a los metadatos de la nube
+  const { res: r } = await fetchFollowing(url.href, {
+    fetch: o.fetch,
+    check: (raw) => assertPublicUrl(raw, o.lookup),
     headers: { "user-agent": outboundUserAgent(), accept: "text/html,image/svg+xml,*/*" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(o.timeoutMs ?? 15_000)
+    timeoutMs: o.timeoutMs ?? 15_000,
+    maxHops: 3
   });
   if (!r.ok) throw new Error(`HTTP ${r.status} en ${url.host}`);
   const t = await r.text();

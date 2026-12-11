@@ -435,7 +435,8 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
         return reconciled;
       }
     };
-    const d2: Deps = { ...deps, publisherFor: () => pub };
+    const removed: string[] = [];
+    const d2: Deps = { ...deps, publisherFor: () => pub, removePublic: async (k) => void removed.push(k) };
     const a = await toPublish("g-reconcile", d2);
     await drain("publish", (_d, p) => publishHandler(d2, p));
     const j = await jobOf(a);
@@ -444,10 +445,12 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     const before = publishCalls;
     await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(a)).status).toBe("UNKNOWN"); // sigue sin saberse
+    expect(removed).toEqual([]); // la plataforma aún podría estar descargando el vídeo temporal
     reconciled = { status: "PUBLISHED", remoteId: "yt:99", remoteUrl: "https://y/99" };
     await requestReconcile(pool, j.id);
     await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(a)).status).toBe("PUBLISHED");
+    expect(removed).toEqual([`cms/${j.id}.mp4`]); // resuelto: el vídeo temporal de S3/R2 se borra
     expect((await pool.query("SELECT remote_id FROM publications WHERE job_id=$1", [j.id])).rows).toEqual([
       { remote_id: "yt:99" }
     ]);
@@ -461,6 +464,7 @@ describe.skipIf(!DB)("pipeline e2e (postgres real)", { timeout: REAL_RENDER ? 24
     await requestReconcile(pool, jb.id);
     await drain("publish", (_d, p) => publishHandler(d2, p));
     expect((await jobOf(b)).status).toBe("FAILED");
+    expect(removed).toEqual([`cms/${j.id}.mp4`, `cms/${jb.id}.mp4`]);
   });
   it("una plataforma que exige URL pública falla de forma limpia si no hay almacén, y sube/borra si lo hay", async () => {
     const seen: (string | undefined)[] = [];

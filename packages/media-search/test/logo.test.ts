@@ -40,4 +40,24 @@ describe("logotipo de la web oficial", () => {
       /no pública/
     );
   });
+  it("no sigue una redirección hacia la red interna ni a los metadatos de la nube (SSRF)", async () => {
+    const asked: string[] = [];
+    const f = (async (u: URL | string) => {
+      asked.push(String(u));
+      if (String(u).startsWith("https://malo.example/"))
+        return new Response("", { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } });
+      return new Response(SPRITE, { status: 200 });
+    }) as typeof fetch;
+    const lookup = async (h: string) => (h === "malo.example" ? ["93.184.216.34"] : ["169.254.169.254"]);
+    await expect(fetchSiteLogo("https://malo.example/", { fetch: f, lookup })).rejects.toThrow(/https/);
+    expect(asked).toEqual(["https://malo.example/"]); // nunca se pidió la IP de metadatos
+    // tampoco a otro host https que resuelva a una IP privada
+    const f2 = (async (u: URL | string) => {
+      asked.push(String(u));
+      return new Response("", { status: 301, headers: { location: "https://interno.example/admin" } });
+    }) as typeof fetch;
+    const lookup2 = async (h: string) => (h === "malo.example" ? ["93.184.216.34"] : ["10.0.0.5"]);
+    await expect(fetchSiteLogo("https://malo.example/", { fetch: f2, lookup: lookup2 })).rejects.toThrow(/no pública/);
+    expect(asked.some((u) => u.includes("interno.example"))).toBe(false);
+  });
 });
