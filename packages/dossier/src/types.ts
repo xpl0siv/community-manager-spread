@@ -72,6 +72,8 @@ export interface RankingRow {
 }
 
 export interface Dossier {
+  /** Logotipo de la empresa (SVG saneado, de su web oficial; ver fetchSiteLogo). Opcional. */
+  logo?: { svg: string; aspect: number; source: string };
   topic: string;
   kicker: string;
   headline: string;

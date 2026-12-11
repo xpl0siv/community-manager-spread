@@ -1,4 +1,5 @@
 import path from "node:path";
+import { LOGO_SVG_RE } from "@cms/contracts";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "@cms/config";
@@ -115,6 +116,46 @@ describe.skipIf(!DB)("tema → dossier", () => {
     const r2 = await post("/v1/admin/sources/dossier/create", { token: t2 });
     expect(r2.statusCode).toBe(200);
     expect(r2.json()).toMatchObject({ status: "duplicate", id });
+  });
+
+  it("logotipo opcional desde la web oficial: se guarda saneado con el dossier; si no hay o la web no es https, se sigue sin logo y se avisa", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 30"><path d="M0 0h10v10H0z" fill="#ffffff"/></svg>';
+    expect(LOGO_SVG_RE.test(svg)).toBe(true);
+    expect(LOGO_SVG_RE.test(svg.replace("<path", "<script/><path"))).toBe(false); // el contrato no admite nada más que trazos
+    const prev = dossierDeps.fetchSiteLogo;
+    const asked: string[] = [];
+    dossierDeps.fetchSiteLogo = async (site) => (
+      asked.push(site),
+      site.includes("sinlogo") ? undefined : { svg, aspect: 3.6, source: "nvidia.com" }
+    );
+    try {
+      dossierDeps.resetLimit?.();
+      const t = (await post("/v1/admin/sources/dossier", { q: "Nvidia y el Pentágono con logo" })).json()
+        .token as string;
+      const r = await post("/v1/admin/sources/dossier/create", { token: t, logoSite: "https://www.nvidia.com" });
+      expect(r.statusCode, r.body).toBeLessThan(300);
+      ids.push(r.json().id);
+      expect(asked).toEqual(["https://www.nvidia.com"]);
+      const saved = await getSetting<{ logo?: { source: string; svg: string } }>(pool, `dossier:${r.json().id}`);
+      expect(saved?.logo).toMatchObject({ source: "nvidia.com", svg });
+      // sin logo vectorial en la web: se crea igual y lo dice
+      const t2 = (await post("/v1/admin/sources/dossier", { q: "Nvidia y el Pentágono sin logo" })).json()
+        .token as string;
+      const r2 = await post("/v1/admin/sources/dossier/create", { token: t2, logoSite: "https://sinlogo.example" });
+      expect(r2.statusCode, r2.body).toBeLessThan(300);
+      ids.push(r2.json().id);
+      expect(JSON.stringify(r2.json())).toContain("sin logo");
+      // una web http: no se intenta
+      const t3 = (await post("/v1/admin/sources/dossier", { q: "Nvidia y el Pentágono http" })).json().token as string;
+      const r3 = await post("/v1/admin/sources/dossier/create", { token: t3, logoSite: "http://www.nvidia.com" });
+      expect(r3.statusCode, r3.body).toBeLessThan(300);
+      ids.push(r3.json().id);
+      expect(asked).toHaveLength(2);
+      expect((await getSetting<{ logo?: unknown }>(pool, `dossier:${r3.json().id}`))?.logo).toBeUndefined();
+    } finally {
+      dossierDeps.fetchSiteLogo = prev;
+    }
   });
 
   it("bolsa española (^IBEX, Yahoo): se analiza, se contrasta la cifra falsa y se crea el vídeo sin «dossier_invalid»", async () => {

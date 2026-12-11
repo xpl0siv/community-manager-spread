@@ -26,6 +26,8 @@ export interface DossierTickerIn {
   fromPeakPct: number;
 }
 export interface DossierIn {
+  /** Logotipo de la empresa (SVG ya saneado: solo trazos; ver fetchSiteLogo) con la proporción y el sitio de donde sale (crédito). */
+  logo?: { svg: string; aspect: number; source: string };
   kicker: string;
   headline: string;
   hook: { value: string; text: string; tone: "up" | "down" };
@@ -1061,6 +1063,35 @@ function phraseScene(o: DossierSceneOpts, a: number, b: number, txt: string, idx
 type Part = { name: string; weight: number; build: (a: number, b: number) => Scene };
 
 /**
+ * Logotipo en una tarjeta de frase: centrado en el hueco entre el texto de la tarjeta y los subtítulos, entra con un pequeño «pop» ≈ 1,4 s
+ * después de la tarjeta y se va ≈ 1 s antes de que acabe; debajo, el crédito («Logotipo: asml.com»).
+ */
+function addLogo(g: N, logo: NonNullable<DossierIn["logo"]>, o: DossierSceneOpts, a: number, b: number) {
+  const { W, H, pal } = o;
+  const body = (g.kids ?? []).find((n) => n.k === "text" && Number(n.st?.fs) >= 50);
+  const fs = Number(body?.st?.fs ?? 58),
+    len = String(body?.st?.text ?? "").length;
+  const lines = Math.max(1, Math.ceil((len * fs * 0.52) / (W - 150)));
+  const bodyBottom = (body?.y ?? H * 0.3) + lines * fs * 1.18;
+  const zoneTop = bodyBottom + 60,
+    zoneBot = H * 0.66 - 50; // los subtítulos empiezan hacia el 67 % de la altura
+  const w = Math.min(560, W * 0.55, Math.max(120, (zoneBot - zoneTop - 40) * logo.aspect));
+  const h = w / logo.aspect;
+  const y = zoneTop + Math.max(0, (zoneBot - zoneTop - h - 40) / 2);
+  const node: N = { k: "svg", x: W / 2 - w / 2, y, w, h, ox: 0.5, oy: 0.5, st: { svg: logo.svg } };
+  const credit = text(W / 2, y + h + 18, `Logotipo: ${logo.source}`, 24, 600, pal.dim);
+  const tIn = a + Math.min(1.4, (b - a) * 0.25),
+    tOut = b - Math.min(1, (b - a) * 0.2);
+  tw(node, "op", 0, 1, tIn, 0.3, "power2.out");
+  tw(node, "s", 0.82, 1, tIn, 0.55, "back.out(2.2)");
+  pulse(node, tIn + 0.8, tOut - 0.2, 1.025, 1.4);
+  tw(node, "op", 1, 0, tOut, 0.35, "power2.in");
+  tw(credit, "op", 0, 1, tIn + 0.2, 0.3);
+  tw(credit, "op", 1, 0, tOut, 0.35);
+  g.kids!.push(node, credit);
+}
+
+/**
  * EL DIRECTOR DE BOLSA. El reparto por pesos deja escenas de 15-20 s con el mismo cuadro (los gráficos no cambian mientras la voz sigue):
  * ninguna escena aguanta más de `maxScene` s (9,5 por defecto). Si una parte pasa del tope, se parte así, sin inventar datos:
  *  - un gráfico de una serie → su vista ampliada a las últimas sesiones (datos reales recalculados) y, si aún sobra, frases clave;
@@ -1192,10 +1223,16 @@ export function dossierScenes(
   let t = 0;
   const scenes: N[] = [];
   const times: { name: string; start: number; end: number }[] = [];
+  let logoDone = !d.logo;
   parts.forEach((p, k) => {
     const a = t,
       b = k === parts.length - 1 ? o.duration : t + spans[k]!;
     const s = p.build(a, b);
+    // el logotipo de la empresa, en la primera tarjeta de frase (justo tras el gancho), en el hueco entre su texto y el subtítulo
+    if (!logoDone && p.name.endsWith(":frase") && b - a >= 3) {
+      logoDone = true;
+      addLogo(s.group, d.logo!, o, a, b);
+    }
     // movimiento de cámara constante: zoom lento (entra / sale alternando) para que ningún plano esté quieto
     tw(s.group, "s", k % 2 === 0 ? 1 : 1.045, k % 2 === 0 ? 1.045 : 1, a, b - a);
     // salida suave al cambiar de escena

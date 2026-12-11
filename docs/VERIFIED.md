@@ -2230,3 +2230,20 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   caja hacía que la serie no llegase al borde (el punto vivo quedaba suelto). La línea del gráfico principal pasa a Aqua Splash.
 - **Ejecutado y observado:** fotogramas a 0,04-3,5 s y el vídeo completo; enviado a Telegram y recuperado idéntico, sin negros; tests (30 del
   formato de bolsa). **Límites:** «impacto» medido solo con criterio visual; la retención real sigue NOT_RUN.
+
+## V-281 — Logotipo de la empresa en el formato de bolsa (desde su web oficial, saneado)
+
+- **Petición:** el logo de la empresa entre los textos, de 7 a 10 s. **Hecho:** `fetchSiteLogo(web)` lee la portada de la web oficial (solo
+  https y hosts públicos, `assertPublicUrl`) y toma un `<svg>` en línea marcado como logo o un fichero `*logo*.svg` DEL MISMO sitio (nunca de
+  otro dominio). `sanitizeLogoSvg` se queda SOLO con los `<path d>` (validados carácter a carácter) y reconstruye un SVG monocromo: sin
+  scripts, estilos, imágenes, enlaces ni `foreignObject`. El contrato `DossierData.logo` solo admite exactamente esa forma (`LOGO_SVG_RE`),
+  así que aunque se manipule la base de datos no llega otra cosa al render. Panel: campo opcional «Web oficial de la empresa» al crear el
+  vídeo de bolsa; si no hay logo vectorial, se crea igual y se avisa.
+- **Marca de terceros:** el logo NO está en el repositorio (público); se descarga al crear el vídeo, uso informativo, con crédito
+  «Logotipo: asml.com» bajo él.
+- **Ejecutado y observado (11-dic-2026):** asml.com responde desde el entorno; su portada enlaza `/images/icons/asml-logo.svg#logo` (sprite
+  con un `<symbol>` y 4 trazos) → SVG saneado de 824 caracteres, proporción 3,6. En el vídeo: entra a 7,0 s con un «pop», pleno de 7,3 a 10 s,
+  sale a 10,4 s, centrado entre el texto de la tarjeta y el subtítulo. Enviado a Telegram y recuperado idéntico. Tests: saneado (incluido un
+  SVG malicioso), búsqueda con `fetch` simulado (rechaza http, IP privada y otro dominio), contrato, escena y endpoint con Postgres real.
+- **Límites:** solo logos vectoriales con trazos (`<path>`); un logo hecho con `<rect>`, `<text>` o PNG no se usa (se avisa). La web oficial
+  la indica la persona; el sistema no la deduce.

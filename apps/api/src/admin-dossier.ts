@@ -28,6 +28,7 @@ import { planTopic, type ModelPlan } from "@cms/ai";
 import { netMark, netSince } from "@cms/netwatch";
 import {
   articleFromHit,
+  fetchSiteLogo,
   planSearch,
   researchNews,
   searchNews,
@@ -55,6 +56,8 @@ export const dossierDeps: {
   resetLimit?: () => void;
   /** Solo tests: sustituye al modelo local que planifica la búsqueda. */
   planner?: (text: string) => Promise<{ plan?: ModelPlan; error?: string }>;
+  /** Solo tests: sustituye la descarga del logotipo desde la web oficial. */
+  fetchSiteLogo?: typeof fetchSiteLogo;
 } = {};
 
 export function registerAdminDossier(app: FastifyInstance, config: Config, pool: Pool) {
@@ -161,7 +164,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
    * vuelve a analizar el tema; si no hay valores con serie o el formato no es válido se sigue como vídeo normal con las noticias leídas (y un aviso).
    * Solo se detiene cuando no hay ni noticias ni datos de los que partir.
    */
-  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown; visuals?: unknown } }>(
+  app.post<{ Body: { token?: unknown; q?: unknown; context?: unknown; visuals?: unknown; logoSite?: unknown } }>(
     "/v1/admin/sources/dossier/create",
     async (req, reply) => {
       const t = typeof req.body?.token === "string" && /^[0-9a-f]{32}$/.test(req.body.token) ? req.body.token : "";
@@ -175,7 +178,21 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
         e = (await analyze(q, false)).entry; // la propuesta caducó: se rehace sola y se sigue
         recovered = true;
       }
-      const d = clampDossier(e.dossier);
+      const d0 = clampDossier(e.dossier);
+      // logotipo de la empresa desde SU web oficial (opcional): si no se encuentra uno vectorial, se sigue sin logo y se avisa
+      const logoNotes: string[] = [];
+      let logo: DossierData["logo"];
+      const site = typeof req.body?.logoSite === "string" ? req.body.logoSite.trim().slice(0, 200) : "";
+      if (site) {
+        try {
+          if (!/^https:\/\//i.test(site)) throw new Error("la web debe empezar por https://");
+          logo = (await (dossierDeps.fetchSiteLogo ?? fetchSiteLogo)(site)) ?? undefined;
+          if (!logo) logoNotes.push("No se encontró un logotipo vectorial en esa web: el vídeo sale sin logo.");
+        } catch (err) {
+          logoNotes.push(`Logotipo omitido (${(err as Error).message}).`);
+        }
+      }
+      const d = logo ? { ...d0, logo } : d0;
       const parsed = DossierData.safeParse(d);
       const full = dossierReady(d) && parsed.success;
       if (!full && !canContinue(e))
@@ -184,7 +201,7 @@ export function registerAdminDossier(app: FastifyInstance, config: Config, pool:
           message:
             "No se encontraron noticias ni datos de ese tema. Prueba con otras palabras o pega tu propio texto en «Mi propio texto»."
         });
-      const reasons: string[] = [];
+      const reasons: string[] = [...logoNotes];
       if (recovered) reasons.push("La propuesta había caducado: se volvió a analizar el tema.");
       if (!dossierReady(d))
         reasons.push("No hay valores con hechos verificables: se crea como vídeo normal, sin gráficos de bolsa.");

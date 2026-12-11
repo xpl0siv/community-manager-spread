@@ -274,6 +274,32 @@ describe("plan completo del formato de bolsa", () => {
     expect(ops.reduce((x, t) => x + t.d, 0)).toBeLessThan(0.3);
     expect(hookScene.tw!.filter((t) => t.p === "x").length).toBeGreaterThanOrEqual(4); // sacudida de cámara
   });
+  it("logotipo: en la primera tarjeta tras el gancho, entre su texto y los subtítulos, con crédito, entrando y saliendo dentro de ella", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 30"><path d="M0 0h10v10H0z" fill="#ffffff"/></svg>';
+    const dd = { ...d, logo: { svg, aspect: 3.6, source: "nvidia.com" } };
+    const phrases = Array.from({ length: 20 }, (_, k) => ({
+      start: k * 3,
+      end: k * 3 + 3,
+      text: `Frase ${k} de la voz.`
+    }));
+    const { scenes, times } = dossierScenes(
+      dd as never,
+      { W: 1080, H: 1920, duration: 60, pal: PALETTES.pantone, phrases } as never
+    );
+    const k = times.findIndex((t) => t.name.endsWith(":frase"));
+    expect(k).toBeGreaterThan(0);
+    const card = scenes[k]!;
+    const logo = card.kids!.find((n) => n.k === "svg" && n.st?.svg === svg)!;
+    expect(logo).toBeDefined();
+    expect(card.kids!.some((n) => n.k === "text" && n.st?.text === "Logotipo: nvidia.com")).toBe(true);
+    expect(logo.y! + logo.h!).toBeLessThan(1920 * 0.66);
+    const ops = logo.tw!.filter((t) => t.p === "op");
+    expect(ops[0]!.at).toBeGreaterThan(times[k]!.start);
+    expect(ops.at(-1)!.at + ops.at(-1)!.d).toBeLessThanOrEqual(times[k]!.end);
+    // solo una vez en todo el vídeo
+    expect(scenes.flatMap(flat).filter((n) => n.k === "svg" && n.st?.svg === svg)).toHaveLength(1);
+  });
   it("hookLines y splitHookValue", () => {
     expect(hookLines("ASML: DE 8,69 € A 1.185 €", 16)).toEqual(["ASML: DE 8,69 €", "A 1.185 €"]);
     expect(hookLines("IBERDROLA", 16)).toEqual(["IBERDROLA"]);

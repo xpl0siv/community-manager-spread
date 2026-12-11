@@ -213,8 +213,10 @@ describe("editor de vídeo compacto y contexto por vídeo", () => {
     expect(flat).toContain("parallax: false,");
     expect(flat).toContain("visuals: { images: !W.noImages, parallax: !W.noImages && W.parallax }");
     expect(flat).toContain(
-      '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.q || W.dossier.dossier.topic, ...ctxBody() }'
+      '"/v1/admin/sources/dossier/create", { token: W.dossier.token, q: W.dossier.q || W.dossier.dossier.topic, ...(logoSite ? { logoSite } : {}), ...ctxBody() }'
     );
+    // la web oficial para el logotipo es opcional y solo aparece si el dossier lleva gráficos de bolsa
+    expect(flat).toContain('"aria-label": "Web oficial de la empresa para su logotipo"');
   });
 });
 

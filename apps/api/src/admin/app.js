@@ -2338,12 +2338,15 @@ const views = {
           go(async () => {
             if (!(await ensureOllama(createDossier))) return;
             // se manda también el tema: si la propuesta caducó, el servidor la rehace y sigue (no hay que volver a empezar)
+            const logoSite = W.logoIn && W.logoIn.value.trim();
             const r = await post("/v1/admin/sources/dossier/create", {
               token: W.dossier.token,
               q: W.dossier.q || W.dossier.dossier.topic,
+              ...(logoSite ? { logoSite } : {}),
               ...ctxBody()
             });
             W.dossier = null;
+            W.logoIn = null;
             if (r.degraded && r.notes && r.notes.length) toast(r.notes.join(" "));
             await startFollow(r.id);
           });
@@ -2680,6 +2683,21 @@ const views = {
                         : "No hay valores con hechos verificables: puedes continuar y se creará como vídeo normal con las noticias encontradas (sin gráficos de bolsa)."
                     ),
                 ctxPicker(),
+                W.dossier.ready
+                  ? el(
+                      "label",
+                      { class: "dim", for: "ds-logo" },
+                      "Web oficial de la empresa (opcional, para su logotipo): ",
+                      (W.logoIn ??= el("input", {
+                        id: "ds-logo",
+                        type: "url",
+                        class: "fm-search",
+                        maxlength: 200,
+                        placeholder: "https://www.empresa.com",
+                        "aria-label": "Web oficial de la empresa para su logotipo"
+                      }))
+                    )
+                  : null,
                 el(
                   "button",
                   { class: "on", disabled: W.dossier.canContinue === false ? "" : null, onclick: createDossier },

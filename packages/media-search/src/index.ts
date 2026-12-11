@@ -235,3 +235,4 @@ export { searchWiki } from "./wiki.js";
 export * from "./clips.js";
 export * from "./concepts.js";
 export * from "./cliplib.js";
+export * from "./logo.js";

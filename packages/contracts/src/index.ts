@@ -168,8 +168,18 @@ export const Overlay = z.object({
 export type Overlay = z.infer<typeof Overlay>;
 
 /** Dossier de bolsa («porquecae»): hechos con fecha verificados contra series reales. Lo construye el código (@cms/dossier), nunca el modelo. */
+/** SVG de logotipo con EXACTAMENTE la forma que produce el saneado (solo `<path d>` con relleno): nada más puede llegar al render. */
+export const LOGO_SVG_RE =
+  /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+">(?:<path d="[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s-]+" fill="#[0-9a-fA-F]{3,8}"(?: fill-rule="evenodd")?\/>)+<\/svg>$/;
 export const DossierData = z
   .object({
+    logo: z
+      .object({
+        svg: z.string().max(120_000).regex(LOGO_SVG_RE),
+        aspect: z.number().positive().max(20),
+        source: z.string().max(100)
+      })
+      .optional(),
     topic: z.string().max(200),
     kicker: z.string().max(60),
     headline: z.string().max(80),
