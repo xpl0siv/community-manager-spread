@@ -2502,3 +2502,16 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   nuevas; `cargo test` 33 OK; renderer 322 OK; `tsc` OK.
 - **Series:** 17 vídeos con palabra remarcada y cierre con siguiente capítulo; 0 fotogramas negros; 17/17 idénticos por Telegram, con posts.
 - **NOT_RUN:** efecto real en vistas o compartidos (sin métricas publicadas todavía).
+
+## V-308 — Versiones actuales de TypeScript y contraste de la serie (11/12/2026)
+
+- **Fuentes leídas:** anuncios de TypeScript 6.0, 7.0 y 7.1 RC (devblogs.microsoft.com/typescript), Handbook (typescriptlang.org) y registro
+  de npm. Estable: **7.0.2** (8/7/2026, compilador nativo); RC: **7.1.1-rc** (4/12/2026); 6.0.2 (23/3/2026). El Handbook solo lista
+  novedades hasta la 6.0. `@angular/compiler-cli` 22.3.3 declara `typescript: ">=6.0 <6.1"`: un proyecto Angular 22 no puede usar TS 7 aún.
+- **Ejecutado y observado con tsc 6.0.2 y 7.0.2:** los 10 ejemplos de la serie se comportan como dicen (con `@ts-expect-error` en cada error
+  esperado; ninguno sobra). Sin opciones, `strict` ya está activo (TS18047 en `s.length` con `string | null`); `--strict false` lo apaga.
+  `--erasableSyntaxOnly` rechaza `enum` (TS1294). Node 22.23.5 ejecuta `.ts` en modo «strip-only» pero falla con `enum`
+  (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); `as const` funciona. El alias de npm del anuncio de TS 7 instala `tsc` 7.0.2 junto a `tsc6` 6.0.3.
+- **Consecuencia:** el consejo «activa strict» está desfasado desde la 6.0; el vídeo 1 pasa a «no lo apagues». Nuevo especial «TypeScript 7 no
+  es para tu Angular (aún)». 5 vídeos regenerados; 0 fotogramas negros; 5/5 idénticos por Telegram.
+- **NOT_RUN:** compilar un proyecto Angular 22 real con TS 7 (se da por la `peerDependency`, no se forzó la instalación).
