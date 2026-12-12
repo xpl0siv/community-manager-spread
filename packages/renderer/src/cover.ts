@@ -108,6 +108,9 @@ function titleNode(
   };
 }
 
+/** Palabra en minúsculas y sin signos de apertura ni de cierre. */
+const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+
 const THESIS_WORDS = new Set([
   "no",
   "nunca",
@@ -130,7 +133,6 @@ const THESIS_WORDS = new Set([
  * una cifra o porcentaje. Sin coincidencia devuelve `undefined` y la portada usa la palabra clave automática.
  */
 export function thesisHighlight(title: string, script: string): string | undefined {
-  const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
   const first = script.trim().split(/(?<=[.?!])\s+/)[0] ?? "";
   const inHook = new Set(first.split(/\s+/).map(norm).filter(Boolean));
   const words = title.split(/\s+/).filter(Boolean);
@@ -141,7 +143,6 @@ export function thesisHighlight(title: string, script: string): string | undefin
 
 /** Índices [desde, hasta] de las palabras del título que se remarcan (literal de `highlight` o la palabra clave automática). */
 export function highlightRange(title: string, highlight?: string): [number, number] | undefined {
-  const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
   const ws = title.split(/\s+/).filter(Boolean).map(norm);
   const hs = (highlight ?? "").split(/\s+/).filter(Boolean).map(norm);
   if (hs.length)
