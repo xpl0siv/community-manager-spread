@@ -9,6 +9,7 @@ import { renderNative } from "../../packages/renderer/src/index.js";
 import type { N } from "../../packages/renderer/src/native.js";
 import { text } from "../../packages/renderer/src/concepts/scene/svg.js";
 import { grad } from "../../packages/renderer/src/native/composition/paint.js";
+import { mascotSvg } from "./mascot.js";
 
 const W = 2560,
   H = 1440,
@@ -16,7 +17,7 @@ const W = 2560,
 const out = process.env.OUT ?? "tmp/course/banner";
 await mkdir(out, { recursive: true });
 
-const fs = 170,
+const fs = 130,
   cw = 0.56 * fs; // ancho medio de un carácter en negrita
 const left = "¿Por Qué",
   right = "Cae?";
@@ -43,6 +44,18 @@ const kids: N[] = [
   text(W / 2, cy + 250, "La bolsa, en 1 minuto y paso a paso.", 70, 600, pal.dim, {
     tw: 2200
   }),
+  // dos narradores a los lados del título, dentro de la franja segura: el de la mueca (ladeado) al inicio y el normal al final
+  ...[
+    { x: 553, g: true },
+    { x: 1905, g: false }
+  ].map(({ x, g }): N => ({
+    k: "svg",
+    x,
+    y: H / 2 - (14 * 12) / 2 + 40,
+    w: 9 * 12,
+    h: 14 * 12,
+    st: { svg: mascotSvg(12, pal.bg0, g) }
+  })),
   { k: "rect", x: W / 2 - 120, y: cy + 362, w: 240, h: 8, st: { fill: pal.a } }
 ];
 const plan = {
