@@ -20,3 +20,6 @@ dump.rdb
 .strata/
 docs/media/.dev-terminal.json
 !docs/media/*.mp4
+
+# copias de trabajo de subagentes (Claude Code)
+.claude/worktrees/

@@ -1,0 +1,17 @@
+{
+  "eslint(complexity)": 95,
+  "eslint(max-depth)": 35,
+  "eslint(max-lines-per-function)": 150,
+  "eslint(max-lines)": 40,
+  "eslint(max-params)": 28,
+  "eslint(no-nested-ternary)": 234,
+  "eslint(no-param-reassign)": 6,
+  "eslint(no-shadow)": 80,
+  "eslint(no-unmodified-loop-condition)": 1,
+  "eslint(prefer-const)": 9,
+  "eslint(prefer-template)": 81,
+  "import(no-named-as-default-member)": 2,
+  "typescript(consistent-type-imports)": 17,
+  "typescript(no-explicit-any)": 14,
+  "unicorn(consistent-function-scoping)": 226
+}

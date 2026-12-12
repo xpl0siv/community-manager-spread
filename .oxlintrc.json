@@ -27,12 +27,78 @@
     "no-shadow": "warn",
     "unicorn/consistent-function-scoping": "warn",
     "no-control-regex": "off",
-    "unicorn/no-new-array": "off"
+    "unicorn/no-new-array": "off",
+    "max-lines": [
+      "warn",
+      {
+        "max": 300,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-lines-per-function": [
+      "warn",
+      {
+        "max": 80,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-params": [
+      "warn",
+      {
+        "max": 5
+      }
+    ],
+    "max-depth": [
+      "warn",
+      {
+        "max": 4
+      }
+    ],
+    "complexity": [
+      "warn",
+      {
+        "max": 20
+      }
+    ],
+    "no-nested-ternary": "warn",
+    "prefer-template": "warn",
+    "no-param-reassign": "warn",
+    "typescript/no-explicit-any": "warn",
+    "eqeqeq": [
+      "error",
+      "smart"
+    ],
+    "no-var": "error",
+    "prefer-const": "warn",
+    "typescript/consistent-type-imports": "warn"
   },
   "ignorePatterns": [
     "docs/**",
     "native/**",
     "node_modules/**",
-    "**/dist/**"
+    "**/dist/**",
+    ".claude/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "**/test/**",
+        "tests/**",
+        "**/*.test.ts",
+        "tools/**",
+        "scripts/**"
+      ],
+      "rules": {
+        "max-lines": "off",
+        "max-lines-per-function": "off",
+        "complexity": "off",
+        "max-depth": "off",
+        "max-params": "off",
+        "no-nested-ternary": "off",
+        "typescript/no-explicit-any": "off"
+      }
+    }
   ]
 }

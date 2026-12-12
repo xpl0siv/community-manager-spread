@@ -195,6 +195,7 @@ _Los números los pone una API, nunca un modelo._
 22. **[Protocolo de trabajo](WORKING_PROTOCOL.md)**: autoridad, evidencia y delegación.
    - [Delegación a subagentes (Opus / Sonnet / Haiku)](WORKING_PROTOCOL.md#delegación-a-subagentes-opus--sonnet--haiku)
    - [Convención de commits](WORKING_PROTOCOL.md#convención-de-commits)
+23. **[Convenciones de código](CONVENTIONS.md)**: estructura, nombres, tamaño de funciones, polimorfismo, reutilización, tipos, tests y trinquete de lint.
 
 <p align="right"><a href="#contenido">↑ Contenido</a></p>
 

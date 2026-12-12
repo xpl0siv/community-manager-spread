@@ -20,6 +20,7 @@
     "packages/icons/src/catalog-pro.ts",
     "packages/icons/src/emoji-catalog.ts",
     "*.yml",
-    "*.yaml"
+    "*.yaml",
+    ".claude/**"
   ]
 }
