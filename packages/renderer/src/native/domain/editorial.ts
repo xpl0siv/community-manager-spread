@@ -1,5 +1,6 @@
 /** Reglas editoriales puras: palabras clave, gancho, literalidad, densificado y reparto de escenas. */
 import type { ChartSeries, PlannedScene } from "../../scenes.js";
+import { fold } from "@cms/domain/text";
 import { r3 } from "./plan.js";
 import type { SceneBase } from "../../project.js";
 
@@ -181,7 +182,7 @@ export function densifyScenes(
 /** Construye el plan nativo. Misma entrada y misma salida informativa que `buildProject`. */
 
 export const COVER_STOP = new Set(
-  "el la los las un una unos unas de del al a en y e o u que se su sus por para con sin sobre entre tras como más mas pero si no ya es son fue ha han hay lo le les me te nos este esta estos estas ese esa eso aquel desde hasta ante bajo según cada todo toda todos todas muy ni ser the of to in on at and or for with from by is are was be it its this that as an els les dels amb per un una i o".split(
+  "el la los las un una unos unas de del al a en y e o u que se su sus por para con sin sobre entre tras como más mas pero si no ya es son fue ha han hay lo le les me te nos este esta estos estas ese esa eso aquel desde hasta ante bajo según cada todo toda todos todas muy ni ser the of to in on at and or for with from by is are was be it its this that as an els les dels amb per un una i o explicado explicada explicados fácil facil qué cómo".split(
     " "
   )
 );
@@ -228,7 +229,16 @@ export function keyWords(title: string): CoverKey[] {
     cand.push({ text: w, from: k, to: k, score: (proper ? 40 : 0) + w.length });
   }
   if (!cand.length) return [];
-  const best = [...cand].sort((a, b) => b.score - a.score).slice(0, 2);
+  // una palabra repetida en el titular («Envolvente alcista y Envolvente bajista») no ocupa los dos golpes, y cuenta
+  // donde aparece PRIMERO (así la portada sabe que abre el titular)
+  const first = new Map<string, CoverKey>();
+  for (const c of cand) if (!first.has(fold(c.text))) first.set(fold(c.text), c);
+  const seen = new Set<string>();
+  const best = [...cand]
+    .sort((a, b) => b.score - a.score)
+    .filter((c) => !seen.has(fold(c.text)) && seen.add(fold(c.text)))
+    .map((c) => ({ ...c, from: first.get(fold(c.text))!.from, to: first.get(fold(c.text))!.to }))
+    .slice(0, 2);
   // la 2.ª solo si merece un golpe propio (cifra, nombre propio o palabra larga)
   const picked = best.filter((c, k) => k === 0 || c.score >= 7);
   // la de más peso (la cifra, si la hay) va primera y es la más grande

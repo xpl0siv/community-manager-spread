@@ -489,6 +489,30 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
 
   const mk = (title: string) => buildNativePlan({ ...base, title, audioDurationSec: 14 }).plan;
   const cover = (pl: { root: N }) => all(pl.root).find((n) => n.k === "group" && n.vis?.[1] === 3.05)!;
+  const flowWords = (title: string) => (all(cover(mk(title))).find((n) => n.k === "flow")?.st?.words as string[]) ?? [];
+
+  it("no repite palabras: una palabra repetida no ocupa los dos golpes y la coletilla «explicado fácil» no es principal", () => {
+    const ks = keyWords("Envolvente alcista y Envolvente bajista: explicado fácil");
+    expect(ks.map((k) => k.text)).toEqual(["Envolvente", "alcista"]);
+    expect(ks[0]!.from).toBe(0); // cuenta su PRIMERA aparición
+    expect(keyWords("Media exponencial y Bandas de Bollinger: explicado fácil").map((k) => k.text)).not.toContain(
+      "explicado"
+    );
+  });
+
+  it("si las principales abren el titular, debajo va solo el resto (no «Precios / Precios de la ram»)", () => {
+    expect(flowWords("Precios de la ram")).toEqual(["de", "la", "ram"]);
+    expect(flowWords("Envolvente alcista y Envolvente bajista: explicado fácil")[0]).toBe("y");
+    // la principal en medio del titular: el titular completo sigue debajo, con ella resaltada
+    expect(flowWords("Por qué sube y baja el precio de la luz").join(" ")).toBe(
+      "Por qué sube y baja el precio de la luz"
+    );
+  });
+
+  it("la portada se despeja en 0,2 s (menos fotogramas mezclados que la plataforma pueda tomar como miniatura)", () => {
+    const g = cover(mk("Precios de la ram"));
+    expect((g.tw ?? []).find((t) => t.p === "op" && t.t === 0)).toMatchObject({ at: 2.8, d: 0.2 });
+  });
 
   it("el primer fotograma ya tiene la palabra principal: grande, sin entrada desde vacío (sin opacidad 0 al inicio)", () => {
     const g = cover(mk("El paro juvenil baja un 11,9 % pero la calidad del empleo no"));

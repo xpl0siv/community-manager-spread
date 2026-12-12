@@ -104,6 +104,10 @@ export function coverGroup(o: {
   const step = t0 ? 0.07 : 0.1; // con miniatura delante, el titular se forma algo más rápido (misma duración total de la portada)
   const ws = o.title.split(/\s+/).filter(Boolean);
   const keys = keyWords(o.title);
+  // si las palabras principales ABREN el titular en su orden («Precios de la ram», «Envolvente alcista y …»),
+  // debajo va solo el resto («de la ram», «y Envolvente bajista…»): no se repiten
+  const prefix = keys.reduce((at, kw) => (at >= 0 && kw.from === at ? kw.to + 1 : -1), 0); // > 0: abren el titular
+  const flowWs = prefix > 0 ? ws.slice(prefix) : ws;
   // con miniatura delante (t0 > 0), esta portada está TAPADA por completo hasta que la miniatura se contrae (0,45 s): no se dibuja (rendimiento)
   const g: N = {
     k: "group",
@@ -135,9 +139,9 @@ export function coverGroup(o: {
   const sizes = keys.map((kw, n) =>
     Math.max(56, Math.min(n === 0 ? 290 : 190, Math.floor(avail / (kw.text.length * 0.6))))
   );
-  const rest = ws.some((_, k) => !keys.some((kw) => k >= kw.from && k <= kw.to));
-  const fsz = ws.length <= 4 ? 112 : ws.length <= 7 ? 96 : ws.length <= 11 ? 80 : 64;
-  const flowLines = Math.max(1, Math.ceil((o.title.length * fsz * 0.56) / (width - 2 * o.pad)));
+  const rest = flowWs.length > 0 && ws.some((_, k) => !keys.some((kw) => k >= kw.from && k <= kw.to));
+  const fsz = flowWs.length <= 4 ? 112 : flowWs.length <= 7 ? 96 : flowWs.length <= 11 ? 80 : 64;
+  const flowLines = Math.max(1, Math.ceil((flowWs.join(" ").length * fsz * 0.56) / (width - 2 * o.pad)));
   const keysH = sizes.reduce((a, f) => a + f * 1.05, 0);
   const blockH = keysH + (rest ? 50 + flowLines * fsz * 1.1 : 0);
   // el bloque entero va centrado en la zona alta/media del lienzo (la portada llena la pantalla)
@@ -202,7 +206,7 @@ export function coverGroup(o: {
       y: Math.round(keys.length ? y + 50 : height * 0.36),
       w: width - 2 * o.pad,
       st: {
-        words: ws,
+        words: flowWs,
         fs: fsz,
         fw: 800,
         lh: 1.1,
@@ -210,14 +214,14 @@ export function coverGroup(o: {
         align: "center",
         color: "#ffffff",
         tw: width - 2 * o.pad,
-        accentIdx: keys[0]?.from ?? 0,
+        accentIdx: prefix > 0 ? -1 : (keys[0]?.from ?? 0),
         accent: pal.a,
         tsh: { dx: 0, dy: 6, b: 30, c: "rgba(0,0,0,.6)" }
       },
       kids: []
     };
     const tw = t0 + (keys.length ? 0.9 : 0.15);
-    ws.forEach((_, k) => {
+    flowWs.forEach((_, k) => {
       const wn: N = { k: "flowword", st: { i: k } };
       anim(
         wn,
@@ -229,6 +233,8 @@ export function coverGroup(o: {
     });
     g.kids!.push(flow);
   }
-  anim(g, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.5, ease: "power2.in" }, intro - 0.5);
+  // salida corta (0,2 s): cuantos menos fotogramas mezclen portada y escena, menos probable que la plataforma elija uno
+  // «desvaído» como miniatura (pasaba con 0,5 s: «Precios de la ram»)
+  anim(g, { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.2, ease: "power2.in" }, r3(intro - 0.2));
   return g;
 }
