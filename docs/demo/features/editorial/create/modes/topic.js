@@ -1,7 +1,7 @@
 import { post } from "../../../../core/api.js";
 import { el } from "../../../../core/dom.js";
 import { netNotice } from "../../../../core/net.js";
-import { contrastList } from "../../../shared.js";
+import { contrastList } from "../../../shared/index.js";
 import { compareList, planLine } from "../../widgets.js";
 import * as literalMod from "./topic-literal.js";
 import * as dossierMod from "./topic-dossier.js";

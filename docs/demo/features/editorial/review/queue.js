@@ -1,7 +1,7 @@
 import { api } from "../../../core/api.js";
 import { toast } from "../../../core/dom.js";
 import { badge } from "../../../core/router.js";
-import { ttKit } from "../../shared.js";
+import { ttKit } from "../../shared/index.js";
 
 export const order = (RV) => {
   const it = RV.S.q.items;

@@ -1,7 +1,7 @@
 import { toggleIn } from "../../../core/state.js";
 import { api, post } from "../../../core/api.js";
 import { el, toast } from "../../../core/dom.js";
-import { ttKit } from "../../shared.js";
+import { ttKit } from "../../shared/index.js";
 
 /** Publicar un vídeo ya aprobado en las cuentas que elijas (también las conectadas después). */
 export const PUB_ES = () => ({

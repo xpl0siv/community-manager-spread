@@ -35,15 +35,15 @@ describe("arquitectura del panel (capas DDD)", () => {
     // contexto = features/<nombre> (fichero o carpeta): dentro de un mismo contexto los módulos sí se importan entre sí
     const ctxOf = (x: string) => x.split("/")[1]!.replace(/\.js$/, "");
     const bad: string[] = [];
-    for (const f of files.filter((x) => x.startsWith("features/") && x !== "features/shared.js"))
+    const isShared = (x: string) => x.startsWith("features/shared/");
+    for (const f of files.filter((x) => x.startsWith("features/") && !isShared(x)))
       for (const imp of importsOf(f))
-        if (imp.startsWith("features/") && imp !== "features/shared.js" && ctxOf(imp) !== ctxOf(f))
-          bad.push(`${f} → ${imp}`);
+        if (imp.startsWith("features/") && !isShared(imp) && ctxOf(imp) !== ctxOf(f)) bad.push(`${f} → ${imp}`);
     expect(bad).toEqual([]);
   });
-  it("los contextos troceados (editorial, vídeos) no tienen módulos de más de 300 líneas", () => {
-    const ed = files.filter((f) => f.startsWith("features/editorial/") || f.startsWith("features/videos/"));
-    expect(ed.length).toBeGreaterThanOrEqual(35);
+  it("los contextos troceados (editorial, vídeos, fuentes, cuentas, publicaciones, piezas comunes) no tienen módulos de más de 300 líneas", () => {
+    const ed = files.filter((f) => /^features\/(editorial|videos|sources|accounts|publishing|shared)\//.test(f));
+    expect(ed.length).toBeGreaterThanOrEqual(60);
     for (const f of ed)
       expect(readFileSync(path.join(ADMIN_DIR, f), "utf8").split("\n").length, f).toBeLessThanOrEqual(300);
   });
