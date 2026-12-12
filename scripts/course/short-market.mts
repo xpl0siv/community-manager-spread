@@ -40,23 +40,25 @@ const dur = parseFloat(
     encoding: "utf8"
   })
 );
-const market = {
-  ticker: "S&P 500",
-  name: "S&P 500",
-  currency: "USD",
-  mark: { glyph: "S&P" },
-  caption: "Yahoo Finance · cierres mensuales",
-  changeLabel: `▼ −${dropPct.replace("-", "")} %`,
-  source: "Yahoo Finance",
-  points,
-  dates: rows.map(([d]) => `${d}-28`),
-  first: peak,
-  last: points[points.length - 1]!,
-  changePct: +((points[points.length - 1]! / peak - 1) * 100).toFixed(2),
-  high: Math.max(...points),
-  low,
-  asOf: `${rows[rows.length - 1]?.[0] ?? ""}-28`
-};
+const market = process.env.MARKET
+  ? (JSON.parse(readFileSync(process.env.MARKET, "utf8")) as Record<string, unknown>)
+  : {
+      ticker: "S&P 500",
+      name: "S&P 500",
+      currency: "USD",
+      mark: { glyph: "S&P" },
+      caption: "Yahoo Finance · cierres mensuales",
+      changeLabel: `▼ −${dropPct.replace("-", "")} %`,
+      source: "Yahoo Finance",
+      points,
+      dates: rows.map(([d]) => `${d}-28`),
+      first: peak,
+      last: points[points.length - 1]!,
+      changePct: +((points[points.length - 1]! / peak - 1) * 100).toFixed(2),
+      high: Math.max(...points),
+      low,
+      asOf: `${rows[rows.length - 1]?.[0] ?? ""}-28`
+    };
 const indicator = process.env.BARS
   ? (JSON.parse(readFileSync(process.env.BARS, "utf8")) as Record<string, unknown>)
   : undefined;

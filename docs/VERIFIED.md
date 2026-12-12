@@ -2816,3 +2816,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Observado:** fotogramas justo después del inicio de la frase: onda sobre el mínimo (feb. 2009) y sobre el punto final (mar. 2013); destello sobre las barras de CFD y sobre «Señalados» en finfluencers. Un primer intento no añadía nada (comparación exacta de tamaños con decimales) y se corrigió con tolerancia.
 - **Límites:** los objetivos se reconocen por geometría del plan actual (si cambia el diseño de la escena, hay que revisarlos); no se vio el movimiento en reproducción continua.
 - **NOT_RUN:** escuchar las voces, subir los vídeos.
+
+### V-321l · Short de cotización de Roblox (RBLX)
+
+- **Qué:** Short vertical de ≈30 s con la serie REAL de RBLX (90 cierres diarios de Yahoo Finance obtenidos con `fetchChart` de `@cms/market`, 5-ago-2026 → 11-dic-2026) con `short-market.mts` (`MARKET` = JSON de la serie). Observado: 36,19 → 71,58 USD (+97,79 %), mínimo 35,54 el 12-ago, máximo 71,58 el 11-dic.
+- **Criterio:** el guion solo dice cuánto sube («el gráfico dice cuánto sube, no por qué»): no se buscó ni se afirma ninguna causa de la subida. Cifras redondeadas en la voz («unos 36», «unos 72», «cerca del 98 por ciento»).
+- **Límites:** fotogramas revisados a ojo; una onda del plano aparece un poco antes de lo previsto; no se escuchó la voz.
+- **NOT_RUN:** escuchar la voz, subirlo, buscar el motivo de la subida.
