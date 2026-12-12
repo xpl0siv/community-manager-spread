@@ -6,8 +6,10 @@ import { ADMIN_DIR, panelScripts } from "../apps/api/src/admin-files.js";
 // Capas del panel /admin (DDD): core ← features ← shell ← main. Una capa solo importa de sí misma o de las de su izquierda.
 const LAYERS = ["core", "features", "shell", "main"] as const;
 const layerOf = (rel: string) => (rel === "main.js" ? "main" : (rel.split("/")[0] as (typeof LAYERS)[number]));
+// Cuenta toda dependencia relativa: `import … from`, `export … from` (reexportes de los index.js), `import "./x"` e `import("./x")`.
+const DEP_RE = /(?:^(?:import|export)\s[^;]*?\sfrom\s*|^import\s*|\bimport\(\s*)"(\.[^"]+)"/gm;
 const importsOf = (rel: string) =>
-  [...readFileSync(path.join(ADMIN_DIR, rel), "utf8").matchAll(/^import [^;]+ from "(\.[^"]+)";/gm)].map((m) =>
+  [...readFileSync(path.join(ADMIN_DIR, rel), "utf8").matchAll(DEP_RE)].map((m) =>
     path
       .relative(ADMIN_DIR, path.resolve(path.dirname(path.join(ADMIN_DIR, rel)), m[1]!))
       .split(path.sep)

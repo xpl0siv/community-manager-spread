@@ -2689,3 +2689,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   - Sesión interactiva `dev` del CLI y órdenes que llaman a servicios externos (solo se comparó la ayuda y lo cubierto por tests).
   - Render real de HyperFrames y TTS. `buildScenes` no pasa por los planes de referencia; lo cubre la comparación HTML del subagente
     con entradas sintéticas (2 formatos × 6 estados de ánimo × 4 transiciones × 15 layouts × 3 variantes, 8,1 MB idénticos).
+- **Revisión independiente (Opus, solo lectura):** sin cambios de comportamiento, de seguridad ni de capas.
+  - **Prueba diferencial:** comparó 8fb1d91 con el código actual en 3431 casos (conceptos, patrones con claves raras como
+    `__proto__`, dossier, `buildNativePlan` y `buildProject` de HyperFrames) y salieron 0 diferencias.
+  - **Worker, CLI y panel:** revisados a mano contra el original. El orden de efectos, las protecciones SSRF y de rutas, y el estado
+    compartido se conservan.
+  - **Único hallazgo:** `tests/admin-architecture.test.ts` no veía `export … from` ni `import()`. Corregido; un reexporte y un
+    `import()` inyectados entre secciones ahora hacen fallar el test.
