@@ -4,7 +4,7 @@ import { $, ICONS, dialog, el, svg, toast } from "../core/dom.js";
 import { applyPrefs, cycleTheme, prefs, toggleKeys } from "../core/prefs.js";
 import { LABEL, NAV, badge, badges, deepLink, go, onRender, setBadge, setRoute } from "../core/router.js";
 import { store, ui } from "../core/state.js";
-import { modelsUi } from "../features/shared.js";
+import { modelsUi } from "../features/shared/index.js";
 import { views } from "./views.js";
 
 export function buildNav() {

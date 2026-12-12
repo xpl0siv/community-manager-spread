@@ -3,7 +3,7 @@ import { tag } from "../../../core/format.js";
 import { checkNet } from "../../../core/net.js";
 import { deepLink, render, setRoute } from "../../../core/router.js";
 import { ui } from "../../../core/state.js";
-import { contrastList } from "../../shared.js";
+import { contrastList } from "../../shared/index.js";
 import * as imagesMod from "./images.js";
 
 /** Cabecera: volver, título y estado. */
