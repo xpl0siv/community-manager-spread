@@ -707,14 +707,24 @@ describe("ejemplo real sin volumen (índices como el IBEX)", () => {
   });
 });
 
+const svgNodes = (kind: string) =>
+  conceptScene({ W: 1728, H: 560, pal: PALETTES.gold }, 0, 9, { kind, label: kind } as never).kids!.filter(
+    (n) => n.k === "svg"
+  ).length;
+
 describe("zona horizontal (vídeo 16:9)", () => {
   it("el gráfico cabe en una franja plana y deja sitio al título", async () => {
     const { makeChart } = await import("../src/concepts/scene/chart.js");
     for (const kind of ["uptrend", "macd", "volume"] as const) {
       const c = makeChart(1728, 560, PALETTES.gold, patternCandles(kind), kind === "volume");
       expect(c.ay - 16 * c.u).toBeGreaterThan(560 * 0.15); // bajo el título
-      expect(c.aw / c.ah).toBeLessThanOrEqual(3.001); // sin estirar
+      expect(c.aw / c.ah).toBeLessThanOrEqual(2.401); // proporción de gráfico real
+      expect(c.wick).toBeLessThanOrEqual(Math.max(2, c.bw * 0.2)); // mechas finas respecto al cuerpo
       expect(c.ay + c.bodyH + 16 * c.u).toBeLessThanOrEqual(560); // dentro de la zona
     }
+  });
+
+  it("las velas clave llevan lupa y el resto no", () => {
+    expect(svgNodes("hammer")).toBe(svgNodes("uptrend") + 2); // lupa + línea de unión
   });
 });

@@ -17,6 +17,10 @@ export interface Chart {
   /** Paso entre velas y ancho de cada una. */
   pitch: number;
   bw: number;
+  /** Grosor de las mechas (en vídeo horizontal, proporcional al cuerpo de la vela). */
+  wick: number;
+  /** Hay lupa (zona plana con vela clave): el gráfico se deja a la izquierda y la lupa a la derecha. */
+  lens: boolean;
   /** Zona del gráfico (x, y, ancho) y alto de las velas / del hueco / del panel / de todo el cuerpo. */
   ax: number;
   ay: number;
@@ -68,14 +72,17 @@ function priceRange(shape: ConceptShape): { lo: number; hi: number } {
 
 /** Calcula la geometría del gráfico para una zona `W`×`H`. `bigVol`: el volumen es el protagonista (su panel crece). */
 export function makeChart(W: number, H: number, pal: Pal, shape: ConceptShape, bigVol: boolean): Chart {
-  const u = W / 1080;
   const { candles } = shape;
+  const wide = isWide(W, H);
   const hasPanel = shape.panel !== "volume";
   const { ay, ah, ph } = zoneHeights(H, W, hasPanel, bigVol);
-  // zona plana (16:9): el gráfico conserva su proporción (≤ 3:1) y se centra, en vez de estirarse a todo el ancho
-  const aw = isWide(W, H) ? Math.min(W - 80 * u, ah * 3) : W - 80 * u;
-  const ax = (W - aw) / 2,
-    gap = 24 * u;
+  // zona plana (16:9): el gráfico conserva proporciones de gráfico real (≤ 2,4:1) y todo (trazos, anillos) escala con él; con lupa va a la izquierda
+  const lens = wide && shape.rings.length > 0;
+  const aw = wide ? Math.min(W * 0.9, ah * 2.4) : W - (80 * W) / 1080;
+  const u = wide ? aw / 920 : W / 1080;
+  const wideAx = lens ? W * 0.05 : (W - aw) / 2;
+  const ax = wide ? wideAx : 40 * u;
+  const gap = 24 * u;
   const count = candles.length,
     pitch = aw / count;
   const { lo, hi } = priceRange(shape);
@@ -89,6 +96,8 @@ export function makeChart(W: number, H: number, pal: Pal, shape: ConceptShape, b
     count,
     pitch,
     bw: pitch * 0.62,
+    wick: wide ? Math.max(2, pitch * 0.62 * 0.14) : 4 * u,
+    lens,
     ax,
     ay,
     aw,

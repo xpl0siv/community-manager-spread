@@ -7,6 +7,7 @@ import type { ConceptId } from "./catalog.js";
 import { patternCandles } from "./patterns.js";
 import type { ConceptSteps } from "./steps.js";
 import { makeChart } from "./scene/chart.js";
+import { lensNodes } from "./scene/lens.js";
 import { frameNode, sourceCaption, titleNodes } from "./scene/header.js";
 import { bodyNode, overlayNode } from "./scene/layers.js";
 import { candleRings, confirmNodes, levelNodes, panelMarkNodes, swingNodes, touchNodes } from "./scene/marks.js";
@@ -66,6 +67,7 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: Con
   g.kids!.push(
     ...panelMarkNodes(c, panel, timing.tring, b),
     ...candleRings(c, timing.tring, b),
+    ...lensNodes(c, panel, timing.tring),
     ...swingNodes(c, timing),
     ...touchNodes(c, timing),
     ...confirmNodes(c, timing),

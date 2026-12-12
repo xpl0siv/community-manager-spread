@@ -11,7 +11,7 @@ export function titleNodes(c: Chart, label: string, a: number, real: RealCandles
   const { W, H, pal } = c;
   const wide = isWide(W, H);
   // en una franja plana (vídeo horizontal) las fuentes se escalan por el alto, no por el ancho
-  const tu = wide ? Math.min(c.u, H / 700) : c.u;
+  const tu = wide ? H / 700 : c.u;
   const title = text(
     W / 2,
     wide ? H * 0.06 : H * 0.1,

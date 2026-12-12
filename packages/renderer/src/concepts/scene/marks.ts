@@ -20,7 +20,7 @@ const ringNode = (cx: number, cy: number, rad: number, u: number, color: string)
 });
 
 /** Entrada con rebote del anillo en el instante `t`. */
-const popIn = (ring: N, t: number) => {
+export const popIn = (ring: N, t: number) => {
   tw(ring, "op", 0, 1, t, 0.3);
   tw(ring, "s", 1.7, 1, t, 0.5, "back.out(2)");
 };
@@ -47,15 +47,24 @@ export function panelMarkNodes(c: Chart, panel: Panel, tring: number, b: number)
   return [v, ring];
 }
 
+/** Posición y radio del anillo de una vela clave (`top`/`bot` en coordenadas del gráfico). */
+export function ringGeom(c: Chart, [i0, i1]: [number, number]) {
+  const sel = c.candles.slice(i0, i1 + 1);
+  const top = Math.min(...sel.map((x) => c.Y(x.h))),
+    bot = Math.max(...sel.map((x) => c.Y(x.l)));
+  return {
+    cx: c.ax + (c.X(i0) + c.X(i1)) / 2,
+    cy: c.ay + (top + bot) / 2,
+    rad: Math.max(60 * c.u, Math.max(bot - top, (i1 - i0) * c.pitch + c.pitch) / 2 + 34 * c.u),
+    top,
+    bot
+  };
+}
+
 /** Anillos sobre las velas clave. */
 export function candleRings(c: Chart, tring: number, b: number): N[] {
-  return c.shape.rings.map(([i0, i1], k) => {
-    const sel = c.candles.slice(i0, i1 + 1);
-    const top = Math.min(...sel.map((x) => c.Y(x.h))),
-      bot = Math.max(...sel.map((x) => c.Y(x.l)));
-    const cx = c.ax + (c.X(i0) + c.X(i1)) / 2,
-      cy = c.ay + (top + bot) / 2;
-    const rad = Math.max(60 * c.u, Math.max(bot - top, (i1 - i0) * c.pitch + c.pitch) / 2 + 34 * c.u);
+  return c.shape.rings.map((r, k) => {
+    const { cx, cy, rad } = ringGeom(c, r);
     const ring = ringNode(cx, cy, rad, c.u, c.pal.a);
     const t = tring + k * 0.25;
     popIn(ring, t);

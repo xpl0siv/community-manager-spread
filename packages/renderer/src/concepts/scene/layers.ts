@@ -24,9 +24,12 @@ const candlesSvg = (c: Chart) =>
       const cl = c.col(x),
         top = c.Y(Math.max(x.o, x.c)),
         bot = c.Y(Math.min(x.o, x.c));
-      return `<line x1="${r1(c.X(i))}" y1="${r1(c.Y(x.h))}" x2="${r1(c.X(i))}" y2="${r1(c.Y(x.l))}" stroke="${cl}" stroke-width="${r1(4 * c.u)}"/><rect x="${r1(c.X(i) - c.bw / 2)}" y="${r1(top)}" width="${r1(c.bw)}" height="${r1(Math.max(4 * c.u, bot - top))}" rx="${r1(2 * c.u)}" fill="${cl}"/>`;
+      return `<line x1="${r1(c.X(i))}" y1="${r1(c.Y(x.h))}" x2="${r1(c.X(i))}" y2="${r1(c.Y(x.l))}" stroke="${cl}" stroke-width="${r1(c.wick)}"/><rect x="${r1(c.X(i) - c.bw / 2)}" y="${r1(top)}" width="${r1(c.bw)}" height="${r1(Math.max(4 * c.u, bot - top))}" rx="${r1(2 * c.u)}" fill="${cl}"/>`;
     })
     .join("");
+
+/** SVG del cuerpo (rejilla, zonas, panel y velas) en coordenadas del gráfico. */
+export const bodySvg = (c: Chart, panel: Panel) => gridSvg(c) + zonesSvg(c) + panel.ref + panel.bars + candlesSvg(c);
 
 /** Cuerpo: rejilla, zonas, velas y barras del panel (se revela con un barrido de izquierda a derecha: un solo nodo). */
 export function bodyNode(c: Chart, panel: Panel): N {
@@ -44,7 +47,7 @@ export function bodyNode(c: Chart, panel: Panel): N {
         y: 0,
         w: c.aw,
         h: c.bodyH,
-        st: { svg: svgDoc(c.aw, c.bodyH, gridSvg(c) + zonesSvg(c) + panel.ref + panel.bars + candlesSvg(c)) }
+        st: { svg: svgDoc(c.aw, c.bodyH, bodySvg(c, panel)) }
       }
     ]
   };
@@ -53,8 +56,8 @@ export function bodyNode(c: Chart, panel: Panel): N {
 /** Trazo discontinuo de los niveles y rectas. */
 export const dashOf = (u: number) => `stroke-dasharray="${r1(18 * u)} ${r1(12 * u)}"`;
 
-/** Capa de líneas (niveles, rectas, medias, bandas, panel): aparece cuando ya están las velas. */
-export function overlayNode(c: Chart, panelLines: string): N {
+/** SVG de la capa de líneas (niveles, rectas, medias, bandas, panel) en coordenadas del gráfico. */
+export function overlaySvg(c: Chart, panelLines: string): string {
   const { shape, pal, u } = c;
   const parts: string[] = [];
   const dash = dashOf(u);
@@ -82,5 +85,15 @@ export function overlayNode(c: Chart, panelLines: string): N {
       );
   }
   parts.push(panelLines);
-  return { k: "svg", x: c.ax, y: c.ay, w: c.aw, h: c.bodyH, st: { svg: svgDoc(c.aw, c.bodyH, parts.join("")) } };
+  return parts.join("");
 }
+
+/** Capa de líneas (niveles, rectas, medias, bandas, panel): aparece cuando ya están las velas. */
+export const overlayNode = (c: Chart, panelLines: string): N => ({
+  k: "svg",
+  x: c.ax,
+  y: c.ay,
+  w: c.aw,
+  h: c.bodyH,
+  st: { svg: svgDoc(c.aw, c.bodyH, overlaySvg(c, panelLines)) }
+});
