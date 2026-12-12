@@ -161,7 +161,7 @@ export function chooseScenes(
     for (const it of items) specs = withScene(specs, it);
   }
   // clase o corto sobre datos reales (serie o barras): esa escena se queda en pantalla todo el vídeo, sin iconos de relleno
-  const only = i.market ? "chart" : i.indicator ? "indic" : undefined;
+  const only = (i.market && "chart") || (i.indicator && "indic");
   if (only && i.tutorial && !conceptSpecs.length) specs = specs.filter((x) => x.layout === only);
   return { scenesInferred, specs, sentences };
 }
