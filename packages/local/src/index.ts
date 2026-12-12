@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fold as strip } from "@cms/domain/text";
 
 /** Tiempo o calidad del aire REAL de la ciudad de la noticia (Open-Meteo, sin clave). Nunca lo escribe un modelo. */
 export type LocalKind = "weather" | "air";
@@ -32,8 +33,6 @@ export interface LocalOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const AIR =
   /(?<![a-z])(calidad del aire|contaminacion|polucion|particulas|pm2[.,]?5|pm10|episodio de contaminacion)(?![a-z])/;
 const WEATHER =

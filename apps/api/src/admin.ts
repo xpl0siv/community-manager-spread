@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createReadStream, readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -24,6 +24,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 import { registerAdminNet } from "./admin-net.js";
 import { registerAdminOllama } from "./admin-ollama.js";
 import { registerAdminProduct } from "./admin-product.js";
+import { safeEq } from "./safe-eq.js";
 import { ADMIN_DIR, panelScripts } from "./admin-files.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,11 +49,6 @@ const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const sign = (key: string, id: string, exp: number) =>
   createHmac("sha256", key).update(`media:${id}:${exp}`).digest("hex");
-const safeEq = (a: string, b: string) => {
-  const x = Buffer.from(a),
-    y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
 const lim = (v: unknown, d = 50, max = 200) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? Math.min(n, max) : d;

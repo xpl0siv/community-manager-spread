@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import type { Pool } from "pg";
 import type { Config } from "@cms/config";
@@ -15,6 +14,7 @@ import {
 } from "@cms/media-search";
 import path from "node:path";
 import { isPublicAdminPath, registerAdmin } from "./admin.js";
+import { safeEq } from "./safe-eq.js";
 import { checkTikTokPublish } from "./admin-tiktok.js";
 import {
   articlesLastHour,
@@ -31,11 +31,6 @@ import {
   withTx
 } from "@cms/database";
 
-function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a),
-    y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function buildServer(config: Config, pool: Pool) {
@@ -54,7 +49,7 @@ export function buildServer(config: Config, pool: Pool) {
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || isPublicAdminPath(req.url.split("?")[0]!)) return;
     const key = req.headers["x-api-key"];
-    if (typeof key !== "string" || !safeEqual(key, config.API_KEY)) {
+    if (typeof key !== "string" || !safeEq(key, config.API_KEY)) {
       // el mensaje orienta (sin revelar nada): abrir la URL en el navegador no envía la cabecera; el panel /admin sí la pide al entrar
       return reply.code(401).send({
         error: "unauthorized",

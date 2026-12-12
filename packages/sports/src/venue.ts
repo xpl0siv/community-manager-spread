@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isBasketball } from "./index.js";
 import { retrying } from "./http.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Escenas de recinto: trazado REAL de un circuito de F1 (GeoJSON de bacinger/f1-circuits, derivado de OpenStreetMap; se descarga a la caché local,
@@ -18,9 +19,6 @@ export interface VenueScene {
   /** Anchura / altura del trazado. */
   aspect?: number;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const URL_GEOJSON = "https://raw.githubusercontent.com/bacinger/f1-circuits/master/f1-circuits.geojson";
 
 /** Nombres con que la prensa española llama a cada circuito (id del GeoJSON → alias sin tildes). */

@@ -4,6 +4,7 @@ import { ESPN_SOCCER, fetchEuroleagueTable } from "./espn.js";
 import { retrying } from "./http.js";
 import { isBasketball } from "./index.js";
 import { mentionedClubs } from "./table.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Resumen de partidos de la jornada con la cronología REAL de cada uno: fútbol (ESPN: goles con minuto y autor, penaltis, goles en propia y
@@ -47,8 +48,6 @@ export interface RecapOptions {
   log?: (m: string) => void;
   retryMs?: number;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const INTENT =
   /(?<![a-z])(resumen|resumenes|resultados|repaso|balance de la jornada|asi han quedado|asi quedo|asi queda|todos los partidos)(?![a-z])/;
 export const hasRecapIntent = (text: string) => INTENT.test(strip(text));

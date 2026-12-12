@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { USER_AGENT } from "@cms/media-search";
 import { candidateNames } from "@cms/politics";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Tarjeta «dato contrastado» para las noticias sin una categoría con datos propios: qué es lo que se nombra (una organización, un
@@ -23,8 +24,6 @@ export interface FactsOptions {
   log?: (m: string) => void;
   lang?: string;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const MAX = 230;
 
 /** Nombres que pueden ser una entidad: secuencias de 2+ palabras con mayúscula y siglas (3–6 letras). Las más largas, primero. Máx. 3. */

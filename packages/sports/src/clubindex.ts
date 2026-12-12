@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BASKET_CLUBS, CLUBS, type Sport } from "./catalog.js";
 import { retrying } from "./http.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Índice LOCAL de clubes (id, liga, URL del escudo y color), generado una vez con `buildClubIndex` y guardado junto a los escudos
@@ -18,8 +19,6 @@ export interface ClubEntry {
   region: string;
 }
 export type ClubIndex = Map<string, ClubEntry>;
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 export const clubKey = strip;
 
 const flat = (s: string) =>

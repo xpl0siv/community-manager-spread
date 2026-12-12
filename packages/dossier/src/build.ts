@@ -4,9 +4,7 @@ import { clampDossier } from "./clamp.js";
 import { buildChecks, contrastBlock, ownData } from "./contrast.js";
 import { fmtNum, monthYear, pickSession, shortDate, signedPct, sinceSession, tolerance } from "./moves.js";
 import type { BalanceRow, Dossier, DossierEvent, DossierHit, DossierTicker, RankingRow } from "./types.js";
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 const aliasRe = (i: Instrument) =>
   new RegExp(`(?<![a-z0-9])(?:${i.aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`, "g");
 

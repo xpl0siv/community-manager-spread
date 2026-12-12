@@ -1,6 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { USER_AGENT } from "@cms/media-search";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Ficha de una persona pública (cargo actual y partido) con datos REALES de Wikidata, para las noticias de política. Se reconoce un nombre propio
@@ -25,8 +26,6 @@ export interface PoliticsOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const CAP = "[A-ZÁÉÍÓÚÑÜ][a-záéíóúñü'’-]+";
 const NAME = new RegExp(`\\b${CAP}(?:\\s+(?:(?:de|del|la|las|los|van|von|i|y)\\s+)?${CAP}){1,3}`, "gu");
 

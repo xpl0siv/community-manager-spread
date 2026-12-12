@@ -10,8 +10,7 @@ import {
   ollamaDown,
   type ArticleInput
 } from "./index.js";
-
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+import { squashLower as norm } from "@cms/domain/text";
 const sentences = (s: string) => s.split(/(?<=[.!?…])\s+/).filter(Boolean);
 
 /**

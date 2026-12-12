@@ -1,9 +1,8 @@
-/** Subtítulos alineados con la voz y comprobación de cifras dichas. */
+/** Subtítulos alineados con la voz. */
 import { alignCaptions } from "../../../speech.js";
 import type { BuildProjectInput } from "../../../project.js";
-import type { resolveContext } from "./context.js";
 
-export function alignVoice(i: BuildProjectInput, c: ReturnType<typeof resolveContext>) {
+export function alignVoice(i: BuildProjectInput) {
   // subtítulos
   const { chunks, timeline } = alignCaptions(
     i.script,

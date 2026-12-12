@@ -1,6 +1,4 @@
-/** Extracción de menciones con fecha y cifra de un texto (sin IA: reglas fijas y literales). */
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+import { fold as strip } from "@cms/domain/text";
 
 const MONTHS: Record<string, number> = {
   enero: 1,

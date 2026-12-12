@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Descargas reales de un paquete de npm (API pública de npm, sin clave) para las noticias de tecnología. El paquete se reconoce por
@@ -70,9 +71,6 @@ export interface TechOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Paquete más mencionado (el título pesa ×3); hace falta una mención en el título o dos en el texto. */
 export function detectPackage(title: string, body: string): TechPackage | undefined {

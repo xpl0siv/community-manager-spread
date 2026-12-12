@@ -1,6 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { COUNTRIES, INDICATORS, type Country, type IndicatorDef } from "./catalog.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 export { COUNTRIES, INDICATORS, type Country, type IndicatorDef, type IndicatorId } from "./catalog.js";
 
 /** Comparación real lista para dibujar: el país de la noticia frente a la media UE/mundial y dos países de referencia. */
@@ -20,9 +21,6 @@ export interface IndicatorOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (aliases: string[]) =>
   new RegExp(`(?<![a-z0-9])(?:${aliases.map((a) => esc(strip(a))).join("|")})(?![a-z0-9])`, "g");
 

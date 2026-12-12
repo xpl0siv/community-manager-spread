@@ -4,8 +4,7 @@ import { seeded } from "../design.js";
 import type { Mood, Pal, TransitionName } from "../design.js";
 import { esc } from "../util.js";
 import type { SceneBuild, SceneBuildInput } from "./types.js";
-
-const r3 = (n: number) => +n.toFixed(3);
+import { round3 as r3 } from "@cms/domain/num";
 
 const js = (o: object) => JSON.stringify(o);
 

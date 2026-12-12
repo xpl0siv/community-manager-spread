@@ -1,3 +1,4 @@
+import { squash as normalize } from "@cms/domain/text";
 export interface Cue {
   start: number;
   end: number;
@@ -15,8 +16,7 @@ export interface CaptionChunk {
   words: CaptionWord[];
 }
 
-const weight = (ch: string) => (",;:".includes(ch) ? 4 : 1); // las comas y los dos puntos llevan pausa
-const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
+const weight = (ch: string) => (",;:".includes(ch) ? 4 : 1);
 const strip = (t: string) =>
   t
     .normalize("NFD")

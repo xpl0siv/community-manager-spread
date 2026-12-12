@@ -1,6 +1,7 @@
 import type { SeriesFull } from "@cms/market";
 import { indexOnOrAfter, pct, shortDate, signedPct } from "./moves.js";
 import { dateInSentence, splitSentences, yearsIn } from "./text.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Hechos con fecha (elecciones, reuniones de bancos centrales…) cuya fecha NO la pone el modelo: se busca en las fuentes y se decide por consenso
@@ -27,8 +28,6 @@ export interface HitLike {
   summary?: string;
   content?: string;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const hostOf = (h: HitLike) => {
   try {
     return h.source || new URL(h.url).hostname.replace(/^www\./, "");

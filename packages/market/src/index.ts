@@ -7,6 +7,7 @@ import { companyMentions, lookupInstrument } from "./lookup.js";
 export * from "./euribor.js";
 export { crossCheckLast, relDiff, twelveSymbol, type CrossResult } from "./crosscheck.js";
 import { crossCheckLast } from "./crosscheck.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 export { companyMentions, lookupInstrument, matchQuote, normName, type YahooQuote } from "./lookup.js";
 
 /** Serie de precios real lista para dibujar (la consume @cms/renderer; no depende de él). */
@@ -45,9 +46,6 @@ export interface MarketOptions {
   log?: (msg: string) => void;
   /** minutos de validez de la caché en disco */ cacheMinutes?: number;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Instrumento principal de la noticia: el que más aparece (el título pesa ×3). Hace falta una mención en el título o dos en el texto,

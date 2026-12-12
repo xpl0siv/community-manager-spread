@@ -3,6 +3,7 @@ import { mentionsOf } from "./build.js";
 import { fmtNum, indexOnOrAfter, pct, pickSession, shortDate, signedPct, tolerance } from "./moves.js";
 import { SINCE_RE, dateInSentence, publishedDate, splitSentences, yearsIn } from "./text.js";
 import type { DossierHit } from "./types.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Contraste de las afirmaciones de una noticia con DATOS REALES (series de precios). Una fuente que sale en prensa no es verdad por eso:
@@ -26,9 +27,6 @@ export interface Check {
   /** Fecha de la sesión de referencia (YYYY-MM-DD), si procede. */
   date?: string;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const money = (n: number, cur: string, kind?: string) =>
   `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n)} ${kind === "index" ? "puntos" : cur === "EUR" ? "€" : cur === "USD" ? "$" : cur}`;
 

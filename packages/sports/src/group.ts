@@ -3,6 +3,7 @@ import { loadClubIndex, pickTeam } from "./clubindex.js";
 import { retrying } from "./http.js";
 import { isBasketball, isOtherSport, leagueName } from "./index.js";
 import { LEAGUES } from "./table.js";
+import { escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Grupo de equipos: cuando la noticia habla de TRES o más clubes del catálogo (los de Champions, los cuatro primeros, los que descienden…),
@@ -31,7 +32,6 @@ const strip = (s: string) =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Clubes del catálogo nombrados en el texto (título y cuerpo), por orden de primera aparición; sin repetir. */
 export function groupClubs(text: string, sport: Sport): Club[] {

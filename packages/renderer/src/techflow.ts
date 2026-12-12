@@ -4,6 +4,7 @@
  * escribe; el guion solo decide CUÁL se muestra (por palabras literales) y siempre se rotula «ILUSTRACIÓN».
  */
 import { DAILY } from "./dailyflow.js";
+import { fold as norm } from "@cms/domain/text";
 
 export type FlowTone = "bad" | "good" | "neutral";
 export interface FlowNode {
@@ -223,8 +224,6 @@ const TECH: Def[] = [
 ];
 
 const DEFS: Def[] = [...TECH, ...DAILY];
-
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Esquema que mejor encaja con el guion (el de la mención más temprana entre los que casan) o undefined. */
 export function detectFlow(text: string, cat?: string): FlowScene | undefined {

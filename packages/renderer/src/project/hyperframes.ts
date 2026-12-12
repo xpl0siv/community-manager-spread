@@ -13,10 +13,10 @@ import { CATS, LABELS, LAYOUT, TEMPLATE_VARIANTS, require } from "./templates.js
 import type { Cat } from "./templates.js";
 import { normalizeScene, planScenes } from "./scenes.js";
 import type { SceneBase } from "./scenes.js";
+import { round3 as r3 } from "@cms/domain/num";
+export { r3 };
 
 const num = (n: number, lang: string) => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(n);
-
-export const r3 = (n: number) => +n.toFixed(3);
 
 function chartHtml(
   points: ChartPoint[],

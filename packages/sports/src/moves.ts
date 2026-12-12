@@ -3,6 +3,7 @@ import path from "node:path";
 import { retrying } from "./http.js";
 import { isOtherSport, leagueName } from "./index.js";
 import { LEAGUES, seasonOf } from "./table.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Ascensos y descensos REALES de una liga: se comparan los equipos de la temporada en curso con los de la anterior (los emparejamientos de
@@ -32,7 +33,6 @@ export interface MovesOptions {
   log?: (m: string) => void;
   retryMs?: number;
 }
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const INTENT =
   /(?<![a-z])(ascenso|ascensos|ascendido|ascendidos|ascienden|suben|subio|subieron|descenso|descensos|descendido|descendidos|descienden|bajan|bajaron|quedo fuera|quedan fuera|equipos de la liga|nuevos equipos)(?![a-z])/;
 export const hasMovesIntent = (text: string) => INTENT.test(strip(text));

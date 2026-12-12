@@ -20,6 +20,7 @@ import {
   verify,
   wordRange
 } from "./index.js";
+import { squashLower as norm } from "@cms/domain/text";
 
 /**
  * Modo rápido: el modelo escribe SOLO el guion (texto plano, ~110 tokens). Todo lo demás (título, descripción, hashtags, categoría,
@@ -34,8 +35,6 @@ Promesa cumplida: lo que prometen el titular y la portada (una cifra, un hecho, 
 Cada frase debe aportar algo nuevo; el ritmo se adapta al tema (corto y urgente en última hora, más pausado en temas ligeros).
 Oficio: la primera frase es concreta y sobria; frases de 20 palabras o menos; cada frase aporta algo nuevo; cifra, lugar u objeto concreto antes que adjetivos; cierra con lo que está en juego o lo que viene después si el artículo lo dice; tono neutral, sin primera persona, ironía ni juicios.
 Veracidad: usa solo hechos, cifras, nombres y lugares del artículo, tal cual; nunca inventes ni calcules. Atribuye cada afirmación a su fuente («según…») y mantén las dudas («presuntamente»). Incluye la voz discrepante si el artículo la recoge. Reescribe con tus palabras, no copies párrafos.${DATA_STORYTELLING_FORMAT}`;
-
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const CAP = "A-ZÁÉÍÓÚÑÜ";
 const MONTHS = new Set([
   "enero",

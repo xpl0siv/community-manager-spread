@@ -4,6 +4,7 @@ import { hasStandingsIntent, mentionedClubs, LEAGUES, seasonOf } from "./table.j
 import { retrying } from "./http.js";
 import { BASKET_LEAGUES } from "./catalog.js";
 import { isBasketball, isOtherSport, leagueName } from "./index.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Jornada REAL de una liga (resultados de la última jornada jugada y, si la hay, la siguiente) con TheSportsDB (`eventsround`, que con la
@@ -39,8 +40,6 @@ export interface RoundOptions {
   log?: (m: string) => void;
   retryMs?: number;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const INTENT =
   /(?<![a-z])(jornada|resultados|resultado de la jornada|asi queda|asi han quedado|asi quedo|resumen de la jornada|proxima jornada|calendario)(?![a-z])/;
 export const hasRoundIntent = (text: string) => INTENT.test(strip(text));

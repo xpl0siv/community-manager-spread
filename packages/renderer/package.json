@@ -9,6 +9,7 @@
   "dependencies": {
     "gsap": "3.12.5",
     "hyperframes": "0.10.12",
-    "@cms/icons": "*"
+    "@cms/icons": "*",
+    "@cms/domain": "*"
   }
 }

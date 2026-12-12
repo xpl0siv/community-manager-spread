@@ -77,8 +77,6 @@ export function assertLocalBaseUrl(url: string, allowRemote = false): void {
       `OLLAMA_BASE_URL (${host}) no es local. Define ALLOW_REMOTE_OLLAMA=true solo si lo autorizas explícitamente.`
     );
 }
-
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 const numbers = (s: string) => (s.match(/\d[\d.,]*\d|\d/g) ?? []).map((n) => n.replace(/[.,]+$/, ""));
 
 /** Interpretaciones numéricas posibles de un token ("1.200" → 1200; "4,5" → 4.5; "1,200" → 1.2 o 1200). */
@@ -257,6 +255,7 @@ export {
 } from "./product.js";
 
 import { literalScript } from "./literal.js";
+import { squashLower as norm } from "@cms/domain/text";
 export { LITERAL_MARK, LITERAL_WORDS, literalBrief, literalContent, literalScript } from "./literal.js";
 export { checkBrief, parseBrief, type Brief } from "./brief.js";
 export async function analyzeArticle(article: ArticleInput, opts: AnalyzeOptions): Promise<AnalysisResult> {

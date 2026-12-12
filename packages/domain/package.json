@@ -1,2 +1,14 @@
-{ "name": "@cms/domain", "version": "0.0.1", "private": true, "type": "module",
-  "exports": { ".": "./src/index.ts" }, "dependencies": { "@cms/contracts": "*" } }
+{
+  "name": "@cms/domain",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./text": "./src/text.ts",
+    "./num": "./src/num.ts"
+  },
+  "dependencies": {
+    "@cms/contracts": "*"
+  }
+}

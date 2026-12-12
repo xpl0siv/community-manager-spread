@@ -41,7 +41,7 @@ export function buildNativePlanImpl(i: BuildProjectInput): NativeBuildOut {
     return buildDossierNativePlan(i, { width: c0.width, height: c0.height, lang: c0.lang });
   const c1 = { ...c0, ...artDirection(i, c0) };
   const c2 = { ...c1, ...paintBackdrop(i, c1) };
-  const c3 = { ...c2, ...alignVoice(i, c2) };
+  const c3 = { ...c2, ...alignVoice(i) };
   const c4 = { ...c3, ...chooseScenes(i, c3) };
   const c5 = { ...c4, ...planTimeline(i, c4) };
   const c6 = { ...c5, ...planSound(i, c5) };

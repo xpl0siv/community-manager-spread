@@ -4,6 +4,7 @@ import { ESPN_SOCCER } from "./espn.js";
 import { retrying } from "./http.js";
 import { isBasketball } from "./index.js";
 import { mentionedClubs } from "./table.js";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * ESTIMACIÓN PROPIA de probabilidades de los próximos partidos. NO son cuotas ni un dato de ninguna fuente: se calcula en nuestro código con
@@ -42,8 +43,6 @@ export interface PreviewOptions {
   log?: (m: string) => void;
   retryMs?: number;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const INTENT =
   /(?<![a-z])(previa|pronostico|pronosticos|probabilidad|probabilidades|quien ganara|favorito|favoritos|estimacion|que pasara)(?![a-z])/;
 export const hasPreviewIntent = (text: string) => INTENT.test(strip(text));

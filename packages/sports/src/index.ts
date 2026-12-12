@@ -5,6 +5,7 @@ import { BASKET_LEAGUES, clubsOf, type Club, type Sport } from "./catalog.js";
 import { loadClubIndex, pickTeam } from "./clubindex.js";
 import { retrying } from "./http.js";
 import { LEAGUES, seasonOf } from "./table.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 export { BASKET_CLUBS, BASKET_LEAGUES, CLUBS, clubsOf, type Club, type Sport } from "./catalog.js";
 
 /** Un partido terminado, tal como lo devuelve la API (nunca lo escribe un modelo). */
@@ -38,9 +39,6 @@ export interface SportsOptions {
   /** Carpeta del índice local de clubes (`clubs.json`, ver clubindex.ts): ahorra la búsqueda de equipos en la API. */
   indexDir?: string;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Palabras de otros deportes: «Real Madrid – Barça» de baloncesto NO es el partido de fútbol de TheSportsDB (que solo trae fútbol), así que,

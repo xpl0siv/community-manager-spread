@@ -1,4 +1,5 @@
 import { splitSentences } from "@cms/icons";
+import { wordCount as words } from "@cms/domain/text";
 
 /**
  * Comprobación del GANCHO (primeros segundos): el titular y la portada prometen algo; la primera frase del guion tiene que cumplirlo YA,
@@ -15,7 +16,6 @@ const STOP = new Set(
 const stem = (w: string) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").slice(0, 5);
 const figuresOf = (s: string) =>
   (s.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => String(parseFloat(x.replace(/\.(?=\d{3}\b)/g, "").replace(",", "."))));
-const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export const HOOK_MAX_WORDS = 16;
 

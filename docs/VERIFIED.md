@@ -2628,3 +2628,17 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   sobrevivían entre ejecuciones; las pruebas podían pasar con datos de otra ejecución sin usar su `fetch` simulado. Ahora cada ejecución
   usa una carpeta nueva, y el test de cultura comprueba lo que promete su nombre (sí consulta MusicBrainz en cultura, no fuera).
 - Suite completa: 142 ficheros, 1302 OK, 3 omitidas; `tsc` OK; 337 planes y foto del panel idénticos.
+
+## V-316 — Reutilización: utilidades duplicadas consolidadas
+
+- **Medido** con un detector de cuerpos de función idénticos (tras quitar comentarios y espacios) en el código de producción: 28 cuerpos
+  duplicados y **79 copias sobrantes** (quitar tildes: 27 copias en 15 paquetes; escapar para RegExp: 11; `r3`: 6…). Ahora: 17 y **26**.
+- **`@cms/domain/text` y `@cms/domain/num`** (subrutas sin dependencias: no arrastran zod): `fold`, `escapeRegExp`, `wordCount`,
+  `squash`, `squashLower`, `round3`. 54 copias sustituidas en 13 paquetes, conservando el nombre local (`import { fold as strip }`) para no
+  tocar las llamadas; cada paquete declara la dependencia. No se fusionaron variantes con distinto resultado (`+n.toFixed(3)` frente a
+  `Math.round(x * 1000) / 1000`).
+- **Render:** `tw` y `pulse` viven en `renderer/src/tween.ts` (estaban copiados en conceptos y dossier); la portada usa `grad`/`circ` de
+  `paint`. **API:** una sola `safeEq` (comparación en tiempo constante) en `safe-eq.ts`, que usan servidor, panel y editor (había tres).
+- 337 planes idénticos; suite completa 142 ficheros, 1302 OK; `tsc`, oxfmt y oxlint (0 errores, 0 variables sin usar) OK.
+- **Queda:** 26 copias con matices (p. ej. `getJson` en 4 variantes con distinto manejo de errores, el detector de intención con distinta
+  constante `INTENT`): consolidarlas cambia comportamiento y se hará con pruebas específicas.

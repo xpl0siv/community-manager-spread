@@ -1,6 +1,7 @@
 import { chat, type ChatRequest } from "./llm.js";
 import { stripThink } from "./think.js";
 import { checkTutorialScript, tutorialDefs } from "./tutorial.js";
+import { wordCount as words } from "@cms/domain/text";
 
 /**
  * ESCRITURA POR BLOQUES de un tutorial. Un modelo local pequeño entrega ~80 palabras sin estructura cuando se le pide un guion largo de una vez:
@@ -78,8 +79,6 @@ export interface WriteOpts {
   clean: (s: string) => string;
 }
 type Msg = { role: string; content: string };
-
-const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const norm = (s: string) =>
   s
     .toLowerCase()

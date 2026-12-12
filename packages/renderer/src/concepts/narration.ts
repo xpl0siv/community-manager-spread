@@ -1,11 +1,8 @@
 /** Frases, anclas y tiempos de la narración de cada concepto. */
 import { CONCEPTS, CONCEPT_BY_ID } from "./catalog.js";
 import type { ConceptId } from "./catalog.js";
-
-// ───────────────────────── sincronía con la narración ─────────────────────────
-export const sNorm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-export const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+import { fold as sNorm, escapeRegExp as escRx, squash as wsNorm } from "@cms/domain/text";
+export { sNorm, escRx };
 
 export const splitSentences = (script: string) =>
   script.split(/(?<=[.!?…])\s+(?=[¿¡"«“A-ZÁÉÍÓÚÑÜ0-9])/).filter((s) => s.trim());
@@ -74,8 +71,6 @@ export interface LessonIn {
     sentences: { role: string; text: string }[];
   }[];
 }
-
-const wsNorm = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** El plan solo vale si sus frases SON el guion (si se editó el guion a mano, el plan se ignora y se usan las reglas por palabras). */
 export function lessonMatchesScript(lesson: LessonIn | undefined, script: string): boolean {

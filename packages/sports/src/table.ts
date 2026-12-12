@@ -5,6 +5,7 @@ import { retrying } from "./http.js";
 import { ESPN_SOCCER, fetchEspnTable, fetchEuroleagueTable, fetchNbaTable } from "./espn.js";
 import { isBasketball, isOtherSport } from "./index.js";
 import { resolveMotor } from "./motor.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Clasificación REAL de una liga (TheSportsDB) para las noticias deportivas que hablan de la tabla, el liderato o los puntos.
@@ -44,9 +45,6 @@ export interface TableOptions {
   /** Usar ESPN / Euroliga (tablas completas) antes que TheSportsDB (5 filas). Por defecto sí. */
   full?: boolean;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const LEAGUES = [
   { id: "4335", name: "La Liga", aliases: ["la liga", "laliga", "liga espanola", "primera division"] },

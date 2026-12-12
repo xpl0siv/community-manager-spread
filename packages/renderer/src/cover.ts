@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { pickPalette, type Pal } from "./design.js";
 import { iconSvg, keyWords, landLayers, type N, type NativePlan } from "./native.js";
 import { renderNative } from "./native-run.js";
+import { circ as glow, grad } from "./native/composition/paint.js";
 import { goldenTap } from "./golden.js";
 import { LABELS } from "./project.js";
 import type { ChartSeries, QuakeScene, ScoreData } from "./scenes.js";
@@ -48,26 +49,6 @@ export interface CoverInput {
    */
   logos?: { svg: string; aspect: number; source: string }[];
 }
-
-const grad = (a: number, ...s: [number, string][]) => ({ lin: { a, s } });
-const glow = (cx: number, cy: number, r: number, color: string, op = 1): N => ({
-  k: "radial",
-  x: cx - r,
-  y: cy - r,
-  w: 2 * r,
-  h: 2 * r,
-  st: {
-    fill: {
-      rad: {
-        s: [
-          [0, color],
-          [1, "rgba(0,0,0,0)"]
-        ]
-      }
-    },
-    op
-  }
-});
 
 /**
  * Tamaño de letra más grande con el que el título cabe en `maxLines` líneas de ancho `width` SIN cortar ninguna palabra:

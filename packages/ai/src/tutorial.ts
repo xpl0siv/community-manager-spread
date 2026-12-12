@@ -1,3 +1,4 @@
+import { fold as norm } from "@cms/domain/text";
 /**
  * GUIONISTA DE TUTORIALES DE BOLSA. El texto base de un tutorial (tema libre, ver `tutorialContent` en @cms/renderer) trae la lista de
  * conceptos con su definición. Aquí viven el prompt de «profesor» (estructura, estilo y exactitud), la longitud objetivo según cuántos
@@ -52,8 +53,6 @@ ESTRUCTURA obligatoria:
 ESTILO de clase: frases de 8 a 16 palabras (nunca más de 25), una idea por frase, tono cercano y claro en segunda persona (tú), sin jerga sin explicar (si dices «media exponencial», explica que pesa más lo reciente), sin exageraciones ni promesas de ganancias; nunca digas «compra» ni «vende».
 EXACTITUD: apóyate en las definiciones del material y no las contradigas; no inventes precios, cifras de mercado, fechas ni personas; los parámetros estándar (12, 26 y 9 del MACD, 14, 70 y 30 del RSI…) solo si el material los trae; ejemplos genéricos y sin números reales.`;
 }
-
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Fallos del guion de un tutorial (vacío = correcto). Determinista: sirve para pedir una segunda versión con estos avisos. */
 export function checkTutorialScript(script: string, names: string[], n = names.length): string[] {

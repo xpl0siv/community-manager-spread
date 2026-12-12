@@ -1,6 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Standings, TableRow } from "./table.js";
+import { fold as strip, escapeRegExp as esc } from "@cms/domain/text";
 
 /**
  * Clasificaciones de Fórmula 1 (Jolpica-F1, sucesor comunitario de Ergast, sin clave) y rankings de tenis ATP/WTA (ESPN, JSON público NO
@@ -11,9 +12,6 @@ import type { Standings, TableRow } from "./table.js";
 const JOLPICA = "https://api.jolpi.ca/ergast/f1/current";
 const ESPN_RANK = "https://site.api.espn.com/apis/site/v2/sports/tennis";
 const OK_FLAG = /^https:\/\/a\.espncdn\.com\//;
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const F1 =
   /(?<![a-z0-9])(formula 1|formula uno|f1|gran premio|mundial de pilotos|mundial de constructores|escuderia)(?![a-z0-9])/;
 const TENNIS = /(?<![a-z0-9])(tenis|atp|wta|tenista|grand slam)(?![a-z0-9])/;

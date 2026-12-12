@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fold as strip } from "@cms/domain/text";
 export { LAND_PATH } from "./land.js";
 export { pickMapPlace, pickMapScene, placesMentioned, type GeoPlace, type PlaceHit } from "./places.js";
 export {
@@ -30,8 +31,6 @@ export interface QuakeOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const KEYWORDS = /(?<![a-z0-9])(terremoto|sismo|seismo|temblor|earthquake|movimiento sismico)s?(?![a-z0-9])/;
 
 /** Lugares frecuentes (es → texto de USGS en inglés). Se exige que el lugar de la noticia aparezca en el de USGS. */

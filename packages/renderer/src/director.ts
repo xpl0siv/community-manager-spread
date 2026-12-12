@@ -1,4 +1,5 @@
 import type { PlannedItem, PlannedScene } from "./scenes.js";
+import { round3 as r3 } from "@cms/domain/num";
 
 /**
  * DIRECTOR DE ESCENAS (formato noticias vertical). Reglas de composición del canal, deterministas y sin IA:
@@ -76,8 +77,6 @@ export interface DirectorOutput {
     cta?: [number, number];
   };
 }
-
-const r3 = (n: number) => +n.toFixed(3);
 /**
  * Una cifra dicha mientras está la portada del titular (los primeros ≈ 3 s) no se pierde: su escena entra en cuanto la portada se despeja,
  * si se dijo en los últimos 4 s de la portada (lo que la persona acaba de oír). Lo dicho antes ya no se asocia a la imagen.

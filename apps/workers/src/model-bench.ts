@@ -1,5 +1,6 @@
 import { analyzeArticle, fixScriptWithOllama, planTopic } from "@cms/ai";
 import { figuresIn, scriptProblems } from "@cms/dossier";
+import { wordCount as words } from "@cms/domain/text";
 
 /**
  * Banco de pruebas de MODELOS con las tareas REALES de la aplicación (no con benchmarks genéricos): sirve para comparar el modelo actual con otro
@@ -62,7 +63,6 @@ const PROBLEM_OPTS = {
   allowedDates: ALLOWED_DATES,
   year: 2026
 };
-const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export async function runBench(o: BenchOptions): Promise<BenchReport> {
   const tasks: BenchTask[] = [];

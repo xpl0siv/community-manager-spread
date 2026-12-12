@@ -1,6 +1,7 @@
 /** Escena de concepto (un solo SVG animado). */
 import type { Pal } from "../design.js";
-import type { N, Tw } from "../native.js";
+import type { N } from "../native.js";
+import { pulse, tw } from "../tween.js";
 import { bollinger, ema, macdSeries, rsiSeries, sma, stochSeries } from "./indicators.js";
 import type { Candle } from "./indicators.js";
 import { empty } from "./shapes.js";
@@ -9,22 +10,9 @@ import type { ConceptId } from "./catalog.js";
 import { firstStepAt, revealSec, scheduleSteps } from "./steps.js";
 import type { ConceptSteps } from "./steps.js";
 import { patternCandles } from "./patterns.js";
-
-// ───────────────────────── escena ─────────────────────────
-const r3 = (n: number) => +n.toFixed(3);
+import { round3 as r3 } from "@cms/domain/num";
 
 const r1 = (n: number) => +n.toFixed(1);
-
-function tw(n: N, p: string, f: number | undefined, t: number, at: number, d: number, e = "none") {
-  (n.tw ??= []).push({ p, f, t, at: r3(at), d: r3(d), e } as Tw);
-}
-
-function pulse(n: N, from: number, to: number, amp = 1.3, period = 0.9) {
-  for (let t = from; t + period <= to + 0.01; t += period) {
-    tw(n, "s", 1, amp, t, period / 2, "power1.out");
-    tw(n, "s", amp, 1, t + period / 2, period / 2, "power1.in");
-  }
-}
 
 export const text = (
   x: number,

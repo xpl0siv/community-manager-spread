@@ -1,23 +1,14 @@
 /** Utilidades de dibujo y formato del dossier. */
-import type { N, Tw } from "../native.js";
-
-export const r3 = (n: number) => +n.toFixed(3);
+import type { N } from "../native.js";
+import { round3 as r3 } from "@cms/domain/num";
+export { r3 };
 
 export const R = Math.round;
 
+import { pulse, tw } from "../tween.js";
+export { pulse, tw };
+
 export const SERIES_COLORS = ["#5b9bff", "#b08cff", "#2dd4bf", "#f5c451"];
-
-export function tw(n: N, p: string, f: number | undefined, t: number, at: number, d: number, e = "none") {
-  (n.tw ??= []).push({ p, f, t, at: r3(at), d: r3(d), e } as Tw);
-}
-
-/** Latido continuo: escala hasta `amp` y vuelve, cada `period` s, entre `from` y `to` (nada se queda quieto mucho rato). */
-export function pulse(n: N, from: number, to: number, amp = 1.3, period = 0.9) {
-  for (let t = from; t + period <= to + 0.01; t += period) {
-    tw(n, "s", 1, amp, t, period / 2, "power1.out");
-    tw(n, "s", amp, 1, t + period / 2, period / 2, "power1.in");
-  }
-}
 
 /** Entrada suave: aparece y sube. */
 export function enter(n: N, at: number, d = 0.45, dy = 28) {

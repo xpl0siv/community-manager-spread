@@ -1,5 +1,6 @@
 import { tracked } from "@cms/netwatch";
 import type { Instrument } from "./catalog.js";
+import { squash as titleCase } from "@cms/domain/text";
 
 /**
  * Búsqueda de instrumentos FUERA del catálogo (Yahoo Finance, sin clave). Es estricta a propósito: solo se acepta una acción cuyo nombre
@@ -42,8 +43,6 @@ export function matchQuote(name: string, quotes: YahooQuote[]): YahooQuote | und
   });
   return ok.find((q) => q.symbol!.endsWith(".MC")) ?? ok[0];
 }
-
-const titleCase = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export async function lookupInstrument(
   name: string,

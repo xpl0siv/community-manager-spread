@@ -1,3 +1,4 @@
+import { fold as norm } from "@cms/domain/text";
 /**
  * Escena «code» de los reels técnicos: una ventana de editor con código que se escribe solo (máquina de escribir), con resaltado de sintaxis.
  *
@@ -356,8 +357,6 @@ const SNIPPETS: Snippet[] = [
     ].join("\n")
   }
 ];
-
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Palabras que NUNCA bastan por sí solas (demasiado genéricas: «datos», «modelo», «script»…): solo cuentan si hay otra señal técnica. */
 const WEAK = new Set(["datos", "script", "modelo", "memoria", "rendimiento", "tabla", "consulta", "api", "servidor"]);

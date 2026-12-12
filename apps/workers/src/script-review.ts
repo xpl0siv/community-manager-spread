@@ -1,5 +1,6 @@
 import { assessScript, hookProblems, weakSentences, type ArticleInput } from "@cms/ai";
 import { pruneScript, scriptProblems, type ScriptProblem } from "@cms/dossier";
+import { wordCount as words } from "@cms/domain/text";
 
 /**
  * El guion VUELVE al modelo: un modelo pequeño mezcla datos, inventa o «razona» de más. Tras escribirlo se comprueba (determinista) qué frases
@@ -32,8 +33,6 @@ export interface ReviewResult {
   rewritten: boolean;
   omitted: string[];
 }
-
-const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export async function reviewScript(a: ReviewAnalysis, o: ReviewOptions): Promise<ReviewResult> {
   const text = `${o.source.title}\n${o.source.content}`;

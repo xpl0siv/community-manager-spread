@@ -1,5 +1,3 @@
-/** Validación de la edición del vídeo y de las subidas. */
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Category, UploadName } from "@cms/contracts";
 
@@ -105,11 +103,7 @@ export const Patch = z
 export const MAX_UPLOAD = 8 * 1024 * 1024,
   MAX_UPLOADS_PER_ARTICLE = 12;
 
-export const safeEq = (a: string, b: string) => {
-  const x = Buffer.from(a),
-    y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
+export { safeEq } from "../safe-eq.js";
 
 /** Tipo real de una imagen por sus primeros bytes (no se confía en la cabecera ni en la extensión). SVG y demás: rechazados. */
 export function sniffImage(b: Buffer): { ext: "jpg" | "png" | "webp"; mime: string } | undefined {

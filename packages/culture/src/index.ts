@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { USER_AGENT } from "@cms/media-search";
 import { candidateNames } from "@cms/politics";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Ficha de un artista (tipo, país, desde cuándo, último álbum y géneros) con datos REALES de MusicBrainz (sin clave, 1 petición/s).
@@ -26,8 +27,6 @@ export interface CultureOptions {
   /** Pausa entre peticiones (MusicBrainz pide como máximo 1 por segundo). Inyectable para los tests. */
   wait?: (ms: number) => Promise<void>;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const API = "https://musicbrainz.org/ws/2";
 const COUNTRIES = new Intl.DisplayNames(["es"], { type: "region" });
 

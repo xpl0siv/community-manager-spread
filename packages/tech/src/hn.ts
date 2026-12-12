@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Portada REAL de Hacker News (API pública de Algolia, sin clave) para las noticias de tecnología: solo se muestra si la noticia
@@ -25,8 +26,6 @@ export interface HnOptions {
   now?: () => Date;
   log?: (m: string) => void;
 }
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const STOP = new Set([
   "para",
   "como",

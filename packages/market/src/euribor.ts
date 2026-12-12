@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tracked } from "@cms/netwatch";
+import { fold as strip } from "@cms/domain/text";
 
 /**
  * Euríbor REAL desde el Banco Central Europeo (portal de datos del BCE, API pública oficial y sin clave): medias mensuales publicadas por el
@@ -42,8 +43,6 @@ const TENORS = [
   { key: "3MD_", label: "3 meses", rx: /\b(?:3 meses|tres meses|trimestral)\b/ },
   { key: "1MD_", label: "1 mes", rx: /\b(?:1 mes|un mes|mensual)\b/ }
 ] as const;
-
-const strip = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** ¿La noticia trata del euríbor (en el título, o al menos dos veces en el texto)? Devuelve el plazo (12 meses por defecto, el de las hipotecas). */
 export function detectEuribor(title: string, body: string): (typeof TENORS)[number] | undefined {
