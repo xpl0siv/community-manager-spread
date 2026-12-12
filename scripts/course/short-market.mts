@@ -117,8 +117,7 @@ const starts = sentences.map((sen) => {
 });
 const stage = (r.plan.root.kids ?? []).find((n) => n.k === "group" && n.ox === 0.5 && n.oy === 0 && n.w === 936);
 if (stage) {
-  const cx = 468,
-    cy = 435;
+  const cx = 468;
   let prev = { s: 1, x: 0, y: 0 };
   sentences.forEach((_, k) => {
     const at = starts[k];
