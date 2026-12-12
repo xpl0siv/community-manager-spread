@@ -14,7 +14,7 @@ export function titleNodes(c: Chart, label: string, a: number, real: RealCandles
   const tu = wide ? Math.min(c.u, H / 700) : c.u;
   const title = text(
     W / 2,
-    H * 0.1,
+    wide ? H * 0.06 : H * 0.1,
     label.toUpperCase(),
     (label.length > 22 ? 48 : label.length > 14 ? 60 : 76) * tu,
     900,
@@ -26,7 +26,7 @@ export function titleNodes(c: Chart, label: string, a: number, real: RealCandles
   // ilustración (velas de ejemplo) o EJEMPLO REAL (velas diarias de un valor, con la fuente y la fecha)
   const tag = text(
     wide ? W - 150 * tu : W / 2,
-    wide ? H * 0.1 : H * 0.1 + 96 * tu,
+    wide ? H * 0.06 : H * 0.1 + 96 * tu,
     real ? `EJEMPLO REAL · ${real.name.toUpperCase()}`.slice(0, 40) : "ILUSTRACIÓN",
     28 * tu,
     800,

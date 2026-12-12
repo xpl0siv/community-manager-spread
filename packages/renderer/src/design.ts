@@ -11,7 +11,8 @@ export type PaletteName =
   | "gold"
   | "pantone"
   | "angular"
-  | "typescript";
+  | "typescript"
+  | "terminal";
 export type MoodName = "serious" | "urgent" | "calm" | "energetic" | "positive" | "somber";
 export type TransitionName = "fade" | "push" | "zoom" | "wipe";
 export type BackdropName = "aurora" | "grid" | "rays" | "dots" | "waves" | "spotlight";
@@ -57,6 +58,18 @@ export const PALETTES: Record<PaletteName, Pal> = {
    */
   // paletas de tutoriales de tecnología: fondo y acentos tomados del color de marca del logotipo
   angular: { name: "angular", a: "#fb43e4", b: "#f31445", bg0: "#1a0614", bg1: "#3d0a2e", ...BASE },
+  // terminal de datos financieros: fondo casi negro (Bloomberg/TradingView), ámbar de terminal, velas verde azulado y rojo (convención de Wall Street: verde sube, rojo baja)
+  terminal: {
+    name: "terminal",
+    a: "#ffb000",
+    b: "#4fc3f7",
+    bg0: "#0b0e14",
+    bg1: "#131722",
+    ink: "#e8eaed",
+    dim: "#8a93a6",
+    good: "#26a69a",
+    bad: "#ef5350"
+  },
   typescript: { name: "typescript", a: "#6aa8ee", b: "#3178c6", bg0: "#06122a", bg1: "#0f2d5c", ...BASE },
   pantone: {
     name: "pantone",

@@ -123,7 +123,7 @@ export const LAYOUT: Record<TemplateId, Layout_> = {
     chip: 30
   },
   "news-horizontal": {
-    stage: { top: 310, left: 96, width: 1728, height: 480 },
+    stage: { top: 280, left: 96, width: 1728, height: 560 },
     squeeze: { scale: 0.46, origin: "100% 50%" },
     pad: 96,
     badge: 30,

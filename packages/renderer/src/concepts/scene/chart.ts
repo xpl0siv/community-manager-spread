@@ -43,7 +43,7 @@ function zoneHeights(H: number, W: number, hasPanel: boolean, bigVol: boolean) {
   // vídeo horizontal (16:9): la zona es una franja muy plana; el título cabe arriba y el gráfico se recoge para no salirse
   if (isWide(W, H)) {
     const panelled = hasPanel || bigVol;
-    return { ay: H * 0.32, ah: H * (panelled ? 0.33 : 0.42), ph: H * (panelled ? 0.16 : 0.1) };
+    return { ay: H * 0.24, ah: H * (panelled ? 0.38 : 0.48), ph: H * (panelled ? 0.2 : 0.1) };
   }
   return {
     ay: H * (squat ? 0.25 : 0.22),
@@ -72,8 +72,9 @@ export function makeChart(W: number, H: number, pal: Pal, shape: ConceptShape, b
   const { candles } = shape;
   const hasPanel = shape.panel !== "volume";
   const { ay, ah, ph } = zoneHeights(H, W, hasPanel, bigVol);
-  const ax = 40 * u,
-    aw = W - 80 * u,
+  // zona plana (16:9): el gráfico conserva su proporción (≤ 3:1) y se centra, en vez de estirarse a todo el ancho
+  const aw = isWide(W, H) ? Math.min(W - 80 * u, ah * 3) : W - 80 * u;
+  const ax = (W - aw) / 2,
     gap = 24 * u;
   const count = candles.length,
     pitch = aw / count;

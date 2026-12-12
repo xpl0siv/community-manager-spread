@@ -85,6 +85,7 @@ const r = buildNativePlan({
   tutorial: true,
   concepts: ids,
   lesson,
+  direction: { palette: "terminal", background: "grid" },
   viral: { hook: false, punch: false, sfx: false, cta: false }
 } as never);
 // capítulos: instante en que la voz empieza la primera frase de cada bloque
