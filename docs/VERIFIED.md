@@ -2743,3 +2743,15 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   - **Primer fotograma incompleto** (no tocado, cambia el diseño del gancho):
     - En el dossier, el primer fotograma muestra el contador a medias («×42») y el titular sin la cifra final.
     - En la portada de noticias, a 0 s solo se ve la primera palabra principal.
+
+## V-320 — Primer fotograma completo (gancho del dossier y portada de noticias)
+
+- **Motivo:** el primer fotograma lo usan las plataformas como miniatura y es lo primero que ve quien pasa el dedo. Estaba a medio montar: el contador del dossier arrancaba en «×1» y la portada de noticias mostraba solo la primera palabra a 0 s.
+- **Cambio:** la composición final está en pantalla desde el instante 0 y la animación solo añade golpes de escala encima.
+  - **Dossier:** la cifra final desde 0 s, sin cuenta; kicker, titular, frase y gráfico visibles; el golpe y el destello llegan a los 0,3 s.
+  - **Noticias:** las dos palabras principales y el titular entero visibles a 0 s.
+- **Evidencia:**
+  - **Fotogramas renderizados:** dossier de ASML a 0, 0,3, 1 y 3 s, y portada «Precios / de la ram» a 0 s.
+  - **Tests:** ninguna pieza del gancho nace invisible, y la cifra es ×136 desde el primer fotograma. Los dos tests que fijaban el comportamiento antiguo se actualizaron.
+  - **Suite completa:** 143 ficheros, 1308 OK, 3 omitidas. `tsc`, oxfmt, oxlint y el trinquete pasan.
+- **NOT_RUN:** la cinta de cotizaciones sigue arriba, en la zona que tapa el menú «•••» de la plataforma, sin moverla.

@@ -2,7 +2,7 @@
 import type { Pal } from "../../design.js";
 import type { N } from "../../native.js";
 import type { DossierTickerIn, Span } from "../types.js";
-import { R, pulse, tw } from "../kit.js";
+import { R, pulse } from "../kit.js";
 
 /**
  * La serie REAL en el hueco de abajo, dibujándose como gráfico de área (línea en el color secundario y punto vivo en el precio de hoy):
@@ -43,10 +43,6 @@ export function hookSeries(
   const line = layer(
     `<polyline points="${pts}" fill="none" stroke="${pal.b}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`
   );
-  for (const l of [area, line]) {
-    tw(l, "op", 0, 1, a + 0.1, 0.25);
-    tw(l, "clipR", 100, 0, a + 0.1, 1.15, "power2.inOut"); // se dibuja a la vez que cuenta la cifra
-  }
   const [lx, ly] = P[n - 1]!;
   const dot: N = {
     k: "rect",
@@ -56,7 +52,6 @@ export function hookSeries(
     h: 24,
     st: { fill: pal.b, bw: 4, bc: "#ffffff", radp: 50 }
   };
-  tw(dot, "op", 0, 1, a + 1.25, 0.2);
-  pulse(dot, a + 1.5, b - 0.3, 1.5, 0.8);
+  pulse(dot, a + 0.3, b - 0.3, 1.5, 0.8);
   return [area, line, dot];
 }

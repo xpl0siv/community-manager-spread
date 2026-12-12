@@ -87,7 +87,7 @@ describe("escenas del formato de bolsa", () => {
     // la cifra del gancho es un contador: «+0 %» → «+51 %»
     const ctr = nodes.find((n) => n.k === "counter")!;
     expect(ctr.st).toMatchObject({ pre: "+", suf: " %" });
-    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 0, t: 51 });
+    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 51, t: 51 }); // la cifra final ya está en el primer fotograma
     const chg = nodes.find((n) => n.k === "text" && n.st?.text === "+37%")!;
     expect(chg.st?.color).toBe(PALETTES.gold.good);
     const veredicto = nodes.find((n) => n.k === "label" && n.st?.text === "COMENTA");
@@ -275,7 +275,7 @@ describe("plan completo del formato de bolsa", () => {
     const cap = nodes.find((n) => n.k === "words")!;
     expect(cap.y).toBe(1920 - 440);
   });
-  it("portada (gancho): bloque sin solapes, cifra que cuenta desde ×1 centrada y sin subtítulo encima mientras dura", () => {
+  it("portada (gancho): bloque sin solapes, cifra final desde el primer fotograma, centrada y sin subtítulo encima mientras dura", () => {
     const dd = {
       ...d,
       headline: "ASML: DE 8,69 € A 1.185 €",
@@ -298,7 +298,15 @@ describe("plan completo del formato de bolsa", () => {
     expect(words[1]!.tw![0]!.at).toBeGreaterThan(words[0]!.tw![0]!.at);
     const ctr = nodes.find((n) => n.k === "counter")!;
     expect(ctr.st).toMatchObject({ pre: "×", grow: "center", ha: "center" });
-    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 1, t: 136 });
+    expect(ctr.tw!.find((t) => t.p === "val")).toMatchObject({ f: 136, t: 136 }); // primer fotograma completo: ×136 desde el instante 0
+    // primer fotograma completo: ningún texto, caja de la cifra ni gráfico del gancho nace invisible (la miniatura y el
+    // primer vistazo ven el mensaje entero); la animación solo da golpes de escala encima
+    const hiddenAtStart = nodes.filter(
+      (n) =>
+        ["text", "label", "svg", "hrow", "group"].includes(n.k) &&
+        (n.tw ?? []).some((t) => t.p === "op" && (t.f ?? 1) < 1 && t.at < 1)
+    );
+    expect(hiddenAtStart.map((n) => `${n.k}:${String(n.st?.text ?? "")}`)).toEqual([]);
     // de arriba abajo, cada bloque empieza después de acabar el anterior: kicker → titular → cifra → frase
     const kick = texts.find((t) => t.t.startsWith("REPASO"))!;
     const fsH = Number(words[0]!.st?.fs);

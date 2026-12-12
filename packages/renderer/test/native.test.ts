@@ -530,18 +530,17 @@ describe("portada disruptiva: palabra principal enorme desde el primer fotograma
     ).toBe(true);
   });
 
-  it("va por fases: 1) principal a 0 s, 2) segunda principal a 0,45 s, 3) titular completo palabra a palabra desde ≈ 0,9 s", () => {
+  it("primer fotograma completo: las dos principales y el titular ya están visibles a 0 s; solo los golpes llegan después", () => {
     const g = cover(mk("El Gobierno aprueba el mayor plan de vivienda de la historia en Valencia"));
     const keys = (g.kids ?? []).filter((n) => n.k === "text" && Number(n.st?.fs) >= 96);
     expect(keys.length).toBe(2);
     const at = (n: N, p: string) => (n.tw ?? []).find((t) => t.p === p)?.at;
     expect(at(keys[0]!, "s")).toBe(0);
-    expect(at(keys[1]!, "op")).toBe(0.45);
+    expect(at(keys[1]!, "s")).toBe(0.45); // el golpe de la segunda
+    for (const k of keys) expect((k.tw ?? []).some((t) => t.p === "op" && (t.f ?? 1) < 1)).toBe(false); // ninguna nace invisible
     expect(Number(keys[0]!.st?.fs)).toBeGreaterThanOrEqual(Number(keys[1]!.st?.fs));
     const flow = (g.kids ?? []).find((n) => n.k === "flow")!;
-    const starts = (flow.kids ?? []).map((w) => Math.min(...(w.tw ?? []).map((t) => t.at)));
-    expect(Math.min(...starts)).toBeGreaterThanOrEqual(0.9);
-    expect(Math.max(...starts)).toBeLessThan(2.4); // el titular completo se forma antes de que se despeje la portada
+    expect((flow.kids ?? []).every((w) => !(w.tw ?? []).length)).toBe(true); // el titular entero, sin entradas
     expect(flow.st?.words).toHaveLength(
       "El Gobierno aprueba el mayor plan de vivienda de la historia en Valencia".split(" ").length
     );

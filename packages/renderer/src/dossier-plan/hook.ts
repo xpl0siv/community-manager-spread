@@ -2,7 +2,7 @@
 import type { N } from "../native.js";
 import type { DossierIn, DossierSceneOpts, Scene, Span } from "./types.js";
 import { sceneGroup } from "./layout.js";
-import { enter, text } from "./kit.js";
+import { text } from "./kit.js";
 import { hookLayout } from "./hook/layout.js";
 import type { HookLayout } from "./hook/layout.js";
 import { headlineRows } from "./hook/headline.js";
@@ -29,7 +29,6 @@ export function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): S
     ls: 0.16,
     tsh: { dx: 0, dy: 0, b: 20, c: `${pal.a}44` }
   });
-  enter(kicker, a, 0.3, -18); // baja desde arriba; todo entra en < 0,4 s: el primer fotograma ya cuenta la historia
   g.kids!.push(kicker, ...headlineRows(lay, W, pal, a));
   if (lay.v) g.kids!.push(...valueBlock({ d, o, lay, col, a, b }, g));
   return { group: g, start: a, end: b };

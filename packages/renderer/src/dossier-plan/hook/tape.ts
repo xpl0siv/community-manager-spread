@@ -31,6 +31,5 @@ export function tapeBand(t0: DossierTickerIn, pal: Pal, W: number, H: number, { 
     st: { clip: true },
     kids: [{ k: "rect", x: 0, y: 0, w: W, h: bandH, st: { fill: "rgba(0,0,0,.55)" } }, tape]
   };
-  tw(band, "op", 0, 1, a, 0.2);
   return band;
 }

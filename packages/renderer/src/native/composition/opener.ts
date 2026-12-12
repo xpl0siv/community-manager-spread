@@ -101,7 +101,6 @@ export function coverGroup(o: {
 }): N {
   const { width, height, pal, intro } = o;
   const t0 = o.t0 ?? 0;
-  const step = t0 ? 0.07 : 0.1; // con miniatura delante, el titular se forma algo más rápido (misma duración total de la portada)
   const ws = o.title.split(/\s+/).filter(Boolean);
   const keys = keyWords(o.title);
   // si las palabras principales ABREN el titular en su orden («Precios de la ram», «Envolvente alcista y …»),
@@ -188,12 +187,8 @@ export function coverGroup(o: {
       anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, t0);
       glitch(t0 + 0.02);
     } else {
-      anim(
-        node,
-        { opacity: 0, scale: 1.12 },
-        { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" },
-        r3(t0 + 0.45)
-      );
+      // visible desde el primer fotograma (la miniatura ve el mensaje entero); solo el golpe llega después
+      anim(node, { scale: 1.12 }, { scale: 1, duration: 0.3, ease: "back.out(1.7)" }, r3(t0 + 0.45));
       glitch(t0 + 0.47);
     }
     g.kids!.push(node);
@@ -220,17 +215,8 @@ export function coverGroup(o: {
       },
       kids: []
     };
-    const tw = t0 + (keys.length ? 0.9 : 0.15);
-    flowWs.forEach((_, k) => {
-      const wn: N = { k: "flowword", st: { i: k } };
-      anim(
-        wn,
-        { yPercent: 115, opacity: 0 },
-        { yPercent: 0, opacity: 1, duration: 0.5, ease: "power3.out" },
-        r3(tw + k * step)
-      );
-      flow.kids!.push(wn);
-    });
+    // el titular completo ya está en el primer fotograma: las palabras no se animan (cada una va recortada en su máscara)
+    flowWs.forEach((_, k) => flow.kids!.push({ k: "flowword", st: { i: k } }));
     g.kids!.push(flow);
   }
   // salida corta (0,2 s): cuantos menos fotogramas mezclen portada y escena, menos probable que la plataforma elija uno

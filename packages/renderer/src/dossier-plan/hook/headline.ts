@@ -45,8 +45,7 @@ function figureSticker(t: string, fsHead: number, pal: Pal, a: number, at: numbe
     }
   };
   tw(lab, "rot", -2.5, -2.5, a, 0.01);
-  tw(lab, "op", 0, 1, at + 0.1, 0.15);
-  tw(lab, "s", 0.5, 1.1, at + 0.1, 0.22, "power3.out");
+  tw(lab, "s", 1, 1.1, at + 0.1, 0.22, "power3.out");
   tw(lab, "s", 1.1, 1, at + 0.32, 0.25, "back.out(3)");
   return lab;
 }
@@ -61,8 +60,7 @@ function wordNode(t: string, fsHead: number, lhHead: number, at: number): N {
     w: 0,
     st: { text: t, fs: fsHead, fw: 900, lh: lhHead, ls: -0.015, color: "#ffffff", ha: "left", tsh: HARD }
   };
-  tw(w, "op", 0, 1, at, 0.16, "power2.out");
-  tw(w, "y", 26, 0, at, 0.32, "back.out(2.2)");
+  tw(w, "s", 1.08, 1, at, 0.25, "back.out(2.2)"); // solo un golpe de escala: ya está visible
   return w;
 }
 

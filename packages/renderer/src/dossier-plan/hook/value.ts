@@ -25,8 +25,7 @@ export function haloNode(W: number, lay: HookLayout, col: string, a: number): N 
       }
     }
   };
-  tw(halo, "op", 0, 1, a + 0.2, 0.5, "power2.out");
-  tw(halo, "s", 0.4, 1, a + 0.2, 1.3, "power3.out");
+  tw(halo, "s", 0.9, 1, a + 0.2, 0.6, "power3.out");
   return halo;
 }
 
@@ -40,7 +39,7 @@ export function valueNode(d: DossierIn, lay: HookLayout, col: string, a: number)
   if (v?.num === undefined)
     return {
       node: { k: "text", x: 560, y: 0, w: 0, st: { ...st, text: d.hook.value, ha: "center" } },
-      countEnd: a + 0.25
+      countEnd: a + 0.3
     };
   const node: N = {
     k: "counter",
@@ -50,16 +49,13 @@ export function valueNode(d: DossierIn, lay: HookLayout, col: string, a: number)
     h: valFs,
     st: { ...st, ha: "center", grow: "center", dec: v.dec, dsep: ",", gsep: ".", pre: v.pre.trim(), suf: v.suf }
   };
-  const from = v.pre.includes("×") ? 1 : 0;
-  tw(node, "val", from, v.num, a + 0.2, 1.05, "power3.out"); // cuenta rápido al principio y frena al llegar
-  return { node, countEnd: a + 0.2 + 1.05 };
+  tw(node, "val", v.num, v.num, a, 0.01); // la cifra FINAL desde el primer fotograma; el golpe llega en countEnd
+  return { node, countEnd: a + 0.3 };
 }
 
 /** Caja de la cifra: entra con rebote, da un golpe al llegar a la cifra final y respira mientras se lee. */
-export function valueBox(W: number, lay: HookLayout, valNode: N, countEnd: number, { a, b }: Span): N {
+export function valueBox(W: number, lay: HookLayout, valNode: N, countEnd: number, { b }: Span): N {
   const box: N = { k: "group", x: W / 2 - 560, y: lay.yVal, w: 1120, h: lay.valFs, ox: 0.5, oy: 0.5, kids: [valNode] };
-  tw(box, "op", 0.35, 1, a + 0.05, 0.2, "power2.out");
-  tw(box, "s", 0.8, 1, a + 0.05, 0.5, "back.out(2)");
   // golpe al llegar a la cifra final
   tw(box, "s", 1, 1.12, countEnd, 0.12, "power2.out");
   tw(box, "s", 1.12, 1, countEnd + 0.12, 0.35, "back.out(3)");
