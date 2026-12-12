@@ -2696,3 +2696,50 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
     compartido se conservan.
   - **Único hallazgo:** `tests/admin-architecture.test.ts` no veía `export … from` ni `import()`. Corregido; un reexporte y un
     `import()` inyectados entre secciones ahora hacen fallar el test.
+
+## V-319 — Portadas y subtítulos legibles en cualquier fotograma (a partir de las estadísticas del canal)
+
+- **Origen:** en la cuadrícula de Shorts del canal, las miniaturas que elige YouTube son fotogramas del vídeo y mostraban
+  subtítulos a medias («pierde un 19,3 por»), palabras repetidas («Envolvente / Envolvente») y una portada «desvaída».
+  La miniatura que sube el publicador solo se aplica si se elige en el panel; la que se ve en la cuadrícula de Shorts es
+  un fotograma.
+- **Reproducido con el código actual antes de cambiar nada:**
+  - **Portada desvaída:** el fotograma de 2,9 s de una portada «Precios de la ram» es idéntico a esa miniatura. Es el
+    fundido de salida de 0,5 s, que mezcla portada y escena.
+  - **Palabra repetida:** `keyWords` daba dos veces «Envolvente», y la segunda contaba como nombre propio por la
+    mayúscula.
+  - **Subtítulo a medias:**
+    - Las pastillas oscuras de las miniaturas antiguas eran de una versión anterior. El motor actual muestra el trozo
+      entero.
+    - Pero sí pasaba en el código actual: el primer trozo de una frase larga suena bajo la portada y lo primero que se
+      leía era «cubre por completo el de la vela roja anterior.».
+    - El troceo cortaba en «cae por | debajo», «la Reserva | Federal» y «766.000 millones | de euros».
+- **Cambios:**
+  - **Palabras principales:** una palabra repetida ocupa un solo golpe y cuenta donde aparece primero. «explicado»,
+    «fácil», «qué» y «cómo» no son principales.
+  - **Titular bajo las principales:** si las principales abren el titular, debajo va solo el resto («Precios» / «de la
+    ram»).
+  - **Salida de la portada:** 0,2 s.
+  - **Troceo:**
+    - No corta tras una palabra débil o una cifra, ni antes de «de», ni dentro de un nombre propio.
+    - Prefiere cortar antes de una conjunción.
+    - El reparto de reserva retrocede al último corte válido.
+  - **Trozo oculto bajo la portada:** si suena entero tapado y su frase sigue, se une al siguiente, en noticias y en
+    dossier.
+- **Evidencia:**
+  - **Fotogramas renderizados:**
+    - «Envolvente alcista» / «y Envolvente bajista: explicado fácil».
+    - «Precios» / «de la ram».
+    - A los 3,2 s, la frase completa.
+  - **Comparación de planes completos antes y después** (7 titulares, con y sin apertura): las diferencias están solo
+    dentro del grupo de la portada. Fuera de él solo cambia la ruta del repositorio, distinta en la copia de comparación.
+  - **Tests nuevos:** palabras principales sin repetir, resto del titular, salida de 0,2 s, cortes prohibidos con el
+    texto íntegro y unión del trozo oculto.
+  - **Suite completa:** 143 ficheros, 1307 OK y 3 omitidas. `tsc`, oxfmt, oxlint y el trinquete pasan.
+  - Vídeo de prueba enviado por Telegram (voz de Edge TTS real, 18,8 s).
+- **NOT_RUN / pendiente:**
+  - No se puede elegir qué fotograma usa YouTube como miniatura de un Short. Lo que se ha reducido es la probabilidad de
+    que ese fotograma sea malo.
+  - **Primer fotograma incompleto** (no tocado, cambia el diseño del gancho):
+    - En el dossier, el primer fotograma muestra el contador a medias («×42») y el titular sin la cifra final.
+    - En la portada de noticias, a 0 s solo se ve la primera palabra principal.
