@@ -8,6 +8,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { synthesizeParallel } from "../../packages/tts/src/index.js";
 import { buildNativePlan, renderNative } from "../../packages/renderer/src/index.js";
+import type { N } from "../../packages/renderer/src/native/domain/plan.js";
 const out = process.env.OUT ?? "tmp/short-market";
 mkdirSync(`${out}/proj`, { recursive: true });
 const rows = (
@@ -136,6 +137,74 @@ if (stage) {
     prev = to;
   });
 }
+// REACCIÓN: los elementos de la escena responden cuando la voz los nombra (destello en la barra, onda en el punto)
+const REACT: string[][] = process.env.REACT
+  ? (JSON.parse(process.env.REACT) as string[][])
+  : indicator
+    ? [["bar0", "bar1"], ["bar0"], [], [], [], []]
+    : [[], ["trough"], [], ["end"], [], []];
+const inner = stage?.kids?.[0]?.kids?.[0];
+const all: N[] = [];
+const collect = (n: N) => {
+  all.push(n);
+  (n.kids ?? []).forEach(collect);
+};
+if (inner) collect(inner);
+const bars = all.filter(
+  (n) =>
+    n.k === "rect" && Math.abs((n.w ?? 0) - 365) < 2 && Math.abs((n.h ?? 0) - 44) < 2 && n.tw?.some((t) => t.p === "sx")
+);
+const dotWith = (fill: string) =>
+  all.find(
+    (n) => n.k === "rect" && Math.abs((n.w ?? 0) - 34.8) < 0.5 && (n.st as { fill?: string } | undefined)?.fill === fill
+  );
+const targets: Record<string, N | undefined> = {
+  bar0: bars[0],
+  bar1: bars[1],
+  trough: dotWith("#ef5350"),
+  end: dotWith("#26a69a")
+};
+const flash = (t: N, at: number): N =>
+  Math.abs((t.w ?? 0) - 365) < 2
+    ? {
+        k: "rect",
+        x: t.x!,
+        y: t.y!,
+        w: t.w!,
+        h: t.h!,
+        ox: 0.5,
+        oy: 0.5,
+        st: { fill: "#ffffff", radp: (t.st as { radp?: number } | undefined)?.radp ?? 0 },
+        tw: [
+          { p: "op", f: 0, t: 0.6, at, d: 0.2, e: "power2.out" },
+          { p: "op", f: 0.6, t: 0, at: at + 0.2, d: 0.6, e: "power2.in" },
+          { p: "sy", f: 1, t: 1.5, at, d: 0.25, e: "power2.out" },
+          { p: "sy", f: 1.5, t: 1, at: at + 0.25, d: 0.55, e: "power2.in" }
+        ]
+      }
+    : {
+        k: "rect",
+        x: t.x! - 22,
+        y: t.y! - 22,
+        w: t.w! + 44,
+        h: t.h! + 44,
+        ox: 0.5,
+        oy: 0.5,
+        st: { fill: "#00000000", bw: 5, bc: "#ffb000", radp: 50 },
+        tw: [
+          { p: "op", f: 1, t: 0, at, d: 1.1, e: "power2.out" },
+          { p: "s", f: 0.5, t: 2.1, at, d: 1.1, e: "power2.out" }
+        ]
+      };
+if (inner)
+  REACT.forEach((names, k) => {
+    const at = starts[k];
+    if (at === undefined) return;
+    names.forEach((nm, j) => {
+      const t = targets[nm];
+      if (t) inner.kids = [...(inner.kids ?? []), flash(t, at + 0.15 + j * 0.9)];
+    });
+  });
 writeFileSync(`${out}/p.json`, JSON.stringify(r.plan));
 console.log("dur", dur.toFixed(1), "pts", points.length, "drop", dropPct);
 if (!process.env.NORENDER) {

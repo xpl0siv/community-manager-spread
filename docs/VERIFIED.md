@@ -2809,3 +2809,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Observado:** fotogramas revisados a ojo en S&P 500, CFD y finfluencers: la cámara cambia de encuadre entre frases y no se corta texto con los focos finales (en una primera prueba, con zoom mayor, se cortaban rótulos de las barras: se redujo).
 - **Límites:** es un movimiento de cámara sobre la escena de datos; los elementos internos (barras, línea) siguen con su animación de entrada y no reaccionan a cada frase. Foco de la serie fijado a mano. No se vio el movimiento en reproducción continua.
 - **NOT_RUN:** escuchar las voces, subir los vídeos.
+
+### V-321k · Reacción de los elementos a la voz en los Shorts de datos
+
+- **Qué:** `short-market.mts` añade, en el instante en que la voz empieza la frase que los nombra, un destello sobre la barra (barras) o una onda sobre el punto (mínimo y recuperación del S&P 500). Los objetivos se localizan en el plan por forma y tamaño y se eligen con `REACT` (lista de objetivos por frase).
+- **Observado:** fotogramas justo después del inicio de la frase: onda sobre el mínimo (feb. 2009) y sobre el punto final (mar. 2013); destello sobre las barras de CFD y sobre «Señalados» en finfluencers. Un primer intento no añadía nada (comparación exacta de tamaños con decimales) y se corrigió con tolerancia.
+- **Límites:** los objetivos se reconocen por geometría del plan actual (si cambia el diseño de la escena, hay que revisarlos); no se vio el movimiento en reproducción continua.
+- **NOT_RUN:** escuchar las voces, subir los vídeos.
