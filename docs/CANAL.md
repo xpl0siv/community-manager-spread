@@ -4,9 +4,12 @@ Criterio (docs/VIRALIDAD.md): un canal = un nicho estrecho, una promesa clara y 
 
 ## Banner (1 línea bajo el nombre)
 
-- **Recomendada:** «Por qué cae la bolsa, en 1 minuto. Cómo entenderla, paso a paso.»
+- **Recomendada (la del banner generado, cabe en la franja segura de 1546×423):** «La bolsa, en 1 minuto y paso a paso.»
+- Versión larga, solo para la descripción: «Por qué cae la bolsa, en 1 minuto. Cómo entenderla, paso a paso.»
 - Alternativa: «Bolsa explicada con gráficos claros y sin humo.»
 - Se quita «cripto y big tech» salvo que sea un foco real, y «en menos de un minuto» porque el curso dura de 1:26 a 8:25.
+
+Imagen: `scripts/course/banner.mts` (2560×1440 JPEG, texto dentro de la franja segura central).
 
 ## Descripción del canal
 
