@@ -152,7 +152,7 @@ const collect = (n: N) => {
 if (inner) collect(inner);
 const bars = all.filter(
   (n) =>
-    n.k === "rect" && Math.abs((n.w ?? 0) - 365) < 2 && Math.abs((n.h ?? 0) - 44) < 2 && n.tw?.some((t) => t.p === "sx")
+    n.k === "rect" && Math.abs((n.w ?? 0) - 365) < 2 && Math.abs((n.h ?? 0) - 44) < 2 && n.tw?.some((w) => w.p === "sx")
 );
 const dotWith = (fill: string) =>
   all.find(
@@ -164,17 +164,17 @@ const targets: Record<string, N | undefined> = {
   trough: dotWith("#ef5350"),
   end: dotWith("#26a69a")
 };
-const flash = (t: N, at: number): N =>
-  Math.abs((t.w ?? 0) - 365) < 2
+const flash = (tg: N, at: number): N =>
+  Math.abs((tg.w ?? 0) - 365) < 2
     ? {
         k: "rect",
-        x: t.x!,
-        y: t.y!,
-        w: t.w!,
-        h: t.h!,
+        x: tg.x!,
+        y: tg.y!,
+        w: tg.w!,
+        h: tg.h!,
         ox: 0.5,
         oy: 0.5,
-        st: { fill: "#ffffff", radp: (t.st as { radp?: number } | undefined)?.radp ?? 0 },
+        st: { fill: "#ffffff", radp: (tg.st as { radp?: number } | undefined)?.radp ?? 0 },
         tw: [
           { p: "op", f: 0, t: 0.6, at, d: 0.2, e: "power2.out" },
           { p: "op", f: 0.6, t: 0, at: at + 0.2, d: 0.6, e: "power2.in" },
@@ -184,10 +184,10 @@ const flash = (t: N, at: number): N =>
       }
     : {
         k: "rect",
-        x: t.x! - 22,
-        y: t.y! - 22,
-        w: t.w! + 44,
-        h: t.h! + 44,
+        x: tg.x! - 22,
+        y: tg.y! - 22,
+        w: tg.w! + 44,
+        h: tg.h! + 44,
         ox: 0.5,
         oy: 0.5,
         st: { fill: "#00000000", bw: 5, bc: "#ffb000", radp: 50 },
@@ -201,8 +201,8 @@ if (inner)
     const at = starts[k];
     if (at === undefined) return;
     names.forEach((nm, j) => {
-      const t = targets[nm];
-      if (t) inner.kids = [...(inner.kids ?? []), flash(t, at + 0.15 + j * 0.9)];
+      const tg = targets[nm];
+      if (tg) inner.kids = [...(inner.kids ?? []), flash(tg, at + 0.15 + j * 0.9)];
     });
   });
 writeFileSync(`${out}/p.json`, JSON.stringify(r.plan));
