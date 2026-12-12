@@ -2755,3 +2755,12 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   - **Tests:** ninguna pieza del gancho nace invisible, y la cifra es ×136 desde el primer fotograma. Los dos tests que fijaban el comportamiento antiguo se actualizaron.
   - **Suite completa:** 143 ficheros, 1308 OK, 3 omitidas. `tsc`, oxfmt, oxlint y el trinquete pasan.
 - **NOT_RUN:** la cinta de cotizaciones sigue arriba, en la zona que tapa el menú «•••» de la plataforma, sin moverla.
+
+## V-321 — Curso de bolsa: un vídeo horizontal por nivel, con capítulos de YouTube
+
+- **Motivo:** pedido de recopilar los tutoriales de bolsa en vídeos normales (no Shorts) con sus partes en la barra de progreso. Los Shorts originales no están en el contenedor ni se pueden bajar del canal: se **recrean** desde el catálogo (39 conceptos, 5 niveles).
+- **Cambio:**
+  - `scripts/course/level-video.mts`: guion por concepto a partir de `concept-specs` (sin cifras de mercado), voz Edge TTS, plantilla `news-horizontal` y capítulos con el instante real en que la voz empieza cada concepto.
+  - Escena de concepto en zonas planas (`isWide`): gráfico recogido, título escalado por el alto y rótulo «ILUSTRACIÓN» a la derecha; el vertical no cambia.
+- **Evidencia (ejecutado):** 5 vídeos 1920×1080: nivel 1 (3 conceptos, 2:01), 2 (6, 3:30), 3 (13, 7:20), 4 (15, 8:25), 5 (2, 1:26). Capítulos válidos para YouTube (empiezan en 0:00, ≥ 3, cada uno ≥ 10 s). Fotogramas revisados a mano; los 5 enviados a Telegram (los de 52 y 62 MB, recomprimidos para el límite de 50 MB).
+- **NOT_RUN:** subida real a YouTube (el publicador no añade aún los capítulos a la descripción); ver el vídeo reproducido en YouTube; voz revisada de principio a fin.

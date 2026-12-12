@@ -706,3 +706,14 @@ describe("ejemplo real sin volumen (índices como el IBEX)", () => {
     expect(realShape("volume", cs)).toBeUndefined();
   });
 });
+
+describe("zona horizontal (vídeo 16:9)", () => {
+  it("el gráfico cabe en una franja plana y deja sitio al título", async () => {
+    const { makeChart } = await import("../src/concepts/scene/chart.js");
+    for (const kind of ["uptrend", "macd", "volume"] as const) {
+      const c = makeChart(1728, 480, PALETTES.gold, patternCandles(kind), kind === "volume");
+      expect(c.ay - 16 * c.u).toBeGreaterThan(480 * 0.2); // bajo el título
+      expect(c.ay + c.bodyH + 16 * c.u).toBeLessThanOrEqual(480); // dentro de la zona
+    }
+  });
+});

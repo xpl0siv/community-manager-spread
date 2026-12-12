@@ -33,10 +33,18 @@ export interface Chart {
   sc: (k: "a" | "c" | "dim") => string;
 }
 
+/** Zona mucho más ancha que alta (escena de un vídeo horizontal). */
+export const isWide = (W: number, H: number) => W > H * 2.2;
+
 /** Proporciones de la zona: alto de velas y del panel según haya panel, sea el volumen protagonista y la zona sea casi cuadrada. */
 function zoneHeights(H: number, W: number, hasPanel: boolean, bigVol: boolean) {
   // la zona ESCENA de un vídeo de noticias es casi cuadrada (≈ 936×870): ahí el gráfico ocupa más alto; en el lienzo entero (9:16) hay más aire
   const squat = H < W * 1.3;
+  // vídeo horizontal (16:9): la zona es una franja muy plana; el título cabe arriba y el gráfico se recoge para no salirse
+  if (isWide(W, H)) {
+    const panelled = hasPanel || bigVol;
+    return { ay: H * 0.32, ah: H * (panelled ? 0.33 : 0.42), ph: H * (panelled ? 0.16 : 0.1) };
+  }
   return {
     ay: H * (squat ? 0.25 : 0.22),
     ah: H * (hasPanel ? (squat ? 0.4 : 0.27) : bigVol ? (squat ? 0.4 : 0.28) : squat ? 0.52 : 0.34),

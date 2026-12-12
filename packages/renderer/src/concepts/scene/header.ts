@@ -1,30 +1,34 @@
 /** Cabecera de la escena de concepto: título, etiqueta (ilustración o ejemplo real), marco y pie de datos. */
 import type { N } from "../../native.js";
 import { tw } from "../../tween.js";
+import { isWide } from "./chart.js";
 import type { Chart } from "./chart.js";
 import type { RealCandles } from "./real.js";
 import { text } from "./svg.js";
 
 /** Título del concepto y etiqueta «ILUSTRACIÓN» o «EJEMPLO REAL · VALOR» (con `real` solo si de verdad se muestran velas reales). */
 export function titleNodes(c: Chart, label: string, a: number, real: RealCandles | undefined): N[] {
-  const { W, H, u, pal } = c;
+  const { W, H, pal } = c;
+  const wide = isWide(W, H);
+  // en una franja plana (vídeo horizontal) las fuentes se escalan por el alto, no por el ancho
+  const tu = wide ? Math.min(c.u, H / 700) : c.u;
   const title = text(
     W / 2,
     H * 0.1,
     label.toUpperCase(),
-    (label.length > 22 ? 48 : label.length > 14 ? 60 : 76) * u,
+    (label.length > 22 ? 48 : label.length > 14 ? 60 : 76) * tu,
     900,
     "#ffffff",
-    { ls: 0.02, tw: W - 80 * u }
+    { ls: 0.02, tw: W - 80 * c.u }
   );
   tw(title, "op", 0, 1, a + 0.1, 0.5, "power2.out");
   tw(title, "y", 28, 0, a + 0.1, 0.5, "power3.out");
   // ilustración (velas de ejemplo) o EJEMPLO REAL (velas diarias de un valor, con la fuente y la fecha)
   const tag = text(
-    W / 2,
-    H * 0.1 + 96 * u,
+    wide ? W - 150 * tu : W / 2,
+    wide ? H * 0.1 : H * 0.1 + 96 * tu,
     real ? `EJEMPLO REAL · ${real.name.toUpperCase()}`.slice(0, 40) : "ILUSTRACIÓN",
-    28 * u,
+    28 * tu,
     800,
     real ? pal.a : pal.dim,
     { ls: 0.18 }
