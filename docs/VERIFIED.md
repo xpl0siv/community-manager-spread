@@ -2642,3 +2642,14 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - 337 planes idénticos; suite completa 142 ficheros, 1302 OK; `tsc`, oxfmt y oxlint (0 errores, 0 variables sin usar) OK.
 - **Queda:** 26 copias con matices (p. ej. `getJson` en 4 variantes con distinto manejo de errores, el detector de intención con distinta
   constante `INTENT`): consolidarlas cambia comportamiento y se hará con pruebas específicas.
+
+## V-317 — Convenciones de código: guía, trinquete y auditoría
+
+- **Guía** `docs/CONVENTIONS.md`. **Trinquete** `tests/conventions.test.ts` + `tests/conventions-baseline.json`: oxlint cuenta por regla
+  (tamaño de ficheros y funciones, parámetros, anidamiento, complejidad, ternarios anidados, `any`…) y el test falla si alguna cifra sube.
+  `eqeqeq` y `no-var` como error (0 infracciones); `prefer-const` (9) e `import type` (17) pasan a error tras su corrección automática.
+- **Auditoría independiente** (subagente, solo lectura, script con la API de TypeScript 6; 4 resultados comprobados a mano): 357 ficheros
+  y 4802 funciones de producción; 45 ficheros > 300 líneas, 153 funciones > 80 (máx. `devSession`, 792), 28 con > 5 parámetros, 14 con
+  anidamiento > 4, 1 tipo fuera de PascalCase (`Layout_`), 0 ficheros fuera de convención, 69 % de exportaciones de índices sin JSDoc,
+  14 `any` y 10 `as unknown as`. Concuerda con oxlint (150 funciones > 80 sin tests ni herramientas).
+- `.claude/worktrees/` (copias de trabajo de subagentes) fuera de git, oxfmt y oxlint.

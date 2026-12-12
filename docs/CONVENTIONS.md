@@ -41,6 +41,12 @@ cambia aquí con su motivo: no se esquiva en silencio.
 - **Idioma:** identificadores en **inglés**; textos visibles, rutas del panel (`#/nueva`) y **comentarios en español**. Los términos de
   dominio sin traducción natural se dejan tal cual (`dossier`, `porquecae`).
 - Abreviaturas solo las de uso universal o locales muy cortas (`W`, `H`, `r3`, `c` para el contexto de una etapa). Nada de `data2`, `tmp`.
+- **Tablas constantes** (datos que no cambian: `MODES`, `SORTS`, `STATUS`) en `UPPER_SNAKE`, también si son locales. Las tablas de
+  **etiquetas en español** del panel llevan el sufijo `_ES` (`CAT_ES`, `PUB_ES`).
+- `$` solo para el selector del DOM del panel (`core/dom.js`). Nada de sufijos `_` para esquivar un nombre ocupado (`px_`, `fs_`): se elige
+  un nombre que diga la diferencia (`padX`, `titleFs`).
+- Sufijo **`Impl`** solo cuando un envoltorio público añade algo transversal a la implementación (p. ej. `buildNativePlan` → registro de
+  huellas → `buildNativePlanImpl`).
 
 ## 4. Funciones
 
@@ -74,7 +80,8 @@ Añadir una variante = un fichero nuevo y una línea en el registro; el orquesta
 
 ## 7. Tipos
 
-- Nada de `any` nuevo: `unknown` y estrechamiento (o un tipo concreto). `as unknown as` solo en pruebas o en fronteras justificadas.
+- Nada de `any` en producción: `unknown` y estrechamiento (o un tipo concreto). `as unknown as` solo en pruebas o en fronteras con un
+  comentario que lo justifique (hoy quedan 14 `any` y 10 `as unknown as`, sobre todo en los clientes de APIs externas: a reducir).
 - `import type` para lo que solo se usa como tipo.
 - Tipos explícitos en las firmas exportadas; dentro, inferencia.
 
@@ -86,7 +93,8 @@ Añadir una variante = un fichero nuevo y una línea en el registro; el orquesta
 
 ## 9. Comentarios
 
-- **JSDoc** en todo lo exportado y en cada módulo (`/** Qué contiene este módulo. */` en la primera línea).
+- **JSDoc** en todo lo exportado y en cada módulo (`/** Qué contiene este módulo. */` en la primera línea). Hoy el 69 % de lo que exportan
+  los `index.ts` de los paquetes no lo tiene (peores: `packages/ai`, `packages/renderer`): cada cambio que toque un export lo documenta.
 - Explican el **porqué** (una decisión, un límite, un riesgo), no el qué que ya dice el código.
 - Los `// oxlint-disable-next-line regla -- motivo` llevan siempre el motivo.
 
@@ -117,3 +125,10 @@ Añadir una variante = un fichero nuevo y una línea en el registro; el orquesta
 - Las reglas de tamaño y estilo heredadas funcionan como **trinquete** (`tests/conventions.test.ts`): el número de infracciones por regla
   no puede subir; cuando baja, se actualiza la referencia.
 - Commits: Conventional Commits en español (`refactor(renderer): …`, `fix(api): …`).
+
+## 14. Estado medido (12/12/2026)
+
+Auditoría con la API del compilador sobre 357 ficheros de producción y 4802 funciones (`docs/VERIFIED.md`, V-317): 45 ficheros de más de
+300 líneas, 153 funciones de más de 80 (la mayor, 792), 28 con más de 5 parámetros, 14 con anidamiento de más de 4, nombres de fichero sin
+excepciones, tipos en PascalCase salvo `Layout_`, API exportada en inglés (4 de 2030 con palabras en español).
+
