@@ -123,7 +123,9 @@ Añadir una variante = un fichero nuevo y una línea en el registro; el orquesta
 
 - `npm run format` (oxfmt: ancho 120, comillas dobles, sin coma final) y `npm run lint` (oxlint): 0 errores.
 - Las reglas de tamaño y estilo heredadas funcionan como **trinquete** (`tests/conventions.test.ts`): el número de infracciones por regla
-  no puede subir; cuando baja, se actualiza la referencia.
+  no puede subir; cuando baja, se actualiza la referencia (`UPDATE_CONVENTIONS=1 npx vitest run tests/conventions.test.ts`).
+- Son **error** (no entran en el trinquete): `eqeqeq`, `no-var`, `prefer-const` y `typescript/consistent-type-imports` (los tipos se
+  importan con `import type`; en tests se admite `typeof import("…")` dentro de `vi.mock`).
 - Commits: Conventional Commits en español (`refactor(renderer): …`, `fix(api): …`).
 
 ## 14. Estado medido (12/12/2026)
@@ -132,3 +134,6 @@ Auditoría con la API del compilador sobre 357 ficheros de producción y 4802 fu
 300 líneas, 153 funciones de más de 80 (la mayor, 792), 28 con más de 5 parámetros, 14 con anidamiento de más de 4, nombres de fichero sin
 excepciones, tipos en PascalCase salvo `Layout_`, API exportada en inglés (4 de 2030 con palabras en español).
 
+Tras integrar las ramas de los subagentes (V-318), el trinquete quedó en: `complexity` 87, `max-depth` 29, `max-lines` 30,
+`max-lines-per-function` 137, `max-params` 28, `no-nested-ternary` 230, `no-shadow` 74, `consistent-function-scoping` 212,
+`prefer-template` 81, `no-explicit-any` 14; `prefer-const` y `consistent-type-imports` en 0 y como error.

@@ -123,7 +123,7 @@ for (const [i, topic] of TOPICS.entries()) {
     );
     let script = draft.replace(/\s+/g, " ").trim();
     const rules = () => hardProblems(script, { allowed: `${topic} ${rs.facts}`, topic, hasFacts: !!rs.facts });
-    let problems = await T(ms, "4a_reglas", async () => rules());
+    const problems = await T(ms, "4a_reglas", async () => rules());
     const sents = script.split(/(?<=[.!?…])\s+/);
     const lj = await T(ms, "4b_laya_juez", async () => {
       const maxRec = { p: 0, s: "" };

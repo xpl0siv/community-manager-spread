@@ -55,7 +55,7 @@ export function placeCandidates(title: string, body: string, known: PlaceHit[] =
     const rx =
       /(?:^|[\s(«"“])(en|desde|hacia|de)\s+([A-ZÁÉÍÓÚÑÜ][\p{L}'’-]+(?:\s+(?:(?:de|del|la|las|los|el|y)\s+){0,2}[A-ZÁÉÍÓÚÑÜ][\p{L}'’-]+){0,3})/gu;
     for (let m = rx.exec(text); m; m = rx.exec(text)) {
-      let words = m[2]!.split(/\s+/);
+      const words = m[2]!.split(/\s+/);
       while (words.length && CONNECT.has(words[words.length - 1]!.toLowerCase())) words.pop();
       if (!words.length) continue;
       if (words.some((w) => NOT_PLACE.has(strip(w)))) continue;

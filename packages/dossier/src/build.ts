@@ -282,7 +282,7 @@ export function buildRanking(series: SeriesFull[], now: Date, title = "Rentabili
   const from = `${year}-01-01`;
   const rows: RankingRow[] = [];
   for (const s of series) {
-    let i = s.dates.findIndex((d) => d >= from);
+    const i = s.dates.findIndex((d) => d >= from);
     if (i < 0) continue;
     const base = i > 0 ? s.closes[i - 1]! : s.closes[i]!; // cierre previo al año
     rows.push({

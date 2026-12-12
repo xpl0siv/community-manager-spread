@@ -30,7 +30,7 @@ export async function revision(opts = {}) {
     proc = el("div"),
     body = el("div", { class: "rv-body", "aria-live": "polite" }),
     keys = el("div", { class: "rv-keys dim" });
-  let timer;
+  let timer; // oxlint-disable-line prefer-const -- se asigna más abajo dentro de un cierre
   const clean = (a) => a.filter((x) => x != null && x !== false);
   const order = () => queueMod.order(RV);
   const idxOf = () => queueMod.idxOf(RV);

@@ -83,7 +83,7 @@ export interface Deps {
   /** Series de precios del día del render para el formato de bolsa (por defecto, Binance/Twelve Data con caché). Solo tests la sustituyen. */
   dossierSeries?: (i: Instrument, days: number) => Promise<SeriesFull>;
   /** Descarga un fondo elegido a mano en el panel (con las protecciones SSRF). */
-  downloadImage?: typeof import("@cms/media-search").downloadImage;
+  downloadImage?: typeof downloadImage;
   /** Busca y descarga un sticker de GIPHY (opcional). Devuelve el archivo local y su ficha de licencia. */
   fetchGif?: (o: {
     category: string;
@@ -116,6 +116,7 @@ import { launchTasks, prepareScope, settle } from "./render/launch.js";
 import { prepareArt } from "./render/tasks/art.js";
 import { finishRender } from "./render/complete.js";
 import { sourceLabel } from "./render/plan-input.js";
+import type { downloadImage } from "@cms/media-search";
 
 export async function editorialHandler(d: Deps, data: { articleId: string }): Promise<void> {
   const id = assertUuid(data.articleId);

@@ -5,7 +5,7 @@ import { seeded } from "../../design.js";
 import type { Mood, Pal, TransitionName } from "../../design.js";
 import { anim } from "../../motion.js";
 import type { TransitionFx } from "../../camera.js";
-import { C } from "./canvas.js";
+import type { C } from "./canvas.js";
 import { SQ2, alpha, circ, grad, mixHex } from "./paint.js";
 import { grainFile } from "../../grain.js";
 

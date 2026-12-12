@@ -1,5 +1,5 @@
 /** Gráfico de datos REALES superpuesto a la escena. */
-import { LAYOUT } from "../../project.js";
+import type { LAYOUT } from "../../project.js";
 import type { Pal } from "../../design.js";
 import { R, r3 } from "../domain/plan.js";
 import type { N } from "../domain/plan.js";

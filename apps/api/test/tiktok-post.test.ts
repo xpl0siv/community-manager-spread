@@ -26,8 +26,8 @@ describe.skipIf(!DB)("TikTok: ajustes elegidos a mano", () => {
   let article = "",
     asset = "",
     tt = "",
-    yt = "",
-    ttLabel = `tt-${randomUUID()}`,
+    yt = "";
+  const ttLabel = `tt-${randomUUID()}`,
     ytLabel = `yt-${randomUUID()}`;
   const urls: string[] = [];
   const post = (payload: unknown) =>

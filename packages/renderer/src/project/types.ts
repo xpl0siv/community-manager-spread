@@ -19,6 +19,9 @@ import type {
 } from "../scenes.js";
 import type { Cue } from "../speech.js";
 import type { Cat, TemplateId } from "./templates.js";
+import type { CodeScene } from "../code.js";
+import type { ConceptSteps, RealCandles } from "../concepts.js";
+import type { DossierIn } from "../dossier-plan.js";
 
 export interface ChartPoint {
   label: string;
@@ -86,7 +89,7 @@ export interface BuildProjectInput {
    */
   opener?: { image?: { path: string; width: number; height: number }; plan?: unknown };
   /** Tutorial: velas diarias REALES de un valor para el «ejemplo real» de los indicadores (ver `REAL_KINDS`). */
-  realExample?: import("../concepts.js").RealCandles;
+  realExample?: RealCandles;
   /** Texto de la noticia: de ahí sale la unidad de las cifras (€, puntos…) cuando el guion no la dice. */
   sourceText?: string;
   /** false: sin esquemas genéricos de tecnología («Cómo viaja una petición», «login con token»…); se quedan los iconos. */
@@ -134,13 +137,13 @@ export interface BuildProjectInput {
   /** Dato contrastado (resumen de Wikipedia con su fuente). Solo motor nativo. */
   fact?: FactScene;
   /** Código literal de la documentación oficial de una herramienta (ver @cms/docs), con su atribución. Solo motor nativo. */
-  code?: import("../code.js").CodeScene;
+  code?: CodeScene;
   /** Logotipo pequeño como marca de propiedad (esquina inferior derecha). Solo motor nativo. */
   watermark?: { path: string; width: number; height: number };
   /** Barra de progreso arriba (color principal): por defecto sí. */
   progressBar?: boolean;
   /** Formato de bolsa («porquecae»): escenas con datos verificados (gancho, gráfico con hechos, balance, ranking, veredicto). Solo motor nativo vertical. */
-  dossier?: import("../dossier-plan.js").DossierIn;
+  dossier?: DossierIn;
   /** Nombre del canal para el aviso del cierre del dossier. */
   brand?: string;
   /** Línea de datos del pie (p. ej. «Datos: Twelve Data · No es asesoramiento financiero»). */
@@ -229,7 +232,7 @@ export interface BuildResult {
     kind: string;
     start: number;
     end: number;
-    steps?: import("../concepts.js").ConceptSteps;
+    steps?: ConceptSteps;
   }[];
   /** Plano de cada escena según el camarógrafo («PG · normal · pull-out»); ausente si no hay cámara. */
   shots?: string[];

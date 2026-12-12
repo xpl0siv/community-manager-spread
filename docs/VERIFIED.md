@@ -2653,3 +2653,39 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   anidamiento > 4, 1 tipo fuera de PascalCase (`Layout_`), 0 ficheros fuera de convención, 69 % de exportaciones de índices sin JSDoc,
   14 `any` y 10 `as unknown as`. Concuerda con oxlint (150 funciones > 80 sin tests ni herramientas).
 - `.claude/worktrees/` (copias de trabajo de subagentes) fuera de git, oxfmt y oxlint.
+
+## V-318 — Integración de las ramas de los subagentes y reglas de convención como error
+
+- **Cuatro ramas** hechas en copias de trabajo aisladas (`.claude/worktrees/`) y fusionadas tras comprobarlas aquí:
+  - **Panel** (`features/sources/`, `accounts/`, `publishing/`, `shared/`).
+  - **CLI**: `main.ts` pasa de 898 a 65 líneas y `dev.ts` de 829 a 34; las órdenes quedan en un mapa `COMMANDS` de 37 entradas.
+  - **Worker de render**: `renderHandler` pasa de ~730 a 57 líneas, repartido en tareas que devuelven su resultado.
+  - **Gigantes del renderer**: `patternCandles` (540 líneas) en un registro de 39 constructores; `conceptScene` (410) en capas;
+    `realShape` en estrategias; `hook` (350), `tickerScene` (240) y `buildScenes` (620) en bloques y en un registro de layouts.
+- **Comprobado de forma independiente tras cada fusión:**
+  - **Planes y suite:** 337 planes nativos idénticos y suite completa en verde (143 ficheros, 1303 OK, 3 omitidas); `tsc`, oxfmt y
+    oxlint sin errores.
+  - **CLI:** la ayuda es idéntica byte a byte a la de antes.
+  - **Panel:** la foto de 21 vistas es idéntica a la del código original.
+  - **Gancho, ticker y conceptos:** repetí las pruebas temporales del subagente con mis cambios. El gancho y el ticker dan lo mismo
+    que las copias originales; `patternCandles`, `realShape` y `conceptScene` salen byte a byte iguales (22 MB).
+- **El trinquete funcionó.** Las ramas partían de una base anterior a él y detectó cada cifra que subía:
+  - `max-params`: 28 → 29 (panel) y 28 → 34 (renderer).
+  - `consistent-type-imports` +2 y `no-explicit-any` +1 (CLI y worker).
+  - **Cómo se corrigieron:**
+    - Opciones con nombre: `wizardBody({ … })`.
+    - Tramo temporal como objeto (`Span = { a, b }`) y contexto del gancho (`HookCtx`).
+    - `dashedLine` sin los dos argumentos que siempre valían lo mismo.
+    - `import type` en lugar de valores usados solo como tipo, y tipo de retorno inferido en lugar de `any`.
+- **`prefer-const` y `consistent-type-imports` pasan a error con 0 infracciones:**
+  - Corrección automática: 7 casos.
+  - A mano: 14 `import("…").T` convertidos en `import type`.
+  - Excepciones: un `let` asignado dentro de un cierre, documentado en la línea; en tests se admite `typeof import()` en `vi.mock`.
+  - Referencia del trinquete: `complexity` 95 → 87, `max-lines` 40 → 30, `max-lines-per-function` 150 → 137, `max-depth` 35 → 29,
+    `no-shadow` 80 → 74, `consistent-function-scoping` 226 → 212, `no-nested-ternary` 234 → 230.
+- **Diferencia menor aceptada:** `artMs` (métrica de tiempo de las ilustraciones de HyperFrames) vale exactamente 0 cuando no hay
+  ilustraciones. Antes medía ~0–1 ms de una promesa ya resuelta. No afecta al vídeo.
+- **NOT_RUN:**
+  - Sesión interactiva `dev` del CLI y órdenes que llaman a servicios externos (solo se comparó la ayuda y lo cubierto por tests).
+  - Render real de HyperFrames y TTS. `buildScenes` no pasa por los planes de referencia; lo cubre la comparación HTML del subagente
+    con entradas sintéticas (2 formatos × 6 estados de ánimo × 4 transiciones × 15 layouts × 3 variantes, 8,1 MB idénticos).

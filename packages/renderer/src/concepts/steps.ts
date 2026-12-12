@@ -2,6 +2,7 @@
 import { LINE_WORDS, RING_WORDS, escRx, sNorm, splitSentences } from "./narration.js";
 import { CONCEPT_BY_ID } from "./catalog.js";
 import { patternCandles } from "./patterns.js";
+import type { BuildResult } from "../project.js";
 
 // ───────────────────────── guion visual por frase (tiempos ABSOLUTOS de la voz) ─────────────────────────
 /** Instantes (s) en los que entra cada elemento del dibujo de un concepto, sacados de cuándo dice la voz cada frase. */
@@ -192,7 +193,7 @@ export function conceptScreen(id: string): string {
 export function lintVisualScript(o: {
   script: string;
   duration: number;
-  visual: NonNullable<import("../project.js").BuildResult["visual"]>;
+  visual: NonNullable<BuildResult["visual"]>;
   lessonUsed?: boolean;
 }): string[] {
   const w: string[] = [];

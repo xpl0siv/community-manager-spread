@@ -176,7 +176,7 @@ export async function fetchEuroleagueTable(f: typeof fetch, now: Date): Promise<
   const rows = parseEuroleagueXml(await res.text());
   if (rows.length < 6) return undefined;
   const crest = new Map<string, string>();
-  let byName: (n: string) => string | undefined = () => undefined;
+  const byName: (n: string) => string | undefined = () => undefined;
   try {
     const cj = (await getJson(f, `${EL}/v2/competitions/E/seasons/${code}/clubs`)) as {
       data?: { code?: string; images?: { crest?: string } }[];

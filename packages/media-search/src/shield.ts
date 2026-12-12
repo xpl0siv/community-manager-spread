@@ -5,6 +5,7 @@ import net from "node:net";
 import { Readable } from "node:stream";
 import tls from "node:tls";
 import { egress, egressConfig } from "./egress.js";
+import type { IncomingMessage } from "node:http";
 
 /**
  * Escudo SSRF para todo lo que el servidor descarga de una URL ajena (feeds, noticias, imágenes).
@@ -118,7 +119,7 @@ export interface PinnedOptions {
 
 type Init = { headers?: Record<string, string>; signal?: AbortSignal };
 
-function toResponse(res: import("node:http").IncomingMessage): Response {
+function toResponse(res: IncomingMessage): Response {
   const headers = new Headers();
   for (const [k, v] of Object.entries(res.headers))
     for (const x of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, x);

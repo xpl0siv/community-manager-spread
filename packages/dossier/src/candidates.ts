@@ -87,7 +87,7 @@ export function companyCandidates(hits: DossierHit[], known: (name: string) => b
       let m: RegExpExecArray | null;
       while ((m = re.exec(text))) {
         // sin la primera palabra de la frase si es una mayúscula de inicio (no un nombre propio)
-        let shown = m[0]!.replace(/[.-]+$/, "");
+        const shown = m[0]!.replace(/[.-]+$/, "");
         const key = normName(shown);
         if (key.length < 4 || STOP.has(key) || known(key)) continue;
         const cur = count.get(key) ?? { shown, n: 0 };

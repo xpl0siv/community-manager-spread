@@ -1,5 +1,9 @@
 /** Tipos de las escenas planificadas (los comparten los dos motores). */
 import type { Mood, Pal, TransitionName } from "../design.js";
+import type { ArtResult } from "../art.js";
+import type { CodeScene } from "../code.js";
+import type { ConceptSteps, RealCandles } from "../concepts.js";
+import type { FlowScene } from "../techflow.js";
 
 export type Layout =
   | "hero"
@@ -290,7 +294,7 @@ export interface PersonScene {
 export interface PlannedScene {
   layout: Layout;
   /** Arte SVG ya saneado (layout «art», solo HyperFrames). */
-  art?: import("../art.js").ArtResult;
+  art?: ArtResult;
   chart?: ChartSeries;
   score?: ScoreData;
   indicator?: IndicatorScene;
@@ -301,9 +305,9 @@ export interface PlannedScene {
     label: string;
     beats?: { lines: number; ring: number };
     /** Velas reales del «ejemplo real» del tutorial (solo se usan en los conceptos que se calculan de los precios). */
-    real?: import("../concepts.js").RealCandles;
+    real?: RealCandles;
     /** Guion visual: instante (s) de cada elemento según la voz. */
-    steps?: import("../concepts.js").ConceptSteps;
+    steps?: ConceptSteps;
   };
   map?: MapScene;
   local?: LocalScene;
@@ -323,9 +327,9 @@ export interface PlannedScene {
   preview?: PreviewScene;
   fact?: FactScene;
   /** Ventana de editor con un ejemplo del catálogo cerrado de ./code.ts (solo motor nativo). */
-  code?: import("../code.js").CodeScene;
+  code?: CodeScene;
   /** Esquema animado de un concepto de tecnología (petición cliente → servidor → base de datos, CI/CD…), del catálogo cerrado de ./techflow.ts. */
-  flow?: import("../techflow.js").FlowScene;
+  flow?: FlowScene;
   icons: string[];
   keyword?: string;
   text?: string;

@@ -71,8 +71,8 @@
       "smart"
     ],
     "no-var": "error",
-    "prefer-const": "warn",
-    "typescript/consistent-type-imports": "warn"
+    "prefer-const": "error",
+    "typescript/consistent-type-imports": "error"
   },
   "ignorePatterns": [
     "docs/**",
@@ -97,7 +97,13 @@
         "max-depth": "off",
         "max-params": "off",
         "no-nested-ternary": "off",
-        "typescript/no-explicit-any": "off"
+        "typescript/no-explicit-any": "off",
+        "typescript/consistent-type-imports": [
+          "error",
+          {
+            "disallowTypeAnnotations": false
+          }
+        ]
       }
     }
   ]
