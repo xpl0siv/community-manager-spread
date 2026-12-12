@@ -1,5 +1,6 @@
 /**
  * Short vertical con la serie REAL de un índice (cierres mensuales ya descargados en un JSON [["AAAA-MM", cierre], …]).
+ * Con BARS=barras.json (una IndicatorScene: barras de porcentajes con la fuente) en lugar de la serie.
  * Uso: SERIES=spx.json node --import tsx scripts/course/short-market.mts   (OUT=dir; REUSE=1; NORENDER=1)
  * La serie no se inventa: viene de Yahoo Finance y el pie de la escena lo dice.
  */
@@ -9,9 +10,9 @@ import { synthesizeParallel } from "../../packages/tts/src/index.js";
 import { buildNativePlan, renderNative } from "../../packages/renderer/src/index.js";
 const out = process.env.OUT ?? "tmp/short-market";
 mkdirSync(`${out}/proj`, { recursive: true });
-const rows = (JSON.parse(readFileSync(process.env.SERIES!, "utf8")) as [string, number][]).filter(
-  ([d]) => d >= "2007-10" && d <= "2013-03"
-);
+const rows = (
+  process.env.SERIES ? (JSON.parse(readFileSync(process.env.SERIES, "utf8")) as [string, number][]) : []
+).filter(([d]) => d >= "2007-10" && d <= "2013-03");
 const points = rows.map(([, c]) => c);
 const peak = points[0]!,
   low = Math.min(...points);
@@ -53,8 +54,11 @@ const market = {
   changePct: +((points[points.length - 1]! / peak - 1) * 100).toFixed(2),
   high: Math.max(...points),
   low,
-  asOf: `${rows[rows.length - 1]![0]}-28`
+  asOf: `${rows[rows.length - 1]?.[0] ?? ""}-28`
 };
+const indicator = process.env.BARS
+  ? (JSON.parse(readFileSync(process.env.BARS, "utf8")) as Record<string, unknown>)
+  : undefined;
 const r = buildNativePlan({
   template: "news-vertical",
   projectDir: `${out}/proj`,
@@ -67,7 +71,7 @@ const r = buildNativePlan({
   category: "economy",
   dataPoints: [],
   images: [],
-  market,
+  ...(indicator ? { indicator } : { market }),
   tutorial: true,
   direction: { palette: "terminal", background: "grid" },
   viral: { hook: false, punch: false, sfx: false, cta: false }

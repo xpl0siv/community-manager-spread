@@ -2795,3 +2795,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Observado:** pico mensual 1549,38 (oct. 2007), mínimo 735,09 (feb. 2009) = −52,6 % en cierres mensuales (el −57 % de los medios es en cierres diarios, por eso el vídeo dice «más de la mitad»); primer cierre mensual por encima del pico: mar. 2013 (1569,19). Fotogramas revisados a ojo.
 - **Límites:** la escena rotula las fechas con día 28 (aproximación al cierre de mes: el día exacto no se descargó) y el número grande es el último cierre (1569) junto al chip −52,6 %. No se leyó la nota oficial del índice.
 - **NOT_RUN:** escuchar la voz, subirlo, y los Shorts de CFD y CNMV con datos reales.
+
+### V-321i · Shorts de CFD y finfluencers con barras de porcentajes
+
+- **Qué:** `scripts/course/short-market.mts` con `BARS` (una `IndicatorScene`) deja las barras como única escena durante todo el vídeo (`scene-specs.ts`: con `indicator` + `tutorial` y sin conceptos solo queda la escena de barras). CFD: barras 74 % y 89 % (ESMA, intervención de 2018). Finfluencers: 10 % «señalados» y 90 % «resto» de cerca de 100 perfiles (CNMV; el 90 % es el complemento aritmético, no una cifra publicada).
+- **Observado:** fotogramas revisados a ojo (rótulos en una línea, subtítulos del guion correcto). El número grande muestra solo el primer valor (74 % / 10 %).
+- **Límites:** no se usan logotipos (marcas de terceros); la fuente va en rótulo de texto. Cifras de CFD de 2018 y de finfluencers sin fecha comprobada.
+- **NOT_RUN:** escuchar las voces, subirlos, medir comentarios.
