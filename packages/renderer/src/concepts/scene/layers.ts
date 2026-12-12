@@ -6,8 +6,7 @@ import type { Panel } from "./panel.js";
 import { dashedLine, r1, svgDoc } from "./svg.js";
 
 /** Rejilla horizontal (5 líneas). */
-const gridSvg = (c: Chart) =>
-  [0, 1, 2, 3, 4].map((k) => dashedLine((k * c.ah) / 4, c.aw, "#fff", ".17", 2 * c.u, "8 10")).join("");
+const gridSvg = (c: Chart) => [0, 1, 2, 3, 4].map((k) => dashedLine((k * c.ah) / 4, c.aw, ".17", 2 * c.u)).join("");
 
 /** Zonas sombreadas (precio entre `p0` y `p1`, velas `i0`..`i1`). */
 const zonesSvg = (c: Chart) =>

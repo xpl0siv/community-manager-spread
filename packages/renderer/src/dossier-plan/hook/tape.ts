@@ -1,12 +1,12 @@
 /** Cinta de cotizaciones del gancho (estilo terminal). */
 import type { N } from "../../native.js";
 import type { Pal } from "../../design.js";
-import type { DossierTickerIn } from "../types.js";
+import type { DossierTickerIn, Span } from "../types.js";
 import { cur, numFmt, sgn, text, tw } from "../kit.js";
 import { MES } from "../dates.js";
 
 /** Cinta de cotizaciones arriba: SOLO cifras de la serie del dossier, desfilando de derecha a izquierda durante todo el gancho. */
-export function tapeBand(t0: DossierTickerIn, pal: Pal, W: number, H: number, a: number, b: number): N {
+export function tapeBand(t0: DossierTickerIn, pal: Pal, W: number, H: number, { a, b }: Span): N {
   const peak = Math.max(...t0.points);
   const pd = t0.dates[t0.points.indexOf(peak)]!;
   const items = [

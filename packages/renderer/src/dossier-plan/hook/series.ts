@@ -1,7 +1,7 @@
 /** Gráfico de área de la serie real bajo la cifra del gancho. */
 import type { Pal } from "../../design.js";
 import type { N } from "../../native.js";
-import type { DossierTickerIn } from "../types.js";
+import type { DossierTickerIn, Span } from "../types.js";
 import { R, pulse, tw } from "../kit.js";
 
 /**
@@ -12,10 +12,8 @@ export function hookSeries(
   t0: DossierTickerIn | undefined,
   pal: Pal,
   W: number,
-  cTop: number,
-  cBot: number,
-  a: number,
-  b: number
+  { top: cTop, bot: cBot }: { top: number; bot: number },
+  { a, b }: Span
 ): N[] {
   if (!t0 || t0.points.length < 3 || cBot - cTop < 200) return [];
   const cw0 = W - 120;

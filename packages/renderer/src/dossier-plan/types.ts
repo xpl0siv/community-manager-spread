@@ -80,3 +80,9 @@ export interface Scene {
 }
 
 export type Part = { name: string; weight: number; build: (a: number, b: number) => Scene };
+
+/** Tramo temporal de una escena o de un bloque: entra en `a` y termina en `b` (segundos). */
+export interface Span {
+  a: number;
+  b: number;
+}

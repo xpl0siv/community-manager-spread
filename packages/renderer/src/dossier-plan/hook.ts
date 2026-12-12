@@ -1,6 +1,6 @@
 /** Gancho del dossier: ensambla los bloques de ./hook/ (el código de cada bloque vive allí). */
 import type { N } from "../native.js";
-import type { DossierIn, DossierSceneOpts, Scene } from "./types.js";
+import type { DossierIn, DossierSceneOpts, Scene, Span } from "./types.js";
 import { sceneGroup } from "./layout.js";
 import { enter, text } from "./kit.js";
 import { hookLayout } from "./hook/layout.js";
@@ -24,27 +24,36 @@ export function hook(d: DossierIn, o: DossierSceneOpts, a: number, b: number): S
   const col = d.hook.tone === "up" ? pal.good : pal.bad;
   const lay = hookLayout(d, W, H);
   const t0 = d.tickers[0];
-  if (t0) g.kids!.push(tapeBand(t0, pal, W, H, a, b));
+  if (t0) g.kids!.push(tapeBand(t0, pal, W, H, { a, b }));
   const kicker = text(W / 2, lay.yKick, d.kicker, lay.fsKick, 800, pal.a, {
     ls: 0.16,
     tsh: { dx: 0, dy: 0, b: 20, c: `${pal.a}44` }
   });
   enter(kicker, a, 0.3, -18); // baja desde arriba; todo entra en < 0,4 s: el primer fotograma ya cuenta la historia
   g.kids!.push(kicker, ...headlineRows(lay, W, pal, a));
-  if (lay.v) g.kids!.push(...valueBlock(d, o, lay, col, a, b, g));
+  if (lay.v) g.kids!.push(...valueBlock({ d, o, lay, col, a, b }, g));
   return { group: g, start: a, end: b };
 }
 
+/** Lo que comparten los bloques del gancho: datos, opciones, medidas, color de la cifra y tramo. */
+interface HookCtx extends Span {
+  d: DossierIn;
+  o: DossierSceneOpts;
+  lay: HookLayout;
+  col: string;
+}
+
 /** Cifra y todo lo que la acompaña: halo, serie, contador con golpe, barrido, destello y frase final. */
-function valueBlock(d: DossierIn, o: DossierSceneOpts, lay: HookLayout, col: string, a: number, b: number, g: N): N[] {
+function valueBlock(h: HookCtx, g: N): N[] {
+  const { d, o, lay, col, a, b } = h;
   const { W, H, pal } = o;
   const { node, countEnd } = valueNode(d, lay, col, a);
   // la serie va en el hueco de debajo de la frase final
-  const series = hookSeries(d.tickers[0], pal, W, lay.ySub + lay.hSub + 70, H * 0.8, a, b);
+  const series = hookSeries(d.tickers[0], pal, W, { top: lay.ySub + lay.hSub + 70, bot: H * 0.8 }, { a, b });
   const kids = [
     haloNode(W, lay, col, a),
     ...series,
-    valueBox(W, lay, node, countEnd, a, b),
+    valueBox(W, lay, node, countEnd, { a, b }),
     lightSweep(W, lay, countEnd),
     slam(g, W, H, a, countEnd)
   ];

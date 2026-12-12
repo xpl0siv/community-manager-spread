@@ -25,6 +25,6 @@ export const text = (
 export const svgDoc = (w: number, h: number, inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r1(w)} ${r1(h)}" preserveAspectRatio="none">${inner}</svg>`;
 
-/** Línea discontinua horizontal de nivel (entre 0 y `aw`), con el color y el grosor dados. */
-export const dashedLine = (y: number, aw: number, stroke: string, opacity: string, width: number, dash: string) =>
-  `<line x1="0" y1="${r1(y)}" x2="${r1(aw)}" y2="${r1(y)}" stroke="${stroke}" stroke-opacity="${opacity}" stroke-width="${r1(width)}" stroke-dasharray="${dash}"/>`;
+/** Línea discontinua horizontal de nivel (entre 0 y `aw`), blanca con trazo «8 10», con la opacidad y el grosor dados. */
+export const dashedLine = (y: number, aw: number, opacity: string, width: number) =>
+  `<line x1="0" y1="${r1(y)}" x2="${r1(aw)}" y2="${r1(y)}" stroke="#fff" stroke-opacity="${opacity}" stroke-width="${r1(width)}" stroke-dasharray="8 10"/>`;

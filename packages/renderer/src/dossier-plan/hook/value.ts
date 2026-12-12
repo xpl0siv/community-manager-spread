@@ -1,6 +1,6 @@
 /** Cifra del gancho: halo, contador, golpe al llegar, barrido de luz y sacudida. */
 import type { N } from "../../native.js";
-import type { DossierIn } from "../types.js";
+import type { DossierIn, Span } from "../types.js";
 import { pulse, tw } from "../kit.js";
 import type { HookLayout } from "./layout.js";
 
@@ -56,7 +56,7 @@ export function valueNode(d: DossierIn, lay: HookLayout, col: string, a: number)
 }
 
 /** Caja de la cifra: entra con rebote, da un golpe al llegar a la cifra final y respira mientras se lee. */
-export function valueBox(W: number, lay: HookLayout, valNode: N, countEnd: number, a: number, b: number): N {
+export function valueBox(W: number, lay: HookLayout, valNode: N, countEnd: number, { a, b }: Span): N {
   const box: N = { k: "group", x: W / 2 - 560, y: lay.yVal, w: 1120, h: lay.valFs, ox: 0.5, oy: 0.5, kids: [valNode] };
   tw(box, "op", 0.35, 1, a + 0.05, 0.2, "power2.out");
   tw(box, "s", 0.8, 1, a + 0.05, 0.5, "back.out(2)");

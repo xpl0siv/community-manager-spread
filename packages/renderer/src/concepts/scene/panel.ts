@@ -58,7 +58,7 @@ const MACD: PanelKindDef = {
           `<rect x="${r1(c.X(i) - c.bw / 2)}" y="${r1(Math.min(y(0), y(h)))}" width="${r1(c.bw)}" height="${r1(Math.max(2, Math.abs(y(h) - y(0))))}" fill="${h >= 0 ? c.pal.good : c.pal.bad}99"/>`
       )
       .join("");
-    const ref = dashedLine(y(0), c.aw, "#fff", ".25", 2 * c.u, "8 10");
+    const ref = dashedLine(y(0), c.aw, ".25", 2 * c.u);
     const poly = (arr: number[], color: string) =>
       `<polyline points="${arr.map((v, i) => `${r1(c.X(i))},${r1(y(v))}`).join(" ")}" fill="none" stroke="${color}" stroke-width="${r1(6 * c.u)}" stroke-linejoin="round" stroke-linecap="round"/>`;
     return { bars, lines: poly(m.signal, "#7dd3fc") + poly(m.line, c.pal.a), ref, y };
@@ -72,7 +72,7 @@ const MACD: PanelKindDef = {
 /** Panel de 0 a 100 con dos líneas de referencia (sobrecompra y sobreventa). */
 const bounded = (refs: [number, number]) => (c: Chart) => {
   const y = (v: number) => c.py0 + c.ph * (1 - v / 100);
-  const ref = refs.map((v) => dashedLine(y(v), c.aw, "#fff", ".3", 2 * c.u, "8 10")).join("");
+  const ref = refs.map((v) => dashedLine(y(v), c.aw, ".3", 2 * c.u)).join("");
   return { y, ref };
 };
 

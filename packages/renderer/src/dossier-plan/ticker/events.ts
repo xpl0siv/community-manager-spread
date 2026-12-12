@@ -3,7 +3,7 @@ import type { Pal } from "../../design.js";
 import type { N } from "../../native.js";
 import { cur, numFmt, pulse, text, tw } from "../kit.js";
 import { MES, spokenDates } from "../dates.js";
-import type { DossierSceneOpts } from "../types.js";
+import type { DossierSceneOpts, Span } from "../types.js";
 import type { TickerGeo } from "./geometry.js";
 import { DRAW, hiLabelY } from "./line.js";
 
@@ -104,14 +104,7 @@ function emphasisRing(px: number, py: number, pal: Pal, at: number): N {
 }
 
 /** Guía, punto y etiqueta con el valor de la serie en una fecha que la voz nombra (sin pisar a las etiquetas anteriores). */
-function spokenMark(
-  geo: TickerGeo,
-  pal: Pal,
-  placed: { x: number; y: number }[],
-  i: number,
-  at: number,
-  b: number
-): N[] {
+function spokenMark(geo: TickerGeo, pal: Pal, placed: { x: number; y: number }[], i: number, { a: at, b }: Span): N[] {
   const { t, ax, ay, aw, ah } = geo;
   const px = geo.px(i),
     py = geo.py(i);
@@ -157,6 +150,8 @@ export function spokenNodes(geo: TickerGeo, o: DossierSceneOpts, evPlaced: Place
   return said.slice(0, 8).flatMap(({ i, at: when }) => {
     const at = Math.max(when, a + 0.4 + (i / (n - 1)) * DRAW + 0.1); // nunca antes de que la línea llegue a ese punto
     // ya marcado como hecho: solo un golpe de énfasis cuando se nombra
-    return evIdx.has(i) ? [emphasisRing(geo.px(i), geo.py(i), o.pal, at)] : spokenMark(geo, o.pal, placed, i, at, b);
+    return evIdx.has(i)
+      ? [emphasisRing(geo.px(i), geo.py(i), o.pal, at)]
+      : spokenMark(geo, o.pal, placed, i, { a: at, b });
   });
 }
