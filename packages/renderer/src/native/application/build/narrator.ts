@@ -110,6 +110,37 @@ export function paintNarrator(
       { y: 3, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor(duration / 1.8) - 1) },
       1.1
     );
+    // «Ojo»: en un tutorial, cuando la voz dice «ojo» el narrador hace una mueca (se agranda, se ladea, entorna los ojos y frunce el ceño)
+    const ojos = i.tutorial ? (i.cues ?? []).filter((q) => /^ojo\W*$/i.test(q.text.trim())).map((q) => q.start) : [];
+    if (ojos.length) {
+      mascot.ox = 0.5;
+      mascot.oy = 0.5;
+      const brows = [-1, 1].map((side): N => ({
+        k: "rect",
+        x: (side < 0 ? 1.6 : 5.4) * cell,
+        y: 2.3 * cell,
+        w: 2 * cell,
+        h: 0.7 * cell,
+        ox: 0.5,
+        oy: 0.5,
+        st: { fill: "#0b1220", opacity: 0 }
+      }));
+      mascot.kids!.push(...brows);
+      brows.forEach((b, k) => anim(b, undefined, { rotation: k ? -22 : 22, duration: 0.001, ease: "none" }, 0));
+      for (const t of ojos) {
+        anim(mascot, undefined, { scale: 1.3, rotation: -9, duration: 0.14, ease: "back.out(2)" }, r3(t));
+        anim(mascot, undefined, { rotation: 7, duration: 0.14, ease: "sine.inOut" }, r3(t + 0.14));
+        anim(mascot, undefined, { scale: 1, rotation: 0, duration: 0.25, ease: "power2.out" }, r3(t + 1.1));
+        for (const e of eyes) {
+          anim(e, undefined, { scaleY: 0.4, duration: 0.08, ease: "none" }, r3(t));
+          anim(e, undefined, { scaleY: 1, duration: 0.1, ease: "none" }, r3(t + 1.1));
+        }
+        for (const b of brows) {
+          anim(b, undefined, { opacity: 1, duration: 0.08, ease: "none" }, r3(t));
+          anim(b, undefined, { opacity: 0, duration: 0.1, ease: "none" }, r3(t + 1.1));
+        }
+      }
+    }
     K.push(mascot);
   }
   return {};

@@ -19,8 +19,11 @@ export interface Chart {
   bw: number;
   /** Grosor de las mechas (en vídeo horizontal, proporcional al cuerpo de la vela). */
   wick: number;
-  /** Hay lupa (zona plana con vela clave): el gráfico se deja a la izquierda y la lupa a la derecha. */
+  /** Hay lupa (zona plana con vela clave): el gráfico se desplaza `shift` px a la izquierda cuando sale la lupa. */
   lens: boolean;
+  /** Con lupa: el gráfico se encoge `k` y se desplaza `dx` px para ocupar la mitad izquierda (sin deformarse). */
+  k: number;
+  dx: number;
   /** Zona del gráfico (x, y, ancho) y alto de las velas / del hueco / del panel / de todo el cuerpo. */
   ax: number;
   ay: number;
@@ -78,10 +81,9 @@ export function makeChart(W: number, H: number, pal: Pal, shape: ConceptShape, b
   const { ay, ah, ph } = zoneHeights(H, W, hasPanel, bigVol);
   // zona plana (16:9): el gráfico conserva proporciones de gráfico real (≤ 2,4:1) y todo (trazos, anillos) escala con él; con lupa va a la izquierda
   const lens = wide && shape.rings.length > 0;
-  const aw = wide ? Math.min(W * 0.9, ah * 2.4) : W - (80 * W) / 1080;
-  const u = wide ? aw / 920 : W / 1080;
-  const wideAx = lens ? W * 0.05 : (W - aw) / 2;
-  const ax = wide ? wideAx : 40 * u;
+  const aw = wide ? Math.min(W * 0.9, ah * 4.5) : W - (80 * W) / 1080;
+  const u = wide ? Math.min(aw, ah * 2.4) / 920 : W / 1080;
+  const ax = wide ? (W - aw) / 2 : 40 * u;
   const gap = 24 * u;
   const count = candles.length,
     pitch = aw / count;
@@ -95,9 +97,11 @@ export function makeChart(W: number, H: number, pal: Pal, shape: ConceptShape, b
     candles,
     count,
     pitch,
-    bw: pitch * 0.62,
-    wick: wide ? Math.max(2, pitch * 0.62 * 0.14) : 4 * u,
+    bw: wide ? Math.min(pitch * 0.62, ah * 0.05) : pitch * 0.62,
+    wick: wide ? Math.max(2, Math.min(pitch * 0.62, ah * 0.05) * 0.14) : 4 * u,
     lens,
+    k: lens ? Math.min(1, (W * 0.47) / aw) : 1,
+    dx: lens ? W * 0.26 - W / 2 : 0,
     ax,
     ay,
     aw,

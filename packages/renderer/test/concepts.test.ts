@@ -707,10 +707,9 @@ describe("ejemplo real sin volumen (índices como el IBEX)", () => {
   });
 });
 
+const countSvg = (n: N): number => (n.k === "svg" ? 1 : 0) + (n.kids ?? []).reduce((t, k) => t + countSvg(k), 0);
 const svgNodes = (kind: string) =>
-  conceptScene({ W: 1728, H: 560, pal: PALETTES.gold }, 0, 9, { kind, label: kind } as never).kids!.filter(
-    (n) => n.k === "svg"
-  ).length;
+  countSvg(conceptScene({ W: 1728, H: 560, pal: PALETTES.gold }, 0, 9, { kind, label: kind } as never));
 
 describe("zona horizontal (vídeo 16:9)", () => {
   it("el gráfico cabe en una franja plana y deja sitio al título", async () => {
@@ -718,8 +717,8 @@ describe("zona horizontal (vídeo 16:9)", () => {
     for (const kind of ["uptrend", "macd", "volume"] as const) {
       const c = makeChart(1728, 560, PALETTES.gold, patternCandles(kind), kind === "volume");
       expect(c.ay - 16 * c.u).toBeGreaterThan(560 * 0.15); // bajo el título
-      expect(c.aw / c.ah).toBeLessThanOrEqual(2.401); // proporción de gráfico real
-      expect(c.wick).toBeLessThanOrEqual(Math.max(2, c.bw * 0.2)); // mechas finas respecto al cuerpo
+      expect(c.aw / c.ah).toBeLessThanOrEqual(4.501); // casi todo el ancho de la escena
+      expect(c.bw).toBeLessThanOrEqual(c.ah * 0.05 + 0.01); // la vela no se ensancha al estirarse el eje de tiempo // mechas finas respecto al cuerpo
       expect(c.ay + c.bodyH + 16 * c.u).toBeLessThanOrEqual(560); // dentro de la zona
     }
   });

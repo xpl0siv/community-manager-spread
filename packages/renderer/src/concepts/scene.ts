@@ -48,8 +48,11 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: Con
   const c = makeChart(W, H, pal, shape, pat.kind === "volume"); // el volumen es el protagonista: su panel crece
   const real = realS ? pat.real : undefined;
   g.kids!.push(...titleNodes(c, pat.label, a, real));
-  if (o.frame ?? true) g.kids!.push(frameNode(c, a));
-  if (real) g.kids!.push(sourceCaption(c, real, a));
+  // con lupa, el gráfico completo va en su propio grupo: se aparta hacia un lado (misma proporción) cuando sale la lupa
+  const cg: N = c.lens ? { k: "group", x: 0, y: 0, w: W, h: H, ox: 0.5, oy: 0.5, kids: [] } : g;
+  if (c.lens) g.kids!.push(cg);
+  if (o.frame ?? true) cg.kids!.push(frameNode(c, a));
+  if (real) cg.kids!.push(sourceCaption(c, real, a));
 
   // cuerpo (velas y panel): se revela con un barrido de izquierda a derecha
   const panel = drawPanel(c);
@@ -57,21 +60,27 @@ export function conceptScene(o: ConceptSceneOpts, a: number, b: number, pat: Con
   const timing = sceneTiming(shape, a, b, pat.beats, pat.steps);
   tw(body, "op", 0, 1, a + 0.2, 0.3);
   tw(body, "clipR", 100, 0, a + 0.45, timing.reveal, "none");
-  g.kids!.push(body);
+  cg.kids!.push(body);
   // capa de líneas (niveles, rectas, medias, bandas, panel): aparece cuando ya están las velas
   const overlay = overlayNode(c, panel.lines);
   tw(overlay, "op", 0, 1, timing.tdone, 0.6);
-  g.kids!.push(overlay);
+  cg.kids!.push(overlay);
 
   // marcas, en el orden en que entran con la voz
-  g.kids!.push(
+  cg.kids!.push(
     ...panelMarkNodes(c, panel, timing.tring, b),
     ...candleRings(c, timing.tring, b),
-    ...lensNodes(c, panel, timing.tring),
     ...swingNodes(c, timing),
     ...touchNodes(c, timing),
     ...confirmNodes(c, timing),
     ...levelNodes(c, timing, pat.steps)
   );
+  if (c.lens) {
+    // primero se ve el gráfico entero con su anillo; ~1,2 s después se aparta y sale la lupa
+    const tl = Math.max(timing.tring, Math.min(timing.tring + 1.2, b - 3));
+    tw(cg, "x", 0, c.dx, tl, 0.8, "power2.inOut");
+    tw(cg, "s", 1, c.k, tl, 0.8, "power2.inOut");
+    g.kids!.push(...lensNodes(c, panel, tl - 0.1));
+  }
   return g;
 }
