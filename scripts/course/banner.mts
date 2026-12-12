@@ -19,10 +19,14 @@ await mkdir(out, { recursive: true });
 
 const fs = 130,
   cw = 0.56 * fs; // ancho medio de un carácter en negrita
-const left = "¿Por Qué",
-  right = "Cae?";
-const total = (left.length + 1 + right.length) * cw;
-const x0 = (W - total) / 2;
+const left = "Por Qué",
+  right = "Cae";
+const cell = 11,
+  mw = 9 * cell,
+  mh = 14 * cell,
+  gap = 36; // los «?» del narrador sustituyen a ¿ y ?
+const total = (left.length + 1 + right.length) * cw + 2 * (mw + gap);
+const x0 = (W - total) / 2 + mw + gap; // inicio del texto, tras el «?» de la izquierda
 const cy = H / 2 - 200; // el texto se dibuja desde su borde superior: así el conjunto queda centrado en la franja segura
 const kids: N[] = [
   { k: "rect", x: 0, y: 0, w: W, h: H, st: { fill: grad(160, [0, pal.bg0], [1, pal.bg1]) } },
@@ -44,17 +48,17 @@ const kids: N[] = [
   text(W / 2, cy + 250, "La bolsa, en 1 minuto y paso a paso.", 70, 600, pal.dim, {
     tw: 2200
   }),
-  // dos narradores a los lados del título, dentro de la franja segura: el de la mueca (ladeado) al inicio y el normal al final
+  // los «?» del narrador sustituyen a ¿ y ?: el de la mueca (ladeado) al inicio y el normal al final
   ...[
-    { x: 553, g: true },
-    { x: 1905, g: false }
+    { x: x0 - mw - gap, g: true },
+    { x: x0 + (left.length + 1 + right.length) * cw + gap, g: false }
   ].map(({ x, g }): N => ({
     k: "svg",
     x,
-    y: H / 2 - (14 * 12) / 2 + 40,
-    w: 9 * 12,
-    h: 14 * 12,
-    st: { svg: mascotSvg(12, pal.bg0, g) }
+    y: cy + 75 - mh / 2,
+    w: mw,
+    h: mh,
+    st: { svg: mascotSvg(cell, pal.bg0, g) }
   })),
   { k: "rect", x: W / 2 - 120, y: cy + 362, w: 240, h: 8, st: { fill: pal.a } }
 ];

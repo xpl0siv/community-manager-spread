@@ -9,7 +9,7 @@ Criterio (docs/VIRALIDAD.md): un canal = un nicho estrecho, una promesa clara y 
 - Alternativa: «Bolsa explicada con gráficos claros y sin humo.»
 - Se quita «cripto y big tech» salvo que sea un foco real, y «en menos de un minuto» porque el curso dura de 1:26 a 8:25.
 
-Imagen: `scripts/course/banner.mts` (2560×1440 JPEG, texto dentro de la franja segura central). Incluye dos mascotas (`scripts/course/mascot.ts`): una ladeada con mueca al inicio y otra normal al final.
+Imagen: `scripts/course/banner.mts` (2560×1440 JPEG, texto dentro de la franja segura central). Los «?» del título son dos mascotas (`scripts/course/mascot.ts`): una ladeada con mueca en lugar de ¿ y otra normal en lugar de ?.
 
 ## Descripción del canal
 
