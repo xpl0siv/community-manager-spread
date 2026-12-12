@@ -2774,3 +2774,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Qué:** `scripts/course/short.mts` genera un Short vertical 1080×1920 de ≈40 s (96 palabras, voz Edge `es-ES-AlvaroNeural`): gancho contrario («Si compras sin saber dónde vas a salir, no inviertes. Apuestas.»), un solo concepto (stop loss, texto de `concept-specs`, sin cifras de mercado) y cierre con pregunta para comentar y aviso de que no es asesoramiento financiero. `HOOK`, `CLOSE` y `TITLE` cambian los textos.
 - **Observado:** render correcto; cuatro fotogramas revisados a ojo. La mitad inferior queda vacía.
 - **NOT_RUN:** escuchar la voz entera, subirlo a YouTube y medir comentarios o retención.
+
+### V-321f · Dos Shorts polémicos con cifras contrastadas en web
+
+- **Qué:** con `scripts/course/short.mts` (`CONCEPT`, `HOOK`, `CLOSE`, `TITLE`): (1) «¿Comprar y mantener es seguro?» y (2) «CFD: lo que dice el regulador», ≈42 s, vertical, con pregunta final para comentar y aviso de que no es asesoramiento financiero.
+- **Fuentes consultadas (búsqueda web, fuentes secundarias en el punto 1):** S&P 500, caída de ≈56,8 % en precio entre oct. 2007 y mar. 2009 y máximo recuperado en 2013 (DQYDJ y reportajes que citan datos de precio; con dividendos, ≈49 % y 2012); ESMA: entre el 74 % y el 89 % de las cuentas minoristas pierden dinero con CFD (análisis de autoridades nacionales de la intervención de 2018, repetido en sus avisos de riesgo).
+- **Límites:** las cifras dependen de cómo se mide (precio o con dividendos; datos de 2018 para los CFD); no se contrastó con las páginas primarias de S&P ni con el texto actual de ESMA. Descartado por no encontrar fuente: «el 90 % de los consejos son publicidad».
+- **NOT_RUN:** escuchar las voces enteras, subir los vídeos, medir comentarios.
