@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planTopicResearch, TOPIC_VERIFY_SYSTEM, verifyTopic, type VerifySource } from "../src/topicverify.js";
 import { generateProductScript } from "../src/product.js";
+import { contrastPrompt } from "../src/index.js";
 
 const reply = (content: unknown) =>
   (async () =>
@@ -154,5 +155,18 @@ describe("gancho del guion del tema (zero to one)", () => {
     expect(TOPIC_VERIFY_SYSTEM).toMatch(/contradiga lo que el público da por hecho/);
     expect(TOPIC_VERIFY_SYSTEM).toMatch(/nunca exageres ni inventes una tesis/);
     expect(TOPIC_VERIFY_SYSTEM).toMatch(/≤ 14 palabras/);
+  });
+});
+
+describe("apertura única del guion de un informe verificado", () => {
+  it("pide una tesis contraria con la cifra gigante de la pantalla y prohíbe una segunda apertura y el resumen repetido", () => {
+    const p = contrastPrompt("INFORME VERIFICADO (series reales)");
+    expect(p).toMatch(/contradice lo que el público da por hecho/);
+    expect(p).toMatch(/El mayor movimiento en un día/);
+    expect(p).toMatch(/No encadenes una segunda apertura/);
+    expect(p).toMatch(/no lo uses para resumir otra vez las mismas cifras/);
+  });
+  it("sin informe verificado no añade esas reglas", () => {
+    expect(contrastPrompt("texto normal")).not.toMatch(/APERTURA Y CIERRE/);
   });
 });

@@ -187,7 +187,11 @@ export async function editorialHandler(d: Deps, data: { articleId: string }): Pr
     });
     // formato de bolsa: el dossier verificado (creado desde un tema) se adjunta al análisis; el modelo solo escribió el guion
     const ds = DossierData.safeParse(await getSetting<unknown>(d.pool, `dossier:${id}`).catch(() => undefined));
-    if (ds.success) analysis.dossier = ds.data;
+    if (ds.success) {
+      analysis.dossier = ds.data;
+      // un dossier es SIEMPRE de mercado: el modelo clasificaba «Roblox vs GTA 6» como deportes (insignia y datos equivocados)
+      analysis.category = "economy";
+    }
     // casillas de la creación: «sin imágenes de fondo» (marcada por defecto en el panel) y «parallax»; el editor puede cambiarlas después
     const vis = await getArticleVisuals(d.pool, id).catch(() => undefined);
     if (vis && analysis.imagesMode === undefined) {
