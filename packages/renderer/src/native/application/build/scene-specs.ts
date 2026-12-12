@@ -112,6 +112,8 @@ export function chooseScenes(
   if (i.recap) specs = withScene(specs, { layout: "recap", icons: [], recap: i.recap });
   if (i.preview) specs = withScene(specs, { layout: "preview", icons: [], preview: i.preview });
   if (i.market) specs = withChart(specs, i.market);
+  // clase o corto sobre una serie real: el gráfico se queda en pantalla todo el vídeo, sin iconos de relleno
+  if (i.market && i.tutorial && !conceptSpecs.length) specs = specs.filter((x) => x.layout === "chart");
   else if (i.score) specs = withScene(specs, { layout: "score", icons: [], score: i.score });
   else if (i.indicator) specs = withScene(specs, { layout: "indic", icons: [], indicator: i.indicator });
   else if (i.quake) specs = withScene(specs, { layout: "quake", icons: [], quake: i.quake });

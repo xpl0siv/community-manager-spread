@@ -2788,3 +2788,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Contrastado:** el texto de la noticia (Ara) se descargó y contiene esa cifra y la advertencia de posibles sanciones; la guía de la CNMV sobre recomendaciones en redes aparece en el resumen de Cuatrecasas. No se leyó la nota de la propia CNMV ni se fijó la fecha de la revisión.
 - **Criterio:** no se nombra a ninguna persona ni cuenta; la afirmación va en condicional («podría»), igual que la fuente. Se descartó citar a la OCU («abrumadora mayoría») por ser investigación propia sin detalle.
 - **NOT_RUN:** escuchar la voz entera, subirlo, medir comentarios. El gráfico de volumen es solo ilustración.
+
+### V-321h · Short con la serie real del S&P 500
+
+- **Qué:** `scripts/course/short-market.mts` hace un Short vertical (29 s) con la serie REAL del S&P 500 (66 cierres mensuales de Yahoo Finance, oct. 2007 – mar. 2013) como gráfico único durante todo el vídeo (cambio mínimo en `scene-specs.ts`: con `market` + `tutorial` y sin conceptos solo queda la escena de gráfico).
+- **Observado:** pico mensual 1549,38 (oct. 2007), mínimo 735,09 (feb. 2009) = −52,6 % en cierres mensuales (el −57 % de los medios es en cierres diarios, por eso el vídeo dice «más de la mitad»); primer cierre mensual por encima del pico: mar. 2013 (1569,19). Fotogramas revisados a ojo.
+- **Límites:** la escena rotula las fechas con día 28 (aproximación al cierre de mes: el día exacto no se descargó) y el número grande es el último cierre (1569) junto al chip −52,6 %. No se leyó la nota oficial del índice.
+- **NOT_RUN:** escuchar la voz, subirlo, y los Shorts de CFD y CNMV con datos reales.
