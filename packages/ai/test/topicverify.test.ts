@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planTopicResearch, verifyTopic, type VerifySource } from "../src/topicverify.js";
+import { planTopicResearch, TOPIC_VERIFY_SYSTEM, verifyTopic, type VerifySource } from "../src/topicverify.js";
 import { generateProductScript } from "../src/product.js";
 
 const reply = (content: unknown) =>
@@ -146,5 +146,13 @@ describe("guion de producto", () => {
     await expect(
       generateProductScript(input, { ...o, baseUrl: "http://ejemplo.com:11434", fetch: reply("ok") })
     ).rejects.toThrow(/no es local/);
+  });
+});
+
+describe("gancho del guion del tema (zero to one)", () => {
+  it("pide una afirmación contraria respaldada por datos corroborados, sin inventar tesis", () => {
+    expect(TOPIC_VERIFY_SYSTEM).toMatch(/contradiga lo que el público da por hecho/);
+    expect(TOPIC_VERIFY_SYSTEM).toMatch(/nunca exageres ni inventes una tesis/);
+    expect(TOPIC_VERIFY_SYSTEM).toMatch(/≤ 14 palabras/);
   });
 });

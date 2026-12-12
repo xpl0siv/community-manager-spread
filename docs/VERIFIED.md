@@ -2823,3 +2823,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Criterio:** el guion solo dice cuánto sube («el gráfico dice cuánto sube, no por qué»): no se buscó ni se afirma ninguna causa de la subida. Cifras redondeadas en la voz («unos 36», «unos 72», «cerca del 98 por ciento»).
 - **Límites:** fotogramas revisados a ojo; una onda del plano aparece un poco antes de lo previsto; no se escuchó la voz.
 - **NOT_RUN:** escuchar la voz, subirlo, buscar el motivo de la subida.
+
+### V-321m · Gancho «Zero to One» en el guion de «Tema» y «BOLSA: Analizar TEMA»
+
+- **Qué:** `TOPIC_VERIFY_SYSTEM` (`packages/ai/src/topicverify.ts`), que escribe el guion de los vídeos de la fuente «Tema», pide ahora que la primera frase (≤ 14 palabras, sin saludos) sea una afirmación que contradiga lo que el público da por hecho y que sostengan los datos corroborados; si ninguno la sostiene, abre con el dato corroborado más llamativo; nunca se inventa una tesis. El resto del guion no cambia.
+- **Observado:** `tsc`, tests de `packages/ai` y de `apps/api/test/topic.test.ts` pasan; test nuevo que fija esas tres condiciones del prompt.
+- **NOT_RUN:** probarlo con el modelo local real (la calidad del gancho depende del modelo) y confirmar en el panel que «BOLSA: Analizar TEMA» pasa por este mismo prompt (se infiere del código, no se ejecutó); tampoco se tocó el gancho visual del dossier ni el de los tutoriales.
