@@ -15,7 +15,7 @@ export function connectWizard(p, reconnectLabel) {
     }
   };
   const g = p.guide;
-  const result = dialog(`Conectar ${p.name}`, (close) => wizardBody(p, reconnectLabel, g, copy, poll, close), {
+  const result = dialog(`Conectar ${p.name}`, (close) => wizardBody({ p, reconnectLabel, g, copy, poll, close }), {
     wide: true
   });
   return result.then((v) => {
@@ -24,7 +24,8 @@ export function connectWizard(p, reconnectLabel) {
   });
 }
 
-const wizardBody = (p, reconnectLabel, g, copy, poll, close) => {
+/** Cuerpo del asistente; recibe un objeto (más de 5 valores: ver docs/CONVENTIONS.md §4). */
+const wizardBody = ({ p, reconnectLabel, g, copy, poll, close }) => {
   const status = el("div", { "aria-live": "polite", class: "cn-status" });
   const say = (node, bad) => {
     status.replaceChildren(
