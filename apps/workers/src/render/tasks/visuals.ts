@@ -2,7 +2,7 @@ import { copyFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Config } from "@cms/config";
 import type { VisualRecord } from "@cms/database";
-import { creditLine, type fetchIllustrations } from "@cms/media-search";
+import { creditLine, type downloadImage, type fetchIllustrations } from "@cms/media-search";
 import { depthAvailable, depthModelPath, estimateDepth, normalizeImage, type VisualInput } from "@cms/renderer";
 import { resolveInside } from "@cms/storage";
 import { msg, type Analysis, type Tutorial, type WarnLog } from "../shared.js";
@@ -21,7 +21,7 @@ export interface VisualsTaskInput {
   dossierWanted: boolean;
   tutorial: Tutorial;
   fetchImages: (...a: Parameters<typeof fetchIllustrations>) => ReturnType<typeof fetchIllustrations>;
-  downloadImage?: typeof import("@cms/media-search").downloadImage;
+  downloadImage?: typeof downloadImage;
   depth?: { available: typeof depthAvailable; estimate: typeof estimateDepth };
   nativeAvailable?: () => boolean;
 }

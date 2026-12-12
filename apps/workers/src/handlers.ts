@@ -39,8 +39,8 @@ import {
 } from "@cms/database";
 import type { Publisher, PublishResult } from "@cms/publisher-core";
 import {
-  depthAvailable,
-  estimateDepth,
+  type depthAvailable,
+  type estimateDepth,
   hyperframesReady,
   type renderNative,
   type lintProject,

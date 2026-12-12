@@ -1,7 +1,7 @@
 import type { DevCtx } from "./context.js";
 
 /** Llamada JSON a la API local con la clave del .env; lanza con el mensaje de error de la API si no es 2xx. */
-export async function api(ctx: DevCtx, p: string, init?: RequestInit): Promise<any> {
+export async function api(ctx: DevCtx, p: string, init?: RequestInit) {
   const headers = { "x-api-key": ctx.config.API_KEY, "content-type": "application/json" };
   const r = await fetch(`${ctx.base}${p}`, {
     ...init,
