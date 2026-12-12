@@ -76,6 +76,67 @@ const r = buildNativePlan({
   direction: { palette: "terminal", background: "grid" },
   viral: { hook: false, punch: false, sfx: false, cta: false }
 } as never);
+// DINAMISMO: una cámara que se acerca a lo que dice cada frase (la escena de datos ocupa todo el vídeo y no puede quedarse quieta)
+type Beat = [fx: number, fy: number, zoom: number];
+const BEATS: Beat[] = process.env.BEATS
+  ? (JSON.parse(process.env.BEATS) as Beat[])
+  : indicator
+    ? [
+        [468, 435, 1.05],
+        [520, 441, 1.16],
+        [520, 527, 1.16],
+        [468, 480, 1.1],
+        [468, 435, 1.0],
+        [468, 435, 1.0]
+      ]
+    : [
+        [468, 520, 1.0],
+        [254, 649, 1.22],
+        [254, 649, 1.15],
+        [889, 380, 1.22],
+        [468, 520, 1.0],
+        [468, 520, 1.0]
+      ];
+const nf = (x: string) =>
+  x
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+const cueList = (t as { cues: { start: number; text: string }[] }).cues;
+const sentences = script.split(/(?<=[.?!])\s+/);
+let cur = 0;
+const starts = sentences.map((sen) => {
+  const w = nf(sen.split(/\s+/)[0]!);
+  for (let k = cur; k < Math.min(cueList.length, cur + 12); k++)
+    if (nf(cueList[k]!.text) === w) {
+      cur = k + sen.split(/\s+/).length;
+      return cueList[k]!.start;
+    }
+  return undefined;
+});
+const stage = (r.plan.root.kids ?? []).find((n) => n.k === "group" && n.ox === 0.5 && n.oy === 0 && n.w === 936);
+if (stage) {
+  const cx = 468,
+    cy = 435;
+  let prev = { s: 1, x: 0, y: 0 };
+  sentences.forEach((_, k) => {
+    const at = starts[k];
+    const b = BEATS[Math.min(k, BEATS.length - 1)]!;
+    if (at === undefined) return;
+    // el punto de interés se acerca al centro en horizontal; en vertical la escena solo sube lo justo (sin pisar título ni subtítulos)
+    const to = { s: b[2], x: -b[2] * (b[0] - cx) * 0.9, y: -(b[2] - 1) * 550 };
+    const d = 0.9,
+      e = "power2.inOut";
+    stage.tw = [
+      ...(stage.tw ?? []),
+      { p: "s", f: prev.s, t: to.s, at: Math.max(0, at - 0.1), d, e },
+      { p: "x", f: prev.x, t: to.x, at: Math.max(0, at - 0.1), d, e },
+      { p: "y", f: prev.y, t: to.y, at: Math.max(0, at - 0.1), d, e }
+    ];
+    prev = to;
+  });
+}
 writeFileSync(`${out}/p.json`, JSON.stringify(r.plan));
 console.log("dur", dur.toFixed(1), "pts", points.length, "drop", dropPct);
 if (!process.env.NORENDER) {

@@ -2802,3 +2802,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Observado:** fotogramas revisados a ojo (rótulos en una línea, subtítulos del guion correcto). El número grande muestra solo el primer valor (74 % / 10 %).
 - **Límites:** no se usan logotipos (marcas de terceros); la fuente va en rótulo de texto. Cifras de CFD de 2018 y de finfluencers sin fecha comprobada.
 - **NOT_RUN:** escuchar las voces, subirlos, medir comentarios.
+
+### V-321j · Dinamismo en los Shorts de datos (cámara por frase)
+
+- **Qué:** `short-market.mts` añade al plan una cámara que, en cada frase del guion (inicio sacado de los tiempos de la voz), se acerca al punto de interés (mínimo, recuperación, barra) con escala, desplazamiento horizontal y una subida vertical limitada para no pisar título ni subtítulos; el último plano se abre. Los focos están definidos por tipo de escena (`BEATS` los sustituye).
+- **Observado:** fotogramas revisados a ojo en S&P 500, CFD y finfluencers: la cámara cambia de encuadre entre frases y no se corta texto con los focos finales (en una primera prueba, con zoom mayor, se cortaban rótulos de las barras: se redujo).
+- **Límites:** es un movimiento de cámara sobre la escena de datos; los elementos internos (barras, línea) siguen con su animación de entrada y no reaccionan a cada frase. Foco de la serie fijado a mano. No se vio el movimiento en reproducción continua.
+- **NOT_RUN:** escuchar las voces, subir los vídeos.
