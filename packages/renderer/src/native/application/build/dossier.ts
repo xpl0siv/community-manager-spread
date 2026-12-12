@@ -6,6 +6,7 @@ import type { BuildProjectInput } from "../../../project.js";
 import { PALETTES, pickMood, pickPalette } from "../../../design.js";
 import { anim } from "../../../motion.js";
 import { alignCaptions } from "../../../speech.js";
+import { joinHiddenChunks } from "./captions.js";
 import { OPENER_LEAD, coverGroup, openerGroup } from "../../composition/opener.js";
 import { circ, grad } from "../../composition/paint.js";
 import { dossierScenes } from "../../../dossier-plan.js";
@@ -84,11 +85,12 @@ export function buildDossierNativePlan(
   }
   if (!cover) sfx.push({ t: 0.05, k: "hit" }); // el gancho abre el vídeo: golpe de entrada
   // subtítulos por trozos (mismo sistema que el formato de noticias)
-  chunks.forEach((ch) => {
-    // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
-    // sin portada, el gancho ES la introducción: durante él no hay subtítulo (repetiría por tercera vez lo que ya dicen el titular y la cifra)
-    const hookEnd = times[0]?.name === "hook" ? times[0].end : 0;
-    const from = cover ? Math.max(ch.start, r3(2.9 + opLead * 0.6)) : Math.max(ch.start, r3(hookEnd - 0.1));
+  // los primeros segundos son el gancho del titular: sin subtítulos encima (mismo criterio que el formato de noticias)
+  // sin portada, el gancho ES la introducción: durante él no hay subtítulo (repetiría por tercera vez lo que ya dicen el titular y la cifra)
+  const hookEnd = times[0]?.name === "hook" ? times[0].end : 0;
+  const until = cover ? r3(2.9 + opLead * 0.6) : r3(hookEnd - 0.1);
+  joinHiddenChunks(chunks, until).forEach((ch) => {
+    const from = Math.max(ch.start, until);
     if (r3(ch.start + ch.duration) <= from + 0.3) return;
     const cap: N = {
       k: "words",

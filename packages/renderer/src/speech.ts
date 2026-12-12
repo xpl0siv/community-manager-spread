@@ -238,6 +238,21 @@ export function alignCaptions(
   return { chunks, timeline: tl };
 }
 
+/** Palabras tras las que un subtítulo NO se corta: dejarían el trozo colgando («cae por | debajo», «el | de la vela»). */
+const WEAK =
+  /^(el|la|los|las|lo|un|una|unos|unas|al|del|de|a|en|con|sin|por|para|sobre|entre|hasta|desde|hacia|tras|según|ante|bajo|su|sus|mi|mis|tu|tus|cuyo|cuya|cuyos|cuyas|este|esta|estos|estas|ese|esa|y|e|o|u|ni|que|se|le|les|me|te|nos|muy|más|menos|tan|the|a|an|of|to|in|on|at|for|with|by|and|or)$/i;
+/** Conjunciones: cortar JUSTO ANTES de ellas deja dos trozos con sentido propio. */
+const JOIN = /^(y|e|o|u|pero|mientras|aunque|porque|cuando|donde|que|and|but|while|because|which)$/i;
+const bare = (w: string) => w.replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+/** ¿Se puede cortar entre `w` y `next`? No tras una palabra débil, ni tras una cifra sin puntuación (va con su unidad:
+ *  «19,3 por ciento», «19.647 puntos»), ni dentro de un nombre propio («la Reserva | Federal», «IBEX | 35»). */
+function cutOk(w: string, next: string): boolean {
+  if (/[,;:]$/.test(w)) return true;
+  const b = bare(w);
+  if (WEAK.test(b) || /\d$/.test(b) || /^(de|del)$/i.test(bare(next))) return false; // «millones | de euros»
+  return !(/^[A-ZÁÉÍÓÚÑÜ]/.test(b) && /^[A-ZÁÉÍÓÚÑÜ\d]/.test(bare(next)));
+}
+
 const len = (ws: { w: string }[]) => ws.reduce((n, x) => n + x.w.length, 0) + Math.max(0, ws.length - 1);
 
 /** Parte una frase en ceil(len/max) trozos de longitud parecida; prefiere cortar tras coma si está cerca del punto ideal. */
@@ -259,8 +274,8 @@ function splitBalanced(sn: { w: string; start: number }[], max: number): { w: st
       bestScore = Infinity;
     for (let i = cuts.at(-1) ?? 0; i < sn.length - 1; i++) {
       const d = Math.abs(ends[i]! - ideal);
-      if (d > 14) continue;
-      const score = d - (/[,;:]$/.test(sn[i]!.w) ? 8 : 0);
+      if (d > 20 || !cutOk(sn[i]!.w, sn[i + 1]!.w)) continue;
+      const score = d - (/[,;:]$/.test(sn[i]!.w) ? 8 : 0) - (JOIN.test(bare(sn[i + 1]!.w)) ? 5 : 0);
       if (score < bestScore) {
         bestScore = score;
         best = i;
@@ -283,8 +298,12 @@ function greedy(sn: { w: string; start: number }[], max: number): { w: string; s
   let cur: { w: string; start: number }[] = [];
   for (const x of sn) {
     if (cur.length && len([...cur, x]) > max) {
-      out.push(cur);
-      cur = [];
+      // retrocede hasta el último corte válido del trozo (si lo hay en su mitad final); si no, corta aquí
+      let k = cur.length - 1;
+      while (k > cur.length / 2 && !cutOk(cur[k]!.w, (cur[k + 1] ?? x).w)) k--;
+      const keep = k > cur.length / 2 ? cur.slice(k + 1) : [];
+      out.push(cur.slice(0, cur.length - keep.length));
+      cur = keep;
     }
     cur.push(x);
   }

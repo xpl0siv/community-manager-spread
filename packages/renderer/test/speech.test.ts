@@ -160,3 +160,36 @@ describe("alineación de subtítulos con el audio", () => {
     });
   });
 });
+
+const parts = (s: string) => alignCaptions(s, [], 20, 70).chunks.map((c) => c.text);
+
+describe("subtítulos legibles en cualquier fotograma (la plataforma puede tomar cualquiera como miniatura)", () => {
+  it("no corta tras artículo, preposición o conjunción, ni entre cifra y unidad, ni dentro de un nombre propio", () => {
+    const bad = [/ por$/, / el$/, / la$/, / de$/, / y$/, /\d$/, /Reserva$/];
+    const cases = [
+      "Bitcoin pierde un 19,3 por ciento en el último mes y cae por debajo de los 60.000 dólares por primera vez desde marzo.",
+      "El BCE sitúa el tipo de depósito en el 2,50 % y la Reserva Federal mantiene el techo del tipo en el 4,00 %, mientras la inflación en España sube al 4,1 % en noviembre."
+    ];
+    for (const c of cases) {
+      const ps = parts(c);
+      expect(ps.length).toBeGreaterThan(1);
+      for (const p of ps.slice(0, -1)) for (const b of bad) expect(p, p).not.toMatch(b);
+      expect(ps.join(" ")).toBe(c); // nada se pierde ni se reordena
+    }
+  });
+  it("un trozo que suena entero bajo la portada se une al siguiente si su frase sigue (sin «…cubre por completo el de…» suelto)", async () => {
+    const { joinHiddenChunks } = await import("../src/native/application/build/captions.js");
+    const s =
+      "La envolvente alcista es una vela verde cuyo cuerpo cubre por completo el de la vela roja anterior. Suele aparecer tras una bajada.";
+    const { chunks } = alignCaptions(s, [], 10, 70);
+    expect(chunks[0]!.text.endsWith(".")).toBe(false);
+    const until = chunks[0]!.start + chunks[0]!.duration + 0.05; // la portada tapa entero el primer trozo
+    const out = joinHiddenChunks(chunks, until);
+    expect(out[0]!.text.startsWith("La envolvente alcista")).toBe(true);
+    expect(out[0]!.words.length).toBe(chunks[0]!.words.length + chunks[1]!.words.length);
+    // sin portada, nada cambia; una frase oculta que ya terminó no se arrastra
+    expect(joinHiddenChunks(chunks, 0)).toEqual(chunks);
+    const two = alignCaptions("Primera frase corta. Segunda frase que se ve.", [], 6, 70).chunks;
+    expect(joinHiddenChunks(two, two[0]!.start + two[0]!.duration + 0.05)[0]!.text).toBe("Segunda frase que se ve.");
+  });
+});

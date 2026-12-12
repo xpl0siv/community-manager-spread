@@ -6,7 +6,7 @@ import { coverGroup, openerGroup } from "../../composition/opener.js";
 import type { BuildProjectInput } from "../../../project.js";
 import type { resolveContext } from "./context.js";
 import type { artDirection } from "./direction.js";
-import type { alignVoice } from "./captions.js";
+import { joinHiddenChunks, type alignVoice } from "./captions.js";
 import type { planTimeline } from "./timeline.js";
 import type { planSound } from "./sound.js";
 import type { placeDataChart } from "./data-chart.js";
@@ -76,7 +76,7 @@ export function paintTextLayers(
     sfx.push({ t: tA, k: "pop" });
   }
   // subtítulos por trozos (durante la portada del titular no se muestran: él ya es el texto inicial)
-  chunks.forEach((ch) => {
+  joinHiddenChunks(chunks, INTRO ? INTRO - 0.1 : 0).forEach((ch) => {
     // durante la portada no hay subtítulos; si un trozo empieza en ella y sigue después, se muestra desde que se despeja
     const from = INTRO ? Math.max(ch.start, INTRO - 0.1) : ch.start;
     if (r3(ch.start + ch.duration) <= from + 0.3) return;
