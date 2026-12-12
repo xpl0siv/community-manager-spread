@@ -2781,3 +2781,10 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Fuentes consultadas (búsqueda web, fuentes secundarias en el punto 1):** S&P 500, caída de ≈56,8 % en precio entre oct. 2007 y mar. 2009 y máximo recuperado en 2013 (DQYDJ y reportajes que citan datos de precio; con dividendos, ≈49 % y 2012); ESMA: entre el 74 % y el 89 % de las cuentas minoristas pierden dinero con CFD (análisis de autoridades nacionales de la intervención de 2018, repetido en sus avisos de riesgo).
 - **Límites:** las cifras dependen de cómo se mide (precio o con dividendos; datos de 2018 para los CFD); no se contrastó con las páginas primarias de S&P ni con el texto actual de ESMA. Descartado por no encontrar fuente: «el 90 % de los consejos son publicidad».
 - **NOT_RUN:** escuchar las voces enteras, subir los vídeos, medir comentarios.
+
+### V-321g · Short de finfluencers (CNMV)
+
+- **Qué:** Short vertical de 47 s («¿Finfluencers o asesores sin permiso?») hecho con `scripts/course/short.mts`. Afirmación: la CNMV revisó cerca de 100 perfiles y un 10 % incumplía la normativa o podría estar asesorando sin autorización; decir en redes qué comprar o vender puede ser una recomendación de inversión.
+- **Contrastado:** el texto de la noticia (Ara) se descargó y contiene esa cifra y la advertencia de posibles sanciones; la guía de la CNMV sobre recomendaciones en redes aparece en el resumen de Cuatrecasas. No se leyó la nota de la propia CNMV ni se fijó la fecha de la revisión.
+- **Criterio:** no se nombra a ninguna persona ni cuenta; la afirmación va en condicional («podría»), igual que la fuente. Se descartó citar a la OCU («abrumadora mayoría») por ser investigación propia sin detalle.
+- **NOT_RUN:** escuchar la voz entera, subirlo, medir comentarios. El gráfico de volumen es solo ilustración.
