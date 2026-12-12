@@ -2829,3 +2829,9 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
 - **Qué:** `TOPIC_VERIFY_SYSTEM` (`packages/ai/src/topicverify.ts`), que escribe el guion de los vídeos de la fuente «Tema», pide ahora que la primera frase (≤ 14 palabras, sin saludos) sea una afirmación que contradiga lo que el público da por hecho y que sostengan los datos corroborados; si ninguno la sostiene, abre con el dato corroborado más llamativo; nunca se inventa una tesis. El resto del guion no cambia.
 - **Observado:** `tsc`, tests de `packages/ai` y de `apps/api/test/topic.test.ts` pasan; test nuevo que fija esas tres condiciones del prompt.
 - **NOT_RUN:** probarlo con el modelo local real (la calidad del gancho depende del modelo) y confirmar en el panel que «BOLSA: Analizar TEMA» pasa por este mismo prompt (se infiere del código, no se ejecutó); tampoco se tocó el gancho visual del dossier ni el de los tutoriales.
+
+### V-321n · Palabra remarcada de la apertura según la tesis del gancho
+
+- **Qué:** `thesisHighlight(title, script)` (`packages/renderer/src/cover.ts`) elige para la portada de apertura la palabra del titular que también está en la primera frase del guion: primero una negación o palabra de contraste («no», «nunca», «mito», «riesgo»…), después una cifra. Sin coincidencia, la portada usa su palabra clave automática de siempre. `prepareOpener` (`apps/workers/src/render/tasks/opener.ts`) la pasa como `highlight`. Solo afecta a la portada generada para la apertura; una portada elegida en el panel no cambia.
+- **Observado:** 4 tests nuevos (negación, cifra, palabra solo en el titular o en otra frase, sin coincidencia); `tsc` y tests de renderer y workers pasan. Las animaciones del inicio (gancho cinético, zoom, sonido) no se tocaron.
+- **NOT_RUN:** ver la portada resultante en un vídeo real de «Tema» o «BOLSA: Analizar TEMA» con el modelo local.

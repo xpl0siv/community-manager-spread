@@ -108,6 +108,37 @@ function titleNode(
   };
 }
 
+const THESIS_WORDS = new Set([
+  "no",
+  "nunca",
+  "ni",
+  "sin",
+  "mito",
+  "falso",
+  "falsa",
+  "error",
+  "riesgo",
+  "cae",
+  "caída",
+  "caida",
+  "ojo"
+]);
+
+/**
+ * Palabra del titular que remarca la portada de apertura: la que concentra la tesis del gancho. Solo se elige entre palabras que figuran
+ * LITERALMENTE en el titular Y en la primera frase del guion: primero una negación o palabra de contraste («no», «nunca», «mito»…), luego
+ * una cifra o porcentaje. Sin coincidencia devuelve `undefined` y la portada usa la palabra clave automática.
+ */
+export function thesisHighlight(title: string, script: string): string | undefined {
+  const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");
+  const first = script.trim().split(/(?<=[.?!])\s+/)[0] ?? "";
+  const inHook = new Set(first.split(/\s+/).map(norm).filter(Boolean));
+  const words = title.split(/\s+/).filter(Boolean);
+  const hit = (ok: (n: string) => boolean) => words.find((w) => inHook.has(norm(w)) && ok(norm(w)));
+  const w = hit((n) => THESIS_WORDS.has(n)) ?? hit((n) => /\d/.test(n));
+  return w ? w.replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "") : undefined;
+}
+
 /** Índices [desde, hasta] de las palabras del título que se remarcan (literal de `highlight` o la palabra clave automática). */
 export function highlightRange(title: string, highlight?: string): [number, number] | undefined {
   const norm = (w: string) => w.toLowerCase().replace(/^[¿¡("“«]+|[.,;:!?)"”»]+$/g, "");

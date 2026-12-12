@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCoverPlan, COVER_SIZE, COVER_VARIANTS, SAFE_TALL, titleFont } from "../src/cover.js";
+import { buildCoverPlan, COVER_SIZE, COVER_VARIANTS, SAFE_TALL, thesisHighlight, titleFont } from "../src/cover.js";
 import { landLayers, type N } from "../src/native.js";
 
 const flat = (n: N): N[] => [n, ...(n.kids ?? []).flatMap(flat)];
@@ -196,5 +196,22 @@ describe("la moneda y el escudo siempre se ven", () => {
       .map((n) => n.st?.fill);
     expect(fills).toEqual(expect.arrayContaining(["#a50044", "#cb3524"]));
     expect(texts(plan)).toEqual(expect.arrayContaining(["BAR", "ATL"]));
+  });
+});
+
+describe("palabra remarcada de la apertura (tesis del gancho)", () => {
+  it("elige la negación que está en el titular y en la primera frase del guion", () => {
+    expect(thesisHighlight("Comprar y mantener no es seguro", "Comprar y mantener no es seguro. El índice cayó.")).toBe(
+      "no"
+    );
+  });
+  it("sin negación, elige la cifra que figura en ambos", () => {
+    expect(thesisHighlight("Pierden el 74% con CFD", "El 74% de las cuentas pierde dinero. Lo dice ESMA.")).toBe("74%");
+  });
+  it("no elige palabras que solo estén en el titular o solo en otra frase del guion", () => {
+    expect(thesisHighlight("Bolsa española: no hay prisa", "Hoy el IBEX sube. No hay prisa.")).toBeUndefined();
+  });
+  it("sin coincidencia devuelve undefined (la portada usa su palabra clave automática)", () => {
+    expect(thesisHighlight("Historia del euro", "El euro nació en 1999.")).toBeUndefined();
   });
 });

@@ -1,14 +1,21 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Config } from "@cms/config";
-import { buildCoverPlan, COVER_SIZE, renderCover, type BuildProjectInput, type CoverFormat } from "@cms/renderer";
+import {
+  buildCoverPlan,
+  COVER_SIZE,
+  renderCover,
+  thesisHighlight,
+  type BuildProjectInput,
+  type CoverFormat
+} from "@cms/renderer";
 import { msg, type Analysis, type RenderInput, type WarnLog } from "../shared.js";
 import type { VisualsResult } from "./visuals.js";
 
 export interface OpenerTaskInput {
   id: string;
   a: Analysis;
-  input: Pick<RenderInput, "title" | "language">;
+  input: Pick<RenderInput, "title" | "language" | "script">;
   config: Pick<Config, "RENDER_OPENER" | "VIRAL_HOOK" | "RENDER_ENGINE" | "FFMPEG_PATH">;
   log: WarnLog;
   /** Carpeta de los renders (ahí vive la portada elegida `<id>-thumb.jpg`). */
@@ -46,6 +53,7 @@ export async function prepareOpener(o: OpenerTaskInput): Promise<BuildProjectInp
       variant: "bold" as const,
       format: "tall" as const,
       title: input.title,
+      highlight: thesisHighlight(input.title, input.script),
       category: a?.category,
       language: input.language,
       bgPath: bg
