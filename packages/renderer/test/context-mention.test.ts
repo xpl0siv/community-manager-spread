@@ -76,6 +76,19 @@ describe("menciones con escena propia: fuente citada y moneda", () => {
     expect(out.map((s) => s.layout)).toEqual(["hero", "date", "stat", "comment", "hero"]);
     expect(out[1]).toMatchObject({ start: 4, end: 8, date: "2026-12-03" });
   });
+  it("un porcentaje que ya tiene su cifra en pantalla no se repite en un medidor de la escena de al lado", () => {
+    const planned = [
+      { layout: "hero", icons: ["bank"], start: 0, end: 4 },
+      { layout: "hero", icons: ["factory"], start: 4, end: 8 },
+      { layout: "stat", icons: [], value: 50, unit: "%", start: 8, end: 12 }
+    ] as never[];
+    const spoken = [
+      { t: 0.2, text: "Empieza." },
+      { t: 4.1, text: "Quiere subir su producción un 50 % en un año." }
+    ];
+    const out = mentionPass(planned, spoken, "2026-12-16") as { layout: string }[];
+    expect(out.map((s) => s.layout)).toEqual(["hero", "hero", "stat"]);
+  });
   it("pedir un comentario tiene su escena (conversación que se llena)", () => {
     expect(commentMention("Te leo en comentarios.")).toBe(true);
     expect(commentMention("Déjame un comentario")).toBe(true);

@@ -1,5 +1,8 @@
-import { withUnit, type N } from "../../../domain/plan.js";
+import { R, withUnit, type N } from "../../../domain/plan.js";
 import { numOf } from "../../../domain/format.js";
+
+/** «millones», «toneladas»: una unidad que es palabra (no «%», «€» ni «M€»). */
+const isWordUnit = (u: string) => /^\p{L}{2,}/u.test(u);
 import { grad } from "../../paint.js";
 import type { SceneLayout } from "../context.js";
 
@@ -50,7 +53,8 @@ export const sceneCompare: SceneLayout = (x) => {
               (numOf(x.value) !== undefined && /^\d{1,3}([.,]\d+)?$/.test(x.value ?? "") && numOf(x.value)! <= 100
                 ? "%"
                 : "");
-            return withUnit(x.value ?? "", u).length;
+            // una unidad que es palabra («millones») va en su propia línea: la cifra se mide sola y sale grande
+            return isWordUnit(u) ? `${x.value ?? ""}`.length : withUnit(x.value ?? "", u).length;
           })
         );
         const valFs = it.value
@@ -71,7 +75,7 @@ export const sceneCompare: SceneLayout = (x) => {
               fs: labelFs,
               fw: 700,
               lh: 1.21,
-              color: pal.dim,
+              color: pal.ink,
               align: "center",
               ha: "center",
               tw: cw * 0.9
@@ -87,9 +91,29 @@ export const sceneCompare: SceneLayout = (x) => {
               y: yy,
               w: cw * 0.9,
               st: {
-                text: withUnit(it.value ?? "", unitTxt),
+                text: isWordUnit(unitTxt) ? (it.value ?? "") : withUnit(it.value ?? "", unitTxt),
                 fs: valFs,
                 fw: 900,
+                lh: 1.21,
+                color: col,
+                align: "center",
+                ha: "center",
+                tw: cw * 0.9
+              }
+            })
+          });
+        if (it.value && isWordUnit(unitTxt))
+          blocks.push({
+            h: labelFs * 0.8 * 1.21,
+            mk: (yy) => ({
+              k: "text",
+              x: cw / 2,
+              y: yy,
+              w: cw * 0.9,
+              st: {
+                text: unitTxt,
+                fs: R(labelFs * 0.8),
+                fw: 800,
                 lh: 1.21,
                 color: col,
                 align: "center",
@@ -144,7 +168,8 @@ export const sceneCompare: SceneLayout = (x) => {
           w: cw,
           h: ch,
           st: {
-            fill: grad(160, [0, "rgba(255,255,255,.14)"], [1, "rgba(255,255,255,.04)"]),
+            // cristal oscuro: la tarjeta se lee igual sobre un fondo claro (ilustración de país, cielo) que sobre uno oscuro
+            fill: grad(160, [0, "rgba(12,16,28,.62)"], [1, "rgba(12,16,28,.42)"]),
             rad: 36,
             bw: 2,
             bc: "rgba(255,255,255,.2)",

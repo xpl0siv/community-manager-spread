@@ -75,13 +75,29 @@ export function mentionPass<T extends PlannedScene>(
   spoken: { t: number; text: string }[],
   ref: string
 ): T[] {
+  // cifras que ya tienen escena propia (stat, comparación, medidor): su medidor no se repite en la escena de al lado («50 %» dos veces seguidas)
+  const shown = new Set(
+    planned.flatMap((x) => [
+      ...(x.layout === "stat" && x.value !== undefined ? [x.value] : []),
+      ...(x.percent ? [x.percent.value] : []),
+      ...(x.items ?? []).map((it) =>
+        Number(
+          String(it.value ?? "")
+            .replace(/\./g, "")
+            .replace(",", ".")
+        )
+      )
+    ])
+  );
   return planned.map((s, k) => {
     if (k === 0 || !ILLUSTRATIVE.has(s.layout) || s.end - s.start < 2.5 || s.clip || s.art) return s;
     const said = spoken
       .filter((c) => c.t >= s.start - 0.2 && c.t < s.end - 1)
       .map((c) => c.text)
       .join(" ");
-    const m = said ? mentionScenes(said, ref)[0] : undefined;
+    const m = said
+      ? mentionScenes(said, ref).find((x) => !(x.scene.percent && shown.has(x.scene.percent.value)))
+      : undefined;
     return m ? ({ ...m.scene, start: s.start, end: s.end } as T) : s;
   });
 }
