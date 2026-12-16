@@ -19,6 +19,7 @@ import {
   sceneComment
 } from "./narrative/index.js";
 import {
+  sceneDeposit,
   sceneRise,
   sceneChart,
   sceneIndic,
@@ -60,6 +61,7 @@ export const SCENE_LAYOUTS: Partial<Record<string, SceneLayout>> = {
   source: sceneSource,
   money: sceneMoney,
   percent: scenePercent,
+  deposit: sceneDeposit,
   risk: sceneRisk,
   comment: sceneComment,
   emerging: sceneEmerging,

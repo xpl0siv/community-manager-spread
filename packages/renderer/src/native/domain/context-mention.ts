@@ -4,6 +4,7 @@
  *    (periódico si el nombre es de prensa; si no, un informe);
  *  - MONEDA («un dólar más fuerte», «el euro», «el bolívar»): su símbolo en una moneda y billetes cayendo.
  */
+import type { DepositScene } from "./deposit.js";
 export interface SourceMention {
   name: string;
   kind: "press" | "report";
@@ -81,4 +82,6 @@ export interface ContextScene {
   source?: SourceMention;
   money?: string;
   percent?: { value: number; dec: number };
+  /** Depósito a plazo que describe el guion (ver deposit.ts). */
+  deposit?: DepositScene;
 }

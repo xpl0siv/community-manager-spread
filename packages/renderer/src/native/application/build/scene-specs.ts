@@ -17,6 +17,7 @@ import {
 import { withChart, withScene } from "../../domain/editorial.js";
 import { codeFromArticle, detectCode } from "../../../code.js";
 import { detectFlow } from "../../../techflow.js";
+import { depositMention } from "../../domain/deposit.js";
 import type { BuildProjectInput } from "../../../project.js";
 import type { resolveContext } from "./context.js";
 import type { alignVoice } from "./captions.js";
@@ -160,8 +161,43 @@ export function chooseScenes(
     }
     for (const it of items) specs = withScene(specs, it);
   }
+  // un depósito a plazo descrito en el guion (capital, tipo, plazo e interés que cuadran) se recrea mes a mes (ver domain/deposit.ts)
+  if (!i.tutorial) {
+    const at = sentences.findIndex((sn, k) => depositMention(sn) ?? depositMention(`${sn} ${sentences[k + 1] ?? ""}`));
+    const dep =
+      at >= 0
+        ? (depositMention(sentences[at]!) ?? depositMention(`${sentences[at]} ${sentences[at + 1] ?? ""}`))
+        : undefined;
+    if (dep)
+      specs = atAnchor(
+        specs,
+        { layout: "deposit", icons: [], deposit: dep, anchor: sentenceAnchor(sentences[at]!) },
+        i.script
+      );
+  }
   // clase o corto sobre datos reales (serie o barras): esa escena se queda en pantalla todo el vídeo, sin iconos de relleno
   const only = (i.market && "chart") || (i.indicator && "indic");
   if (only && i.tutorial && !conceptSpecs.length) specs = specs.filter((x) => x.layout === only);
   return { scenesInferred, specs, sentences };
+}
+
+/**
+ * Mete una escena CON ANCLA en el orden en que se dice (después de la última escena anclada antes en el guion): el plan respeta el orden,
+ * y meterla en la posición 1 aplastaba todo lo que va entre medias. Con 8 escenas, deja su sitio la ilustración que va justo antes.
+ */
+function atAnchor(specs: SceneBase[], base: SceneBase, script: string): SceneBase[] {
+  const low = script.toLowerCase();
+  const pos = (x: SceneBase) => (x.anchor ? low.indexOf(x.anchor.toLowerCase()) : -1);
+  const at = pos(base);
+  if (at < 0) return withScene(specs, base);
+  let k = 0;
+  specs.forEach((x, n) => {
+    const p = pos(x);
+    if (p >= 0 && p <= at) k = n + 1;
+  });
+  const out = [...specs.slice(0, k), base, ...specs.slice(k)];
+  if (out.length <= 8) return out;
+  const drop = out.findLastIndex((x, n) => n < k && ["hero", "duo"].includes(x.layout));
+  out.splice(drop >= 0 ? drop : out.findIndex((x) => ["hero", "duo"].includes(x.layout)), 1);
+  return out.slice(0, 8);
 }

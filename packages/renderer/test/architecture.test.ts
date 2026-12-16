@@ -38,6 +38,6 @@ describe("arquitectura del render nativo (capas DDD)", () => {
   });
   it("cada estrategia de escena está registrada una sola vez", async () => {
     const { SCENE_LAYOUTS } = await import("../src/native/composition/layouts/index.js");
-    expect(Object.keys(SCENE_LAYOUTS).length).toBe(44);
+    expect(Object.keys(SCENE_LAYOUTS).length).toBe(45);
   });
 });

@@ -51,6 +51,7 @@ export type Layout =
   | "fact"
   | "code"
   | "flow"
+  | "deposit"
   // arte dibujado por el LLM (solo HyperFrames; se sanea en ./art.ts)
   | "art"
   // internas del director de escenas (cierre del vídeo): la IA no puede pedirlas
@@ -319,7 +320,6 @@ export interface PlannedScene extends ContextScene {
   crests?: CrestsScene;
   venue?: VenueScene;
   recap?: RecapScene;
-  /** Clip ilustrativo (GIF corto en bucle) que sustituye al icono de una escena «hero». */
   /** Clip de vídeo genérico: sustituye al icono de una escena de solo icono durante toda la escena. */
   clip?: { path: string; width: number; height: number };
   /** Clips anclados a un concepto: cada uno se superpone solo en su tramo `win` (segundos absolutos, la frase que lo dice); sin solaparse. */

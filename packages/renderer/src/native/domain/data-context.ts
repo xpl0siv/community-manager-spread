@@ -4,6 +4,7 @@
  * al volver a los datos vuelve el gráfico. Antes el gráfico se quedaba quieto todo el vídeo (Shorts de bolsa) o caía justo en la frase
  * de contexto (noticias). Solo reparte escenas: nada nuevo se escribe en pantalla.
  */
+import { numOf } from "./format.js";
 import { r3 } from "./plan.js";
 import { clauses } from "./editorial.js";
 import { ideas, isDataSentence } from "./data-sentence.js";
@@ -69,7 +70,10 @@ export function alternateDataContext(
   }
 ): PlannedScene[] {
   const chart = planned.find((s) => s.layout === "chart");
-  const closeAt = planned.findIndex((s) => CLOSING.has(s.layout));
+  // el cierre es el BLOQUE FINAL de escenas de cierre: una comparativa del cuerpo (dos cifras de una frase) no corta el reparto ahí
+  let closeAt = planned.length;
+  while (closeAt > 0 && CLOSING.has(planned[closeAt - 1]!.layout)) closeAt--;
+  if (closeAt === planned.length) closeAt = -1;
   const body = closeAt < 0 ? planned : planned.slice(0, closeAt);
   if (!chart || !body.length) return planned;
   const t0 = body[0]!.start,
@@ -105,7 +109,11 @@ export function alternateDataContext(
         ? x.icons.length > 0
         : x.layout === "stat"
           ? x.value !== undefined && said.includes(String(x.value))
-          : PLAN_FIGURES.has(x.layout) && /\d/.test(text);
+          : PLAN_FIGURES.has(x.layout) &&
+            (x.items ?? []).some((it) => {
+              const v = numOf(it.value);
+              return v !== undefined && said.includes(String(v));
+            });
     const best = (o.plan ?? body).filter((x) => fits(x) && over(x) > 0).sort((x, y) => over(y) - over(x))[0];
     if (!best || best === lastPlan) return undefined;
     lastPlan = best;
@@ -149,9 +157,27 @@ export function alternateDataContext(
   }
   // nada que cambiar, o el reparto se quedaría sin gráfico (la voz no lo nombra ni da cifras): se deja como estaba
   if (!out.some((s) => s.layout !== "chart") || !out.some((s) => s.layout === "chart")) return planned;
+  keepPinned(out, body);
   // pequeño solape entre escenas (como el director): la siguiente entra antes de que la anterior se vaya
   out.forEach((s, k) => {
     if (out[k + 1]) s.end = r3(out[k + 1]!.start + 0.25);
   });
   return closeAt < 0 ? out : [...out, ...planned.slice(closeAt)];
+}
+
+/** Escenas propias que el reparto gráfico/contexto no puede tapar: se quedan en su sitio y lo de alrededor se recorta. */
+const PINNED = new Set(["deposit"]);
+function keepPinned(out: PlannedScene[], body: PlannedScene[]) {
+  for (const p of body.filter((x) => PINNED.has(x.layout))) {
+    for (let k = out.length - 1; k >= 0; k--) {
+      const s = out[k]!;
+      if (s.end <= p.start || s.start >= p.end) continue;
+      // lo que queda antes y después de la escena fija (si dura algo) sigue; lo que cae dentro se va
+      const before = s.start < p.start - 1 ? { ...s, end: p.start } : undefined;
+      const after = s.end > p.end + 1 ? { ...s, start: p.end } : undefined;
+      out.splice(k, 1, ...[before, after].filter((x): x is PlannedScene => !!x));
+    }
+    const at = out.findIndex((s) => s.start >= p.start);
+    out.splice(at < 0 ? out.length : at, 0, { ...p });
+  }
 }

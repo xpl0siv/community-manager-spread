@@ -6,3 +6,4 @@ export { sceneChange } from "./change.js";
 export { sceneStat } from "./stat.js";
 export { sceneCompare } from "./compare.js";
 export { scenePercent } from "./percent.js";
+export { sceneDeposit } from "./deposit.js";

@@ -9,6 +9,7 @@ export const HOLD_MAX = 9;
 
 export const DENSIFY_SKIP = new Set([
   "concept",
+  "deposit",
   "cta",
   "summary",
   "databars",

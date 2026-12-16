@@ -230,12 +230,13 @@ export function planTimeline(
   // vídeos con gráfico de bolsa: gráfico mientras la voz habla de datos, iconos cuando da contexto (ver data-context.ts)
   if (i.market && !planned.some((x) => x.layout === "concept")) {
     const m = i.market;
+    // un subtítulo de plazo («A 12 meses», el del euríbor) no es el nombre del activo: «un depósito a 12 meses» no habla del gráfico
     const names = [
       m.name,
       m.ticker,
       m.name.replace(/\s*\d+$/, ""),
       ...(i.companies ?? []).flatMap((co) => [co.name, ...(co.aliases ?? [])])
-    ];
+    ].filter((n) => !/^a\s+\d+\s+(?:mes|meses|año|años)$/i.test(n.trim()));
     const next = alternateDataContext(planned, {
       sentences,
       timeline,

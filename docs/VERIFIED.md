@@ -3394,3 +3394,26 @@ PostgreSQL 16, Redis. Entorno «usuario»: Windows 11 (ver V-031).
   - El medidor de porcentaje repetía una cifra que ya tenía su escena («50 %» dos veces seguidas): `mentionPass` ya no repite un porcentaje que tiene escena propia.
   - La comparación encogía la cifra para que cupiera la unidad («3,18 millones» diminuto) y sus rótulos grises no se leían sobre un fondo claro: la unidad que es palabra va en su propia línea, el rótulo en tinta y la tarjeta en cristal oscuro.
   - Plan ajustado para no pasar de 8 escenas (el mapa sustituía a la ilustración de «datos oficiales de Cores»), y dos frases aligeradas para que ningún subtítulo pase de 21 caracteres por segundo (máximo final 20,6).
+
+### V-321ω36 · Vídeo «El rally silencioso de los depósitos» y nueva escena «deposit» (recreación de un depósito a plazo)
+
+- **Fuentes y validación:**
+  - **Media del 3,20 % y «un punto más en 2026»:** solo la publica elEconomista (cálculo propio sobre las mejores ofertas a un año; su web devuelve 403 al contenedor y al agente). En el guion va atribuida («Según elEconomista»). El punto de subida lo respalda la fuente primaria: euríbor a 12 meses del BCE (API de datos, media mensual) 2,267 % en diciembre de 2025 → 3,314 % en noviembre de 2026.
+  - **BCE:** facilidad de depósito 2,00 → 2,25 % (17/06/2026) → 2,50 % (16/09/2026), según la serie oficial del BCE (FM.B.U2.EUR.4F.KR.DFR.LEV). Reunión del jueves 17/12/2026 con subida a 2,75 % descontada: Raisin (ECB Watch Tool y sondeo de Reuters) y Rankia.
+  - **Ofertas a 12 meses:**
+    - Renault Bank, Depósito Tú+: 3,34 % TAE (3,30 % TIN), desde 500 €, intereses trimestrales (Rankia y Economía Responsable).
+    - Banco Finantia: 3,30 % TAE, mínimo 50.000 € (Finantres y Economía Responsable).
+    - EBN Banco: 3,20 % TAE (3,16 % TIN), según su propia web.
+    - El «3,34 %» del titular es el máximo, el de Renault: con un 3,30 % TIN pagado por trimestres sale exactamente un 3,34 % TAE.
+  - **Ejemplo del vídeo:** 10.000 € × 3,30 % TIN = 330 € brutos, 82,50 € por trimestre (el 3,34 % TAE supone reinvertir esos cobros).
+- **Nueva escena «deposit» (motor nativo, cualquier vídeo):**
+  - `domain/deposit.ts` lee de UNA frase (o dos) del guion el capital, el tipo (TAE/TIN), el plazo, la frecuencia de cobro y el interés. Solo crea la escena si el interés cuadra con capital × tipo × plazo (±3 %), y solo muestra el importe por cobro si el guion lo dice y cuadra.
+  - La escena va en una columna medida: rótulo «Depósito a 12 meses» y «10.000 € al 3,34 % TAE»; caja fuerte cuya rueda gira al abrir; contador «+0,00 € → +330,00 €» que sube a saltos; los meses que se llenan uno a uno; y en cada mes de cobro una moneda con «+82,50 €» que vuela a la caja.
+  - Va con tests (detector, plan con gráfico y escenas, nodos y saltos del contador).
+- **Fallos generales encontrados y corregidos (con test):**
+  - Una escena con ancla añadida al plan se metía en la posición 1 y aplastaba todo lo que va entre medias (la primera escena duraba 48 s). Ahora entra en el orden del guion.
+  - El director convertía la escena del depósito en una comparativa: una escena que ya enseña sus cifras no se convierte.
+  - En vídeos con gráfico, la primera comparativa del cuerpo contaba como «cierre» y cortaba el reparto gráfico/contexto (se perdían el calendario y el gráfico). El cierre es el bloque final.
+  - El subtítulo del euríbor («A 12 meses») contaba como nombre del activo, así que cualquier frase con «a 12 meses» enseñaba el gráfico. Ahora no cuenta.
+  - Una comparativa del plan solo se usa como contexto si la voz dice una de sus cifras.
+- **Render real:** cinco pasadas hasta el 10/10, revisadas fotograma a fotograma; la revisión automática no da avisos. «17 de diciembre» va con el año en el guion: sin año, una fecha futura se lee como del año anterior.

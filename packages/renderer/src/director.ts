@@ -86,7 +86,7 @@ const MIN_SCENE = 1.6;
 const MIN_CLOSE = 1.8; // duración mínima de cada pieza del cierre (s)
 const MAX_CLOSE = 2.4; // y máxima
 const OVERLAP = 0.25; // fundido entre escenas consecutivas (transición, no superposición de contenido)
-const DATA_LAYOUTS = new Set(["stat", "compare", "rank", "databars", "summary", "change"]);
+const DATA_LAYOUTS = new Set(["stat", "compare", "rank", "databars", "summary", "change", "deposit"]);
 
 const LEAD = new Set([
   "de",
@@ -378,6 +378,11 @@ interface Cue {
 }
 
 const hasValue = (sc: PlannedScene, v: number) =>
+  // la recreación de un depósito ya enseña su capital, su tipo, su interés y cada cobro: esas cifras no tienen escena aparte
+  (!!sc.deposit &&
+    [sc.deposit.capital, sc.deposit.rate, sc.deposit.interest, sc.deposit.per].some(
+      (d) => d !== undefined && Math.abs(d - v) < 1e-6
+    )) ||
   (sc.layout === "stat" && sc.value !== undefined && Math.abs(sc.value - v) < 1e-6) ||
   (sc.layout === "compare" && (sc.items ?? []).some((it) => numOf(it.value) === v));
 
@@ -469,7 +474,8 @@ export function directScenes(inp: DirectorInput): DirectorOutput {
     if (!(b.t - a.t < 2.2 || (linked && a.label && b.label))) continue;
     const ca = figCue.get(a),
       cb = figCue.get(b);
-    if (!ca || !cb || ca === cb) continue;
+    // una escena propia que ya enseña la cifra (la recreación de un depósito) no se convierte en comparativa
+    if (!ca || !cb || ca === cb || ca.sc.deposit || cb.sc.deposit) continue;
     const cmp = compareScene(a, b, lang, inp.text.datum);
     if (b.t - a.t < 2.2) {
       // casi a la vez: la comparativa entra ya con la primera cifra

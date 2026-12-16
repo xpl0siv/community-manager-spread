@@ -70,6 +70,19 @@ describe("datos ↔ contexto en vídeos con gráfico de bolsa", () => {
     expect(out[2]!.icons).not.toEqual(["bank"]);
   });
 
+  it("una comparativa en mitad del cuerpo no corta el reparto: el cierre es el bloque final", () => {
+    const sentences = [
+      "El Ibex pierde un 2,18 por ciento.",
+      "La Reserva Federal ha vuelto a subir los tipos justo cuando las empresas empiezan a acusar el encarecimiento del crédito.",
+      "Repsol se dejó un 4,21 por ciento."
+    ];
+    const tl = timeline({ "El Ibex": 2.5, "La Reserva": 10, "justo cuando": 13, empiezan: 16, Repsol: 20 });
+    const mid = { layout: "compare", icons: [], start: 4, end: 9, items: [] } as unknown as PlannedScene;
+    const after = { layout: "hero", icons: ["bank"], start: 9, end: 40 } as unknown as PlannedScene;
+    const out = alternateDataContext([chart, mid, after, cta], { sentences, timeline: tl, names, infer });
+    expect(out.map((s) => s.layout)).toEqual(["chart", "hero", "hero", "chart", "cta"]);
+  });
+
   it("un contexto corto (< 3 s) no merece escena: se queda el gráfico; y nunca se queda sin gráfico", () => {
     const tl = timeline({ "El Ibex": 2.5, "¿Por qué": 8, Repsol: 9.5 });
     const short = alternateDataContext([chart, cta], {
