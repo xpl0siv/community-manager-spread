@@ -3,6 +3,19 @@
 Guía para rellenar el formulario de TikTok for Developers y grabar el vídeo de demostración. Lo que TikTok hará con la app (auditoría,
 aprobación de `video.publish`) **no está verificado**: depende de su revisión.
 
+## 0. Productos y scopes que debe tener la app (y nada más)
+
+| Producto | Scope | Para qué |
+|---|---|---|
+| Login Kit | `user.info.basic` | conectar la cuenta y mostrar su nombre |
+| Content Posting API (Direct Post) | `video.publish` | publicar el vídeo aprobado |
+
+Es exactamente lo que pide el código (`apps/api/src/oauth/providers.ts`, `TIKTOK_SCOPES`). **No añadas Share Kit**: el 17-dic-2026 TikTok rechazó
+la app para producción por «Scopes mismatch» con la nota *«Share Kit is only supported for mobile (iOS and Android) apps. Please remove Share Kit
+from your requested scopes or add a valid mobile platform configuration»*. Nuestra app es web, así que la solución es quitar Share Kit (no
+declarar una plataforma móvil que no existe). Si la consola añadió `video.upload` con Content Posting API y te deja quitarlo, quítalo también:
+no lo usamos.
+
 ## 1. Texto de «Explain how each product and scope works» (máx. 1000 caracteres)
 
 ```text

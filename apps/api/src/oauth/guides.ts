@@ -216,7 +216,9 @@ export const GUIDES: Record<string, Guide> = {
         text: "Regístrate como desarrollador y crea una app.",
         link: { label: "TikTok for Developers", url: "https://developers.tiktok.com/apps/" }
       },
-      { text: "Añade los productos «Login Kit» y «Content Posting API» y activa «Direct Post»." },
+      {
+        text: "Añade SOLO los productos «Login Kit» y «Content Posting API» y activa «Direct Post». No añadas «Share Kit»: es solo para apps móviles (iOS/Android) y la revisión de TikTok rechaza la app por «Scopes mismatch» (17-dic-2026)."
+      },
       {
         text: "TikTok Web exige una redirección https (comprobado: rechaza http://127.0.0.1). Solución: publica la página docs/oauth.html del proyecto en GitHub Pages, verifica su prefijo URL en TikTok (App details → URL properties), pon su dirección en OAUTH_RELAY_URL (docker.env o .env), reinicia y registra esa misma dirección como Redirect URI (pestaña Web). La página solo reenvía el navegador a tu 127.0.0.1."
       },
