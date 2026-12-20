@@ -16,6 +16,21 @@ from your requested scopes or add a valid mobile platform configuration»*. Nues
 declarar una plataforma móvil que no existe). Si la consola añadió `video.upload` con Content Posting API y te deja quitarlo, quítalo también:
 no lo usamos.
 
+## 0.1 Desktop URL: un dominio propio (rechazo del 20-dic-2026)
+
+TikTok rechazó la app para producción porque la **Desktop URL** apuntaba a GitHub Pages: *«The Desktop URL must be a permanent official
+website hosted on your own domain rather than a third-party hosting subdomain»*. `xpl0siv.github.io` no vale; hace falta un dominio propio.
+
+1. Compra un dominio (cualquier registrador; p. ej. `cmspread.app`).
+2. En el DNS del dominio, apunta a GitHub Pages: registros **A** del dominio raíz a `185.199.108.153`, `185.199.109.153`, `185.199.110.153` y
+   `185.199.111.153` (y **AAAA** a `2606:50c0:8000::153` … `2606:50c0:8003::153`), y un **CNAME** `www` → `xpl0siv.github.io`.
+3. En GitHub: Settings → Pages → *Custom domain* → el dominio → Save; cuando el certificado esté listo, marca *Enforce HTTPS*. Esto crea
+   `docs/CNAME`. Con dominio propio, las páginas quedan en la raíz: `https://<dominio>/`, `/terms.html`, `/privacy.html`, `/oauth.html`.
+4. En TikTok (Production): **App details → URL properties** → verifica el dominio (registro TXT en el DNS); cambia **Desktop URL** a
+   `https://<dominio>/`, y **Terms of Service URL** y **Privacy Policy URL** a las del dominio. En **Login Kit → Redirect URI**, pon
+   `https://<dominio>/oauth.html` y en `docker.env` `OAUTH_RELAY_URL=https://<dominio>/oauth.html`; reinicia el panel.
+5. Vuelve a enviar la app a revisión.
+
 ## 1. Texto de «Explain how each product and scope works» (máx. 1000 caracteres)
 
 ```text
